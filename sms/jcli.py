@@ -1,6 +1,8 @@
 """Minimal client for Jasmin's jCli management console (telnet, port 8990).
 
 Python 3.13 removed telnetlib, so this speaks the plain-text protocol over a socket.
+Jasmin opens with telnet option negotiation and only sends "Username: " once it is answered,
+so every DO/WILL is refused (WONT/DONT) and negotiation bytes are stripped from the text.
 """
 import re
 import socket
@@ -8,11 +10,14 @@ import time
 
 PROMPT = re.compile(rb"(jcli : |> |\.+ )$")
 
+IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
+
 
 class JCli:
     def __init__(self, host, port, user, password, timeout=10):
         self.sock = socket.create_connection((host, port), timeout=timeout)
         self.timeout = timeout
+        self._pending = b""
         self._read_until(b"Username: ")
         self._send(user)
         self._read_until(b"Password: ")
@@ -21,14 +26,57 @@ class JCli:
         if b"Incorrect" in out:
             raise PermissionError("jCli login failed")
 
+    def _recv(self, size):
+        """Read from the socket, answer telnet negotiation and return only the text.
+        Returns None when the connection closed (b"" means only negotiation arrived)."""
+        chunk = self.sock.recv(size)
+        if not chunk:
+            return None
+        data, out, replies, i = self._pending + chunk, bytearray(), bytearray(), 0
+        self._pending = b""
+        while i < len(data):
+            b = data[i]
+            if b != IAC:
+                out.append(b)
+                i += 1
+                continue
+            if i + 1 >= len(data):
+                self._pending = data[i:]
+                break
+            cmd = data[i + 1]
+            if cmd == IAC:
+                out.append(IAC)
+                i += 2
+            elif cmd in (DO, DONT, WILL, WONT):
+                if i + 2 >= len(data):
+                    self._pending = data[i:]
+                    break
+                opt = data[i + 2]
+                if cmd == DO:
+                    replies += bytes([IAC, WONT, opt])
+                elif cmd == WILL:
+                    replies += bytes([IAC, DONT, opt])
+                i += 3
+            elif cmd == SB:
+                end = data.find(bytes([IAC, SE]), i + 2)
+                if end < 0:
+                    self._pending = data[i:]
+                    break
+                i = end + 2
+            else:
+                i += 2
+        if replies:
+            self.sock.sendall(bytes(replies))
+        return bytes(out)
+
     def _send(self, line):
         self.sock.sendall(line.encode() + b"\r\n")
 
     def _read_until(self, marker):
         buf, end = b"", time.time() + self.timeout
         while marker not in buf and time.time() < end:
-            chunk = self.sock.recv(4096)
-            if not chunk:
+            chunk = self._recv(4096)
+            if chunk is None:
                 break
             buf += chunk
         return buf
@@ -36,8 +84,8 @@ class JCli:
     def _read_prompt(self):
         buf, end = b"", time.time() + self.timeout
         while time.time() < end:
-            chunk = self.sock.recv(65536)
-            if not chunk:
+            chunk = self._recv(65536)
+            if chunk is None:
                 break
             buf += chunk
             if PROMPT.search(buf.rstrip(b"\r\n") + b" ") or buf.endswith((b"jcli : ", b"> ")):

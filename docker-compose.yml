@@ -65,7 +65,7 @@ services:
     restart: unless-stopped
 
   jasmin:
-    image: jookies/jasmin:latest  # pin to the exact tag you test with before going live
+    image: jookies/jasmin:0.11.0  # pinned: sms/jcli.py is tested against its telnet login
     depends_on: [redis, rabbitmq]
     environment:
       REDIS_CLIENT_HOST: redis
