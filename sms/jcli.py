@@ -1,8 +1,9 @@
 """Minimal client for Jasmin's jCli management console (telnet, port 8990).
 
 Python 3.13 removed telnetlib, so this speaks the plain-text protocol over a socket.
-Jasmin opens with telnet option negotiation and only sends "Username: " once it is answered,
-so every DO/WILL is refused (WONT/DONT) and negotiation bytes are stripped from the text.
+Jasmin 0.11 opens with telnet option negotiation and "Authentication required.", then waits:
+it only sends "Username: " after the client sends a line. Every DO/WILL is refused (WONT/DONT)
+and negotiation bytes are stripped from the text.
 """
 import re
 import socket
@@ -18,7 +19,10 @@ class JCli:
         self.sock = socket.create_connection((host, port), timeout=timeout)
         self.timeout = timeout
         self._pending = b""
-        self._read_until(b"Username: ")
+        banner = self._read_until(b"Username: ", also=b"Authentication required")
+        if b"Username: " not in banner:
+            self.sock.sendall(b"\r\n")
+            self._read_until(b"Username: ")
         self._send(user)
         self._read_until(b"Password: ")
         self._send(password)
@@ -72,9 +76,9 @@ class JCli:
     def _send(self, line):
         self.sock.sendall(line.encode() + b"\r\n")
 
-    def _read_until(self, marker):
+    def _read_until(self, marker, also=None):
         buf, end = b"", time.time() + self.timeout
-        while marker not in buf and time.time() < end:
+        while marker not in buf and not (also and also in buf) and time.time() < end:
             chunk = self._recv(4096)
             if chunk is None:
                 break

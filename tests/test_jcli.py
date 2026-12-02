@@ -1,4 +1,5 @@
-"""jCli client: Jasmin 0.11 opens with telnet negotiation before it asks for a username."""
+"""jCli client: Jasmin 0.11 opens with telnet negotiation and "Authentication required.", and only
+asks for a username after the client sends a line."""
 import socket
 import threading
 
@@ -25,10 +26,10 @@ class FakeJasmin(threading.Thread):
         conn, _ = self.srv.accept()
         for c in self.chunks:
             conn.sendall(c)
-        # Like Jasmin, wait for the negotiation answer before asking for the username.
-        while bytes([IAC, WONT, 1]) not in self.got:
-            self.got += conn.recv(1)
-        conn.sendall(b"Username: ")
+        # Like Jasmin 0.11: nothing more until the client sends a line.
+        self._read_line(conn)
+        self.negotiation_answered = bytes([IAC, WONT, 1]) in self.got
+        conn.sendall(b"\r\r\r\nUsername: ")
         self.got = b""
         self._read_line(conn)
         conn.sendall(b"Password: ")
@@ -49,7 +50,27 @@ class JCliNegotiationTests(SimpleTestCase):
         cli = JCli("127.0.0.1", srv.port, "jcliadmin", "jclipwd", timeout=3)
         out = cli.run("smppccm -l")
         self.assertIn("#Connector id", out)
+        self.assertTrue(srv.negotiation_answered)
         cli.sock.close()
+
+    def test_username_sent_straight_away(self):
+        """Older Jasmin asks for the username at once: no extra line is sent."""
+        class Eager(FakeJasmin):
+            def run(self):
+                conn, _ = self.srv.accept()
+                conn.sendall(b"Username: ")
+                self._read_line(conn)
+                self.user_line = self.got
+                conn.sendall(b"Password: ")
+                self.got = b""
+                self._read_line(conn)
+                conn.sendall(b"jcli : ")
+                conn.close()
+        srv = Eager([])
+        srv.start()
+        JCli("127.0.0.1", srv.port, "jcliadmin", "jclipwd", timeout=3).sock.close()
+        srv.join(3)
+        self.assertEqual(srv.user_line, b"jcliadmin\r\n")
 
     def test_refuses_every_option(self):
         a, b = socket.socketpair()
