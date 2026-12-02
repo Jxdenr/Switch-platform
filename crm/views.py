@@ -98,7 +98,7 @@ PANELS = {
     "http-user": (m.HttpUser, ["title", "api_key", "ip", "enabled"], "HTTP user (supplier sends SMS to us over HTTP)",
                   "sms"),
     "smsc": (m.Smsc, ["title", "ip", "port", "username", "password", "system_type", "transceiver",
-                      "src_ton", "dst_ton", "enabled"], "SMSC (we bind to supplier)", "sms"),
+                      "src_ton", "dst_ton", "enabled"], "SMSC (we bind to carrier)", "sms"),
     "http-endpoint": (m.HttpEndpoint, ["title", "url", "method", "to_param", "from_param", "message_param",
                                        "uuid_param", "enabled"], "HTTP endpoint (we push SMS to client)", "sms"),
     "wholesale-key": (WKey, ["title", "key", "ip", "dlr_url", "tps", "test_mode", "test_delivered_pct",

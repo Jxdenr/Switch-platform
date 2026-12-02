@@ -126,7 +126,7 @@ class SmppUser(TenantOwned):
 
 
 class Smsc(TenantOwned):
-    """'SMSc': WE bind to the supplier's SMSC. We are the SMPP client."""
+    """'SMSc': WE bind to the carrier's SMSC. We are the SMPP client."""
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="smscs")
     title = models.CharField(max_length=80)

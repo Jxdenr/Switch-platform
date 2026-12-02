@@ -5,7 +5,7 @@
 * Clients bind (receiver or transceiver) and receive the SMS for their allocated numbers as
   deliver_sm. Delivery is retried with the same back-off as HTTP forwarding.
 
-Binds where WE connect out to a supplier's SMSC still go through Jasmin (see sync_jasmin).
+Binds where WE connect out to a carrier's SMSC still go through Jasmin (see sync_jasmin).
 Run with `manage.py smpp_server`. Bind status shown in the app is kept up to date from here.
 
 * Wholesale customers bind (any mode) and send traffic to be routed to vendors. Their submit_sm
