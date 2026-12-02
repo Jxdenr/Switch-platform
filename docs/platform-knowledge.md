@@ -16,7 +16,7 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 ## Connections
 - **SMPP user**: someone binds to our SMPP server (port 2775) with this username and password. Optional IP whitelist. Role "Supplier sends SMS to us" (they submit_sm to our numbers) or "Client receives SMS from us" (we send them deliver_sm). A client SMPP user must bind as receiver or transceiver.
 - **HTTP user**: a supplier sends SMS to us over HTTP: `/api/sms/inbound/` with `key` (or header X-Api-Key), `to`, `from`, `message`. Optional IP whitelist.
-- **SMSC**: we bind out to a supplier's SMSC (host, port, username, password, TON settings, transceiver).
+- **SMSC**: we bind out to a carrier's SMSC (host, port, username, password, TON settings, transceiver).
 - **HTTP endpoint**: where we push each inbound SMS for a client. Parameter names for to, from, message and uuid are configurable; GET or POST.
 - A bind is "down" when it is enabled but not currently connected. Status refreshes every minute.
 

@@ -2,7 +2,7 @@
 
 What it configures:
   * HTTP connector `switchapp` -> our /ingest/jasmin/ endpoint.
-  * Each SMSC (we bind to the supplier) -> smppccm connector `smsc<id>`, started if enabled.
+  * Each SMSC (we bind to the carrier) -> smppccm connector `smsc<id>`, started if enabled.
     Inbound SMS (deliver_sm) from those binds reach us via a default MO route to `switchapp`.
   * Binds TO us (SMPP users, suppliers and clients) are NOT in Jasmin: they connect to the
     app's own SMPP server (`manage.py smpp_server`), which keeps their bind status itself.
