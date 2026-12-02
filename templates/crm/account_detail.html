@@ -47,7 +47,7 @@
 {% for p in panels %}{% if p.group == tab or tab == "connections" and p.group == "sms" or tab == "sms" and p.group == "sms" %}
 <section class="dcard{% if p.dir %} {{ p.dir }}{% endif %}"><div class="dhead">{% if p.dir == "in" %}<span class="dchip in">&darr; Into us</span>{% elif p.dir == "out" %}<span class="dchip out">&uarr; We connect</span>{% elif p.dir == "set" %}<span class="dchip set">Setting</span>{% endif %}<h2>{{ p.title }}</h2>{% if p.sub %}<span class="dsub">{{ p.sub }}</span>{% endif %}<a class="btn sm" href="/accounts/{{ acc.pk }}/{{ p.kind }}/new/">+ Add</a></div>
 <div class="tablewrap"><table><thead><tr>{% for c in p.cols %}<th>{{ c|capfirst }}</th>{% endfor %}{% if p.kind == "smpp-user" or p.kind == "smsc" %}<th>Bound</th>{% endif %}<th></th></tr></thead><tbody>
-{% for r in p.rows %}<tr>{% for f in p.fields %}<td>{{ r|attr:f }}</td>{% endfor %}
+{% for r in p.rows %}<tr>{% for f in p.fields %}<td>{{ r|cell:f }}</td>{% endfor %}
 {% if p.kind == "smpp-user" or p.kind == "smsc" %}<td>{% if not r.enabled %}<span class="pill free">Disabled</span>{% elif r.bound %}<span class="pill ok">Up</span>{% else %}<span class="pill bad">Down</span>{% endif %}</td>{% endif %}
 <td class="rowacts"><a href="/accounts/{{ acc.pk }}/{{ p.kind }}/{{ r.pk }}/">Edit</a></td></tr>
 {% empty %}<tr><td colspan="8" class="empty">None yet.</td></tr>{% endfor %}</tbody></table></div></section>

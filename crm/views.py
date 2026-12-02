@@ -235,6 +235,82 @@ PANEL_TEXT = {
 }
 
 
+# The account page's other panels: contacts, bank details, voice IPs, outbound rates.
+_RECORDS_ONLY = " For your records: the switch doesn't act on this yet."
+PANEL_TEXT.update({
+    "sell-rate": {
+        "labels": {"rate": "Price per message"},
+        "help": {"country": "The destination country this price is for.",
+                 "network": "Optional. Pick a network to price it differently from the rest of the country.",
+                 "rate": "What this customer pays us for each message, in their currency."},
+    },
+    "buy-rate": {
+        "labels": {"rate": "Cost per message"},
+        "help": {"country": "The destination country this cost is for.",
+                 "network": "Optional. Pick a network if the vendor charges it differently.",
+                 "rate": "What this vendor charges us for each message, in their currency."},
+    },
+    "prefix": {
+        "labels": {"prefix": "Number prefix"},
+        "help": {"prefix": "The start of this supplier's numbers, e.g. 447700. Digits only." + _RECORDS_ONLY},
+    },
+    "notification": {
+        "labels": {"url": "Notification URL"},
+        "help": {"url": "A web address of theirs to notify about account events, e.g. https://example.com/hook."
+                        + _RECORDS_ONLY},
+    },
+    "origination-ip": {
+        "labels": {"title": "Name", "ip": "IP address", "ip_type": "Match calls by"},
+        "help": {"title": "Your own label, e.g. \"Acme SBC 1\".",
+                 "ip": "An address their calls come to us from, e.g. 203.0.113.10.",
+                 "ip_type": "Which number on the call this address is checked against." + _RECORDS_ONLY},
+        "choices": {"ip_type": [("B", "Number dialled (B-number)"), ("A", "Caller's number (A-number)")]},
+    },
+    "termination-ip": {
+        "labels": {"title": "Name", "ip": "IP address or host", "priority": "Order"},
+        "help": {"title": "Your own label, e.g. \"Acme SBC 1\".",
+                 "ip": "Where we send their calls, e.g. 203.0.113.20 or sip.example.com.",
+                 "priority": "1 is tried first, then 2 if it fails, and so on." + _RECORDS_ONLY},
+    },
+    "contact": {
+        "labels": {"surname": "Last name"},
+        "help": {"title": "Optional, e.g. Ms.", "first_name": "Their first name.", "surname": "Optional.",
+                 "email": "Work email. Not used for statements: set Billing email on the account for that.",
+                 "telephone": "With country code, e.g. +44 20 7946 0000.", "skype": "Optional. Their Skype name.",
+                 "telegram": "Optional. Their Telegram username.", "whatsapp": "Optional. Their WhatsApp number."},
+    },
+    "address": {
+        "labels": {"title": "Name", "address1": "Address line 1", "address2": "Address line 2",
+                   "address3": "Address line 3"},
+        "help": {"title": "Your own label, e.g. \"Head office\" or \"Billing\".",
+                 "address1": "Building and street.", "address2": "Optional, e.g. town.",
+                 "address3": "Optional, e.g. county or state.", "postcode": "Postcode or ZIP.",
+                 "country": "Optional."},
+    },
+    "bank": {
+        "labels": {"title": "Name", "iban": "IBAN", "swift": "SWIFT / BIC"},
+        "help": {"title": "Your own label, e.g. \"GBP account\".", "bank_name": "The bank, e.g. Barclays.",
+                 "account_name": "The name the account is held in.",
+                 "iban": "International account number, e.g. GB29 NWBK 6016 1331 9268 19. Needed for most foreign payments.",
+                 "swift": "The bank's 8 or 11 character code, e.g. NWBKGB2L.",
+                 "account_number": "Local account number. UK: 8 digits.", "sort_code": "UK only, e.g. 60-16-13.",
+                 "currency": "The currency this account is in."},
+    },
+})
+
+
+# Short column names for the account page's small tables. The (i) on each header gives the full meaning.
+PANEL_COLUMNS = {"title": "Name", "ip": "IP", "api_key": "API key", "url": "URL", "to_param": "Recipient field",
+                 "from_param": "Sender field", "ip_type": "Match by", "priority": "Order", "address1": "Address",
+                 "address2": "Line 2", "address3": "Line 3", "iban": "IBAN", "swift": "SWIFT", "key": "API key",
+                 "surname": "Last name"}
+
+
+def panel_label(kind, field, model):
+    """A short plain-English column name for a panel field, e.g. "ip" -> "IP"."""
+    return PANEL_COLUMNS.get(field) or model._meta.get_field(field).verbose_name
+
+
 def _number_choice(choices, label, help_text):
     return forms.TypedChoiceField(choices=choices, coerce=int, empty_value=None, required=False,
                                   label=label, help_text=help_text)
@@ -247,6 +323,8 @@ def panel_form(kind):
     labels, helps = text.get("labels", {}), text.get("help", {})
     base = forms.modelform_factory(model, fields=fields, widgets=widgets, labels=labels, help_texts=helps)
     attrs = {"advanced_fields": [f for f in text.get("advanced", []) if f in fields]}
+    for f, choices in text.get("choices", {}).items():
+        attrs[f] = forms.ChoiceField(choices=choices, label=labels.get(f), help_text=helps.get(f))
     for names, choices in ((text.get("ton", []), TON_CHOICES), (text.get("npi", []), NPI_CHOICES)):
         for f in names:
             attrs[f] = _number_choice(choices, labels.get(f), helps.get(f))
@@ -307,7 +385,7 @@ def account_detail(request, pk):
         title, sub, direction = PANEL_LOOK.get(kind, (label, "", ""))
         panels.append({"kind": kind, "label": label, "group": group, "rows": rows,
                        "title": title, "sub": sub, "dir": direction,
-                       "cols": [model._meta.get_field(c).verbose_name for c in cols], "fields": cols})
+                       "cols": [panel_label(kind, c, model) for c in cols], "fields": cols})
     from inventory.models import Allocation, BillingGroup
     ctx = {"acc": acc, "tab": tab, "panels": panels, "nav": acc.nav_key,
            "groups": BillingGroup.objects.filter(supplier=acc).select_related("country", "currency"),

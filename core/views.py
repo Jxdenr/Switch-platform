@@ -81,3 +81,12 @@ def set_ui(request):
 @machine_endpoint
 def health(request):
     return HttpResponse("ok")
+
+
+def help_js(request):
+    """The explanations behind every (i) tip and hover text. Cached by the browser; the URL changes when they do."""
+    from core import help as h
+    body, _ = h.ui_payload()
+    resp = HttpResponse(body, content_type="application/javascript; charset=utf-8")
+    resp["Cache-Control"] = "private, max-age=31536000, immutable" if request.GET.get("v") else "private, no-cache"
+    return resp

@@ -258,3 +258,499 @@ def setup_steps():
     ]
     return [{"title": "Receive SMS on your numbers", "steps": inbound},
             {"title": "Send SMS for customers", "steps": outbound}]
+
+
+# ---------------------------------------------------------------------------------------------
+# Explanations for everything else on a page: column headers, figures, status pills, filters,
+# dropdown options and buttons. static/js/guide.js adds them as (i) tips and hover text, and
+# tests/test_explanations.py fails if anything on any page is missing here.
+#
+# Labels are matched after norm(): spaces collapsed, case ignored, a trailing currency like
+# "(GBP)" dropped. A page's own entry (keyed by its URL name, e.g. "sms_records") wins over the
+# shared one; CLIENT_* entries win for client logins.
+# ---------------------------------------------------------------------------------------------
+import re as _re
+
+_CURRENCY = _re.compile(r"\s*\((?:(?!URL|TON|NPI|SMS)[A-Z]{3}|[£$€])\)$")
+_NUM = _re.compile(r"\d[\d,.]*")
+
+
+def norm(label):
+    label = " ".join((label or "").split()).strip(" ↑↓▲▼↕")
+    return _CURRENCY.sub("", label)
+
+
+def norm_button(label):
+    label = norm(label).lstrip("+ ").rstrip(" →›").lstrip("‹ ")
+    return _NUM.sub("N", label)
+
+
+def base_name(name):
+    """Form controls inside a formset or prefixed form ("rates-0-rate_in", "rules-limit") -> "rate_in"."""
+    return name.rsplit("-", 1)[-1]
+
+
+def _look(table, key, page, is_client, client_table=None):
+    key = key.casefold()
+    for t in ([client_table.get(page, {}), client_table.get("*", {})] if is_client and client_table else []) + \
+            [table.get(page, {}), table.get("*", {})]:
+        if key in t:
+            return t[key]
+    return None
+
+
+def _fold(d):
+    """Lower-case the keys of {page: {label: text}} once, so lookups ignore case."""
+    return {p: {k.casefold(): v for k, v in entries.items()} for p, entries in d.items()}
+
+
+def term(label, page="*", is_client=False):
+    """Explanation for a column header, figure or status pill. "Sent 02 Dec" also tries "Sent N"."""
+    label = norm(label)
+    numbered = _NUM.sub("N", label)
+    for key in (label, numbered, numbered.rsplit(" ", 1)[0] if "N " in numbered else None):
+        if key:
+            found = _look(TERMS_F, key, page, is_client, CLIENT_TERMS_F)
+            if found:
+                return found
+    return None
+
+
+def control(name, page="*", is_client=False):
+    return _look(CONTROLS_F, name, page, is_client, CLIENT_CONTROLS_F)
+
+
+def option(name, value, page="*"):
+    for p in (page, "*"):
+        d = OPTIONS.get(p, {}).get(name)
+        if d and str(value) in d:
+            return d[str(value)]
+    return None
+
+
+def button(label, page="*"):
+    return _look(BUTTONS_F, norm_button(label), page, False)
+
+
+# Dropdowns whose options are records (a supplier, a country, a billing group...) or plain numbers:
+# the option names explain themselves, so only the dropdown itself needs a line.
+PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
+           "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
+           "number_type", "per", "title", "sections", "default_currency", "target_group"}
+
+_G = GLOSSARY
+_SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
+               "client's system refused it and we retry. Blocked: stopped by a rule. No route: the number has no client.")
+_WS_STATUS = ("With vendor: waiting for its receipt. Delivered / Undelivered / Expired / Rejected: what the "
+              "receipt said. Unknown: no receipt in time. Refused by us: never sent.")
+
+# Column headers, figures and status pills. "*" is shared by every page.
+TERMS = {
+    "*": {
+        # Money
+        "Due in": _G["due_in"], "Due out": _G["due_out"], "Margin": _G["margin"],
+        "Total due in": "Due in for SMS and calls together.", "Total due out": "Due out for SMS and calls together.",
+        "SMS due in": "What suppliers owe us for SMS in this period.",
+        "SMS due out": "What we owe clients for SMS in this period.",
+        "Voice due in": "What suppliers owe us for calls in this period.",
+        "Voice due out": "What we owe clients for calls in this period.",
+        "Earned": "What we owe the client for this traffic.", "Charged": "What the customer was charged.",
+        "Balance": _G["balance"], "Credit limit": _G["credit_limit"],
+        "Rate": "Price per message.", "Rate in": _G["rate_in"], "Rate out": _G["rate_out"],
+        "Supplier pays us": _G["rate_in"], "We pay the client": _G["rate_out"],
+        "Currency": "The currency these amounts are in. Amounts in different currencies are never added together.",
+        "Amount": "Money for this line, in the document's currency.",
+        "SMS amount": "Money for the SMS on this line.", "Voice amount": "Money for the calls on this line.",
+        "Total": "SMS and voice money added together.",
+        "%": "This row's share of the total in the table.",
+        # Who and what
+        "Supplier": "The company that sent the traffic to our number and pays us for it.",
+        "Client": "The company the number is allocated to. We pass the traffic on and pay them.",
+        "Customer": "An outbound SMS customer: sends messages through us and pays per message.",
+        "Vendor": "A company we send outbound messages to for delivery. We pay them per message.",
+        "Account": "The supplier or client company.",
+        "Billing group": "The supplier range the number belongs to. It sets the supplier, country and rates.",
+        "Billing groups": "How many supplier ranges this supplier has.",
+        "Country": "Country of the number.", "Network": "Mobile network, where known.",
+        "Number": "Phone number in international format, without the +.",
+        "Numbers": "How many numbers.",
+        "Name": "The name shown across the portal.", "Title": "Your own label for this item.",
+        "ID": "The platform's reference number for this record.",
+        "Tags": "Your own labels for this account.", "Notes": "Private notes for your team.",
+        "Email": "Email address.", "Kind": "What sort of item this is.",
+        "Service": "What the line is for.", "Volume": "How many SMS or minutes.",
+        "Code": "Reference number.", "Prefix": "Start of a phone number, in international format.",
+        "Prefixes": "Number starts that belong to this network.",
+        "MCC": "Mobile country code: 3 digits for the country, e.g. 234 for the UK.",
+        "MNC": "Mobile network code: identifies the network within the country, e.g. 30 for EE.",
+        "Channel": "SMS or voice.", "Routing": "Whether these numbers take SMS, calls or both.",
+        "Usable for": "Whether the number takes SMS, calls or both.",
+        "Terms": "Payment terms: how often the client is paid, e.g. 30/45 means every 30 days, due 45 days later.",
+        "Payment terms": "How often we bill and how long they have to pay, e.g. 30/45 = every 30 days, due 45 days later.",
+        "Terms slot": "Which of up to three rate sets this is. Lets one range have weekly and monthly prices.",
+        "Time of day": "When this rate applies, e.g. weekends. All day if blank.",
+        "Rate for": "Whether this rate is per SMS or per minute of a call.",
+        # Status and dates
+        "Status": "The current state of this row. Hover the coloured label for what it means.",
+        "Date": "When it happened, in the portal's time zone.", "Time": "When it arrived.",
+        "Start": "When the call began.", "Since": "When this started.", "Updated": "When this was last changed.",
+        "Last used": "When the last SMS or call to this range arrived.",
+        "Day": "One row per day.", "Month": "One row per calendar month.",
+        "Date allocated": "When the number was given to its current client.",
+        "Allocated to": "The client who has this number now.",
+        "Free": "Numbers not given to any client yet.", "Allocated": _G["allocated"],
+        "Blocked": "Numbers whose traffic we record but don't pass on or pay for.",
+        "Enabled": "Whether this is switched on. Off means it's kept but not used.",
+        "Active": "Whether this is in use. Inactive items are kept but ignored.",
+        # SMS
+        "SMS": "Number of SMS.", "Messages": "Number of messages.", "Count": "Number of SMS.",
+        "Source": "Who the SMS is from: a phone number or a sender name.",
+        "Destination": "The number the SMS was sent to: one of our numbers.",
+        "From": "Sender ID the customer used: a number or a name.", "To": "The phone the message was sent to.",
+        "Message": "The SMS text.", "Text": "The message text.",
+        "Forward failures": "SMS the client's system refused. We keep retrying; these still need a look.",
+        "Bind": "The connection the traffic used.", "Binds": "How many connections this supplier has to us.",
+        "Receipt": "Whether we've passed the delivery receipt back to the customer.",
+        "Delivered": _G["delivered_pct"], "No receipt": _G["no_receipt"], "Waiting": _G["waiting"],
+        "Receipt delay": _G["receipt_delay"], "Warnings": _G["warnings"], "Failed": "Messages the vendor reported as not delivered.",
+        "Sent": "Messages sent to the vendor.", "Sent, 24h": "Messages sent to this vendor in the last 24 hours.",
+        "24h": "Messages this customer sent in the last 24 hours.",
+        "Refused by us": _G["refused"], "Claims": "What the vendor says its route is, e.g. Direct or SIM. Unverified until you test it.",
+        "Binds up": "Connections to this vendor that are live now, out of the total.",
+        "Route plan": _G["route_plan"], "Top failure codes": _G["failure_codes"],
+        "Failure code": "The vendor's error code for failed messages.",
+        "Share of failures": "This code's share of all failed messages.",
+        "Unmatched receipts": _G["unmatched"], "Priority": _G["priority"], "Share": _G["share"],
+        "Max/s": _G["tps"], "Mode": "Live sends real messages. Test never reaches a phone.",
+        "Key": "The API key the customer sends with each message.",
+        "Receipts to": "Where we send this customer's delivery receipts.",
+        "Rule": "What the rule stops.", "Applies to": "Whose traffic the rule covers.",
+        "Blocked (30d)": "SMS this rule stopped in the last 30 days.",
+        "Messages blocked": "SMS this rule stopped.",
+        # Connections
+        "Direction": "Whether they send SMS to us (supplier) or receive SMS from us (client).",
+        "Username": "The login name for this connection (SMPP system ID).",
+        "Allowed IPs": "Only these IP addresses may connect. Blank means any.",
+        "Host": "Their server address.", "Port": "Their server port. Usually 2775.",
+        "Checked": "When we last checked this connection.", "Last SMS": "When the last SMS came over this connection.",
+        "URL": "The web address we send each SMS to.", "Method": "How we send to their web address: POST or GET.",
+        "Bound": "Connected right now.", "Role": "What this login is for: sending to us, receiving from us, or outbound SMS.",
+        "System type": "An optional code some SMPP servers ask for. Usually blank.",
+        "IP": "The IP address allowed to connect.", "API key": "The key they send with every message.",
+        "Name for the recipient": "The name their system uses for the recipient number.",
+        "Name for the sender": "The name their system uses for the sender.",
+        "SMPP user": "They connect to our server with a username and password.", "SMSC": "We connect to their server.",
+        "Receives SMS by": "How we pass SMS on to this client: over the web (HTTP) or an SMPP connection.",
+        "Numbers allocated": "Numbers this client has now.", "Statements": "Whether monthly statements are emailed automatically.",
+        # Voice
+        "Calls": "Number of calls.", "Connected": "Calls that were answered.",
+        "Minutes": "Billable minutes of answered calls.", "Billable min": "Minutes we bill, after the billing-block rounding.",
+        "Billable minutes": "Minutes we bill, after the billing-block rounding.",
+        "Duration": "How long the call was connected.", "Billable": "Seconds we bill, after rounding to the billing blocks.",
+        "Caller ID": "The number the call came from (A-number).", "Number called": "Our number that was called (B-number).",
+        "Hangup cause": "Why the call ended. Hover the label for what it means.",
+        "MOS": "Call audio quality, 1 (bad) to 5 (excellent). 4 and above is good.",
+        "PDD": "Post-dial delay: seconds from dialling until it rang. Under 3 is good.",
+        "ASR %": _G["asr"], "ACD": _G["acd"], "Min": "Minutes of answered calls.",
+        "Origination IP": "Calls come to us from this address.", "Termination IP": "We send calls to this address.",
+        "IP type": "Whether this address is checked against the called number (B) or the caller's number (A).",
+        # Contacts and bank
+        "First name": "Contact's first name.", "Surname": "Contact's last name.", "Telephone": "Phone number.",
+        "Address line 1": "First line of the address.", "Address line 2": "Second line, optional.",
+        "Address line 3": "Third line, optional.", "Postcode": "Postcode or ZIP.",
+        "Bank name": "Name of the bank.", "Account name": "The name the bank account is in.",
+        "IBAN": "International bank account number.", "SWIFT": "The bank's SWIFT/BIC code.",
+        # Logins
+        "Can see": "The areas of the portal this login can open.", "Two-factor": "Whether they sign in with an authenticator code too.",
+        "Logins": "People who can sign in to this portal.", "Owners": "Logins that can change everything, including other logins.",
+        # Pills
+        "OK": "Working normally.", "Up": "Connected now.", "Down": "Should be connected but isn't.", "Not bound": "Enabled but not connected. Check with the other side.",
+        "Disabled": "Switched off on purpose.", "On": "Switched on.", "Off": "Switched off.", "Check": "Needs a look.",
+        "Inactive": "Paused. Kept, but not used.", "Suspended": "Nobody in this portal can sign in.",
+        "Invited": "Invite sent, password not set yet.", "No owner": "Nobody can manage this portal's logins.",
+        "Draft": "Made but not emailed yet.", "Not sent": "Emailing failed. Hover for why.", "Sent N": "Emailed on this date.",
+        "Not created yet": "No statement for this month yet.", "Monthly email": "A statement is emailed on the 1st of each month.",
+        "Not set up": "Nothing configured yet.", "Nothing": "None.", "No bind": "No connection to this vendor yet.",
+        "Low balance": "Balance is under the alert level you set.", "Out of credit": "Can't send until topped up.",
+        "Delivery low": "Delivered % has dropped under the alert level you set.",
+        "N to check": "Warnings worth testing with real phones.", "Test, not sent": _G["test"], "Test": _G["test"],
+        "connected": "The customer's receiver is connected and collecting receipts.",
+        "not connected": "The customer's receiver isn't connected, so receipts wait.",
+        "Also a client": "This company is also one of your clients.", "Also a supplier": "This company is also one of your suppliers.",
+        "Received": "Arrived, not passed on yet.", "Forwarded": "Passed on to the client.",
+        "Forward failed": "The client's system refused it. We retry automatically.",
+        "No route": "The number has no client, so it wasn't passed on.",
+        "Queued": "Waiting to be sent to a vendor.", "With vendor, waiting for receipt": _G["waiting"],
+        "Undelivered": "The network said it couldn't deliver it.", "Expired": "The network gave up before it was delivered.",
+        "Rejected": "The vendor or network refused it.", "Unknown": "No final receipt came back in time.",
+        "Sending": "Sending the receipt to the customer now.", "To send": "Receipt waiting to go to the customer.",
+        "Retrying": "Passing the receipt back failed; we're retrying.", "Not requested": "The customer didn't ask for a receipt.",
+        "Least cost": "Cheapest vendor first.", "Priority order": _G["priority"],
+        "Best delivery rate": "Vendor with the best real delivered % first.", "Split by percentage": _G["share"],
+        "↗": "Opens the full list.",
+        # Optional SMS record columns
+        "Receipt asked for": "Whether the supplier asked for a delivery receipt for this SMS.",
+        "Sender number type": "SMPP type of the sender, e.g. International, or Name for a brand like MYBRAND.",
+        "Recipient number type": "SMPP type of the number it was sent to. Usually International.",
+        "Sender number plan": "SMPP numbering plan of the sender. Usually Phone (E.164).",
+        "Recipient number plan": "SMPP numbering plan of the recipient. Usually Phone (E.164).",
+        # Connection and detail panels on the account page (labels from crm.views.PANEL_TEXT)
+        "What this login is for": "Whether they send us SMS, receive SMS from us, or send outbound SMS through us.",
+        "Username (System ID)": "The login name used on the SMPP connection.",
+        "Allowed IP addresses": "Only these addresses may connect. Blank means any.",
+        "Their server address": "The IP address or host name of their SMPP server.",
+        "Their web address (URL)": "Where we deliver each SMS.", "Send as": "POST (usual) or GET.",
+        "Name for the message text": "The name their system uses for the SMS text.",
+        "Name for the message ID": "The name their system uses for our message ID.",
+        "Delivery receipt URL": "Where we send delivery receipts.",
+        "Send and receive on one connection (transceiver)": "Yes: one connection both ways. No: receive only.",
+        "Connection type": "One connection both ways, or separate send and receive connections.",
+        "Messages in flight": "How many messages we send before waiting for replies.",
+        "Sender number type (TON)": "SMPP type of the sender. Automatic unless they asked.",
+        "Recipient number type (TON)": "SMPP type of the recipient number. Automatic unless they asked.",
+        "IP address": "The address their calls come from.", "IP address or host": "Where we send their calls.",
+        "Match calls by": "Which number on a call this address is checked against.",
+        "Order": "1 is tried first, then 2 if it fails.", "Last name": "Contact's last name.",
+        "SWIFT / BIC": "The bank's international code.", "Account number": "Local account number.",
+        "Sort code": "UK bank branch code.", "Number prefix": "The start of this supplier's numbers.",
+        "Notification URL": "Their web address for account notifications.",
+        "Price per message": "What the customer pays us per message.", "Cost per message": "What we pay the vendor per message.",
+        "Recipient field": "The name their system uses for the recipient number. Usually \"to\".",
+        "Sender field": "The name their system uses for the sender. Usually \"from\".",
+        "Match by": "Whether calls from this address are matched by the number dialled (B) or the caller (A).",
+        "Address": "First line of the address.", "Line 2": "Second line of the address.",
+        "Line 3": "Third line of the address.", "Skype": "Skype name.", "Telegram": "Telegram username.", "Whatsapp": "WhatsApp number.",
+        "Address line 1": "Building and street.",
+    },
+    "dashboard": {"SMS": "SMS in this period.", "Min": "Minutes of answered calls in this period.",
+                  "Messages": "SMS to our numbers in this period."},
+    "group_list": {"Numbers": "Numbers in this range.", "Status": "Active, or blocked (traffic recorded but not paid)."},
+    "supplier_list": {"Numbers": "Numbers in this supplier's ranges.", "Status": "Active or paused."},
+    "client_list": {"Status": "Active or paused."},
+    "number_list": {"Status": "Free, allocated to a client, or blocked."},
+    "account_detail": {"Total": "What the statement or invoice adds up to.", "Status": "Whether it has been emailed.",
+                       "Number": "The statement or invoice number.", "Since": "When the client got this number.",
+                       "Title": "Your own label for this item.", "Priority": "Lower numbers are tried first."},
+    "client_statements": {"Number": "The statement number, or one of your numbers when grouping by number.",
+                          "Total": "Everything you earned on this line."},
+    "sms_records": {"Status": _SMS_STATUS},
+    "sms_ticker": {"Status": _SMS_STATUS},
+    "ws_messages": {"Status": _WS_STATUS, "Date": "When the customer sent it."},
+    "ws_overview": {"Status": "Whether this customer can send now."},
+    "ws_account": {"Status": "Whether this connection is live.", "Messages": "Failed messages with this code.",
+                   "Bind": "The SMPP connection's name.", "Updated": "When this rate last changed.",
+                   "Mode": "Live sends real messages. Test never reaches a phone."},
+    "bind_status": {"Status": "Bound: connected now. Not bound: enabled but not connected. Disabled: off on purpose.",
+                    "Title": "Your name for this connection."},
+    "team": {"Status": "Active, invited (no password yet) or disabled.", "Kind": "Owner, team member or client login."},
+    "platform": {"Status": "Whether people in this portal can sign in.", "Name": "The portal's name.",
+                 "Portal": "A separate business on this switch, with its own data and logins.",
+                 "Created": "When the portal was made.", "Owner set": "Whether an owner has set their password yet."},
+    "platform_portal": {"Status": "Whether this owner can sign in."},
+    "voice_stats": {"Connected": "Calls that were answered.", "Calls": "Calls in this period."},
+    "sms_stats": {"Count": "SMS in this period."},
+}
+
+# Client logins see their own side of the money.
+CLIENT_TERMS = {
+    "*": {"Earned": "What you're owed for this traffic.", "Total earned": "SMS and calls together.",
+          "SMS earned": "What you're owed for SMS in this period.", "Voice earned": "What you're owed for calls in this period.",
+          "Client": "Your account.", "Due out": "What you're owed.",
+          "Terms": "How often you're paid, e.g. 30/45 means every 30 days, paid 45 days later.",
+          "Total": "Everything you earned on this line.", "Forward failures": "SMS your system refused. We keep retrying."},
+}
+
+# Filters and controls that aren't Django form fields, by their name="...".
+CONTROLS = {
+    "*": {
+        "q": "Search by name, number or text.", "date_range": "From and to, e.g. 2026-11-01 to 2026-11-30.",
+        "supplier": "Only show this supplier's traffic.", "client": "Only show this client's traffic.",
+        "customer": "Only show this outbound customer's messages.", "vendor": "Only show messages sent to this vendor.",
+        "country": "Only show numbers in this country.", "group": "Only show this billing group.",
+        "billing_group": "Only show this billing group.", "routing": "Only show numbers for SMS, or for calls.",
+        "status": "Only show rows with this status.", "blocked": "Show blocked ranges, unblocked ranges or both.",
+        "source": "The sender number or name, or the start of it.",
+        "destination": "One of our numbers, or the start of it.", "number": "Our number that was called, or the start of it.",
+        "caller": "The caller's number, or the start of it.", "connected": "Only answered or only unanswered calls.",
+        "smpp_bind": "Only SMS that came in over this SMPP connection.",
+        "http_bind": "Only SMS passed on over this web (HTTP) connection.",
+        "by": "How to group the rows.", "channel": "SMS, voice or both.",
+        "test": "Live messages, test messages, or both.", "id": "Our message ID or the vendor's.",
+        "per": "Rows per page.", "col": "Tick the columns to show in the table.",
+        "ids": "Tick to include this row in the action below.", "all": "Tick to select every row on this page.",
+        "select_all_matching": "Act on every row the filters match, not only this page.",
+        "csv": "A CSV file from your computer.", "colourway": "Colour scheme for your own view of the portal.",
+        "layout": "Where the menu sits: down the side, along the top, or as icons only.",
+        "DELETE": "Tick to delete this rate when you save.", "remove_rule": "Tick to remove this rule when you save.",
+        "globalsearch": "Search accounts, numbers and pages. Shortcut: Ctrl+K.",
+    },
+    "ws_networks": {"csv": "CSV with columns: country, network, MCC, MNC, prefixes."},
+    "number_bulk": {"use_for": "Take back SMS, calls or both. Numbers used for both can keep one.",
+                    "target_group": "The range to move them into. Future traffic uses its supplier and rates."},
+    "ws_account": {"csv": "CSV with columns: country, network (optional), rate."},
+}
+CLIENT_CONTROLS = {"*": {"destination": "One of your numbers, or the start of it."}}
+
+# What each fixed option in a dropdown or radio list means, by the control's name.
+_BLOCKED = {"0": "Ranges that pass traffic normally.", "1": "Ranges whose traffic is recorded but not paid or passed on."}
+OPTIONS = {
+    "*": {
+        "routing": {"sms": "Numbers that take SMS.", "voice": "Numbers that take calls."},
+        "routing_type": {"sms": "The numbers in this range only take SMS.", "voice": "They only take calls.",
+                         "both": "They take SMS and calls. You can set a rate for each."},
+        "blocked": _BLOCKED,
+        "status": {"free": "Not given to any client yet.", "allocated": "Given to a client.",
+                   "blocked": "Traffic recorded but not passed on or paid.",
+                   "received": "Arrived, not passed on yet.", "forwarded": "Passed on to the client.",
+                   "failed": "The client's system refused it. We retry.", "no_route": "The number has no client.",
+                   "refused": _G["refused"], "queued": "Waiting to be sent to a vendor.",
+                   "submitted": _G["waiting"], "delivered": "The network confirmed it reached the phone.",
+                   "undelivered": "The network couldn't deliver it.", "expired": "The network gave up before delivering it.",
+                   "rejected": "The vendor or network refused it.", "unknown": "No final receipt came back in time."},
+        "connected": {"1": "Calls that were answered.", "0": "Calls that weren't answered."},
+        "test": {"0": "Real traffic only.", "1": "Test traffic only. It never reaches a phone."},
+        "by": {"supplier_client": "One row per supplier and client pair.", "supplier": "One row per supplier.",
+               "client": "One row per client.", "bind": "One row per connection the SMS came in on.",
+               "day": "One row per day.", "group": "One row per billing group.", "month": "One row per month.",
+               "country": "One row per country.", "number": "One row per number."},
+        "channel": {"all": "SMS and calls.", "sms": "SMS only.", "voice": "Calls only."},
+        "colourway": {"harbour": "Teal accents.", "graphite": "Dark grey with amber accents.", "paper": "Light, with blue accents."},
+        "layout": {"sidebar": "Menu down the left.", "top": "Menus along the top.", "rail": "Narrow strip of icons on the left."},
+        "mode": {"lcr": "Cheapest vendor with a rate first, then the next cheapest.",
+                 "priority": "Vendors in the order you set: 1 first, then 2.",
+                 "quality": "Vendor with the best real delivered % on that country in the last 24 hours first.",
+                 "split": "Spread traffic between vendors by the percentages you set.",
+                 "range": "Type the first number and how many follow it.", "list": "Paste numbers, one per line.",
+                 "csv": "Upload a spreadsheet saved as CSV."},
+        "rule_type": {"sender": "Stops SMS from one sender name or number.",
+                      "prefix": "Stops SMS to numbers starting with these digits.",
+                      "number": "Stops SMS to one of our numbers.",
+                      "limit": "Stops SMS to a number after this many in an hour. Stops floods.",
+                      "content": "Stops SMS whose text contains these words."},
+        "scope": {"all": "Every SMS on the platform.", "supplier": "Only SMS from one supplier.",
+                  "client": "Only SMS to one client's numbers.", "customer": "Only one outbound customer's messages.",
+                  "group": "Only numbers in one billing group."},
+        "use_for": {"both": "SMS and calls, whatever each number supports.", "sms": "Only SMS are passed to the client.",
+                    "voice": "Only calls are passed to the client."},
+        "charge_on": {"accepted": "Charge as soon as a vendor takes the message.",
+                      "delivered": "Charge only for messages the network confirms as delivered."},
+        "role": {"member": "Sees only the areas you tick.", "client": "Sees only one client account's own data.",
+                 "owner": "Sees and changes everything, including logins.",
+                 "supplier": "They send us SMS over this login.", "client_rx": "They receive SMS from us over this login.",
+                 "wholesale": "An outbound customer sends us messages to route to vendors."},
+        "slot": {"1": "The first set of rates.", "2": "A second set, e.g. for weekly payment terms.",
+                 "3": "A third set."},
+        "ip_type": {"B": "Check calls by the number dialled (our number).", "A": "Check calls by the caller's number."},
+        "method": {"POST": "Sends the SMS in the body of the request. Suits almost everyone.",
+                   "GET": "Sends the SMS in the web address. Only if they ask for it."},
+        "bind_mode": {"trx": "Send and receive on one connection. Most vendors want this.",
+                      "tx_rx": "One connection to send and another to receive. Only if they ask."},
+        "src_ton": {"": "Picks the right type for each sender.", "0": "Type not stated.", "1": "Full international number.",
+                    "2": "Number in national format.", "3": "Network-specific number.", "4": "Subscriber number.",
+                    "5": "A name, e.g. MYBRAND.", "6": "A short code."},
+        "dst_ton": {"": "Picks the right type for each number.", "0": "Type not stated.", "1": "Full international number.",
+                    "2": "Number in national format.", "3": "Network-specific number.", "4": "Subscriber number.",
+                    "5": "A name.", "6": "A short code."},
+        "src_npi": {"": "Picks the right plan for each sender.", "0": "Plan not stated.", "1": "Normal phone numbering (E.164).",
+                    "8": "National numbering.", "9": "Private numbering."},
+    },
+}
+
+# Buttons and button-style links, by their text. Shown as hover text.
+BUTTONS = {
+    "*": {
+        "Save": "Save your changes.", "Cancel": "Go back without saving.", "Log out": "Sign out of the portal.",
+        "Menu": "Open the menu.", "Password and two-factor": "Change your password or turn on authenticator codes.",
+        "Search": "Apply the filters.", "Filter": "Apply the filters.", "Show": "Apply the choices.",
+        "Clear": "Remove all filters.", "Next": "Next page.", "Previous": "Previous page.", "Prev": "Previous page.",
+        "Export CSV": "Download these rows as a spreadsheet (CSV).", "Export N to CSV": "Download every matching row as a spreadsheet (CSV).",
+        "CSV": "Download this month as a spreadsheet (CSV).", "View / print": "Open the document to read, print or save as PDF.",
+        "Print / save as PDF": "Print it, or choose Save as PDF in the print window.",
+        "Email now": "Email this month's document to the account's billing email now.",
+        "Columns": "Choose which columns the table shows.", "Live ticker": "Watch SMS arrive in real time.",
+        "Pause": "Stop updating so you can read. Press again to resume.", "Resume": "Start updating again.",
+        "Add": "Add another one.", "Add one": "Add another one.", "Remove": "Remove this.", "Delete": "Delete for good.",
+        "Edit": "Change this.", "Edit account": "Change this company's details.", "Import": "Load the chosen CSV file.",
+        "New supplier": "Add a company that sends traffic to your numbers.", "New client": "Add a company you pass traffic on to.",
+        "New billing group": "Add a supplier range with its country and rates.", "Billing group": "Add a range from this supplier.",
+        "Create a billing group": "Add a range from this supplier.", "Save billing group": "Save the range and its rates.",
+        "Add another rate": "Add one more rate line.", "Add more payment terms or time-of-day rates": "Set extra rates, e.g. for weekly terms or weekends.",
+        "Add numbers": "Put numbers into a billing group.", "Allocate numbers": "Give numbers to a client.",
+        "Allocated numbers": "See the numbers this client has.", "Allocate a quantity": "Give a client a number of free numbers without ticking them.",
+        "Allocate": "Give the numbers to the client.", "Allocate to client": "Give the ticked numbers to a client.",
+        "Unallocate": "Take the ticked numbers back from their client.", "Move group": "Move the ticked numbers to another billing group.",
+        "Block": "Keep recording traffic but stop passing it on or paying for it.", "Unblock": "Start passing traffic on again.",
+        "SMS records": "See this account's SMS.", "Add rule": "Save this blocking rule.",
+        "Add plan": "Create the route plan.", "New plan": "Create a new route plan.", "Add vendor": "Add this vendor to the plan.",
+        "Messages": "See outbound messages.", "Messages sent": "See this customer's messages.",
+        "Messages carried": "See messages this vendor carried.", "Vendor quality": "See how well each vendor delivers.",
+        "From an account": "Make an existing account an outbound customer or vendor.",
+        "Make vendor": "Let this account carry outbound messages for you.",
+        "Make wholesale customer": "Let this account send messages through you.",
+        "Add to balance": "Add credit to the balance. A minus amount takes it off.",
+        "Create an HTTP key": "Make a key so they can send messages over the web.",
+        "New login": "Invite someone to sign in.", "Create and send invite": "Create the login and email them a link to set a password.",
+        "Disable": "Stop this person signing in. Nothing is deleted.", "Enable": "Let this person sign in again.",
+        "Resend invite": "Email the set-password link again.", "Reset two-factor": "Turn off their authenticator so they can set it up again.",
+        "Change password": "Save your new password.", "Turn on two-factor": "Ask for an authenticator code at every sign-in.",
+        "Turn off two-factor": "Stop asking for an authenticator code.",
+        "Last N days ▾": "Pick the period the figures cover.", "New ▾": "Add a new supplier, client or range.",
+        "Resend": "Try passing this SMS to the client again.", "Hide": "Hide this card.", "Show setup": "Show the setup checklist again.",
+        "New portal": "Create a portal for a new business.", "Create portal": "Create the portal and invite its owner.",
+        "Sign in": "Sign in with your email and password.", "Verify": "Check the code.",
+        "Send reset link": "Email a link to choose a new password.", "Send link": "Email a link to choose a new password.",
+        "Yes, move N": "Move them now.", "Yes, unallocate N": "Take them back from the client now.",
+        "Yes, delete N": "Delete them now. Numbers with history are kept.", "Yes, block N": "Block them now.",
+        "Yes, unblock N": "Unblock them now.",
+        "Allocate N numbers": "Give the ticked numbers to the client at this rate.",
+        "Create portal and invite owner": "Create an empty portal and email its owner a link to set a password.",
+        "Add owner and send invite": "Add another owner login and email them a link to set a password.", "Set password": "Save your password.",
+    },
+}
+
+
+def _build():
+    global TERMS_F, CLIENT_TERMS_F, CONTROLS_F, CLIENT_CONTROLS_F, BUTTONS_F
+    TERMS_F, CLIENT_TERMS_F = _fold(TERMS), _fold(CLIENT_TERMS)
+    CONTROLS_F, CLIENT_CONTROLS_F = _fold(CONTROLS), _fold(CLIENT_CONTROLS)
+    BUTTONS_F = {p: {norm_button(k).casefold(): v for k, v in d.items()} for p, d in BUTTONS.items()}
+
+
+_build()
+
+
+# SMPP number types and plans, by the code a message carries.
+TON = {0: "Unknown", 1: "International", 2: "National", 3: "Network specific", 4: "Subscriber",
+       5: "Name (letters)", 6: "Short code", 7: "Abbreviated"}
+NPI = {0: "Unknown", 1: "Phone (E.164)", 3: "Data", 4: "Telex", 6: "Land mobile", 8: "National",
+       9: "Private", 10: "ERMES", 14: "Internet (IP)", 18: "WAP client ID"}
+
+# Why a call ended: the code FreeSWITCH reports -> (name shown, what it means).
+HANGUP = {
+    "NORMAL_CLEARING": ("Ended normally", "Answered, then one side hung up."),
+    "USER_BUSY": ("Busy", "The person called was on another call."),
+    "NO_ANSWER": ("No answer", "It rang but nobody picked up."),
+    "NO_USER_RESPONSE": ("No response", "The phone didn't respond in time."),
+    "CALL_REJECTED": ("Rejected", "The person called, or their network, refused the call."),
+    "ORIGINATOR_CANCEL": ("Caller hung up", "The caller gave up before it was answered."),
+    "UNALLOCATED_NUMBER": ("Number doesn't exist", "The number called isn't in service."),
+    "NO_ROUTE_DESTINATION": ("No route", "We had nowhere to send the call."),
+    "NORMAL_TEMPORARY_FAILURE": ("Temporary failure", "A network problem along the way. Usually worth retrying."),
+    "NETWORK_OUT_OF_ORDER": ("Network down", "A network along the way isn't working."),
+    "RECOVERY_ON_TIMER_EXPIRE": ("Timed out", "The other side stopped responding."),
+    "INCOMPATIBLE_DESTINATION": ("Incompatible", "The two sides couldn't agree on how to carry the call."),
+    "MEDIA_TIMEOUT": ("Audio stopped", "No audio arrived for too long, so the call was dropped."),
+    "DESTINATION_OUT_OF_ORDER": ("Phone unreachable", "The phone or line called isn't reachable."),
+    "SUBSCRIBER_ABSENT": ("Phone off", "The phone is switched off or out of coverage."),
+    "NORMAL_UNSPECIFIED": ("Ended", "Ended without a specific reason."),
+}
+
+
+def ui_payload():
+    """Everything static/js/guide.js needs, as one cacheable script (served at /help.js)."""
+    import hashlib
+    import json
+    data = {"terms": TERMS_F, "clientTerms": CLIENT_TERMS_F, "controls": CONTROLS_F,
+            "clientControls": CLIENT_CONTROLS_F, "options": OPTIONS, "buttons": BUTTONS_F}
+    body = "window.HELP=" + json.dumps(data, separators=(",", ":"), ensure_ascii=False) + ";"
+    return body, hashlib.sha1(body.encode()).hexdigest()[:10]
