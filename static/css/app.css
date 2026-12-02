@@ -360,3 +360,26 @@ fieldset.fs legend{font-size:11px;text-transform:uppercase;letter-spacing:.06em;
 .fold.advanced summary{color:var(--accent);font-size:13.5px;font-weight:600}
 .fold.advanced summary::before{content:"\25B8"}.fold.advanced[open] summary::before{content:"\25BE"}
 .fold.advanced[open]{display:flex;flex-direction:column;gap:14px}.fold.advanced[open] summary{margin-bottom:0}
+
+/* Account page: boxed tabs, and section cards with a tinted header per direction */
+:root{--in:var(--accent);--in-soft:var(--accent-soft);--out:#5b5bd6;--out-soft:#ececfd;--set:#8a6d1f;--set-soft:#f8f1dc}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--out:#8f8ff0;--out-soft:#22224a;--set:#d4b25a;--set-soft:#2e2712}}
+.tabs{display:inline-flex;gap:4px;border:1px solid var(--line);background:var(--surface-2);padding:4px;border-radius:10px;max-width:100%}
+.tabs a{border:0;margin:0;border-radius:7px;padding:8px 14px;font-weight:500}
+.tabs a:hover{background:var(--surface);color:var(--fg)}
+.tabs a::after{display:none}
+.tabs a.on{background:var(--surface);color:var(--accent);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 1px var(--line)}
+.acc-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+@media (max-width:900px){.acc-panels{grid-template-columns:1fr}}
+.dcard{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.dhead{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.dhead h2{margin:0;font-size:14.5px}
+.dhead .dsub{font-size:12.5px;color:var(--muted)}
+.dhead .btn{margin-left:auto}
+.dcard.in .dhead{background:var(--in-soft);border-bottom-color:color-mix(in srgb,var(--in) 25%,var(--line))}
+.dcard.out .dhead{background:var(--out-soft);border-bottom-color:color-mix(in srgb,var(--out) 25%,var(--line))}
+.dcard.set .dhead{background:var(--set-soft)}
+.dcard .tablewrap{border:0;border-radius:0}
+.dchip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:6px;white-space:nowrap;color:#fff}
+.dchip.in{background:var(--in);color:var(--accent-fg)}.dchip.out{background:var(--out)}.dchip.set{background:var(--set)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dchip.out,:root:not([data-theme="light"]) .dchip.set{color:#111}}

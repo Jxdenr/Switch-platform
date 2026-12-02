@@ -103,6 +103,18 @@ PANELS = {
                              "currency"], "Bank account", "details"),
 }
 SECRET_FIELDS = {"password"}
+# How each panel looks on the account page: short title, one-line note, direction.
+# "in" = they connect to us, "out" = we connect to them, "set" = a setting, "" = plain.
+PANEL_LOOK = {
+    "smpp-user": ("SMPP user", "They bind to our server", "in"),
+    "http-user": ("HTTP user", "They send us SMS over HTTP", "in"),
+    "smsc": ("SMSC", "We bind to their server", "out"),
+    "http-endpoint": ("HTTP endpoint", "We push SMS to the client's URL", "out"),
+    "prefix": ("Supplier prefix", "", "set"),
+    "notification": ("Notification URL", "", "set"),
+    "origination-ip": ("Origination IP", "Calls come to us from here", "in"),
+    "termination-ip": ("Termination IP", "We send calls to here", "out"),
+}
 
 
 def panel_form(kind):
@@ -162,7 +174,9 @@ def account_detail(request, pk):
     for kind, (model, fields, label, group) in PANELS.items():
         rows = model.objects.filter(account=acc)
         cols = [f for f in fields if f not in SECRET_FIELDS][:5]
+        title, sub, direction = PANEL_LOOK.get(kind, (label, "", ""))
         panels.append({"kind": kind, "label": label, "group": group, "rows": rows,
+                       "title": title, "sub": sub, "dir": direction,
                        "cols": [model._meta.get_field(c).verbose_name for c in cols], "fields": cols})
     from inventory.models import Allocation, BillingGroup
     ctx = {"acc": acc, "tab": tab, "panels": panels, "nav": acc.nav_key,
