@@ -18,7 +18,35 @@ from . import models as m
 from . import statements as st
 
 
-class AccountForm(forms.ModelForm):
+class FoldMixin:
+    """Forms list rarely needed fields in `advanced_fields`; partials/form.html folds them under "More options"."""
+    advanced_fields = []
+
+    def advanced_bound(self):
+        return [b for b in self.visible_fields() if b.name in self.advanced_fields]
+
+    def basic_bound(self):
+        return [b for b in self.visible_fields() if b.name not in self.advanced_fields]
+
+    def advanced_open(self):
+        """Unfold when an advanced field has an error or a non-default value, so nothing is hidden by surprise."""
+        return any(b.errors or self._changed_from_default(b) for b in self.advanced_bound())
+
+    def _changed_from_default(self, b):
+        try:
+            value = b.field.clean(b.value())
+        except forms.ValidationError:
+            return True
+        try:
+            default = self._meta.model._meta.get_field(b.name).get_default()
+        except Exception:
+            default = None
+        if hasattr(value, "pk"):
+            value = value.pk
+        return value not in (None, "") and value != default and not (value is False and default in (None, ""))
+
+
+class AccountForm(FoldMixin, forms.ModelForm):
     class Meta:
         model = m.Account
         fields = ["title", "is_supplier", "is_client", "currency", "payment_terms", "account_manager",
@@ -55,16 +83,6 @@ class AccountForm(forms.ModelForm):
         f.empty_label = "None"
         f.help_text = "Optional. The team member who looks after this account."
 
-    def advanced_bound(self):
-        return [b for b in self.visible_fields() if b.name in self.advanced_fields]
-
-    def basic_bound(self):
-        return [b for b in self.visible_fields() if b.name not in self.advanced_fields]
-
-    def advanced_open(self):
-        """Unfold when an advanced field already has a value or an error, so nothing is hidden by surprise."""
-        return any(b.errors or b.value() for b in self.advanced_bound())
-
 
 def portal_team():
     """Active owner and team logins of the current portal (client logins excluded)."""
@@ -76,12 +94,11 @@ def portal_team():
 
 # Every panel on the account page. kind -> (model, fields, singular label, group)
 PANELS = {
-    "smpp-user": (m.SmppUser, ["title", "role", "username", "password", "ip", "system_type", "dlr_wait_time",
-                               "enabled"], "SMPP user (binds to us)", "sms"),
+    "smpp-user": (m.SmppUser, ["title", "role", "username", "password", "ip", "system_type", "enabled"], "SMPP user (binds to us)", "sms"),
     "http-user": (m.HttpUser, ["title", "api_key", "ip", "enabled"], "HTTP user (supplier sends SMS to us over HTTP)",
                   "sms"),
-    "smsc": (m.Smsc, ["title", "ip", "port", "username", "password", "system_type", "src_ton", "dst_ton",
-                      "transceiver", "routing_attrs", "enforce_dlr", "enabled"], "SMSC (we bind to supplier)", "sms"),
+    "smsc": (m.Smsc, ["title", "ip", "port", "username", "password", "system_type", "transceiver",
+                      "src_ton", "dst_ton", "enabled"], "SMSC (we bind to supplier)", "sms"),
     "http-endpoint": (m.HttpEndpoint, ["title", "url", "method", "to_param", "from_param", "message_param",
                                        "uuid_param", "enabled"], "HTTP endpoint (we push SMS to client)", "sms"),
     "wholesale-key": (WKey, ["title", "key", "ip", "dlr_url", "tps", "test_mode", "test_delivered_pct",
@@ -117,10 +134,123 @@ PANEL_LOOK = {
 }
 
 
+# SMPP number formats, in words. Blank ("Automatic") leaves the choice to the system.
+TON_CHOICES = [("", "Automatic (recommended)"), (0, "Unknown (0)"), (1, "International, e.g. 447700900123 (1)"),
+               (2, "National, e.g. 07700900123 (2)"), (3, "Network specific (3)"), (4, "Subscriber number (4)"),
+               (5, "Sender name, e.g. MYBRAND (5)"), (6, "Short code (6)")]
+NPI_CHOICES = [("", "Automatic (recommended)"), (0, "Unknown (0)"), (1, "Phone number, E.164 (1)"),
+               (8, "National (8)"), (9, "Private (9)")]
+
+# Plain-English labels and one-line help for the connection forms, plus the fields folded under "More options".
+_IP = "Only accept connections from these IP addresses, comma separated. Leave blank to allow any."
+_SYSTYPE = "Leave blank unless they gave you one. Some servers ask for a short code here, e.g. \"SMPP\"."
+PANEL_TEXT = {
+    "smpp-user": {
+        "labels": {"title": "Name", "role": "What this login is for", "username": "Username (System ID)",
+                   "ip": "Allowed IP addresses", "system_type": "System type",
+                   "enabled": "Enabled"},
+        "help": {"title": "Your own label, e.g. \"Acme main bind\".",
+                 "role": "Whether they send us messages, receive messages from us, or both via wholesale.",
+                 "username": "The username they log in to our SMPP server with. Max 16 characters.",
+                 "password": "The password they log in with. SMPP allows 9 characters at most.",
+                 "ip": _IP, "system_type": _SYSTYPE,
+                 "enabled": "Untick to block this login without deleting it."},
+        "advanced": ["ip", "system_type"],
+    },
+    "http-user": {
+        "labels": {"title": "Name", "api_key": "API key", "ip": "Allowed IP addresses"},
+        "help": {"title": "Your own label, e.g. \"Acme HTTP\".",
+                 "api_key": "Made for you. Give it to the supplier: they send it with every message.",
+                 "ip": _IP, "enabled": "Untick to block this key without deleting it."},
+        "advanced": ["ip"],
+    },
+    "smsc": {
+        "labels": {"title": "Name", "ip": "Their server address", "port": "Port",
+                   "username": "Username (System ID)", "system_type": "System type",
+                   "transceiver": "Send and receive on one connection (transceiver)",
+                   "src_ton": "Sender number format (TON)", "dst_ton": "Recipient number format (TON)",
+                   "enabled": "Enabled"},
+        "help": {"title": "Your own label, e.g. \"Acme SMSC\".",
+                 "ip": "The IP address or host name they gave you.",
+                 "port": "Usually 2775. Use the port they gave you.",
+                 "username": "The username they gave you for their server.",
+                 "password": "The password they gave you. SMPP allows 9 characters at most.",
+                 "system_type": _SYSTYPE,
+                 "transceiver": "Leave ticked. Untick only if they say they need a receive-only connection.",
+                 "src_ton": "How the sender is written. Leave on Automatic unless they ask for a value.",
+                 "dst_ton": "How the recipient's number is written. Leave on Automatic unless they ask for a value.",
+                 "enabled": "Untick to disconnect from them without deleting the settings."},
+        "advanced": ["src_ton", "dst_ton"],
+        "ton": ["src_ton", "dst_ton"],
+    },
+    "http-endpoint": {
+        "labels": {"title": "Name", "url": "Their web address (URL)", "method": "Send as",
+                   "to_param": "Name for the recipient", "from_param": "Name for the sender",
+                   "message_param": "Name for the message text", "uuid_param": "Name for the message ID"},
+        "help": {"title": "Your own label, e.g. \"Acme webhook\".",
+                 "url": "Where we deliver each message, e.g. https://example.com/sms.",
+                 "method": "POST suits almost everyone. Use GET only if they ask.",
+                 "to_param": "Only change if their system expects a different name. Default: to.",
+                 "from_param": "Only change if their system expects a different name. Default: from.",
+                 "message_param": "Only change if their system expects a different name. Default: message.",
+                 "uuid_param": "Only change if their system expects a different name. Default: uuid.",
+                 "enabled": "Untick to stop sending to them without deleting the settings."},
+        "advanced": ["method", "to_param", "from_param", "message_param", "uuid_param"],
+    },
+    "wholesale-key": {
+        "labels": {"title": "Name", "key": "API key", "ip": "Allowed IP addresses",
+                   "dlr_url": "Delivery receipt URL"},
+        "help": {"title": "Your own label, e.g. \"Acme HTTP\".",
+                 "key": "Made for you. Give it to the customer: they send it with every message.",
+                 "ip": _IP,
+                 "dlr_url": "Optional. Where we send delivery receipts. Leave blank if they don't want them.",
+                 "tps": "The most messages per second they may send. Extra messages are refused.",
+                 "test_mode": "Tick for a test login: nothing is sent to any network.",
+                 "test_delivered_pct": "Test logins only: the share of simulated receipts that say delivered.",
+                 "test_price": "Test logins only: what each test message costs them. 0 = free.",
+                 "enabled": "Untick to block this key without deleting it."},
+        "advanced": ["ip", "test_mode", "test_delivered_pct", "test_price"],
+    },
+    "vendor-bind": {
+        "labels": {"title": "Name", "host": "Their server address", "port": "Port",
+                   "username": "Username (System ID)", "system_type": "System type",
+                   "bind_mode": "Connection type", "window": "Messages in flight",
+                   "src_ton": "Sender number format (TON)", "src_npi": "Sender numbering plan (NPI)",
+                   "enabled": "Enabled"},
+        "help": {"title": "Your own label, e.g. \"Vendor A UK\".",
+                 "host": "The IP address or host name they gave you.",
+                 "port": "Usually 2775. Use the port they gave you.",
+                 "username": "The username they gave you for their server.",
+                 "password": "The password they gave you. SMPP allows 9 characters at most.",
+                 "system_type": _SYSTYPE,
+                 "bind_mode": "Leave on one connection unless they ask for two.",
+                 "tps": "The most messages per second they allow. Use the figure in their offer.",
+                 "window": "How many messages we send before waiting for replies. 10 suits most vendors.",
+                 "src_ton": "How the sender is written. Automatic picks it from each sender. Change only if asked.",
+                 "src_npi": "Goes with the sender format. Leave on Automatic unless they ask for a value.",
+                 "enabled": "Untick to stop sending to them without deleting the settings."},
+        "advanced": ["window", "src_ton", "src_npi"],
+        "ton": ["src_ton"], "npi": ["src_npi"],
+    },
+}
+
+
+def _number_choice(choices, label, help_text):
+    return forms.TypedChoiceField(choices=choices, coerce=int, empty_value=None, required=False,
+                                  label=label, help_text=help_text)
+
+
 def panel_form(kind):
     model, fields, _, _ = PANELS[kind]
+    text = PANEL_TEXT.get(kind, {})
     widgets = {f: forms.PasswordInput(render_value=True) for f in fields if f in SECRET_FIELDS}
-    return forms.modelform_factory(model, fields=fields, widgets=widgets)
+    labels, helps = text.get("labels", {}), text.get("help", {})
+    base = forms.modelform_factory(model, fields=fields, widgets=widgets, labels=labels, help_texts=helps)
+    attrs = {"advanced_fields": [f for f in text.get("advanced", []) if f in fields]}
+    for names, choices in ((text.get("ton", []), TON_CHOICES), (text.get("npi", []), NPI_CHOICES)):
+        for f in names:
+            attrs[f] = _number_choice(choices, labels.get(f), helps.get(f))
+    return type(f"{model.__name__}PanelForm", (FoldMixin, base), attrs)
 
 
 @require("customers")
