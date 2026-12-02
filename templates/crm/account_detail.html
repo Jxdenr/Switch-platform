@@ -2,7 +2,7 @@
 {% block title %}{{ acc }}{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ acc.list_url }}">{{ acc.list_label }}</a> / {{ acc }}</div>
-<div class="pagehead"><div><h1>{{ acc }}</h1><div class="sub">{{ acc.kind }}{% if acc.currency %} · {{ acc.currency }}{% endif %}{% if acc.payment_terms %} · terms {{ acc.payment_terms }}{% endif %}{% if acc.account_manager %} · managed by {{ acc.account_manager }}{% endif %}</div></div>
+<div class="pagehead"><div><h1>{{ acc }}</h1><div class="sub">{{ acc.kind }}{% if acc.currency %} · {{ acc.currency }}{% endif %}{% if acc.payment_terms %} · terms {{ acc.payment_terms }}{% endif %}{% if show_manager %} · managed by {{ acc.account_manager }}{% endif %}</div></div>
 <div class="actions">{% if acc.is_supplier %}<a class="btn" href="/billing-groups/new/?supplier={{ acc.pk }}">+ Billing group</a>{% endif %}
 {% if acc.is_client %}<a class="btn" href="/numbers/?client={{ acc.pk }}">Allocated numbers</a>{% endif %}
 <a class="btn" href="/sms/records/?{% if acc.is_client %}client{% else %}supplier{% endif %}={{ acc.pk }}">SMS records</a>

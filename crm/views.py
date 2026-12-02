@@ -22,18 +22,56 @@ class AccountForm(forms.ModelForm):
     class Meta:
         model = m.Account
         fields = ["title", "is_supplier", "is_client", "currency", "payment_terms", "account_manager",
-                  "billing_email", "auto_statements", "tags", "process_insights", "active", "notes"]
+                  "billing_email", "auto_statements", "tags", "active", "notes"]
         labels = {"is_supplier": "Supplier", "is_client": "Client", "account_manager": "Account manager",
                   "auto_statements": "Email monthly statement / invoice automatically"}
+        help_texts = {
+            "title": "The company name, as it appears on invoices and statements.",
+            "is_supplier": "Tick if they send us traffic on numbers they own, and we invoice them for it.",
+            "is_client": "Tick if we pass traffic on to them and pay them for it. An account can be both.",
+            "currency": "The currency their rates, invoices and statements are in.",
+            "payment_terms": "How often we bill and how long they have to pay, e.g. 30/45 means billed "
+                             "every 30 days, due 45 days later.",
+            "tags": "Optional labels for your own use, e.g. \"UK, priority\". Shown in the list and searchable.",
+            "active": "Untick to pause the account: monthly statements stop and its outbound SMS is refused. "
+                      "Nothing is deleted.",
+            "notes": "Private notes for your team. Customers never see these.",
+        }
         widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+
+    # Shown folded away under "More options" so the everyday form stays short.
+    advanced_fields = ["account_manager", "tags"]
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        from django.contrib.auth import get_user_model
-        from core.tenancy import current_id
-        # Only this portal's own team can manage an account.
-        self.fields["account_manager"].queryset = get_user_model().objects.filter(
-            profile__tenant_id=current_id(), profile__role__in=["owner", "member"], is_active=True)
+        team = portal_team()
+        if team.count() <= 1:
+            # A one-person portal has nobody to hand an account to, so the question is pointless.
+            del self.fields["account_manager"]
+            return
+        f = self.fields["account_manager"]
+        f.queryset = team  # only this portal's own team can manage an account
+        f.required = False
+        f.empty_label = "None"
+        f.help_text = "Optional. The team member who looks after this account."
+
+    def advanced_bound(self):
+        return [b for b in self.visible_fields() if b.name in self.advanced_fields]
+
+    def basic_bound(self):
+        return [b for b in self.visible_fields() if b.name not in self.advanced_fields]
+
+    def advanced_open(self):
+        """Unfold when an advanced field already has a value or an error, so nothing is hidden by surprise."""
+        return any(b.errors or b.value() for b in self.advanced_bound())
+
+
+def portal_team():
+    """Active owner and team logins of the current portal (client logins excluded)."""
+    from django.contrib.auth import get_user_model
+    from core.tenancy import current_id
+    return get_user_model().objects.filter(
+        profile__tenant_id=current_id(), profile__role__in=["owner", "member"], is_active=True)
 
 
 # Every panel on the account page. kind -> (model, fields, singular label, group)
@@ -131,7 +169,8 @@ def account_detail(request, pk):
            "groups": BillingGroup.objects.filter(supplier=acc).select_related("country", "currency"),
            "allocations": Allocation.objects.filter(client=acc, ends_at__isnull=True)
                           .select_related("number__billing_group__country")[:200],
-           "users": acc.profile_set.select_related("user")}
+           "users": acc.profile_set.select_related("user"),
+           "show_manager": acc.account_manager_id and portal_team().count() > 1}
     from core.access import can
     if tab == "statement" and not can(request.user, "money"):
         raise PermissionDenied

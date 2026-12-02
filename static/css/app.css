@@ -357,3 +357,6 @@ tr.subrow td{background:var(--warn-bg);padding-top:6px;padding-bottom:8px;white-
 fieldset.fs{border:0;border-top:1px solid var(--line);margin:4px 0 0;padding:12px 0 0;display:flex;flex-direction:column;gap:12px;min-width:0}
 fieldset.fs:first-of-type{border-top:0;padding-top:0}
 fieldset.fs legend{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:0 0 4px}
+.fold.advanced summary{color:var(--accent);font-size:13.5px;font-weight:600}
+.fold.advanced summary::before{content:"\25B8"}.fold.advanced[open] summary::before{content:"\25BE"}
+.fold.advanced[open]{display:flex;flex-direction:column;gap:14px}.fold.advanced[open] summary{margin-bottom:0}
