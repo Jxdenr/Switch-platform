@@ -122,12 +122,18 @@ class PlanForm(forms.ModelForm):
         model = RoutePlan
         fields = ["title", "mode", "min_delivery_pct", "notes"]
         widgets = {"notes": forms.TextInput(attrs={"placeholder": "Optional, e.g. OTP traffic only"})}
+        help_texts = {"title": "A name you'll recognise when giving the plan to a customer, e.g. \"Premium UK\".",
+                      "mode": "How a vendor is picked for each message. The line under it explains the choice.",
+                      "notes": "Optional note for your team."}
 
 
 class EntryForm(forms.ModelForm):
     class Meta:
         model = RouteEntry
         fields = ["country", "network", "vendor", "priority", "share"]
+        help_texts = {"country": "Destination country this vendor is used for. Blank = every country.",
+                      "network": "Optional. Only this network in the country.",
+                      "vendor": "The vendor to send these messages to."}
         widgets = {"priority": forms.NumberInput(attrs={"size": 3, "style": "width:5em"}),
                    "share": forms.NumberInput(attrs={"style": "width:5em", "placeholder": "e.g. 70"})}
 
@@ -224,6 +230,8 @@ class CustomerForm(forms.ModelForm):
         fields = ["enabled", "route_plan", "charge_on", "credit_limit", "low_balance_alert", "daily_limit",
                   "duplicate_minutes", "delivery_alert_pct", "allow_loss", "allowed_senders"]
         widgets = {"charge_on": forms.RadioSelect}
+        help_texts = {"enabled": "Untick to stop this customer sending. Messages are refused until you tick it again.",
+                      "charge_on": "When the customer pays for a message."}
 
 
 CUSTOMER_SECTIONS = [
@@ -242,11 +250,16 @@ class VendorForm(forms.ModelForm):
     class Meta:
         model = Vendor
         fields = ["enabled", "route_type", "notes"]
+        labels = {"route_type": "What they claim"}
+        help_texts = {"enabled": "Untick to stop sending messages to this vendor. Route plans skip them.",
+                      "notes": "Private notes for your team, e.g. contacts or test results."}
 
 
 class TopUpForm(forms.Form):
-    amount = forms.DecimalField(max_digits=14, decimal_places=5, help_text="Negative to take credit off")
-    note = forms.CharField(max_length=200, required=False)
+    amount = forms.DecimalField(max_digits=14, decimal_places=5,
+                                help_text="Money to add, in the customer's currency. A minus amount takes credit off.")
+    note = forms.CharField(max_length=200, required=False,
+                           help_text="Optional, e.g. \"Bank transfer 2 Dec\". Kept with the balance history.")
 
 
 @require("wholesale")
@@ -343,6 +356,10 @@ class SmppSettingsForm(forms.ModelForm):
     class Meta:
         model = SmppTestSettings
         fields = ["tps", "test_mode", "test_delivered_pct", "test_price"]
+        help_texts = {"tps": "The most messages per second they may send. Extra messages are refused.",
+                      "test_mode": "Tick for a test login: nothing is sent to any network.",
+                      "test_delivered_pct": "Test logins only: the share of simulated receipts that say delivered.",
+                      "test_price": "Test logins only: what each test message costs them. 0 = free."}
 
 
 @require("wholesale")

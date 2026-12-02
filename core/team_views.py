@@ -18,8 +18,8 @@ COLOURWAYS = [("harbour", "Harbour (teal)"), ("graphite", "Graphite (amber)"), (
 
 
 class PersonForm(forms.Form):
-    first_name = forms.CharField(max_length=150)
-    last_name = forms.CharField(max_length=150, required=False)
+    first_name = forms.CharField(max_length=150, help_text="Shown in the team list and the invite email.")
+    last_name = forms.CharField(max_length=150, required=False, help_text="Optional.")
     email = forms.EmailField(help_text="They sign in with this. We email them a link to choose their own password.")
 
     def __init__(self, *a, editing=None, **kw):
@@ -41,12 +41,13 @@ class LoginForm(PersonForm):
              (Profile.ROLE_CLIENT, "Client: sees only their own account (client portal)"),
              (Profile.ROLE_OWNER, "Owner: sees and changes everything, including logins")]
     role = forms.ChoiceField(label="Kind of login", choices=KINDS, widget=forms.RadioSelect,
-                             initial=Profile.ROLE_MEMBER)
+                             initial=Profile.ROLE_MEMBER, help_text="Decides what they can see and change.")
     sections = forms.MultipleChoiceField(
         label="Areas they can see", required=False, widget=forms.CheckboxSelectMultiple,
         choices=[(k, f"{lbl}: {desc}") for k, lbl, desc in SECTIONS],
         help_text="Team members only. The dashboard is always visible; money figures on it need Money.")
-    can_edit = forms.BooleanField(label="Can make changes (otherwise view only)", required=False)
+    can_edit = forms.BooleanField(label="Can make changes (otherwise view only)", required=False,
+                                  help_text="Team members only. Untick and they can look but not change anything.")
     account = forms.ModelChoiceField(label="Client account", queryset=None, required=False,
                                      help_text="Client logins only: the account whose data they see.")
 
@@ -168,10 +169,28 @@ class PortalSettingsForm(forms.ModelForm):
         fields = ["name", "company_name", "company_details", "billing_email", "default_currency", "colourway"]
         labels = {"name": "Portal name", "company_name": "Company legal name",
                   "company_details": "Company details for statements and invoices",
-                  "billing_email": "Billing reply-to email", "colourway": "Colour scheme"}
+                  "billing_email": "Billing reply-to email", "colourway": "Colour scheme",
+                  "default_currency": "Default currency"}
+        help_texts = {"name": "What the portal is called at the top of every page.",
+                      "company_name": "Your registered company name, printed on statements and invoices.",
+                      "company_details": "Printed at the top of statements and invoices.",
+                      "billing_email": "Replies to statement and invoice emails go here.",
+                      "default_currency": "Used where an account has no currency of its own.",
+                      "colourway": "The portal's colours. Each person can change their own view."}
         widgets = {"company_details": forms.Textarea(attrs={"rows": 6, "placeholder": (
             "Address\nCompany number, VAT number\nBank: name, account name, sort code, account number, IBAN, SWIFT")}),
             "colourway": forms.Select(choices=COLOURWAYS)}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        # A named list instead of typing a 3-letter code.
+        from core.models import Currency
+        current = self.initial.get("default_currency")
+        choices = [(c.code, f"{c.code}: {c.name}") for c in Currency.objects.all()]
+        if current and current not in {c for c, _ in choices}:
+            choices.insert(0, (current, current))
+        f = self.fields["default_currency"]
+        self.fields["default_currency"] = forms.ChoiceField(choices=choices, label=f.label, help_text=f.help_text)
 
 
 @owner_required
@@ -189,7 +208,8 @@ def portal_settings(request):
 
 class NewPortalForm(PersonForm):
     portal = forms.CharField(label="Portal name", max_length=120, help_text="Usually the customer's company name.")
-    colourway = forms.ChoiceField(label="Colour scheme", choices=COLOURWAYS)
+    colourway = forms.ChoiceField(label="Colour scheme", choices=COLOURWAYS,
+                                  help_text="The portal's colours. Each person can change their own view.")
 
     field_order = ["portal", "colourway", "first_name", "last_name", "email"]
 

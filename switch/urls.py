@@ -19,6 +19,7 @@ urlpatterns = [
     path("", core.dashboard, name="dashboard"),
     path("ui/", core.set_ui, name="set_ui"),
     path("health/", core.health, name="health"),
+    path("help.js", core.help_js, name="help_js"),
     # Sign in and security
     path("login/", auth.login_view, name="login"),
     path("login/code/", auth.login_code, name="login_code"),

@@ -331,7 +331,7 @@ td.rowacts{padding-left:4px}
 .ph-next{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.ph-next b{font-size:12px;color:var(--muted);margin-right:4px}
 .tip{display:inline-grid;place-items:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font:600 9.5px/1 var(--font-ui);font-style:italic;color:var(--muted);cursor:help;margin-left:4px;vertical-align:1px;text-transform:none;letter-spacing:0;opacity:.8}
 .tip:hover,.tip:focus-visible{color:var(--accent);opacity:1}
-.tipbox{position:fixed;z-index:100;max-width:300px;padding:8px 10px;border-radius:7px;background:var(--fg);color:var(--bg);font-size:12.5px;line-height:1.4;font-weight:400;text-transform:none;letter-spacing:0;box-shadow:0 8px 24px rgba(0,0,0,.18);pointer-events:none}
+.tipbox{white-space:pre-line;position:fixed;z-index:100;max-width:300px;padding:8px 10px;border-radius:7px;background:var(--fg);color:var(--bg);font-size:12.5px;line-height:1.4;font-weight:400;text-transform:none;letter-spacing:0;box-shadow:0 8px 24px rgba(0,0,0,.18);pointer-events:none}
 .emptystate{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0}
 .emptystate b{color:var(--fg);font-size:14px}.emptystate span{max-width:460px}
 .emptystate .btn{margin-top:6px}
@@ -384,3 +384,5 @@ fieldset.fs legend{font-size:11px;text-transform:uppercase;letter-spacing:.06em;
 .dchip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:6px;white-space:nowrap;color:#fff}
 .dchip.in{background:var(--in);color:var(--accent-fg)}.dchip.out{background:var(--out)}.dchip.set{background:var(--set)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dchip.out,:root:not([data-theme="light"]) .dchip.set{color:#111}}
+.tiplabel{white-space:nowrap}
+.kpi span.tip{font-size:9.5px;letter-spacing:0}

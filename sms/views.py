@@ -23,9 +23,10 @@ from .models import BlockRule, Message
 COLUMNS = [  # key, label, default on
     ("received_at", "Date", True), ("supplier", "Supplier", True), ("client", "Client", True),
     ("source", "Source", True), ("destination", "Destination", True),
-    ("registered_delivery", "Registered delivery", False), ("status", "Status", True),
-    ("dest_ton", "Dest TON", False), ("source_ton", "Source TON", False), ("dest_npi", "Dest NPI", False),
-    ("source_npi", "Source NPI", False), ("billing_group", "Billing group", False),
+    ("registered_delivery", "Receipt asked for", False), ("status", "Status", True),
+    ("dest_ton", "Recipient number type", False), ("source_ton", "Sender number type", False),
+    ("dest_npi", "Recipient number plan", False), ("source_npi", "Sender number plan", False),
+    ("billing_group", "Billing group", False),
     ("rate_in", "Rate in", False), ("rate_out", "Rate out", False), ("body", "Message", True),
 ]
 
@@ -160,16 +161,29 @@ def resend(request, pk):
 
 
 class BlockRuleForm(forms.ModelForm):
-    supplier = forms.ModelChoiceField(Account.objects.filter(is_supplier=True), required=False, empty_label="Choose supplier")
-    client = forms.ModelChoiceField(Account.objects.filter(is_client=True), required=False, empty_label="Choose client")
+    supplier = forms.ModelChoiceField(Account.objects.filter(is_supplier=True), required=False, empty_label="Choose supplier",
+                                      help_text="Everything this supplier sends us.")
+    client = forms.ModelChoiceField(Account.objects.filter(is_client=True), required=False, empty_label="Choose client",
+                                    help_text="Everything going to this client (all their numbers).")
     customer = forms.ModelChoiceField(Account.objects.filter(wholesale_customer__isnull=False), required=False,
-                                      empty_label="Choose wholesale customer")
+                                      empty_label="Choose wholesale customer",
+                                      help_text="Everything this customer sends us to route to vendors.")
 
     class Meta:
         model = BlockRule
         fields = ["scope", "supplier", "client", "customer", "billing_group", "rule_type", "value", "reason"]
         widgets = {"scope": forms.RadioSelect}
         labels = {"rule_type": "Rule", "reason": "Reason (optional)"}
+        help_texts = {
+            "scope": "Whose SMS the rule covers.",
+            "supplier": "Everything this supplier sends us.",
+            "client": "Everything going to this client (all their numbers).",
+            "customer": "Everything this customer sends us to route to vendors.",
+            "billing_group": "Every number in this range, whichever client has it.",
+            "rule_type": "What to stop. The line under it says what the choice does.",
+            "value": "The sender, number, prefix, words or hourly limit the rule checks for.",
+            "reason": "A note for your team, e.g. \"Spam complaints from Acme\". Shown in the rule list.",
+        }
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)

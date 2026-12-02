@@ -28,6 +28,8 @@
   {% elif k == "body" %}<td class="wrap muted">{{ m.body|truncatechars:120 }}</td>
   {% elif k == "destination" %}<td class="mono">{{ m.destination|e164 }}</td>
   {% elif k == "registered_delivery" %}<td>{% if m.registered_delivery %}Yes{% else %}No{% endif %}</td>
+  {% elif k == "dest_ton" or k == "source_ton" %}<td>{{ m|attr:k|ton }}</td>
+  {% elif k == "dest_npi" or k == "source_npi" %}<td>{{ m|attr:k|npi }}</td>
   {% else %}<td>{{ m|attr:k }}</td>{% endif %}
 {% endif %}{% endfor %}
 {% if not is_client %}<td>{% if m.status == "failed" and m.http_endpoint_id %}<form method="post" action="/sms/{{ m.pk }}/resend/">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><button class="btn sm">Resend</button></form>{% endif %}</td>{% endif %}</tr>

@@ -30,12 +30,16 @@ LOCKED = "Too many attempts. Wait 15 minutes and try again."
 
 class LoginForm(forms.Form):
     username = forms.CharField(label="Email or username", max_length=150,
+                               help_text="The email your invite was sent to.",
                                widget=forms.TextInput(attrs={"autofocus": True, "autocomplete": "username"}))
-    password = forms.CharField(widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))
+    password = forms.CharField(widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+                               help_text="Forgotten it? Use the reset link below.")
 
 
 class CodeForm(forms.Form):
-    code = forms.CharField(label="6-digit code from your authenticator app", max_length=10, widget=forms.TextInput(
+    code = forms.CharField(label="6-digit code from your authenticator app", max_length=10,
+                           help_text="Open the app on your phone (e.g. Google Authenticator) and type the current code.",
+                           widget=forms.TextInput(
         attrs={"autofocus": True, "autocomplete": "one-time-code", "inputmode": "numeric", "pattern": "[0-9 ]*"}))
 
 
@@ -123,7 +127,8 @@ def login_code(request):
 
 
 class ResetForm(PasswordResetForm):
-    email = forms.EmailField(label="Your email", max_length=254)
+    email = forms.EmailField(label="Your email", max_length=254,
+                             help_text="The email you sign in with. We'll send a link to choose a new password.")
 
 
 @login_not_required
@@ -182,6 +187,7 @@ def security_page(request):
         p.save(update_fields=["totp_secret"])
     code_form = CodeForm(request.POST if request.POST.get("action") == "enable" else None)
     pw_form = PasswordChangeForm(request.user, request.POST if request.POST.get("action") == "password" else None)
+    pw_form.fields["old_password"].help_text = "The password you use now, to prove it's you."
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "enable" and code_form.is_valid():

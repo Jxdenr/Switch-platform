@@ -12,6 +12,16 @@ def qs_without(context, *keys):
 
 
 @register.filter
+def cell(obj, name):
+    """A field as people read it: the choice's name rather than its code, Yes/No rather than True/False."""
+    display = getattr(obj, f"get_{name}_display", None)
+    v = display() if callable(display) else getattr(obj, name, "")
+    if isinstance(v, bool):
+        return "Yes" if v else "No"
+    return "" if v is None else v
+
+
+@register.filter
 def attr(obj, name):
     v = getattr(obj, name, "")
     return "" if v is None else v

@@ -21,7 +21,7 @@
 <div class="tablewrap"><table><thead><tr><th>Start</th><th class="num">Duration</th><th class="num">Billable</th><th>Number called</th><th>Caller ID</th>{% if not is_client %}<th>Supplier</th>{% endif %}<th>Client</th><th>Hangup cause</th><th class="num">PDD</th><th class="num">MOS</th>{% if can_money %}{% if not is_client %}<th class="num">Due in</th>{% endif %}<th class="num">{% if is_client %}Earned{% else %}Due out{% endif %}</th>{% endif %}</tr></thead><tbody>
 {% for c in page %}<tr><td>{{ c.start_stamp|date:"Y-m-d H:i:s" }}</td><td class="num">{{ c.duration }}s</td><td class="num">{{ c.billable_seconds }}s</td><td>{{ c.number_called|e164 }}</td><td>{{ c.caller_id }}</td>
 {% if not is_client %}<td>{{ c.supplier|default:"—" }}</td>{% endif %}<td>{{ c.client|default:"—" }}</td>
-<td>{% if c.billsec %}<span class="pill ok">{{ c.hangup_cause|default:"NORMAL_CLEARING" }}</span>{% else %}<span class="pill free">{{ c.hangup_cause|default:"—" }}</span>{% endif %}</td>
+<td>{% if c.billsec %}{% hangup_pill c.hangup_cause|default:"NORMAL_CLEARING" "ok" %}{% elif c.hangup_cause %}{% hangup_pill c.hangup_cause "free" %}{% else %}<span class="pill free">—</span>{% endif %}</td>
 <td class="num">{% if c.pdd_ms %}{{ c.pdd_ms }}ms{% endif %}</td><td class="num">{{ c.mos_in|default:"" }}</td>
 {% if can_money %}{% if not is_client %}<td class="num">{{ c.due_in|money }}</td>{% endif %}<td class="num">{{ c.due_out|money }}</td>{% endif %}</tr>
 {% empty %}{% empty_row 12 "cdrs" %}{% endfor %}

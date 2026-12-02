@@ -44,3 +44,26 @@ def setup_checklist():
         t["total"] = len(t["steps"])
         t["next"] = next((s for s in t["steps"] if not s[1]), None)
     return {"tracks": tracks, "all_done": all(t["done"] == t["total"] for t in tracks)}
+
+
+@register.simple_tag
+def help_js_version():
+    return h.ui_payload()[1]
+
+
+@register.filter
+def ton(code):
+    """SMPP number type code -> its name, e.g. 1 -> "International (1)"."""
+    return f"{h.TON[code]} ({code})" if code in h.TON else ("" if code is None else code)
+
+
+@register.filter
+def npi(code):
+    return f"{h.NPI[code]} ({code})" if code in h.NPI else ("" if code is None else code)
+
+
+@register.simple_tag
+def hangup_pill(code, tone="free"):
+    """A call's end reason in words, with the raw code in its tip."""
+    name, meaning = h.HANGUP.get(code, (code.replace("_", " ").capitalize(), "Code reported by the network."))
+    return format_html('<span class="pill {}" data-tip="{}">{}</span>', tone, f"{meaning} Code: {code}", name)

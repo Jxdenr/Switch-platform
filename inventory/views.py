@@ -16,6 +16,9 @@ from . import services
 from .models import Allocation, BillingGroup, BillingGroupRate, Number
 
 
+_RECORDS_ONLY = " For your records: the switch doesn't act on this yet."
+
+
 class BillingGroupForm(forms.ModelForm):
     class Meta:
         model = BillingGroup
@@ -29,7 +32,28 @@ class BillingGroupForm(forms.ModelForm):
                   "max_duration": "Maximum billed (sec)", "acd": "ACD target (sec)", "asr": "ASR target (%)",
                   "concurrent_limit": "Max concurrent calls", "allow_partial_match": "Allow partial number match",
                   "restrict_overlapping": "Restrict overlapping calls"}
-        help_texts = {"title": "Shown to clients on their monthly statements.", "billing_increment_first": "60 and 60 = per-minute billing; 1 and 1 = per second.", "acd": "", "asr": ""}
+        help_texts = {
+            "supplier": "The company these numbers come from. They pay us for traffic to them.",
+            "title": "Shown to clients on their monthly statements.",
+            "routing_type": "Whether these numbers take SMS, calls or both.",
+            "number_type": "Optional label for the kind of number, e.g. mobile." + _RECORDS_ONLY,
+            "country": "Country of the numbers. Numbers typed in local format get its dialling code.",
+            "network": "Optional. The mobile network, e.g. EE. Shown in lists and filters.",
+            "currency": "The currency the supplier pays us in, and the rates below are in.",
+            "blocked": "Tick to keep recording traffic to these numbers but stop passing it on or paying for it.",
+            "active": "Untick to retire the range. Its numbers and history are kept.",
+            "note": "Private note for your team.",
+            "billing_increment_first": "Seconds billed for the start of a call. 60 and 60 = per-minute billing; 1 and 1 = per second.",
+            "billing_increment_next": "After the first block, calls are billed in blocks of this many seconds.",
+            "min_duration": "Calls shorter than this are billed as this many seconds. 0 = no minimum.",
+            "max_duration": "Calls longer than this are only billed up to it. Blank = no maximum.",
+            "acd": "The average call length the supplier promised, in seconds. Compare it with Voice stats." + _RECORDS_ONLY,
+            "asr": "The share of calls answered that the supplier promised, in %. Compare it with Voice stats."
+                   + _RECORDS_ONLY,
+            "allow_partial_match": "Match calls to these numbers by their first digits too." + _RECORDS_ONLY,
+            "restrict_overlapping": "Refuse a second call to a number that's already on a call." + _RECORDS_ONLY,
+            "concurrent_limit": "Most calls at once across the range. Blank = no limit." + _RECORDS_ONLY,
+        }
 
 
 class RateForm(forms.ModelForm):
@@ -37,6 +61,12 @@ class RateForm(forms.ModelForm):
         model = BillingGroupRate
         fields = ["channel", "slot", "payment_terms", "time_of_day", "rate_in", "rate_out"]
         labels = {"rate_in": "Supplier pays us", "rate_out": "We pay the client"}
+        help_texts = {"channel": "Whether this rate is for SMS or calls.",
+                      "slot": "Up to three rate sets, e.g. one for monthly and one for weekly payment terms.",
+                      "payment_terms": "The supplier's payment terms this rate goes with.",
+                      "time_of_day": "When this rate applies. All day if blank.",
+                      "rate_in": "What the supplier pays us per SMS, or per minute for calls.",
+                      "rate_out": "What we pay the client by default. You can change it when you allocate."}
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
@@ -183,14 +213,21 @@ def group_detail(request, pk):
 
 class AddNumbersForm(forms.Form):
     MODES = [("range", "Range start + quantity"), ("list", "Paste a list"), ("csv", "Upload a CSV file")]
-    billing_group = forms.ModelChoiceField(BillingGroup.objects.select_related("supplier"))
-    mode = forms.ChoiceField(choices=MODES, widget=forms.RadioSelect, initial="range")
-    start = forms.CharField(required=False, label="First number")
-    quantity = forms.IntegerField(required=False, min_value=1, max_value=100000)
+    billing_group = forms.ModelChoiceField(
+        BillingGroup.objects.select_related("supplier"),
+        help_text="The range the numbers belong to. It sets their supplier, country and rates.")
+    mode = forms.ChoiceField(choices=MODES, widget=forms.RadioSelect, initial="range",
+                             help_text="How you'll give us the numbers.")
+    start = forms.CharField(required=False, label="First number",
+                            help_text="The lowest number, e.g. 447700900000.")
+    quantity = forms.IntegerField(required=False, min_value=1, max_value=100000,
+                                  help_text="How many numbers, counting up from the first.")
     numbers = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 6}),
                               help_text="One per line, or comma separated. Spaces and + are ignored.")
     file = forms.FileField(required=False, help_text="The first column that looks like a phone number is used.")
-    other_country = forms.BooleanField(required=False, label="Allow numbers from another country")
+    other_country = forms.BooleanField(required=False, label="Allow numbers from another country",
+                                       help_text="Tick if some numbers really are from a different country "
+                                                 "from the billing group's.")
 
 
 @require("numbers")
@@ -372,14 +409,21 @@ def _channels(value):
 
 
 class AllocateForm(forms.Form):
-    client = forms.ModelChoiceField(Account.objects.filter(is_client=True))
-    use_for = forms.ChoiceField(choices=CHANNEL_CHOICES, initial="both", label="Use for")
-    payment_terms = forms.ModelChoiceField(PaymentTerms.objects.all(), required=False)
-    all_terms = forms.BooleanField(required=False)
+    client = forms.ModelChoiceField(Account.objects.filter(is_client=True),
+                                    help_text="Who gets the numbers. Their traffic is passed on to this client.")
+    use_for = forms.ChoiceField(choices=CHANNEL_CHOICES, initial="both", label="Use for",
+                                help_text="Which traffic the client gets on these numbers.")
+    payment_terms = forms.ModelChoiceField(PaymentTerms.objects.all(), required=False,
+                                           help_text="How often the client is paid, e.g. 30/45 = every 30 days, "
+                                                     "paid 45 days later.")
+    all_terms = forms.BooleanField(required=False, label="Same rate for all payment terms",
+                                   help_text="Tick to use this rate whatever terms the supplier pays on.")
     rate_out = forms.DecimalField(required=False, max_digits=10, decimal_places=5,
                                   help_text="Client payout per SMS (or per minute for voice). Leave blank to use the billing group's default for each channel.")
-    time_of_day = forms.ModelChoiceField(TimeOfDay.objects.all(), required=False)
-    service = forms.CharField(required=False, help_text="Voice only")
+    time_of_day = forms.ModelChoiceField(TimeOfDay.objects.all(), required=False,
+                                         help_text="When this rate applies. Blank = all day.")
+    service = forms.CharField(required=False, help_text="Voice only. A label for the call service, "
+                                                        "shown on call records, e.g. \"Premium\".")
 
 
 def _carry(request):
@@ -474,10 +518,13 @@ def bulk_action(request):
 
 class QuantityForm(forms.Form):
     billing_group = forms.ModelChoiceField(BillingGroup.objects.select_related("supplier"), required=False,
-                                           empty_label="Any billing group")
+                                           empty_label="Any billing group",
+                                           help_text="Take numbers only from this range. Any = from every range.")
     country = forms.ModelChoiceField(Country.objects.filter(billinggroup__isnull=False).distinct(), required=False,
-                                     empty_label="Any country")
+                                     empty_label="Any country",
+                                     help_text="Take numbers only from this country.")
     quantity = forms.IntegerField(min_value=1, max_value=200000, label="How many numbers",
+                                  help_text="We take this many free numbers, in order, so there's no need to tick them.",
                                   widget=forms.NumberInput(attrs={"placeholder": "e.g. 5000"}))
 
 
