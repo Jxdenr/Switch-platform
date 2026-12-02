@@ -23,7 +23,7 @@ class ConnectionFormTests(PortalMixin, TestCase):
     def test_smsc_form_is_plain_english_with_ton_folded_away(self):
         r = self.client.get(f"/accounts/{self.acc.pk}/smsc/new/")
         self.assertEqual(r.status_code, 200)
-        for text in ("Sender number format (TON)", "Recipient number format (TON)", "Automatic (recommended)",
+        for text in ("Sender number type (TON)", "Recipient number type (TON)", "Automatic (recommended)",
                      "More options", "Send and receive on one connection"):
             self.assertContains(r, text)
         for gone in ("Routing attrs", "Enforce dlr", "Src ton"):
