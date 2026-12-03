@@ -1,5 +1,7 @@
-# Production-style stack on one server: app, forwarding worker, Postgres, and Jasmin
-# (SMPP gateway) with its Redis and RabbitMQ. Put a TLS proxy (Caddy/nginx) in front of web.
+# The whole switch on one server: app, forwarding worker, Postgres, and Jasmin (SMPP gateway)
+# with its Redis and RabbitMQ. Put a TLS proxy (Caddy/nginx) in front of web.
+# The same file runs the live copy and the test copy; each folder's .env says which (APP_ENV) and,
+# for a second copy on the same server, its own name and ports. See docs/environments.md.
 services:
   db:
     image: postgres:16
@@ -14,7 +16,7 @@ services:
     build: .
     env_file: .env
     command: sh -c "python manage.py migrate --noinput && python manage.py seed_lookups && gunicorn switch.wsgi:application --bind 0.0.0.0:8000 --workers 3"
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:${WEB_PORT:-8000}:8000"]
     depends_on: [db]
     restart: unless-stopped
 
@@ -30,7 +32,7 @@ services:
     env_file: .env
     command: python manage.py smpp_server
     ports:
-      - "2775:2775"   # SMPP server: suppliers and clients bind here (firewall it to their IPs)
+      - "${SMPP_PUBLIC_PORT:-2775}:2775"   # SMPP server: suppliers and clients bind here (firewall it to their IPs)
     depends_on: [db, web]
     restart: unless-stopped
 

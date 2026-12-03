@@ -13,6 +13,7 @@ from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 
+from core.environment import blocked_reason, outbound_allowed
 from core.models import Country
 from core.tenancy import use_tenant
 from inventory.services import normalise
@@ -486,6 +487,8 @@ def push_http_dlrs(limit=200):
         m.dlr_attempts += 1
         m.dlr_last_attempt = now
         try:
+            if not outbound_allowed(m.api_key.dlr_url):
+                raise requests.RequestException(blocked_reason(m.api_key.dlr_url))
             r = requests.post(m.api_key.dlr_url, data=data, timeout=settings.FORWARD_TIMEOUT)
             ok, err = 200 <= r.status_code < 300, f"HTTP {r.status_code}"
         except requests.RequestException as e:

@@ -11,6 +11,20 @@ DEBUG = os.environ.get("DEBUG", "1") == "1"
 if not DEBUG and (SECRET_KEY == "dev-only-insecure-key" or len(SECRET_KEY) < 40):
     from django.core.exceptions import ImproperlyConfigured
     raise ImproperlyConfigured("Set SECRET_KEY to a long random value in .env before running with DEBUG=0.")
+# Which copy this is: production (live), staging (test server) or local. See core/environment.py.
+APP_ENV = os.environ.get("APP_ENV", "local" if DEBUG else "production").strip().lower()
+if APP_ENV not in ("production", "staging", "local"):
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured("APP_ENV must be production, staging or local.")
+if APP_ENV == "production" and DEBUG:
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured("The live copy (APP_ENV=production) must run with DEBUG=0.")
+# Test and local copies only connect out to these hosts (plus this machine and private addresses).
+# Comma separated; `.example.com` allows a domain and its subdomains. Ignored on the live copy.
+OUTBOUND_ALLOW_HOSTS = [h.strip() for h in os.environ.get("OUTBOUND_ALLOW_HOSTS", "").split(",") if h.strip()]
+# Test and local copies send every email here instead (blank: emails are printed to the log, not sent).
+EMAIL_REDIRECT_TO = os.environ.get("EMAIL_REDIRECT_TO", "").strip()
+
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o]
 
@@ -58,6 +72,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context.ui",
+                "core.context.environment",
                 "core.context.nav",
             ],
         },
@@ -148,8 +163,12 @@ EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
-EMAIL_BACKEND = ("django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST
-                 else "django.core.mail.backends.console.EmailBackend")
+# Live copy: sent as addressed. Test and local copies: every email goes to EMAIL_REDIRECT_TO only
+# (or is printed to the log when that's blank), so no real customer gets a test invoice.
+EMAIL_BACKEND = ("django.core.mail.backends.console.EmailBackend" if not EMAIL_HOST
+                 or (APP_ENV != "production" and not EMAIL_REDIRECT_TO)
+                 else "django.core.mail.backends.smtp.EmailBackend" if APP_ENV == "production"
+                 else "core.mail.RedirectEmailBackend")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "billing@example.com")
 
 # Built-in SMPP server: suppliers bind to send us SMS, clients bind to receive theirs.

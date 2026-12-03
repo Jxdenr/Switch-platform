@@ -18,6 +18,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from core.environment import blocked_reason, outbound_allowed
 from crm.models import Smsc
 from sms.jcli import JCli
 
@@ -59,6 +60,9 @@ class Command(BaseCommand):
         lines = [f"httpccm -a / cid switchapp / url {self.ingest_url()} / method POST",
                  "morouter -a / type DefaultRoute / connector http(switchapp)"]
         for s in Smsc.objects.all():
+            if not outbound_allowed(s.ip):
+                lines.append(f"# skipped {s.connector_id}: {blocked_reason(s.ip)}")
+                continue
             lines.append(f"smppccm -a / cid {s.connector_id} / host {s.ip} / port {s.port} / username {s.username} "
                          f"/ password *** / bind {'transceiver' if s.transceiver else 'receiver'}")
         return lines
@@ -85,6 +89,12 @@ class Command(BaseCommand):
             j.run(f"smppccm -r {cid}")
         pushed = []
         for s in todo:
+            if not outbound_allowed(s.ip):
+                # Test copy: never bind a real carrier (it could knock the live bind off).
+                if s.connector_id in existing:
+                    j.run(f"smppccm -0 {s.connector_id}")
+                self.stderr.write(f"Skipped {s.connector_id} ({s.title}): {blocked_reason(s.ip)}")
+                continue
             fields = {"host": s.ip, "port": s.port, "username": s.username, "password": s.password,
                       "bind": "transceiver" if s.transceiver else "receiver"}
             if s.system_type:

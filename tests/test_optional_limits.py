@@ -166,6 +166,7 @@ class WholesaleLimitTests(PortalMixin, TestCase):
         self.assertEqual(list(self.cust.blocked_countries.all()), [self.uk])
 
 
+@override_settings(APP_ENV="production")  # live behaviour: really POSTs
 class NotificationTests(PortalMixin, TestCase):
     def test_no_url_no_event_and_delivery_retries(self):
         acc = Account.objects.create(title="Acme")
