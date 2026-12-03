@@ -62,6 +62,14 @@ services:
     depends_on: [db, web]
     restart: unless-stopped
 
+  assistant:
+    build: .
+    env_file: .env
+    # AI help: answers portal support chats with Claude (needs ANTHROPIC_API_KEY in .env).
+    command: python manage.py run_assistant --loop
+    depends_on: [db, web]
+    restart: unless-stopped
+
   statements:
     build: .
     env_file: .env

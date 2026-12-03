@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 
 from core import auth_views as auth
 from core import platform_views as plat
@@ -25,6 +25,7 @@ urlpatterns = [
     path("health/", core.health, name="health"),
     path("health/status/", mon.health_status, name="health_status"),
     path("help.js", core.help_js, name="help_js"),
+    path("", include("assistant.urls")),
     # Sign in and security
     path("login/", auth.login_view, name="login"),
     path("login/code/", auth.login_code, name="login_code"),

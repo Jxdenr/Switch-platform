@@ -38,6 +38,7 @@ ICONS = {
     "doc": '<path d="M4 1.5h5.5L12.5 4.5V14.5H4z"/><path d="M6 7.5h4.5M6 10h4.5"/>',
     "mail": '<rect x="2" y="3.5" width="12" height="9" rx="1"/><path d="m2.5 4.5 5.5 4 5.5-4"/>',
     "bell": '<path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14h3"/>',
+    "chat": '<path d="M2 3h12v8H7l-3 3v-3H2z"/><path d="M5 6.5h6M5 8.5h4"/>',
     "set": '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',
 }
 
@@ -64,6 +65,8 @@ NAV = [
                    ("ws_networks", "Networks", "/wholesale/networks/", "num", "wholesale")]),
     ("Voice", [("cdrs", "Call records", "/voice/cdrs/", "phone", ("voice", "client")),
                ("voicestats", "Voice stats", "/voice/stats/", "stat", ("voice", "money"))]),
+    ("Help", [("assistant", "Ask for help", "/help/", "chat", "all"),
+              ("assistant_inbox", "Support inbox", "/help/inbox/", "bell", "team")]),
     ("Portal", [("team", "Logins", "/team/", "acc", "owner"),
                 ("portal_settings", "Settings", "/settings/", "set", "owner"),
                 ("alerts", "Alerts", "/settings/alerts/", "bell", "owner")]),
@@ -105,7 +108,11 @@ def nav(request):
         return {"nav_groups": [], "binds_down": 0, "is_client_user": False}
     is_client = bool(client_account(user))
     groups = []
+    tenant = getattr(request, "tenant", None)
+    ai_on = bool(tenant and tenant.assistant_enabled)
     for title, items in (PLATFORM_NAV if user.is_superuser else NAV):
+        if title == "Help" and not user.is_superuser and not ai_on:
+            continue
         visible = [{"key": k, "label": lbl, "url": url,
                     "icon": mark_safe(f'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" '
                                       f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONS[ic]}</svg>')}
@@ -123,11 +130,10 @@ def nav(request):
     elif user.is_superuser:
         from .monitor import binds_down_count
         binds_down = binds_down_count()
-    tenant = getattr(request, "tenant", None)
     brand = tenant.name if tenant else "Switch platform"
     return {"nav_groups": groups, "binds_down": binds_down, "is_client_user": is_client,
             "show_binds": can(user, "customers"), "can_money": is_client or can(user, "money"),
             "can_change": not is_client and can(user, edit=True),
-            "portal": tenant, "brand": brand, "brand_initials": "".join(w[0] for w in brand.split()[:2]).upper(),
+            "portal": tenant, "brand": brand, "ai_help": ai_on and not user.is_superuser, "brand_initials": "".join(w[0] for w in brand.split()[:2]).upper(),
             "user_role": ("Platform admin" if user.is_superuser else
                           {"owner": "Owner", "member": "Team", "client": "Client"}.get(user.profile.role, ""))}

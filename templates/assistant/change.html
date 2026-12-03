@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Proposed fix{% endblock %}
+{% block content %}
+<div class="crumbs">{% if nav == "assistant_inbox" %}<a href="/help/inbox/">Support inbox</a>{% else %}<a href="/help/">AI help</a>{% endif %} / Proposed fix</div>
+<div class="pagehead"><div><h1>{{ c.summary }}</h1><div class="sub">{{ c.get_status_display }} · proposed by AI help {{ c.created_at|date:"d M Y H:i" }} after a chat with {{ c.requested_by.get_full_name|default:c.requested_by.email }}</div></div></div>
+{% page_help "assistant_change" %}
+<div class="card stack">
+<div><b>What will change</b><p style="margin:4px 0 0">{{ c.summary }}.</p></div>
+<div><b>Why AI help suggests it</b><p style="margin:4px 0 0">{{ c.reason|default:"No reason given." }}</p></div>
+{% if c.status == "pending" %}<div><b>Expires</b><p style="margin:4px 0 0">{{ c.expires_at|date:"d M H:i" }} ({{ c.expires_at|timeuntil }} from now). After that it can't be approved, because things may have changed.</p></div>{% endif %}
+{% if c.decided_by %}<div><b>Decided</b><p style="margin:4px 0 0">{{ c.decided_at|date:"d M H:i" }} by {{ c.decided_by.get_full_name|default:c.decided_by.email }}{% if c.result %}: {{ c.result }}{% endif %}</p></div>{% elif c.result %}<p style="margin:0">{{ c.result }}</p>{% endif %}
+{% if c.conversation_id %}<p class="muted small" style="margin:0"><a href="/help/chats/{{ c.conversation_id }}/">Read the chat it came from</a></p>{% endif %}
+{% if may and c.status == "pending" %}<div class="row-actions">
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve"><button class="btn primary" title="Make this change now. It's logged as made via AI help and approved by you.">Approve and apply</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="decline"><button class="btn" title="Don't make the change. Nothing is changed.">Decline</button></form></div>
+{% elif c.status == "pending" %}<p class="muted" style="margin:0">Waiting for the portal owner, or a team member allowed to change this, to approve it. They've been emailed.</p>{% endif %}
+{% if can_undo %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="undo"><button class="btn" title="Put the setting back to how it was before this change.">Undo this change</button></form>{% endif %}
+</div>
+{% endblock %}

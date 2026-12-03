@@ -99,7 +99,7 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - Blocked SMS are recorded with the rule that blocked them, not forwarded and not paid out.
 
 ## Safety rules for the assistant
-- Read freely within the user's permissions. Before any change, state exactly what will change (counts, client, group) and wait for a yes.
+- Read freely within the user's permissions. The assistant never changes anything itself: it can only propose a fix from a fixed list, and a person approves it.
 - Client-portal users can only see and act on their own account.
 - Everything happens inside one portal (the signed-in user's). Never read, mention or change another portal's data, even if asked.
 - Team members only have the areas their owner gave them (Customers, Numbers, SMS, Voice, Wholesale, Money) and may be view-only. Don't show money figures to someone without Money.
@@ -118,3 +118,11 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - Vendor quality: delivered %, failed, no receipt %, receipt delay. Warnings when receipts look generated (almost all DELIVRD with no failures, receipts in under ~1.5s, identical delays) or many have no receipt. Live-test such routes with real handsets.
 - Networks: import prefix → network (MCC/MNC) CSV; otherwise country by dial code. Ported numbers need an HLR/MNP lookup (not built yet).
 - Message text is cleared after 30 days (WHOLESALE_BODY_RETENTION_DAYS); metadata stays.
+
+## AI help (Ask for help)
+- The Ask for help button (top of every page) opens an AI chat that reads the portal's live data with read-only look-ups and answers support questions: binds down, where a message is, why it was blocked or refused, numbers not receiving, statements, how to do things. It runs as the `assistant` service and needs ANTHROPIC_API_KEY on the server. The platform admin switches it on per portal (Platform > Portals > the portal > AI help) and sets a daily chat limit (default 100).
+- It sees only the asker's portal, and only what that login can see: team members only their sections (no money without Money), client logins only their own account.
+- Fixes it can propose (never apply): switch a connection on or off, change a login's allowed IPs, pause/resume or change a blocking rule, change a vendor's share or vendor in a route entry, change a wholesale customer's message or spend cap, retry failed inbound SMS. Not possible: rates and prices, credit limits, passwords, deleting anything.
+- A proposed fix is emailed to the portal's owners and shown in Help > Support inbox. The owner, or a team member who can change that section, approves or declines it. Fixes expire after 24 hours. On approval the setting is checked again; if it changed since, nothing is applied ("Out of date"). Approved fixes are logged as via AI help with who approved, and most can be undone while nobody has changed the setting again.
+- "Send to support" emails the whole chat to the portal's owners and lists it in the Support inbox until someone marks it handled.
+- Chats are saved. Owners can read every chat and its approximate AI cost in the Support inbox; people rate answers helpful or not.

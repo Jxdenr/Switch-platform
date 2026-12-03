@@ -291,6 +291,31 @@ PAGES = {
         "Every bind capture in this portal. Files are deleted automatically; the results stay.",
         [("Ready", "Finished. The file can be downloaded until it expires."),
          ("File deleted", "The file expired or was deleted. The summary is kept.")]),
+
+    "assistant": _p(
+        "AI help",
+        "Ask about a bind, a message, a number or a bill. The AI reads this portal's live data and answers in seconds.",
+        [("Proposed fix", "A change the AI suggests. Nothing happens until the portal owner (or a team member allowed "
+                          "to change it) approves it."),
+         ("Send to support", "Passes the whole chat to your portal's support team by email.")],
+        [("Bind status", "/binds/")],
+        client=_p("AI help", "Ask about your connections, messages, numbers or statements. Answers come in seconds.",
+                  [("Proposed fix", "A change the AI suggests. Your provider approves it before anything changes."),
+                   ("Send to support", "Passes the whole chat to your provider's support team.")])),
+    "assistant_inbox": _p(
+        "Support inbox",
+        "Chats people sent to support, and fixes AI help proposed that are waiting for someone to approve them.",
+        [("Approve", "Makes the change and logs it as made via AI help, approved by you. Can be undone."),
+         ("Expires", "Fixes not approved within 24 hours expire, because things may have changed.")]),
+    "assistant_chat": _p(
+        "Chat",
+        "One AI help conversation, exactly as the person saw it.",
+        [("Mark as handled", "Takes it off the open list in the Support inbox.")]),
+    "assistant_change": _p(
+        "Proposed fix",
+        "A change AI help suggested. It only happens if someone allowed to change that area approves it.",
+        [("Approve and apply", "Checks nothing changed since it was proposed, then makes the change."),
+         ("Undo", "Puts the setting back, as long as nobody has changed it again since.")]),
 }
 
 # Empty tables: a friendly line and the one button that fixes it.
@@ -801,6 +826,16 @@ TERMS = {
         "Packets kept": "Packets in the file. Only this bind's connections are kept.",
         "File size": "Size of the PCAP file.", "Deleted": "When the file is deleted automatically.",
         "Downloads": "How many times the file has been downloaded.",
+    },
+
+    "assistant_inbox": {
+        "Proposed": "When AI help suggested the fix.", "Fix": "Exactly what would change.",
+        "Asked by": "Whose chat the fix came from.", "Expires": "After this it can't be approved.",
+        "Sent": "When they pressed Send to support.", "Who": "The login that asked.",
+        "About": "Their first question.", "Note": "What they added for the support team.",
+        "Result": "What happened to the fix.", "Decided by": "Who approved or declined it.",
+        "Last message": "When the chat last changed.", "Rating": "Whether the person said the answer helped.",
+        "AI cost": "What the AI charged for this chat, in US dollars (approximate).",
     },
 }
 

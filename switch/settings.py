@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "captures",
     "emails",
     "monitor",
+    "assistant",
 ]
 
 MIDDLEWARE = [
@@ -223,3 +224,15 @@ LOGGING = {
     "loggers": {name: {"handlers": ["platform_errors"]}
                 for name in ("django.request", "smpp", "sms", "wholesale", "crm", "core")},
 }
+
+
+# AI help (assistant/). Needs an Anthropic API key; without one the Ask for help button explains
+# that AI help isn't set up on this server. Each portal also has to be switched on by the platform
+# admin (Platform > Portals > portal > AI help).
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+ASSISTANT_MODEL = os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5").strip()
+ASSISTANT_EFFORT = os.environ.get("ASSISTANT_EFFORT", "medium").strip()
+ASSISTANT_MAX_MESSAGES = int(os.environ.get("ASSISTANT_MAX_MESSAGES", "30"))  # per chat, from the person
+# US dollars per million tokens, for the cost shown to the platform admin (Claude Opus 5.5 list prices,
+# Nov 2026). Change these if you change ASSISTANT_MODEL.
+ASSISTANT_PRICES = {"input": 4.0, "output": 20.0, "cache_write": 5.0, "cache_read": 0.20}

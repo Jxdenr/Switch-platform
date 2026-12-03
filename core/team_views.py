@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import monitor, tenancy
@@ -242,8 +243,17 @@ class NewPortalForm(PersonForm):
 class PortalForm(forms.ModelForm):
     class Meta:
         model = Tenant
-        fields = ["name", "active", "colourway", "company_name"]
-        labels = {"active": "Active (untick to suspend: nobody in it can sign in)"}
+        fields = ["name", "active", "colourway", "company_name", "assistant_enabled", "assistant_daily_limit"]
+        labels = {"active": "Active (untick to suspend: nobody in it can sign in)",
+                  "assistant_enabled": "AI help (the Ask for help button)"}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.fields["assistant_daily_limit"].required = False
+
+    def clean_assistant_daily_limit(self):
+        v = self.cleaned_data.get("assistant_daily_limit")
+        return self.instance.assistant_daily_limit if v is None else v
         widgets = {"colourway": forms.Select(choices=COLOURWAYS)}
 
 
@@ -285,6 +295,10 @@ def platform_portal(request, pk):
         from crm.models import Account
         from inventory.models import Number
         size = {"accounts": Account.objects.count(), "numbers": Number.objects.count()}
+        from assistant.models import Conversation
+        month = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        chats = list(Conversation.objects.filter(started_at__gte=month))
+        size["ai_chats"], size["ai_cost"] = len(chats), sum(c.cost_usd for c in chats)
     return render(request, "core/platform_portal.html", {
         "t": t, "form": form, "owner_form": owner_form, "owners": owners, "size": size,
         "n_logins": Profile.objects.filter(tenant=t).count(), "invite": _pop_link(request), "nav": "platform_portals",

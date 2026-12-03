@@ -410,3 +410,20 @@ th a.sort{color:inherit;text-decoration:none}th a.sort:hover{color:var(--fg)}
 table.traffic tfoot td{font-weight:650;border-top:2px solid var(--line);background:var(--surface-2)}
 .moneyline .cur{font-style:normal;font-size:10px;color:var(--muted);margin-left:2px}.moneyline.more{font-size:12px;color:var(--muted)}
 .neg{color:var(--bad)}
+
+/* AI help */
+.helpgrid{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;align-items:start}
+@media (max-width:900px){.helpgrid{grid-template-columns:1fr}}
+.card.stack,div.stack{display:flex;flex-direction:column;gap:12px}
+.topics{display:flex;flex-wrap:wrap;gap:8px}
+.row-actions{display:flex;flex-wrap:wrap;gap:8px}
+.chatlog{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.bubble{max-width:85%;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);overflow-wrap:anywhere}
+.bubble small{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+.bubble.user{align-self:flex-end;background:var(--accent-soft)}
+.bubble.assistant{align-self:flex-start}
+.bubble.thinking{opacity:.75;animation:aipulse 1.6s ease-in-out infinite}
+@keyframes aipulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.bubble.thinking{animation:none}}
+.change-card{border-left:3px solid var(--warn)}
+.helpgrid textarea{width:100%;font:inherit}
