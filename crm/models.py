@@ -4,6 +4,7 @@ One Account can be a supplier, a client or both, as in the original CRM.
 """
 from django.db import models
 
+from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
 from core.tenancy import TenantOwned
 
 
@@ -113,9 +114,11 @@ class SmppUser(TenantOwned):
     role = models.CharField(max_length=9, choices=ROLES, default=SUPPLIER)
     title = models.CharField(max_length=80)
     ip = models.CharField(max_length=200, blank=True, help_text="Allowed source IPs, comma separated. Blank = any.")
-    username = models.CharField(max_length=16, unique=True, help_text="SMPP system_id the supplier binds with")
-    password = models.CharField(max_length=9, help_text="SMPP passwords are max 8-9 chars")
-    system_type = models.CharField(max_length=13, blank=True, help_text="Called 'System ID' on the old platform")
+    username = models.CharField(max_length=16, unique=True, validators=USERNAME_LIMIT,
+                                help_text="SMPP system_id the supplier binds with")
+    password = models.CharField(max_length=9, validators=PASSWORD_LIMIT, help_text="SMPP passwords are max 8 chars")
+    system_type = models.CharField(max_length=13, blank=True, validators=SYSTEM_TYPE_LIMIT,
+                                   help_text="Called 'System ID' on the old platform")
     dlr_wait_time = models.PositiveIntegerField(default=0, help_text="Seconds to wait for a client DLR")
     enabled = models.BooleanField(default=True)
     bound = models.BooleanField(default=False, editable=False)
@@ -132,9 +135,9 @@ class Smsc(TenantOwned):
     title = models.CharField(max_length=80)
     ip = models.CharField(max_length=120)
     port = models.PositiveIntegerField(default=2775)
-    username = models.CharField(max_length=16)
-    password = models.CharField(max_length=9)
-    system_type = models.CharField(max_length=13, blank=True)
+    username = models.CharField(max_length=16, validators=USERNAME_LIMIT)
+    password = models.CharField(max_length=9, validators=PASSWORD_LIMIT)
+    system_type = models.CharField(max_length=13, blank=True, validators=SYSTEM_TYPE_LIMIT)
     src_ton = models.PositiveSmallIntegerField(null=True, blank=True)
     dst_ton = models.PositiveSmallIntegerField(null=True, blank=True)
     transceiver = models.BooleanField(default=True)
@@ -143,9 +146,19 @@ class Smsc(TenantOwned):
     enabled = models.BooleanField(default=True)
     bound = models.BooleanField(default=False, editable=False)
     last_status_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # True until the background job has pushed the latest settings to Jasmin.
+    needs_push = models.BooleanField(default=True, editable=False)
 
     class Meta:
         verbose_name = "SMSC"
+
+    def save(self, *args, **kwargs):
+        # Any save from a form means Jasmin may be out of date. Status updates use .update(),
+        # which skips this.
+        self.needs_push = True
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"needs_push"}
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.title} ({self.ip}:{self.port})"
