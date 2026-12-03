@@ -6,6 +6,8 @@ Number Types, Payment Terms, Times Of Day) so billing behaves the same way.
 from django.conf import settings
 from django.db import models
 
+from .iplock import validate_ip_list
+
 
 class Country(models.Model):
     name = models.CharField(max_length=100, unique=True)
@@ -126,6 +128,9 @@ class Profile(models.Model):
     colourway = models.CharField(max_length=12, blank=True, help_text="Blank = the portal's colour scheme.")
     layout = models.CharField(max_length=12, default="sidebar")
     # Two-factor sign-in (authenticator app, RFC 6238). The secret is base32.
+    allowed_ips = models.CharField(
+        max_length=500, blank=True, validators=[validate_ip_list],
+        help_text="Optional. This login only works from these IP addresses or ranges. Blank = any address.")
     totp_secret = models.CharField(max_length=64, blank=True)
     totp_enabled = models.BooleanField(default=False)
     totp_last_step = models.BigIntegerField(default=0)  # stops a code being used twice
@@ -171,3 +176,35 @@ def log(user, action, target="", via="ui", tenant=None, **detail):
         user=user if getattr(user, "is_authenticated", False) else None,
         via=via, action=action, target=str(target)[:200], detail=detail,
     )
+
+
+class ServiceBeat(models.Model):
+    """The last time each background service said "I'm alive". Platform-wide, not per portal.
+
+    Each long-running process (forwarding worker, SMPP server, wholesale router, statements,
+    bind-status check) calls core.monitor.beat() as it works. The master admin page turns a
+    beat that is too old into "Not responding"."""
+
+    name = models.CharField(max_length=30, unique=True)
+    last_beat = models.DateTimeField()
+    started_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+
+    def __str__(self):
+        return self.name
+
+
+class SystemEvent(models.Model):
+    """A problem the platform hit: an error in a page, a background service or a bind.
+    Platform-wide (not a portal's data); shown to the platform admin under Errors."""
+
+    ERROR, WARNING = "error", "warning"
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+    level = models.CharField(max_length=10, default=ERROR)
+    source = models.CharField(max_length=60)      # logger or service name, e.g. "smpp", "web"
+    message = models.CharField(max_length=500)
+    detail = models.TextField(blank=True)         # traceback, trimmed
+    tenant = models.ForeignKey(Tenant, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-at"]

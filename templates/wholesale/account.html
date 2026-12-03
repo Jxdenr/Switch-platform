@@ -14,7 +14,7 @@
 {% if cust %}
 <h2 style="margin:8px 0 10px">As a customer</h2>
 <div class="statrow" style="margin-bottom:16px">
-<div class="stat accent"><b>Balance {% tip "balance" %}</b><span class="v">{{ cust.balance|money }}</span><small>{% if cust.credit_limit %}Credit limit {{ cust.credit_limit|money }} · can still spend {{ cust.available|money }}{% else %}Prepaid: traffic stops at 0{% endif %}</small></div>
+<div class="stat accent"><b>Balance {% tip "balance" %}</b><span class="v">{{ cust.balance|money }}</span><small>{% if cust.credit_mode == "limit" %}Credit limit {{ cust.credit_limit|money }} · can still spend {{ cust.available|money }}{% elif cust.credit_mode == "prepaid" %}Prepaid: traffic stops at 0{% else %}Tracked only: traffic never stops for money{% endif %}</small></div>
 <div class="stat"><b>Last 30 days</b><span class="v">{{ sent30.n|intcomma }}</span><small>{% if sent30.delivered_pct is not None %}{{ sent30.delivered_pct }}% delivered · {% endif %}{{ sent30.refused|intcomma }} refused</small></div>
 <div class="stat"><b>Margin, 30 days {% tip "margin" %}</b><span class="v">{{ sent30.margin|money }}</span><small>Charged {{ sent30.revenue|money }} · vendor cost {{ sent30.cost|money }}</small></div>
 </div>

@@ -42,6 +42,11 @@ Open the printed link to choose a password, then sign in. Run the tests with `py
 7. Open port 2775 to your suppliers' IPs only, for their SMPP binds.
 8. After adding binds in the CRM: `docker compose exec web python manage.py sync_jasmin`.
 
+## When something goes wrong
+
+See [docs/RUNBOOK.md](docs/RUNBOOK.md) (also in the portal for the platform admin under Runbook).
+The platform admin's Overview at `/platform/` shows every portal, bind, background service and error.
+
 ## Portals and logins
 
 One switch serves several separate businesses (**portals**). Each portal has its own suppliers,
@@ -50,7 +55,7 @@ other portal. Your own business is a portal like any other.
 
 | Login | Can do |
 | --- | --- |
-| Platform admin (`createsuperuser`) | Create, rename, brand and suspend portals; invite or reset their owners. Sees no portal's data. Two-factor required. |
+| Platform admin (`createsuperuser`) | Master admin pages: every portal's health, all binds, server and service health, errors, and the runbook. Create, rename, brand and suspend portals; invite or reset their owners. Sees health only (bind state, counts, error text), never a portal's SMS, numbers or money. Two-factor required. |
 | Portal owner | Everything in their portal, including its logins and its company/bank details (Settings). |
 | Team member | Only the areas the owner ticks (Customers, Numbers, SMS, Voice, Wholesale, Money), view-only unless allowed to make changes. |
 | Client portal | One client account's own numbers, SMS, calls and statements. Never sees suppliers or buy rates. |
@@ -72,12 +77,28 @@ from web logins and never work as one.
 Shared across all portals: SMPP bind usernames (one SMPP port), phone numbers (one route per
 number), countries, currencies, payment terms and networks.
 
+## Voice call setup
+
+There's no voice switch in `docker-compose.yml` yet. When FreeSWITCH is added, have its dialplan ask
+us about each new call before bridging it, and tell us when it hangs up:
+
+```
+GET /api/voice/route/?token=INGEST_TOKEN&uuid=${uuid}&to=${destination_number}&from=${caller_id_number}&ip=${sip_network_ip}
+  -> {"action": "allow", "bridge": "sofia/external/447700900100@198.51.100.1|...", "targets": [...]}
+  -> {"action": "reject", "reason": "Range is at its limit of 30 calls at once", "sip_code": 503}
+POST /api/voice/hangup/?token=INGEST_TOKEN&uuid=${uuid}     (optional: the CDR arriving does the same)
+```
+
+Bridge to `bridge` when allowed; otherwise answer with `sip_code`. Rules live in `voice/routing.py`.
+
 ## Status
 
 | Area | State |
 | --- | --- |
 | CRM, contacts, addresses, bank details | Done |
-| SMPP users, SMSCs, HTTP endpoints, prefixes, notifications | Done (stored and shown) |
+| SMPP users, SMSCs, HTTP endpoints, prefixes, notifications | Done. Notification URLs get JSON events (bind up/down, limit reached, low balance); supplier prefixes check numbers as they're added |
+| Optional limits (all off unless set): wholesale Prepaid / credit limit, daily and monthly message and spend caps, blocked destination countries; IP locks with ranges on binds, API keys and web logins | Done, tested |
+| Voice call setup (`/api/voice/route/`): origination IP lock, A/B-number match, partial match, overlapping and max concurrent calls, termination IPs in order; ACD/ASR targets flagged in Voice stats | Done, tested; **no voice switch is running yet, so nothing calls it until FreeSWITCH is set up** |
 | Billing groups with 3 payment-term rate slots | Done |
 | Add numbers by range, pasted list or CSV | Done |
 | Allocate / unallocate / move / block / delete, incl. "all matching" | Done, with confirm step |

@@ -195,8 +195,12 @@ class Link:
 
 @sync_to_async
 def set_status(bind_id, bound, error):
+    b = VendorBind.objects.select_related("account").filter(pk=bind_id).first()
     VendorBind.objects.filter(pk=bind_id).update(bound=bound, last_status_at=timezone.now(),
                                                  **({"last_error": error} if error or bound else {}))
+    if b and b.bound != bound:
+        from crm.notify import bind_changed
+        bind_changed(b.account, b, bound, error)
 
 
 @sync_to_async

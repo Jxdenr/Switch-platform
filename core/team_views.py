@@ -8,7 +8,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from . import tenancy
+from . import monitor, tenancy
 from .access import owner_required, platform_admin_required
 from .auth_views import send_invite
 from .models import SECTIONS, Profile, Tenant, log
@@ -50,6 +50,16 @@ class LoginForm(PersonForm):
                                   help_text="Team members only. Untick and they can look but not change anything.")
     account = forms.ModelChoiceField(label="Client account", queryset=None, required=False,
                                      help_text="Client logins only: the account whose data they see.")
+    allowed_ips = forms.CharField(
+        label="Only allow sign-in from these IPs", required=False, max_length=500,
+        help_text="Optional. This login only works from these IP addresses, separated by commas. A range like "
+                  "203.0.113.0/24 works too. Leave blank to allow any address (the usual choice).")
+
+    def clean_allowed_ips(self):
+        from .iplock import tidy, validate_ip_list
+        v = self.cleaned_data.get("allowed_ips", "")
+        validate_ip_list(v)
+        return tidy(v)
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -108,13 +118,22 @@ def team_edit(request, pk=None):
     initial = {}
     if p:
         initial = {"first_name": p.user.first_name, "last_name": p.user.last_name, "email": p.user.email,
-                   "role": p.role, "sections": p.sections, "can_edit": p.can_edit, "account": p.account_id}
+                   "role": p.role, "sections": p.sections, "can_edit": p.can_edit, "account": p.account_id,
+                   "allowed_ips": p.allowed_ips}
     form = LoginForm(request.POST or None, initial=initial, editing=p.user if p else None)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         fields = {"sections": d["sections"] if d["role"] == Profile.ROLE_MEMBER else [],
                   "can_edit": d["can_edit"] if d["role"] == Profile.ROLE_MEMBER else False,
-                  "account": d["account"] if d["role"] == Profile.ROLE_CLIENT else None}
+                  "account": d["account"] if d["role"] == Profile.ROLE_CLIENT else None,
+                  "allowed_ips": d["allowed_ips"]}
+        from .security import client_ip
+        if p and p.user == request.user and d["allowed_ips"]:
+            from .iplock import ip_allowed
+            if not ip_allowed(d["allowed_ips"], client_ip(request)):
+                form.add_error("allowed_ips", f"Your own address ({client_ip(request)}) isn't in the list, so you'd "
+                                              f"lock yourself out. Add it, or leave the box blank.")
+                return render(request, "core/team_form.html", {"form": form, "p": p, "nav": "team"})
         if p:
             if p.user == request.user and d["role"] != Profile.ROLE_OWNER:
                 messages.error(request, "You can't change your own login away from owner. Ask another owner.")
@@ -241,9 +260,9 @@ def platform(request):
         log(request.user, "portal.create", t, tenant=t)
         messages.success(request, f"Created {t}. It's empty until {u.email} signs in and sets it up.")
         _show_link(request, u, link, emailed)
-        return redirect("platform")
+        return redirect("platform_portals")
     return render(request, "core/platform.html", {"portals": portals, "form": form, "invite": _pop_link(request),
-                                                  "nav": "platform"})
+                                                  "nav": "platform_portals"})
 
 
 @platform_admin_required
@@ -268,7 +287,8 @@ def platform_portal(request, pk):
         size = {"accounts": Account.objects.count(), "numbers": Number.objects.count()}
     return render(request, "core/platform_portal.html", {
         "t": t, "form": form, "owner_form": owner_form, "owners": owners, "size": size,
-        "n_logins": Profile.objects.filter(tenant=t).count(), "invite": _pop_link(request), "nav": "platform"})
+        "n_logins": Profile.objects.filter(tenant=t).count(), "invite": _pop_link(request), "nav": "platform_portals",
+        "health": next((r for r in monitor.portal_rows() if r["t"].pk == t.pk), None)})
 
 
 @platform_admin_required

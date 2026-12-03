@@ -59,7 +59,11 @@ NAV = [
     ("Portal", [("team", "Logins", "/team/", "acc", "owner"),
                 ("portal_settings", "Settings", "/settings/", "set", "owner")]),
 ]
-PLATFORM_NAV = [("Platform", [("platform", "Portals", "/platform/", "home", "platform")])]
+PLATFORM_NAV = [("Platform", [("platform", "Overview", "/platform/", "home", "platform"),
+                              ("platform_portals", "Portals", "/platform/portals/", "acc", "platform"),
+                              ("platform_binds", "All binds", "/platform/binds/", "bind", "platform"),
+                              ("platform_errors", "Errors", "/platform/errors/", "block", "platform")]),
+                ("Help", [("platform_runbook", "Runbook", "/platform/runbook/", "doc", "platform")])]
 
 
 def _visible(who, user, is_client):
@@ -105,6 +109,9 @@ def nav(request):
         binds_down = (SmppUser.objects.filter(enabled=True, bound=False).count()
                       + Smsc.objects.filter(enabled=True, bound=False).count()
                       + VendorBind.objects.filter(enabled=True, bound=False).count())
+    elif user.is_superuser:
+        from .monitor import binds_down_count
+        binds_down = binds_down_count()
     tenant = getattr(request, "tenant", None)
     brand = tenant.name if tenant else "Switch platform"
     return {"nav_groups": groups, "binds_down": binds_down, "is_client_user": is_client,

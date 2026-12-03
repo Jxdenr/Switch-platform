@@ -117,6 +117,11 @@ def _retry(fn):
     return wrapper
 
 
+# Why a bind was refused, in words, for the platform admin's Errors page.
+REFUSALS = {RINVSYSID: "unknown or disabled username", RINVPASWD: "wrong password",
+            RBINDFAIL: "their IP isn't on the allowed list, or a client tried to bind as transmitter only"}
+
+
 @sync_to_async
 def authenticate(system_id, password, ip):
     from crm.models import SmppUser
@@ -125,8 +130,8 @@ def authenticate(system_id, password, ip):
         return None, RINVSYSID
     if not hmac.compare_digest(u.password.encode(), (password or "").encode()):
         return None, RINVPASWD
-    allowed = [x.strip() for x in u.ip.split(",") if x.strip()]
-    if allowed and ip not in allowed:
+    from core.iplock import ip_allowed
+    if not ip_allowed(u.ip, ip):
         return None, RBINDFAIL
     return u, ROK
 
@@ -135,7 +140,11 @@ def authenticate(system_id, password, ip):
 @_retry
 def set_bound(user_id, bound):
     from crm.models import SmppUser
+    from crm.notify import bind_changed
+    u = SmppUser.objects.select_related("account").filter(pk=user_id).first()
     SmppUser.objects.filter(pk=user_id).update(bound=bound, last_status_at=timezone.now())
+    if u and u.bound != bound:
+        bind_changed(u.account, u, bound)
 
 
 @sync_to_async
@@ -293,6 +302,9 @@ class Session:
             user, err = None, RBINDFAIL  # a client that can't receive is no use
         if not user:
             logger.warning("Bind refused for %r from %s (0x%02X)", system_id, self.ip, err)
+            from core import monitor
+            monitor.record("smpp", f"Bind refused for {system_id!r} from {self.ip}: "
+                                   f"{REFUSALS.get(err, f'error 0x{err:02X}')}", level="warning")
             await self.send(pdu(cmd | RESP, err, seq))
             return False
         self.user, self.mode = user, cmd

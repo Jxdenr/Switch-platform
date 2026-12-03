@@ -1,0 +1,1 @@
+{% if s == "ok" %}<span class="pill ok">{{ ok|default:"OK" }}</span>{% elif s == "warn" %}<span class="pill warn">{{ warn|default:"Look soon" }}</span>{% elif s == "down" %}<span class="pill bad">{{ down|default:"Down" }}</span>{% else %}<span class="pill free">{{ unknown|default:"No report" }}</span>{% endif %}

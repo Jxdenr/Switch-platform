@@ -391,3 +391,12 @@ fieldset.fs legend{font-size:11px;text-transform:uppercase;letter-spacing:.06em;
 .findings{margin:0;padding:0;list-style:none;display:grid;gap:6px}
 .findings li{padding:6px 10px;border-left:3px solid var(--line);background:var(--surface-2);border-radius:4px}
 .findings .f-ok{border-color:var(--ok)}.findings .f-warn{border-color:var(--warn)}.findings .f-bad{border-color:var(--bad)}
+/* Master admin: runbook and error detail */
+.runbook-toc ol{margin:0;padding-left:20px;columns:2;column-gap:32px}.runbook-toc li{margin:3px 0;break-inside:avoid}
+.runbook{scroll-margin-top:16px}.runbook .when{margin:0 0 10px;color:var(--muted)}
+.runbook ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px}.runbook li p{margin:0}
+.cmd{display:flex;align-items:center;gap:8px;margin-top:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:6px 6px 6px 10px}
+.cmd code{flex:1;font-family:var(--font-data);font-size:12.5px;white-space:pre-wrap;word-break:break-all}
+.runbook .note{margin:12px 0 0;padding:8px 12px;border-left:3px solid var(--warn);background:var(--warn-bg);border-radius:4px}
+pre.trace{white-space:pre-wrap;word-break:break-all;font-size:11.5px;max-height:320px;overflow:auto;background:var(--surface-2);padding:8px;border-radius:6px;margin:6px 0 0}
+@media (max-width:700px){.runbook-toc ol{columns:1}}

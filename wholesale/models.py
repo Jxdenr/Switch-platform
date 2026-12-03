@@ -17,6 +17,7 @@ from django.conf import settings
 from django.db import models
 
 from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
+from core.iplock import validate_ip_list
 from core.tenancy import TenantOwned
 
 
@@ -106,6 +107,10 @@ class Customer(TenantOwned):
 
     ACCEPTED, DELIVERED = "accepted", "delivered"
     CHARGE_ON = [(ACCEPTED, "When a vendor accepts it"), (DELIVERED, "Only when delivered (DELIVRD)")]
+    CREDIT_OFF, CREDIT_PREPAID, CREDIT_LIMIT = "off", "prepaid", "limit"
+    CREDIT_MODES = [(CREDIT_OFF, "Off: never stop traffic for money (you invoice them)"),
+                    (CREDIT_PREPAID, "Prepaid: stop when their balance reaches 0"),
+                    (CREDIT_LIMIT, "Credit limit: stop when they owe more than the limit")]
 
     account = models.OneToOneField("crm.Account", on_delete=models.CASCADE, related_name="wholesale_customer")
     enabled = models.BooleanField(default=True)
@@ -113,9 +118,12 @@ class Customer(TenantOwned):
                                    help_text="Blank = every vendor with a rate, cheapest first")
     charge_on = models.CharField("Charge", max_length=9, choices=CHARGE_ON, default=ACCEPTED)
     balance = models.DecimalField(max_digits=14, decimal_places=5, default=0, editable=False)
+    credit_mode = models.CharField(
+        "Stop traffic for money", max_length=7, choices=CREDIT_MODES, default=CREDIT_OFF,
+        help_text="Optional. Off by default: their balance is tracked but traffic never stops for it.")
     credit_limit = models.DecimalField(
         max_digits=14, decimal_places=2, default=0,
-        help_text="0 = prepaid: traffic stops when the balance runs out. Above 0 = they may owe up to this much.")
+        help_text="Credit limit only: how much they may owe before traffic stops.")
     allow_loss = models.BooleanField("Allow routing at a loss", default=False,
                                      help_text="Off: a vendor is only used if it costs less than this customer's rate.")
     allowed_senders = models.CharField(
@@ -126,6 +134,18 @@ class Customer(TenantOwned):
     daily_limit = models.PositiveIntegerField(
         "Daily message cap", null=True, blank=True,
         help_text="Refuse traffic after this many messages in a day (midnight to midnight). Blank = no cap.")
+    monthly_limit = models.PositiveIntegerField(
+        "Monthly message cap", null=True, blank=True,
+        help_text="Refuse traffic after this many messages in a calendar month. Blank = no cap.")
+    daily_spend_cap = models.DecimalField(
+        "Daily spend cap", max_digits=14, decimal_places=2, null=True, blank=True,
+        help_text="Refuse traffic once today's charges reach this amount. Blank = no cap.")
+    monthly_spend_cap = models.DecimalField(
+        "Monthly spend cap", max_digits=14, decimal_places=2, null=True, blank=True,
+        help_text="Refuse traffic once this month's charges reach this amount. Blank = no cap.")
+    blocked_countries = models.ManyToManyField(
+        "core.Country", blank=True, related_name="+", verbose_name="Blocked destinations",
+        help_text="Refuse messages to these countries. Empty = every country with a rate is allowed.")
     duplicate_minutes = models.PositiveSmallIntegerField(
         "Refuse duplicates within (minutes)", null=True, blank=True,
         help_text="Refuse the same text to the same number again within this many minutes. "
@@ -143,7 +163,16 @@ class Customer(TenantOwned):
 
     @property
     def available(self):
-        return self.balance + self.credit_limit
+        """Money left before traffic stops, or None when nothing stops it."""
+        if self.credit_mode == self.CREDIT_PREPAID:
+            return self.balance
+        if self.credit_mode == self.CREDIT_LIMIT:
+            return self.balance + self.credit_limit
+        return None
+
+    @property
+    def out_of_credit(self):
+        return self.available is not None and self.available <= 0
 
     def sender_allowed(self, sender):
         allowed = [s.strip().lower() for s in self.allowed_senders.split(",") if s.strip()]
@@ -226,7 +255,7 @@ class ApiKey(TestSettings):
     account = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="wholesale_keys")
     title = models.CharField(max_length=80)
     key = models.CharField(max_length=64, unique=True, default=new_id)
-    ip = models.CharField(max_length=200, blank=True, help_text="Allowed source IPs, comma separated. Blank = any.")
+    ip = models.CharField(max_length=200, blank=True, help_text="Allowed source IPs or ranges, comma separated. Blank = any.", validators=[validate_ip_list])
     dlr_url = models.URLField("DLR callback URL", max_length=400, blank=True,
                               help_text="We POST each delivery receipt here. Blank = no receipts.")
     enabled = models.BooleanField(default=True)
@@ -239,8 +268,8 @@ class ApiKey(TestSettings):
         return self.title
 
     def allows(self, ip):
-        allowed = [x.strip() for x in self.ip.split(",") if x.strip()]
-        return not allowed or ip in allowed
+        from core.iplock import ip_allowed
+        return ip_allowed(self.ip, ip)
 
 
 class SmppTestSettings(TestSettings):

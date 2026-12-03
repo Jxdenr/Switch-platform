@@ -51,3 +51,16 @@ class Call(TenantOwned):
     @property
     def connected(self):
         return self.billsec > 0
+
+
+class ActiveCall(TenantOwned):
+    """A call we said yes to at call setup and haven't had the CDR (or hang-up) for yet.
+    Used only by the optional per-range limits: max concurrent calls and overlapping calls."""
+
+    uuid = models.CharField(max_length=64, unique=True)
+    number = models.ForeignKey("inventory.Number", on_delete=models.CASCADE, related_name="+")
+    billing_group = models.ForeignKey("inventory.BillingGroup", on_delete=models.CASCADE, related_name="+")
+    started_at = models.DateTimeField(db_index=True)
+
+    def __str__(self):
+        return f"{self.uuid} {self.number}"

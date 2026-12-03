@@ -21,7 +21,7 @@ from tests.base import make_login, make_portal
 
 # The only URLs that answer without a login. Each checks its own token or API key.
 PUBLIC = {"health", "login", "login_code", "password_reset", "set_password",
-          "ingest_jasmin", "api_inbound", "ingest_freeswitch", "wholesale_send"}
+          "ingest_jasmin", "api_inbound", "ingest_freeswitch", "wholesale_send", "voice_route", "voice_hangup"}
 
 
 def all_patterns(resolver=None, prefix=""):
@@ -91,6 +91,8 @@ class LoginRequiredEverywhere(Base):
         self.assertEqual(self.client.post("/api/sms/inbound/", {"key": "nope"}).status_code, 403)
         self.assertEqual(self.client.post("/ingest/freeswitch/?token=wrong").status_code, 403)
         self.assertEqual(self.client.post("/api/wholesale/send/", {"key": "nope"}).status_code, 403)
+        self.assertEqual(self.client.get("/api/voice/route/?token=wrong&uuid=1&to=1").status_code, 403)
+        self.assertEqual(self.client.post("/api/voice/hangup/?token=wrong&uuid=1").status_code, 403)
 
 
 class Isolation(Base):
@@ -321,8 +323,9 @@ class Platform(Base):
             self.assertNotIn(b"Alpha Supplier", r.content)
 
     def test_create_portal_then_owner_sets_password_and_signs_in(self):
-        r = self.client.post("/platform/", {"portal": "Charlie Networks", "colourway": "paper",
-                                            "first_name": "Cat", "email": "cat@charlie.example.com"}, follow=True)
+        r = self.client.post("/platform/portals/", {"portal": "Charlie Networks", "colourway": "paper",
+                                                     "first_name": "Cat", "email": "cat@charlie.example.com"},
+                             follow=True)
         link = re.search(r"https?://[^\"']+/password/set/[^\"']+", r.content.decode()).group(0)
         t = Tenant.objects.get(name="Charlie Networks")
         owner = User.objects.get(email="cat@charlie.example.com")

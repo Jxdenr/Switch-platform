@@ -172,3 +172,12 @@ WHOLESALE_BODY_RETENTION_DAYS = int(os.environ.get("WHOLESALE_BODY_RETENTION_DAY
 # Bind captures (PCAP). The web app and the capture agent share this folder (docker volume).
 CAPTURE_DIR = os.environ.get("CAPTURE_DIR", str(BASE_DIR / "var" / "captures"))
 CAPTURE_KEEP_HOURS = int(os.environ.get("CAPTURE_KEEP_HOURS", "24"))
+# Errors (a page crashing, a background service failing) are also saved for the platform admin's
+# Errors page (core.errorlog). Console output is unchanged.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"platform_errors": {"class": "core.errorlog.DbErrorHandler", "level": "ERROR"}},
+    "loggers": {name: {"handlers": ["platform_errors"]}
+                for name in ("django.request", "smpp", "sms", "wholesale", "crm", "core")},
+}

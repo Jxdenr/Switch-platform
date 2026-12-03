@@ -1,5 +1,6 @@
 """Push received SMS to client endpoints, retrying failures with back-off.
 Run as a long-lived worker: `manage.py forward_pending --loop`."""
+import logging
 import time
 from datetime import timedelta
 
@@ -11,6 +12,8 @@ from django.utils import timezone
 from sms.models import Message
 from sms.routing import forward
 
+logger = logging.getLogger("sms.worker")
+
 
 class Command(BaseCommand):
     help = "Forward received and failed messages to client HTTP endpoints."
@@ -19,8 +22,20 @@ class Command(BaseCommand):
         parser.add_argument("--loop", action="store_true", help="Keep running, polling every second.")
 
     def handle(self, *args, **opts):
+        from core import monitor
+        if opts["loop"]:
+            monitor.started("worker")
         while True:
-            n = self.run_once()
+            try:
+                n = self.run_once()
+            except Exception:
+                if not opts["loop"]:
+                    raise
+                logger.exception("Forwarding loop failed; trying again in 5 seconds")
+                time.sleep(5)
+                continue
+            if opts["loop"]:
+                monitor.beat("worker")
             if not opts["loop"]:
                 self.stdout.write(f"Processed {n} messages.")
                 return
@@ -40,5 +55,6 @@ class Command(BaseCommand):
                 continue
             forward(m)
             done += 1
+        from crm.notify import push_notifications
         from wholesale.engine import push_http_dlrs
-        return done + push_http_dlrs()
+        return done + push_http_dlrs() + push_notifications()
