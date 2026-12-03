@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "sms",
     "voice",
     "wholesale",
+    "captures",
     "emails",
     "monitor",
 ]
@@ -190,6 +191,9 @@ WHOLESALE_DLR_MAX_ATTEMPTS = int(os.environ.get("WHOLESALE_DLR_MAX_ATTEMPTS", "8
 # Message text is personal data: wholesale message text is cleared after this many days (metadata stays).
 WHOLESALE_BODY_RETENTION_DAYS = int(os.environ.get("WHOLESALE_BODY_RETENTION_DAYS", "30"))
 
+# Bind captures (PCAP). The web app and the capture agent share this folder (docker volume).
+CAPTURE_DIR = os.environ.get("CAPTURE_DIR", str(BASE_DIR / "var" / "captures"))
+CAPTURE_KEEP_HOURS = int(os.environ.get("CAPTURE_KEEP_HOURS", "24"))
 # Errors (a page crashing, a background service failing) are also saved for the platform admin's
 # Errors page (core.errorlog). Console output is unchanged.
 LOGGING = {

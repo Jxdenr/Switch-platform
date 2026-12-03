@@ -387,6 +387,10 @@ fieldset.fs legend{font-size:11px;text-transform:uppercase;letter-spacing:.06em;
 .tiplabel{white-space:nowrap}
 .kpi span.tip{font-size:9.5px;letter-spacing:0}
 
+/* Capture results: one line per finding, coloured by how it went */
+.findings{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.findings li{padding:6px 10px;border-left:3px solid var(--line);background:var(--surface-2);border-radius:4px}
+.findings .f-ok{border-color:var(--ok)}.findings .f-warn{border-color:var(--warn)}.findings .f-bad{border-color:var(--bad)}
 /* Master admin: runbook and error detail */
 .runbook-toc ol{margin:0;padding-left:20px;columns:2;column-gap:32px}.runbook-toc li{margin:3px 0;break-inside:avoid}
 .runbook{scroll-margin-top:16px}.runbook .when{margin:0 0 10px;color:var(--muted)}
