@@ -41,12 +41,13 @@
   {% if can_money %}<section class="card chartcard"><div class="panelhead"><h2>{% if is_client %}Earnings{% else %}Due in and margin kept{% endif %} ({{ cur }}) by {% if period == "today" %}hour{% else %}day{% endif %}</h2>
     {% if not is_client %}<div class="legend"><span><i class="sw in"></i>Due in</span><span><i class="sw m"></i>Margin kept</span></div>{% endif %}</div>
     {% if chart %}<svg class="chart" viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="Due in by {% if period == 'today' %}hour{% else %}day{% endif %}">
+      <defs><linearGradient id="g-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s-in-top"/><stop offset="1" class="s-in-bot"/></linearGradient><linearGradient id="g-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s-m-top"/><stop offset="1" class="s-m-bot"/></linearGradient></defs>
       {% for g in chart.grid %}<line x1="{{ chart.pad_l }}" x2="{{ chart.w }}" y1="{{ g.y }}" y2="{{ g.y }}" class="gridline"/><text x="{{ chart.gx }}" y="{{ g.y }}" dy="3" text-anchor="end">{{ g.label }}</text>{% endfor %}
       <line x1="{{ chart.pad_l }}" x2="{{ chart.w }}" y1="{{ chart.base }}" y2="{{ chart.base }}" class="axis"/>
       {% for b in chart.bars %}<g class="col" tabindex="0" data-tip="{{ b.label }}: due in {{ sym }}{{ b.due_in|money }}{% if not is_client %}, margin {{ sym }}{{ b.margin|money }}{% endif %}" aria-label="{{ b.label }}: due in {{ b.due_in|money }}{% if not is_client %}, margin {{ b.margin|money }}{% endif %}">
         <rect class="hit" x="{{ b.slot_x }}" y="0" width="{{ b.slot_w }}" height="{{ chart.base }}"/>
-        <rect x="{{ b.x }}" y="{{ b.y_in }}" width="{{ b.w }}" height="{{ b.h_in }}" rx="2" class="{% if is_client %}m{% else %}in{% endif %}"/>
-        {% if not is_client %}<rect x="{{ b.x }}" y="{{ b.y_m }}" width="{{ b.w }}" height="{{ b.h_m }}" rx="2" class="m"/>{% endif %}
+        <rect x="{{ b.x }}" y="{{ b.y_in }}" width="{{ b.w }}" height="{{ b.h_in }}" rx="4" class="{% if is_client %}m{% else %}in{% endif %}"/>
+        {% if not is_client %}<rect x="{{ b.x }}" y="{{ b.y_m }}" width="{{ b.w }}" height="{{ b.h_m }}" rx="4" class="m"/>{% endif %}
         {% if b.show_label %}<text x="{{ b.lx }}" y="{{ chart.ly }}" text-anchor="middle">{{ b.label }}</text>{% endif %}</g>{% endfor %}
     </svg><div class="charttip" hidden></div>{% endif %}
   </section>{% endif %}
