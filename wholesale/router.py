@@ -198,12 +198,26 @@ class Link:
 
 @sync_to_async
 def set_status(bind_id, bound, error):
-    b = VendorBind.objects.select_related("account").filter(pk=bind_id).first()
-    VendorBind.objects.filter(pk=bind_id).update(bound=bound, last_status_at=timezone.now(),
-                                                 **({"last_error": error} if error or bound else {}))
-    if b and b.bound != bound:
+    from monitor.events import changed
+    reason = "Bound." if bound else (_explain(error) or "Connection dropped.")
+    b = changed("vendor_bind", VendorBind, bind_id, bound, reason, **({"last_error": error} if error or bound else {}))
+    if b:
         from crm.notify import bind_changed
         bind_changed(b.account, b, bound, error)
+
+
+def _explain(error):
+    """The router's raw error, with a plain-English start."""
+    e = error or ""
+    if "bind refused" in e:
+        return f"The vendor refused our login ({e}). Check the System ID, password and that our IP is whitelisted."
+    if "TimeoutError" in e:
+        return f"No answer from the vendor in time ({e}). Their SMSC or the network may be down."
+    if "ConnectionRefused" in e:
+        return f"The vendor's server refused the connection ({e}). Wrong port, or their SMSC is down."
+    if "IncompleteRead" in e or "link dropped" in e or "ConnectionReset" in e:
+        return f"The connection closed ({e}). The vendor or the network dropped it."
+    return e
 
 
 @sync_to_async

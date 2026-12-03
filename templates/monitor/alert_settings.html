@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Alerts</h1><div class="sub">We check every connection once a minute, day and night. If one that has worked before stays down, we tell you, and tell you again when it's back. Nobody has to be watching the screen.</div></div></div>
+{% page_help "alerts" %}
+{% include "monitor/_email_note.html" %}
+<form class="card stack" method="post" style="max-width:680px">{% csrf_token %}<input type="hidden" name="action" value="save">
+<h2>Who we tell, and when</h2>
+<p class="muted" style="margin:0">Owners right now: {% if owners %}{{ owners|join:", " }}{% else %}none with an email address{% endif %}.</p>
+{% include "partials/form.html" %}
+<div><button class="btn primary">Save</button></div></form>
+<form class="card stack" method="post" style="max-width:680px">{% csrf_token %}<input type="hidden" name="action" value="test">
+<h2>Check it works</h2><p class="muted" style="margin:0">Sends one test alert to everyone above, using the saved settings. Save first if you changed anything.</p>
+<div><button class="btn">Send a test alert</button></div></form>
+<div class="card"><h2>Recent alerts</h2>{% include "monitor/_events.html" %}</div>
+{% endblock %}

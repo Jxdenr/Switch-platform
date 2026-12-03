@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "sms",
     "voice",
     "wholesale",
+    "monitor",
 ]
 
 MIDDLEWARE = [
@@ -127,7 +128,7 @@ if TRUST_PROXY:
 if not DEBUG:
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "1") == "1"
-    SECURE_REDIRECT_EXEMPT = [r"^health/$", r"^ingest/", r"^api/"]  # machine endpoints
+    SECURE_REDIRECT_EXEMPT = [r"^health/", r"^ingest/", r"^api/"]  # machine endpoints
     SECURE_HSTS_SECONDS = int(os.environ.get("HSTS_SECONDS", "31536000"))
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
@@ -170,6 +171,10 @@ EMAIL_BACKEND = ("django.core.mail.backends.console.EmailBackend" if not EMAIL_H
                  else "django.core.mail.backends.smtp.EmailBackend" if APP_ENV == "production"
                  else "core.mail.RedirectEmailBackend")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "billing@example.com")
+# Bind-down alerts (monitor app). Sent from this address through the same SMTP account.
+ALERT_FROM_EMAIL = os.environ.get("ALERT_FROM_EMAIL", DEFAULT_FROM_EMAIL)
+# The portal's public address, used for links in alert emails, e.g. https://switch.example.com
+SITE_URL = os.environ.get("SITE_URL", "")
 
 # Built-in SMPP server: suppliers bind to send us SMS, clients bind to receive theirs.
 SMPP_SERVER_HOST = os.environ.get("SMPP_SERVER_HOST", "0.0.0.0")
@@ -186,3 +191,13 @@ WHOLESALE_MAX_VENDOR_ATTEMPTS = int(os.environ.get("WHOLESALE_MAX_VENDOR_ATTEMPT
 WHOLESALE_DLR_MAX_ATTEMPTS = int(os.environ.get("WHOLESALE_DLR_MAX_ATTEMPTS", "8"))
 # Message text is personal data: wholesale message text is cleared after this many days (metadata stays).
 WHOLESALE_BODY_RETENTION_DAYS = int(os.environ.get("WHOLESALE_BODY_RETENTION_DAYS", "30"))
+
+# Errors (a page crashing, a background service failing) are also saved for the platform admin's
+# Errors page (core.errorlog). Console output is unchanged.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"platform_errors": {"class": "core.errorlog.DbErrorHandler", "level": "ERROR"}},
+    "loggers": {name: {"handlers": ["platform_errors"]}
+                for name in ("django.request", "smpp", "sms", "wholesale", "crm", "core")},
+}
