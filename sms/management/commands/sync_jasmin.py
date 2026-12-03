@@ -120,7 +120,11 @@ class Command(BaseCommand):
     def refresh_status(self, j):
         now = timezone.now()
         rows = connectors(j.run("smppccm -l"))
-        for s in Smsc.objects.all():
+        from crm.notify import bind_changed
+        for s in Smsc.objects.select_related("account"):
             line = rows.get(s.connector_id, "")
-            Smsc.objects.filter(pk=s.pk).update(bound="BOUND" in line.upper(), last_status_at=now)
+            bound = "BOUND" in line.upper()
+            Smsc.objects.filter(pk=s.pk).update(bound=bound, last_status_at=now)
+            if s.enabled and bound != s.bound:
+                bind_changed(s.account, s, bound)
         self.stdout.write("Bind status refreshed.")

@@ -55,5 +55,6 @@ class Command(BaseCommand):
                 continue
             forward(m)
             done += 1
+        from crm.notify import push_notifications
         from wholesale.engine import push_http_dlrs
-        return done + push_http_dlrs()
+        return done + push_http_dlrs() + push_notifications()

@@ -66,7 +66,8 @@ class Command(BaseCommand):
         for i, (title, p, sell, bal, limit, charge) in enumerate(cust_rows):
             a = acc(title)
             c, _ = Customer.objects.get_or_create(account=a, defaults={
-                "route_plan": p, "credit_limit": limit, "charge_on": charge, "low_balance_alert": 20})
+                "route_plan": p, "credit_limit": limit, "charge_on": charge, "low_balance_alert": 20,
+                "credit_mode": Customer.CREDIT_LIMIT if limit else Customer.CREDIT_PREPAID})
             Customer.objects.filter(pk=c.pk).update(balance=bal)
             SellRate.objects.update_or_create(account=a, country=uk, network=None, defaults={"rate": Decimal(sell)})
             su, _ = SmppUser.objects.get_or_create(username=f"ws{i}", defaults={

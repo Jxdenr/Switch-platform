@@ -26,6 +26,8 @@ from . import security, totp
 from .models import log
 
 LOCKED = "Too many attempts. Wait 15 minutes and try again."
+IP_REFUSED = ("This login can only be used from approved IP addresses, and this isn't one of them. "
+              "Ask your portal owner to add it.")
 
 
 class LoginForm(forms.Form):
@@ -81,6 +83,10 @@ def login_view(request):
             if not user:
                 security.record(name, ip, False)
                 form.add_error(None, "That email or password isn't right.")
+            elif not security.login_ip_ok(user, ip):
+                security.record(name, ip, False)
+                log(user, "login.ip_refused", user.username, tenant=getattr(user.profile, "tenant_id", None), ip=ip)
+                form.add_error(None, IP_REFUSED)
             elif user.profile.totp_enabled:
                 request.session.cycle_key()
                 request.session["pending_user"] = user.pk

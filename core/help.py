@@ -21,8 +21,13 @@ GLOSSARY = {
     "waiting": "Sent to a vendor, still waiting for its receipt.",
     "refused": "Messages we turned away before sending, e.g. no credit, blocked sender or over a cap. "
                "The customer is not charged.",
-    "balance": "Money on account. Prepaid customers stop sending at 0.",
-    "credit_limit": "How far below 0 a customer may go before traffic stops. 0 means prepaid.",
+    "asr_target": "Grouped by billing group, a range shows Below target when its real answer rate is under the "
+                  "ASR target set on the group (once it has 20+ calls).",
+    "acd_target": "Grouped by billing group, a range shows Below target when its real average call length is "
+                  "under the ACD target set on the group (once it has 20+ calls).",
+    "balance": "Money on account: top-ups minus charges. Only stops traffic if you turned on Prepaid or a credit limit.",
+    "credit_limit": "Optional. Off: traffic never stops for money. Prepaid: stops at 0. "
+                    "Credit limit: stops when they owe more than the limit.",
     "charge_on": "On vendor accept: charged as soon as a vendor takes the message. "
                  "On delivery: charged only for messages delivered (refunded otherwise).",
     "tps": "Maximum messages per second on this connection.",
@@ -292,8 +297,6 @@ def setup_steps():
         ("Make a customer", Customer.objects.exists(), "/clients/",
          "Open an account, Outbound SMS tab, “Make wholesale customer”."),
         ("Add sell rates", SellRate.objects.exists(), "/wholesale/", "What the customer pays you."),
-        ("Add credit", Customer.objects.exclude(balance=0).exists() or Customer.objects.exclude(credit_limit=0).exists(),
-         "/wholesale/", "Prepaid customers can't send until they have a balance."),
     ]
     return [{"title": "Receive SMS on your numbers", "steps": inbound},
             {"title": "Send SMS for customers", "steps": outbound}]
@@ -375,7 +378,8 @@ def button(label, page="*"):
 # the option names explain themselves, so only the dropdown itself needs a line.
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
-           "number_type", "per", "title", "sections", "default_currency", "target_group", "portal"}
+           "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
+           "portal"}
 
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
@@ -734,6 +738,9 @@ OPTIONS = {
                   "group": "Only numbers in one billing group."},
         "use_for": {"both": "SMS and calls, whatever each number supports.", "sms": "Only SMS are passed to the client.",
                     "voice": "Only calls are passed to the client."},
+        "credit_mode": {"off": "Default. Their balance is tracked, but traffic never stops for money.",
+                        "prepaid": "We refuse messages once their balance would go below 0.",
+                        "limit": "We refuse messages once they would owe more than the credit limit."},
         "charge_on": {"accepted": "Charge as soon as a vendor takes the message.",
                       "delivered": "Charge only for messages the network confirms as delivered."},
         "role": {"member": "Sees only the areas you tick.", "client": "Sees only one client account's own data.",

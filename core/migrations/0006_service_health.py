@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0004_profile_colourway_default"),
+        ("core", "0005_profile_allowed_ips"),
     ]
 
     operations = [
