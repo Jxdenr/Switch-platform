@@ -14,7 +14,7 @@ from django.core.management import call_command
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from tests.base import PortalMixin, make_login
+from tests.base import PortalMixin, make_login, stop_loop
 from core.models import Country, Currency, PaymentTerms
 from crm import statements as st
 from crm.models import Account, Document, HttpEndpoint, HttpUser, SmppUser
@@ -131,8 +131,7 @@ class SmppServerTests(PortalMixin, TransactionTestCase):
     def tearDown(self):
         asyncio.run_coroutine_threadsafe(self.server.stop(), self.loop).result(2)
         _time.sleep(0.2)
-        self.loop.call_soon_threadsafe(self.loop.stop)
-        self.thread.join(2)
+        stop_loop(self.loop, self.thread)
 
     def _client(self):
         c = smpplib.client.Client("127.0.0.1", self.server.port, timeout=5, allow_unknown_opt_params=True)

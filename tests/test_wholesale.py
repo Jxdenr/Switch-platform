@@ -14,7 +14,7 @@ from django.core.management import call_command
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from tests.base import PortalMixin, make_login
+from tests.base import PortalMixin, make_login, stop_loop
 from core.models import Country
 from crm.models import Account, SmppUser
 from sms.models import BlockRule
@@ -281,8 +281,7 @@ class EndToEndTests(PortalMixin, TransactionTestCase):
         asyncio.run_coroutine_threadsafe(self.router.stop(), self.loop).result(2)
         asyncio.run_coroutine_threadsafe(self.server.stop(), self.loop).result(2)
         _time.sleep(0.2)
-        self.loop.call_soon_threadsafe(self.loop.stop)
-        self.thread.join(2)
+        stop_loop(self.loop, self.thread)
 
     def wait(self, cond, secs=8):
         end = _time.time() + secs
