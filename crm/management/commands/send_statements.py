@@ -8,6 +8,7 @@ already sent is never sent twice unless --resend is given.
     manage.py send_statements --month 2026-10 --account 12 --resend
     manage.py send_statements --loop          # stays running; sends on STATEMENT_SEND_DAY each month
 """
+import logging
 import time
 
 from django.conf import settings
@@ -31,9 +32,15 @@ class Command(BaseCommand):
     def handle(self, *a, **o):
         if not o["loop"]:
             return self.run_once(o)
+        from core import monitor
+        monitor.started("statements")
         while True:
-            if timezone.localdate().day >= settings.STATEMENT_SEND_DAY:
-                self.run_once({**o, "month": None})  # safe to repeat: sent documents are skipped
+            try:
+                if timezone.localdate().day >= settings.STATEMENT_SEND_DAY:
+                    self.run_once({**o, "month": None})  # safe to repeat: sent documents are skipped
+            except Exception:
+                logging.getLogger("crm.statements").exception("Sending statements failed; trying again in an hour")
+            monitor.beat("statements", force=True)
             time.sleep(3600)
 
     def run_once(self, o):

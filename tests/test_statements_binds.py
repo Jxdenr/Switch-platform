@@ -1,5 +1,6 @@
 """Statements and invoices, the supplier HTTP bind, and the built-in SMPP server."""
 import asyncio
+import io
 import threading
 import time as _time
 from datetime import timedelta
@@ -78,6 +79,25 @@ class StatementTests(PortalMixin, TestCase):
         self.assertEqual(mail.outbox[0].attachments[0][2], "text/csv")
         call_command("send_statements", verbosity=0)  # running again never double-sends
         self.assertEqual(len(mail.outbox), 2)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend")
+    def test_email_off_never_marks_a_document_sent(self):
+        call_command("send_statements", verbosity=0)
+        self.assertFalse(Document.objects.filter(sent_at__isnull=False).exists())
+        self.assertTrue(all("isn't set up" in d.last_error for d in Document.objects.all()))
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            call_command("send_statements", verbosity=0)  # turned on: the waiting ones go out once
+        self.assertEqual(Document.objects.filter(sent_at__isnull=False).count(), 2)
+
+    def test_failed_send_is_recorded_and_retried(self):
+        from unittest import mock
+        from emails.models import EmailLog
+        with mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=OSError("timed out")):
+            call_command("send_statements", verbosity=0, stderr=io.StringIO())
+        self.assertTrue(all("timed out" in d.last_error and not d.sent_at for d in Document.objects.all()))
+        self.assertEqual(EmailLog.objects.filter(status="failed", kind="invoice").count(), 2)
+        call_command("send_statements", verbosity=0)
+        self.assertEqual(Document.objects.filter(sent_at__isnull=False, last_error="").count(), 2)
 
     def test_statement_tab_export_and_document_page(self):
         admin = make_login("admin", self.tenant)
