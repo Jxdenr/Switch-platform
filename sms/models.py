@@ -85,6 +85,7 @@ class BlockRule(TenantOwned):
     billing_group = models.ForeignKey("inventory.BillingGroup", null=True, blank=True, on_delete=models.CASCADE,
                                       related_name="block_rules")
     reason = models.CharField(max_length=200, blank=True)
+    paused = models.BooleanField(default=False, help_text="Paused rules are kept but block nothing.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -118,7 +119,7 @@ class BlockRule(TenantOwned):
             q |= models.Q(scope=cls.CLIENT, account=client)
         if billing_group:
             q |= models.Q(scope=cls.GROUP, billing_group=billing_group)
-        return cls.objects.filter(q)
+        return cls.objects.filter(q, paused=False)
 
     def matches(self, source, destination, body=""):
         """Number, prefix, sender and content rules. Limit rules are counted by the caller."""

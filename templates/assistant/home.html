@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}AI help{% endblock %}
+{% block extrahead %}{% if conv.status == "thinking" %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>AI help</h1><div class="sub">Ask about a bind, a message, a number or a bill. It reads your portal's live data and answers in seconds.</div></div>
+<div>{% if conv %}<a class="btn" href="/help/" title="Start a fresh chat about something else.">New chat</a>{% endif %}</div></div>
+{% page_help "assistant" %}
+{% if not configured %}<div class="flash error">AI help isn't set up on this server yet (no Anthropic API key). Ask the platform admin.</div>{% endif %}
+<div class="helpgrid">
+<div>
+{% if conv %}{% include "assistant/_chat.html" %}{% else %}
+<div class="card"><h2 style="margin-top:0">What's the problem?</h2>
+<div class="topics">{% for key, label, text in topics %}<a class="btn" href="/help/?topic={{ key }}{% if came_from %}&from={{ came_from|urlencode }}{% endif %}" title="Start with: {{ text }}">{{ label }}</a>{% endfor %}</div></div>{% endif %}
+{% if conv and conv.status == "thinking" %}{% elif at_limit %}<div class="card"><p style="margin:0">This chat is long enough. <a href="/help/">Start a new chat</a>, or send it to support below.</p></div>
+{% else %}<form method="post" action="/help/send/" class="card stack">{% csrf_token %}
+{% if conv %}<input type="hidden" name="c" value="{{ conv.pk }}">{% endif %}<input type="hidden" name="from" value="{{ came_from }}">
+<div class="field"><label for="help-text">{% if conv %}Reply{% else %}Your question{% endif %}</label>
+<textarea id="help-text" name="text" rows="4" required maxlength="4000" {% if not conv %}autofocus{% endif %}>{{ draft }}</textarea>
+<span class="help">Give a number, message ID, bind name or time if you have one. Don't paste passwords.</span></div>
+<div><button class="btn primary" title="Send your question. The answer appears here.">{% if conv %}Send{% else %}Ask{% endif %}</button></div>
+</form>{% endif %}
+{% if conv and conv.status != "thinking" %}
+<div class="card stack"><h2 style="margin:0">Did that help?</h2>
+<div class="row-actions">
+<form method="post" action="/help/{{ conv.pk }}/rate/">{% csrf_token %}<input type="hidden" name="rating" value="good"><button class="btn sm{% if conv.rating == 1 %} primary{% endif %}" title="Tell your team this answer helped.">Yes, it helped</button></form>
+<form method="post" action="/help/{{ conv.pk }}/rate/">{% csrf_token %}<input type="hidden" name="rating" value="bad"><button class="btn sm{% if conv.rating == -1 %} primary{% endif %}" title="Tell your team this answer didn't help.">No</button></form>
+</div>
+{% if conv.escalated_at %}<p class="muted small" style="margin:0">Sent to support {{ conv.escalated_at|date:"d M H:i" }}{% if conv.handled_at %}, handled {{ conv.handled_at|date:"d M H:i" }}{% endif %}.</p>
+{% else %}<form method="post" action="/help/{{ conv.pk }}/escalate/" class="stack">{% csrf_token %}
+<div class="field"><label for="esc-note">Note for the support team (optional)</label><input id="esc-note" name="note" maxlength="2000"><span class="help">Sent with the whole chat, so they don't need to ask again.</span></div>
+<div><button class="btn" title="Pass this chat to a person on your support team. They're emailed the whole conversation.">Send to support</button></div></form>{% endif %}
+</div>{% endif %}
+<p class="muted small">Answers come from an AI (Claude, by Anthropic) that reads this portal's data. It can be wrong: check anything important. It can't change settings itself; fixes it suggests wait for approval. Chats are saved so your team can review them.</p>
+</div>
+<aside class="card"><h2 style="margin-top:0">Your recent chats</h2>
+{% for r in recent %}<p style="margin:0 0 8px"><a href="/help/?c={{ r.pk }}">{{ r.topic|truncatechars:60 }}</a><br><span class="muted small">{{ r.updated_at|date:"d M H:i" }}{% if r.escalated_at %} · sent to support{% endif %}</span></p>
+{% empty %}<p class="muted" style="margin:0">None yet.</p>{% endfor %}</aside>
+</div>
+{% endblock %}

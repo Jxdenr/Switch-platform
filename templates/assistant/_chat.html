@@ -1,0 +1,8 @@
+<div class="chatlog" aria-live="polite">
+{% load chat %}{% for m in chat %}<div class="bubble {{ m.role }}"><small>{{ m.get_role_display }} · {{ m.at|date:"d M H:i" }}</small><div class="md">{{ m.text|chat_text }}</div></div>
+{% endfor %}
+{% if conv.status == "thinking" %}<div class="bubble assistant thinking"><small>AI help</small><div>Looking into it… this usually takes 10 to 40 seconds. The page refreshes by itself.</div></div>{% endif %}
+</div>
+{% for c in changes %}<div class="card change-card"><h3 style="margin:0 0 4px">Proposed fix: {{ c.summary }}</h3>
+<p class="muted small" style="margin:0 0 8px">{{ c.get_status_display }}{% if c.status == "pending" %} · expires {{ c.expires_at|date:"d M H:i" }}{% endif %}{% if c.decided_by %} · decided by {{ c.decided_by.get_full_name|default:c.decided_by.email }}{% endif %}</p>
+<a class="btn sm" href="/help/changes/{{ c.pk }}/" title="See exactly what would change, and approve or decline it if you're allowed to.">Open the fix</a></div>{% endfor %}

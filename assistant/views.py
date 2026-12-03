@@ -1,0 +1,192 @@
+from functools import wraps
+
+from django.conf import settings
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from core.access import can_edit, client_account, is_owner, is_platform_admin, is_team, role
+
+from . import changes as ch
+from . import engine
+from .models import ChangeRequest, ChatMessage, Conversation
+
+TOPICS = [
+    ("bind", "My bind is down", "My bind is down. Can you check what's wrong and whose side it's on?"),
+    ("message", "Where is my message?", "I'm looking for a message. Number (or message ID) and roughly when: "),
+    ("blocked", "Why was it blocked or not sent?", "A message was blocked or not sent. Number and roughly when: "),
+    ("numbers", "My numbers aren't getting SMS", "My number isn't receiving SMS. The number is: "),
+    ("bill", "Question about my bill", "I have a question about my statement for last month: "),
+    ("howto", "How do I...?", "How do I "),
+]
+
+
+def ai_user(view):
+    """Any portal login (owner, team member or client) in a portal with AI help switched on."""
+    @wraps(view)
+    def wrapper(request, *a, **kw):
+        if is_platform_admin(request.user):
+            return redirect("platform")
+        if role(request.user) is None:
+            raise PermissionDenied
+        t = getattr(request, "tenant", None)
+        if not (t and t.assistant_enabled):
+            return render(request, "assistant/off.html", {"nav": "assistant", "reason": "portal"}, status=403)
+        return view(request, *a, **kw)
+    return wrapper
+
+
+def inbox_user(user):
+    """Who handles support in a portal: owners and team members who can change things."""
+    return is_team(user) and can_edit(user)
+
+
+def _own(request, pk):
+    return get_object_or_404(Conversation, pk=pk, user=request.user)
+
+
+@ai_user
+def home(request):
+    conv = None
+    if request.GET.get("c"):
+        conv = _own(request, request.GET["c"])
+    topic = next((t for t in TOPICS if t[0] == request.GET.get("topic")), None)
+    recent = Conversation.objects.filter(user=request.user)[:10]
+    return render(request, "assistant/home.html", {
+        "nav": "assistant", "conv": conv, "chat": conv.messages.all() if conv else [],
+        "changes": conv.changes.all() if conv else [], "topics": TOPICS, "recent": recent,
+        "draft": topic[2] if topic else "", "came_from": request.GET.get("from", "")[:200],
+        "configured": engine.configured(),
+        "at_limit": conv is not None and conv.messages.filter(role=ChatMessage.USER).count() >= settings.ASSISTANT_MAX_MESSAGES})
+
+
+def _chats_today(tenant):
+    start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    return Conversation.objects.filter(started_at__gte=start).count()
+
+
+@ai_user
+@require_POST
+def send(request):
+    text = (request.POST.get("text") or "").strip()[:4000]
+    conv = _own(request, request.POST["c"]) if request.POST.get("c") else None
+    back = f"/help/?c={conv.pk}" if conv else "/help/"
+    if not text:
+        messages.error(request, "Type your question first.")
+        return redirect(back)
+    if not engine.configured():
+        messages.error(request, "AI help isn't set up on this server yet (no Anthropic API key). Ask the platform admin.")
+        return redirect(back)
+    if conv and conv.status == Conversation.THINKING:
+        messages.info(request, "Still working on your last question. This page refreshes by itself.")
+        return redirect(back)
+    if conv and conv.messages.filter(role=ChatMessage.USER).count() >= settings.ASSISTANT_MAX_MESSAGES:
+        messages.error(request, "This chat is long enough. Start a new one, or press Send to support.")
+        return redirect(back)
+    if not conv:
+        if _chats_today(request.tenant) >= request.tenant.assistant_daily_limit:
+            messages.error(request, "Your portal has used today's AI help chats. Send your question to support instead, "
+                                    "or try again tomorrow.")
+            return redirect("/help/")
+        conv = Conversation.objects.create(user=request.user, account=client_account(request.user),
+                                           topic=text[:120], page=request.POST.get("from", "")[:200])
+    ChatMessage.objects.create(conversation=conv, role=ChatMessage.USER, text=text)
+    conv.history = list(conv.history) + [{"role": "user", "content": text}]
+    conv.status, conv.updated_at = Conversation.THINKING, timezone.now()
+    conv.save()
+    return redirect(f"/help/?c={conv.pk}")
+
+
+@ai_user
+@require_POST
+def rate(request, pk):
+    conv = _own(request, pk)
+    conv.rating = 1 if request.POST.get("rating") == "good" else -1
+    conv.save(update_fields=["rating"])
+    messages.success(request, "Thanks. Your team uses this to check how AI help is doing.")
+    return redirect(f"/help/?c={conv.pk}")
+
+
+@ai_user
+@require_POST
+def escalate(request, pk):
+    from emails.sender import send as send_email
+    from monitor.notify import owner_emails
+    conv = _own(request, pk)
+    if conv.escalated_at:
+        messages.info(request, "Already sent to support.")
+        return redirect(f"/help/?c={conv.pk}")
+    conv.escalated_at = timezone.now()
+    conv.escalation_note = (request.POST.get("note") or "").strip()[:2000]
+    conv.handled_at = None
+    conv.save(update_fields=["escalated_at", "escalation_note", "handled_at"])
+    who = request.user.get_full_name() or request.user.email
+    site = getattr(settings, "SITE_URL", "").rstrip("/")
+    transcript = "\n\n".join(f"{m.get_role_display()}: {m.text}" for m in conv.messages.all())
+    send_email("other", f"Support request from {who}: {conv.topic}"[:200], owner_emails(request.tenant),
+               f"{who} pressed Send to support in AI help.\n\nTheir note: {conv.escalation_note or '(none)'}\n\n"
+               f"Open it: {site}/help/chats/{conv.pk}/\n\n--- The chat ---\n\n{transcript}",
+               tenant=request.tenant, reply_to=[request.user.email] if request.user.email else None)
+    messages.success(request, "Sent to your support team with the whole chat. They'll get back to you.")
+    return redirect(f"/help/?c={conv.pk}")
+
+
+@ai_user
+def inbox(request):
+    if not inbox_user(request.user):
+        raise PermissionDenied
+    open_chats = Conversation.objects.filter(escalated_at__isnull=False, handled_at__isnull=True).select_related("user")
+    pending = [c.expire_if_due() for c in ChangeRequest.objects.filter(status=ChangeRequest.PENDING)
+               .select_related("requested_by")]
+    pending = [c for c in pending if c.status == ChangeRequest.PENDING and ch.may_approve(request.user, c)]
+    recent_changes = ChangeRequest.objects.exclude(status=ChangeRequest.PENDING).select_related(
+        "requested_by", "decided_by")[:20]
+    all_chats = Conversation.objects.select_related("user")[:30] if is_owner(request.user) else []
+    return render(request, "assistant/inbox.html", {
+        "nav": "assistant_inbox", "open_chats": open_chats, "pending": pending, "recent_changes": recent_changes,
+        "all_chats": all_chats, "today": _chats_today(request.tenant), "limit": request.tenant.assistant_daily_limit})
+
+
+@ai_user
+def chat_detail(request, pk):
+    """A chat as the support team sees it (read-only)."""
+    conv = get_object_or_404(Conversation.objects.select_related("user"), pk=pk)
+    if conv.user_id != request.user.pk and not (inbox_user(request.user)
+                                                and (conv.escalated_at or is_owner(request.user))):
+        raise Http404
+    if request.method == "POST" and inbox_user(request.user):
+        conv.handled_at, conv.handled_by = timezone.now(), request.user
+        conv.save(update_fields=["handled_at", "handled_by"])
+        messages.success(request, "Marked as handled.")
+        return redirect("assistant_inbox")
+    return render(request, "assistant/chat_detail.html", {
+        "nav": "assistant_inbox", "conv": conv, "chat": conv.messages.all(), "changes": conv.changes.all(),
+        "can_handle": inbox_user(request.user) and conv.escalated_at and not conv.handled_at})
+
+
+@ai_user
+def change_detail(request, pk):
+    c = get_object_or_404(ChangeRequest.objects.select_related("requested_by", "decided_by", "conversation"), pk=pk)
+    c.expire_if_due()
+    may = ch.may_approve(request.user, c)
+    if c.requested_by_id != request.user.pk and not may:
+        raise Http404
+    if request.method == "POST":
+        if not may:
+            raise PermissionDenied
+        action = request.POST.get("action")
+        fn = {"approve": ch.approve, "decline": ch.decline, "undo": ch.undo}.get(action)
+        if not fn:
+            raise Http404
+        ok, msg = fn(c, request.user)
+        (messages.success if ok else messages.error)(request, msg)
+        if c.conversation_id and ok:
+            ChatMessage.objects.create(conversation_id=c.conversation_id, role=ChatMessage.ASSISTANT,
+                                       text=f"Update: {msg} ({request.user.get_full_name() or request.user.email})")
+        return redirect("assistant_change", pk=c.pk)
+    return render(request, "assistant/change.html", {
+        "nav": "assistant_inbox" if inbox_user(request.user) else "assistant", "c": c, "may": may,
+        "can_undo": may and ch.can_undo(c), "kind": ch.KINDS.get(c.kind)})

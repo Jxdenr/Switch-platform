@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}{{ conv }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/help/inbox/">Support inbox</a> / Chat</div>
+<div class="pagehead"><div><h1>{{ conv.topic|truncatechars:80 }}</h1><div class="sub">{{ conv.user.get_full_name|default:conv.user.email }} · started {{ conv.started_at|date:"d M Y H:i" }}{% if conv.page %} · from {{ conv.page }}{% endif %}{% if conv.rating == 1 %} · rated helpful{% elif conv.rating == -1 %} · rated not helpful{% endif %}</div></div>
+<div>{% if can_handle %}<form method="post">{% csrf_token %}<button class="btn primary" title="You've dealt with it: take it off the open list.">Mark as handled</button></form>{% endif %}</div></div>
+{% page_help "assistant_chat" %}
+{% if conv.escalated_at %}<div class="card"><h2 style="margin-top:0">Sent to support {{ conv.escalated_at|date:"d M H:i" }}</h2><p style="margin:0">{{ conv.escalation_note|default:"No note." }}</p>{% if conv.handled_at %}<p class="muted small" style="margin:8px 0 0">Handled {{ conv.handled_at|date:"d M H:i" }} by {{ conv.handled_by.get_full_name|default:conv.handled_by.email }}.</p>{% endif %}</div>{% endif %}
+{% include "assistant/_chat.html" %}
+{% endblock %}

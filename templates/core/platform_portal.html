@@ -2,7 +2,7 @@
 {% block title %}{{ t.name }}{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="/platform/portals/">Portals</a></div>
-<div class="pagehead"><div><h1>{{ t.name }}</h1><div class="sub">{{ n_logins }} login{{ n_logins|pluralize }} · {{ size.accounts }} customer account{{ size.accounts|pluralize }} · {{ size.numbers }} number{{ size.numbers|pluralize }}</div></div><div class="actions"><a class="btn primary" href="/platform/{{ t.pk }}/activity/">Traffic and money</a></div></div>
+<div class="pagehead"><div><h1>{{ t.name }}</h1><div class="sub">{{ n_logins }} login{{ n_logins|pluralize }} · {{ size.accounts }} customer account{{ size.accounts|pluralize }} · {{ size.numbers }} number{{ size.numbers|pluralize }}{% if t.assistant_enabled or size.ai_chats %} · AI help this month: {{ size.ai_chats }} chat{{ size.ai_chats|pluralize }}, about ${{ size.ai_cost|floatformat:2 }}{% endif %}</div></div><div class="actions"><a class="btn primary" href="/platform/{{ t.pk }}/activity/">Traffic and money</a></div></div>
 {% include "core/_invite.html" %}
 {% if health %}<section class="card"><div class="panelhead"><h2>Health</h2><a class="textlink" href="/platform/binds/?portal={{ t.pk }}">All its binds</a></div>
 <div class="statrow">

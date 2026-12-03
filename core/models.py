@@ -84,6 +84,13 @@ class Tenant(models.Model):
                               "into. Printed on every statement and invoice.")
     billing_email = models.EmailField(blank=True, help_text="Replies to statement emails go here.")
     default_currency = models.CharField(max_length=3, default="GBP")
+    assistant_enabled = models.BooleanField(
+        "AI help", default=False,
+        help_text="Shows the Ask for help button: an AI that reads this portal's live data and answers support "
+                  "questions. It can propose fixes, which only happen when an owner approves them.")
+    assistant_daily_limit = models.PositiveIntegerField(
+        "AI help chats per day", default=100,
+        help_text="New AI chats this portal can start each day, so a stuck script can't run up a bill.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

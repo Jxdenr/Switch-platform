@@ -38,6 +38,8 @@ SERVICES = [
                                         "binds are up.", timedelta(minutes=5)),
     ("alerts", "Alert checker", "Every minute: emails portal owners and you when a bind drops or a service stops.",
      timedelta(minutes=5)),
+    ("assistant", "AI help", "Answers the Ask for help chats in portals where AI help is switched on.",
+     timedelta(minutes=5)),
     ("statements", "Statements sender", "Checks every hour and emails monthly invoices and statements.",
      timedelta(hours=2, minutes=10)),
 ]
