@@ -68,7 +68,9 @@ docker compose exec web python manage.py create_portal "Test portal" you@example
 
 On its own server, delete the last three lines of `.env` (`COMPOSE_PROJECT_NAME`, `WEB_PORT`,
 `SMPP_PUBLIC_PORT`). On the live server keep them: they give the test copy its own database,
-Jasmin and ports (8001 for the web app, 2776 for SMPP), so it never shares anything with live.
+Jasmin and ports (8001 for the web app, 2776 for SMPP, reachable only from the server itself),
+so it never shares anything with live. Without its own domain yet, serve it on the live address
+at port 8443 through Caddy (`vps-ace8eca2.vps.ovh.ca:8443 { reverse_proxy 127.0.0.1:8001 }`).
 Point a test address such as `test.yourdomain.com` at it with Caddy, like live.
 
 Don't copy the live database into the test copy. It holds customers' message text, phone numbers
