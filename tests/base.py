@@ -43,6 +43,9 @@ def stop_loop(loop, thread):
 
     from asgiref.sync import sync_to_async
     from django.db import connections
-    asyncio.run_coroutine_threadsafe(sync_to_async(connections.close_all)(), loop).result(5)
+    # Only PostgreSQL: the SQLite test database lives in memory and closing a thread's connection
+    # there can drop data the next test still needs.
+    if connections["default"].vendor != "sqlite":
+        asyncio.run_coroutine_threadsafe(sync_to_async(connections.close_all)(), loop).result(5)
     loop.call_soon_threadsafe(loop.stop)
     thread.join(2)
