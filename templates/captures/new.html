@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Capture {{ bind.title }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/binds/">Bind status</a> / <a href="/accounts/{{ acc.pk }}/">{{ acc }}</a> / Capture</div>
+<div class="pagehead"><div><h1>Capture {{ bind.title }}</h1><div class="sub">{{ kind_label }} · {% if side == "out" %}{{ bind.host|default:bind.ip }}:{{ bind.port }}{% else %}username {{ bind.username }}{% endif %}</div></div></div>
+{% page_help "capture_new" %}
+{% if running %}<div class="flash error" role="status">A capture of this bind is already running. <a href="/captures/{{ running.pk }}/">Open it</a>.</div>{% endif %}
+<form class="card stack" method="post">{% csrf_token %}
+<p style="margin-top:0">Records this bind's SMPP traffic on our server for a few minutes, then tells you in plain English what happened and whose side any fault is on. You get a PCAP file you can open in Wireshark or send to the other side.</p>
+<div class="field"><label for="id_seconds">How long to record</label>
+<select name="seconds" id="id_seconds">{% for s, label in durations %}<option value="{{ s }}"{% if s == 120 %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<span class="help">2 minutes is enough for most binds: a few reconnect attempts and keep-alive checks. Pick longer if the drop happens now and then.</span></div>
+<div class="field check"><label for="id_hide_passwords">Hide passwords in the file</label><input type="checkbox" name="hide_passwords" id="id_hide_passwords" checked>
+<span class="help">Replaces the password with ***** in the file. We still check it against the saved one and tell you if it's wrong. Untick only if the other side needs to see the exact password sent.</span></div>
+<div class="field check"><label for="id_hide_text">Hide message text in the file</label><input type="checkbox" name="hide_text" id="id_hide_text" checked>
+<span class="help">Replaces the words of each SMS (e.g. one-time codes) with xxxxx. Delivery receipts stay readable. Numbers, timings and error codes are kept.</span></div>
+<div class="card" style="background:var(--warn-bg);border-color:transparent"><b>Before you share it.</b> SMPP isn't encrypted, so a capture shows phone numbers, sender names and, unless hidden above, passwords and message text. Only owners and team members who can change this area can run or download captures. The file is deleted automatically {{ keep_hours }} hours after the capture ends, or sooner if you press Delete.</div>
+<div><button class="btn primary"{% if running %} disabled{% endif %}>Start capture</button> <a class="btn" href="/accounts/{{ acc.pk }}/">Cancel</a></div>
+</form>
+{% if recent %}<div class="card"><h2>Earlier captures of this bind</h2><div class="tablewrap"><table><thead><tr><th>Started</th><th>Length</th><th>Status</th><th>Result</th><th></th></tr></thead><tbody>
+{% for c in recent %}<tr><td class="mono">{{ c.created_at|date:"d M H:i" }}</td><td>{{ c.seconds }}s</td><td>{% include "captures/_status.html" %}</td><td>{{ c.headline|default:"-" }}</td><td class="rowacts"><a href="/captures/{{ c.pk }}/">Open</a></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+{% endblock %}

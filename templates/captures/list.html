@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Captures{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/binds/">Bind status</a> / Captures</div>
+<div class="pagehead"><div><h1>Captures</h1><div class="sub">Recordings of a bind's traffic, kept {{ keep_hours }} hours</div></div></div>
+{% page_help "capture_list" %}
+<div class="card"><div class="tablewrap"><table><thead><tr><th>Started</th><th>Account</th><th>Bind</th><th>Status</th><th>Result</th><th>Run by</th><th></th></tr></thead><tbody>
+{% for c in rows %}<tr><td class="mono">{{ c.created_at|date:"d M H:i" }}</td><td><a href="/accounts/{{ c.account_id }}/">{{ c.account }}</a></td><td>{{ c.bind_label }}</td><td>{% include "captures/_status.html" %}</td><td>{{ c.headline|default:"-" }}</td><td>{{ c.requested_by.email|default:"-" }}</td><td class="rowacts"><a href="/captures/{{ c.pk }}/">Open</a></td></tr>
+{% empty %}<tr><td colspan="7" class="empty">No captures yet. Use Capture next to a bind on Bind status or a customer's page.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

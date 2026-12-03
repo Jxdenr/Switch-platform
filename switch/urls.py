@@ -6,6 +6,7 @@ from core import auth_views as auth
 from core import platform_views as plat
 from core import team_views as team
 from core import views as core
+from captures import views as cap
 from crm import views as crm
 from emails import views as emails
 from inventory import views as inv
@@ -60,6 +61,11 @@ urlpatterns = [
     path("accounts/<int:pk>/<slug:kind>/<int:item>/", crm.panel_edit, name="panel_edit"),
     path("accounts/<int:pk>/<slug:kind>/<int:item>/delete/", crm.panel_delete, name="panel_delete"),
     path("binds/", crm.bind_status, name="bind_status"),
+    path("captures/", cap.capture_list, name="capture_list"),
+    path("captures/new/<slug:kind>/<int:pk>/", cap.new, name="capture_new"),
+    path("captures/<int:pk>/", cap.detail, name="capture_detail"),
+    path("captures/<int:pk>/download/", cap.download, name="capture_download"),
+    path("captures/<int:pk>/delete/", cap.delete, name="capture_delete"),
     path("statements/", crm.client_statements, name="client_statements"),
     # Numbers
     path("billing-groups/", inv.group_list, name="group_list"),

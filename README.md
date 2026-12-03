@@ -143,6 +143,15 @@ group's), and the per-minute voice rates are copied onto the call. Retries with 
 | Supplier sends SMS to us | Binds to our SMPP server (port 2775) with an SMPP user, role "Supplier sends", and uses submit_sm. Or we bind out to their SMSC (Jasmin). | Calls `/api/sms/inbound/` with their HTTP user's key and `to`, `from`, `message`. |
 | Client receives SMS from us | Binds to our SMPP server with an SMPP user, role "Client receives", and gets deliver_sm. | We POST/GET to their HTTP endpoint. |
 
+### Bind captures (PCAP)
+
+Press **Capture** next to a bind to record its SMPP traffic for a few minutes, read a plain-English diagnosis
+and download a `.pcap`. tcpdump runs only in the `capture` service (`captures/agent.py`), which has the host's
+network and `NET_RAW` but no database access or secrets. The web app and it share the `captures` volume:
+the web app drops a job, the agent captures, cuts the capture down to that one bind, masks passwords and
+message text (by default), deletes the raw file, and leaves the result. Files are deleted after
+`CAPTURE_KEEP_HOURS` (24). Set `CAPTURE_INTERFACE` if the default-route interface is the wrong one.
+
 If a client has both, HTTP is used. Known v1 limits of the SMPP server: multi-part (UDH) messages are stored one
 record per part, and delivery receipts are not yet sent back to suppliers.
 

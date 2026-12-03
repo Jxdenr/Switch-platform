@@ -7,6 +7,7 @@
 {% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/motion.css' %}">
 <script>/* UI UX Pro Max "navigation direction": a Back/Forward page change slides the other way (see motion.css). */
 addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation.navigationType==='traverse')e.viewTransition.types.add('back')}catch(_){}});</script>
+{% block extrahead %}{% endblock %}
 </head>
 <body data-page="{{ request.resolver_match.url_name }}"{% if is_client_user %} data-client="1"{% endif %}>
 <div class="shell" data-layout="{{ ui_layout }}">
