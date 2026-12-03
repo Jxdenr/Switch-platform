@@ -1,0 +1,79 @@
+/* Look (Dec 2026): the Unslop polish pass for every colour scheme, the Midnight scheme with its
+   "command centre" dashboard, and blended colour across the tops of the dashboard tiles (Jaden's pick).
+   Kept in its own file so other work on app.css doesn't collide. Loaded after app.css and motion.css. */
+
+/* ---------- Polish, all colour schemes (Unslop: sentence case, two weights, hierarchy from size) ---------- */
+.navgroup>b,.stat b,.kpi b,th,.textlink,.infostrip-end,.crumbs,.dchip,table.rates th,.pop label,.filters label,.example,fieldset.fs legend{text-transform:none;letter-spacing:0}
+.kpi b,.filters label,.pop label,fieldset.fs legend{font-size:12.5px;font-weight:500}
+.navgroup>b{font-size:12px;font-weight:500;margin:0 0 6px}
+th,table.rates th{font-size:12.5px;font-weight:500}
+.stat b{font-size:13px;font-weight:500}
+.textlink,.infostrip-end{font-size:12.5px;font-weight:500}
+.crumbs{font-size:12.5px;font-weight:400}
+.dchip{font-weight:500}
+.pagehead h1{font-size:28px;font-weight:500;letter-spacing:-.01em}
+.card h2,.panelhead h2,.dhead h2{font-weight:500}
+.stat .v{font-size:30px;font-weight:500;letter-spacing:-.01em}.stat .v.traffic{font-size:24px}
+
+/* Tiles: label, figure, change (quiet text that says what it compares to), note. */
+.stat .delta{grid-column:1/-1;grid-row:3;justify-self:start;background:none;padding:0;font-size:12.5px;font-weight:500}
+.stat .delta .vs{color:var(--muted);font-weight:400}
+.stat small{grid-column:1/-1;grid-row:4}
+.stat.accent{box-shadow:none;border-color:var(--line)}
+.stat.accent .v{color:var(--accent)}
+.card,.stat,.dcard{border-color:color-mix(in srgb,var(--fg) 9%,transparent);box-shadow:0 1px 2px rgba(0,0,0,.04)}
+
+/* Blended colour across the top of each tile. The five blends run into each other, so a row of tiles
+   reads as one band from teal through blue, violet and pink to amber. */
+.stat{position:relative;overflow:hidden}
+.stat::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--tile-blend,linear-gradient(90deg,#14b8a6,#5b8cff))}
+.statrow>.stat:nth-child(5n+1){--tile-blend:linear-gradient(90deg,#14b8a6,#3b82f6)}
+.statrow>.stat:nth-child(5n+2){--tile-blend:linear-gradient(90deg,#3b82f6,#8b5cf6)}
+.statrow>.stat:nth-child(5n+3){--tile-blend:linear-gradient(90deg,#8b5cf6,#ec4899)}
+.statrow>.stat:nth-child(5n+4){--tile-blend:linear-gradient(90deg,#ec4899,#f59e0b)}
+.statrow>.stat:nth-child(5n+5){--tile-blend:linear-gradient(90deg,#f59e0b,#22c55e)}
+
+/* The chart is the one rich moment: each series shaded within its own colour, rounded bars. */
+.chart .s-in-top{stop-color:color-mix(in srgb,var(--accent) 50%,var(--surface))}
+.chart .s-in-bot{stop-color:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+.chart .s-m-top{stop-color:var(--accent)}
+.chart .s-m-bot{stop-color:color-mix(in srgb,var(--accent) 68%,#000)}
+.chart rect.in{fill:url(#g-in)}.chart rect.m{fill:url(#g-m)}
+.sw.in{background:linear-gradient(color-mix(in srgb,var(--accent) 50%,var(--surface)),color-mix(in srgb,var(--accent) 16%,var(--surface)))}
+.sw.m{background:linear-gradient(var(--accent),color-mix(in srgb,var(--accent) 68%,#000))}
+
+/* The sidebar's colour reaches the bottom of long pages. */
+@media (min-width:761px){.shell:not([data-layout="top"])>.nav{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;scrollbar-width:thin}}
+
+/* ---------- Midnight: dark navy with a blue accent, whatever the device's light/dark setting ---------- */
+:root[data-cw="midnight"]{color-scheme:dark;
+  --bg:#0b0e1a;--surface:#11162a;--surface-2:#171d35;--line:rgba(255,255,255,.07);--fg:#eef0f7;--muted:#8a93ad;
+  --nav-bg:#090c17;--nav-fg:#c9cfe2;--nav-muted:#6f7894;--nav-active:#18213f;--accent:#5b8cff;--accent-fg:#fff;--accent-soft:rgba(91,140,255,.14);
+  --ok:#4cc38a;--ok-bg:rgba(76,195,138,.14);--warn:#f0b450;--warn-bg:rgba(240,180,80,.14);--bad:#ff6b6b;--bad-bg:rgba(255,107,107,.14);
+  --in:var(--accent);--in-soft:color-mix(in srgb,var(--accent) 14%,var(--surface));
+  --out:#8f8ff0;--out-soft:color-mix(in srgb,#6366f1 16%,var(--surface));--set:#d4b25a;--set-soft:color-mix(in srgb,#b8860b 14%,var(--surface))}
+[data-cw="midnight"] body{background:radial-gradient(900px 520px at 85% 105%,rgba(124,77,255,.22),transparent 70%),
+  radial-gradient(700px 400px at 30% 120%,rgba(64,110,255,.12),transparent 70%),var(--bg) fixed}
+[data-cw="midnight"] .shell,[data-cw="midnight"] .main{background:transparent}
+[data-cw="midnight"] .topbar{background:transparent}
+[data-cw="midnight"] .nav{border-right:1px solid var(--line)}
+[data-cw="midnight"] .card,[data-cw="midnight"] .stat,[data-cw="midnight"] .dcard{box-shadow:none}
+[data-cw="midnight"] .dchip.out,[data-cw="midnight"] .dchip.set{color:#111}
+[data-cw="midnight"] .navlink.on{background:linear-gradient(90deg,rgba(91,140,255,.22),rgba(91,140,255,.06));box-shadow:inset 3px 0 0 var(--accent)}
+[data-cw="midnight"] .btn.primary{background:linear-gradient(180deg,#6b97ff,#4a72f0);border-color:transparent}
+
+/* Midnight's "command centre" dashboard: the figures in one joined strip, the chart full width,
+   and the "Needs attention" items side by side underneath. */
+[data-cw="midnight"] .statrow{gap:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+[data-cw="midnight"] .statrow>.stat{border:0;border-radius:0;border-right:1px solid var(--line);background:transparent}
+[data-cw="midnight"] .statrow>.stat:last-child{border-right:0}
+[data-cw="midnight"] .stat.accent{background:linear-gradient(160deg,rgba(107,151,255,.28),rgba(63,99,224,.08))}
+[data-cw="midnight"] .stat.accent .v{color:#8fb0ff}
+[data-cw="midnight"] .card,[data-cw="midnight"] .dcard{border-radius:14px}
+@media (min-width:901px){
+  [data-cw="midnight"] .dashgrid{grid-template-columns:1fr}
+  [data-cw="midnight"] .chartcard .chart{max-height:320px}
+  [data-cw="midnight"] .dashgrid>section:not(.chartcard) .checklist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  [data-cw="midnight"] .dashgrid>section:not(.chartcard) .checklist>li{border:0;background:var(--surface-2);border-radius:10px;padding:14px}
+}
+@media (max-width:760px){[data-cw="midnight"] .statrow{gap:0}[data-cw="midnight"] .statrow>.stat{border-bottom:1px solid var(--line)}}

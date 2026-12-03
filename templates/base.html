@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% if not app_env_live %}[{{ app_env_label }}] {% endif %}{% block title %}{{ brand }}{% endblock %} · {{ brand }}</title>
-{% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/motion.css' %}">
+{% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/motion.css' %}"><link rel="stylesheet" href="{% static 'css/theme.css' %}">
 <script>/* UI UX Pro Max "navigation direction": a Back/Forward page change slides the other way (see motion.css). */
 addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation.navigationType==='traverse')e.viewTransition.types.add('back')}catch(_){}});</script>
 {% block extrahead %}{% endblock %}
@@ -39,7 +39,8 @@ addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation
           <select name="colourway" id="ui-cw">{% for v,l in ui_choices_cw %}{% endfor %}
             <option value="harbour" {% if ui_colourway == "harbour" %}selected{% endif %}>Harbour (teal)</option>
             <option value="graphite" {% if ui_colourway == "graphite" %}selected{% endif %}>Graphite (amber)</option>
-            <option value="paper" {% if ui_colourway == "paper" %}selected{% endif %}>Paper (blue)</option></select>
+            <option value="paper" {% if ui_colourway == "paper" %}selected{% endif %}>Paper (blue)</option>
+            <option value="midnight" {% if ui_colourway == "midnight" %}selected{% endif %}>Midnight (dark navy)</option></select>
           <label for="ui-layout">Navigation</label>
           <select name="layout" id="ui-layout">
             <option value="sidebar" {% if ui_layout == "sidebar" %}selected{% endif %}>Sidebar</option>

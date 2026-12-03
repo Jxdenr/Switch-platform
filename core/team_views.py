@@ -15,7 +15,7 @@ from .auth_views import send_invite
 from .models import SECTIONS, Profile, Tenant, log
 
 User = get_user_model()
-COLOURWAYS = [("harbour", "Harbour (teal)"), ("graphite", "Graphite (amber)"), ("paper", "Paper (blue)")]
+COLOURWAYS = [("harbour", "Harbour (teal)"), ("graphite", "Graphite (amber)"), ("paper", "Paper (blue)"), ("midnight", "Midnight (dark navy)")]
 
 
 class PersonForm(forms.Form):
