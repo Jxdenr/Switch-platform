@@ -1,11 +1,14 @@
-/* Motion, part 2 (Dec 2026): small touches that make the portal feel quicker. Styles are in css/motion.css.
-   - A thin loading bar while the next page or a saved form is on its way (pages here are server-rendered,
-     so without it a slow page like SMS records just sits there after a click).
-   - Save/Submit buttons show a spinner once pressed and ignore a second click, so forms aren't sent twice.
-   - Dashboard figures count up to their value when the page opens.
-   - "Saved" style flash messages slide away after 5 seconds; problem messages stay until clicked.
-   - After a form comes back with a mistake, the cursor goes to the first field that needs fixing.
-   Exports and downloads are left alone, and counting is skipped for people who ask for reduced motion. */
+/* Portal motion (Dec 2026). Styles are in css/motion.css. Each part follows a rule from the UI UX Pro Max skill:
+   - "loading states": a thin loading bar while the next page or a saved form is on its way (pages here are
+     server-rendered, so without it a slow page like SMS records just sits there after a click).
+   - "submit feedback" / "submit button not pre-disabled": Save/Submit shows a spinner and aria-busy only while
+     the form is sending, and a second click is ignored, so forms aren't sent twice.
+   - "toasts auto-dismiss after 3 to 5s" / "persistent errors": "Saved" messages leave after 5 seconds;
+     problem messages stay until clicked.
+   - "focus management": after a form comes back with mistakes, the cursor goes to the first one.
+   - "clear errors after correction": a field's error goes away as soon as it is edited.
+   - "navigation direction": Back navigations are marked so the page comes in from the other side (base.html).
+   Exports and downloads are left alone. */
 (function(){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -16,7 +19,7 @@
   const start=()=>{bar.classList.remove('done');void bar.offsetWidth;bar.classList.add('go');
     clearTimeout(safety);safety=setTimeout(stop,12000)};  // a download never "arrives": give up quietly
   const stop=()=>{clearTimeout(safety);if(!bar.classList.contains('go'))return;bar.classList.remove('go');bar.classList.add('done');
-    document.querySelectorAll('.btn.is-busy').forEach(b=>b.classList.remove('is-busy'));
+    document.querySelectorAll('.btn.is-busy').forEach(b=>{b.classList.remove('is-busy');b.removeAttribute('aria-busy')});
     document.querySelectorAll('form[data-busy]').forEach(f=>delete f.dataset.busy)};
   const isDownload=u=>/[?&](export|format)=/.test(u.search)||/\.(csv|pdf|xlsx|zip|pcap)$/i.test(u.pathname);
 
@@ -37,7 +40,7 @@
     if((f.target&&f.target!=='_self')||(s&&/export|download/i.test((s.name||'')+(s.value||'')+(s.getAttribute('formaction')||''))))return;
     try{if(isDownload(new URL(f.action||location.href,location.href)))return}catch(_){}
     f.dataset.busy='1';
-    if(s&&s.classList.contains('btn'))s.classList.add('is-busy');
+    if(s&&s.classList.contains('btn')){s.classList.add('is-busy');s.setAttribute('aria-busy','true')}
     start();
   });
 
@@ -58,29 +61,10 @@
   if(bad&&!document.querySelector('[autofocus]:not([aria-invalid])')){
     bad.scrollIntoView({block:'center',behavior:reduce?'auto':'smooth'});bad.focus({preventScroll:true})}
 
-  // Dashboard figures count up. Only the digits move; currency signs, commas and decimals stay as printed,
-  // and the exact original text is put back at the end.
-  if(!reduce){
-    const nodes=[];
-    document.querySelectorAll('.statrow .stat .v').forEach(v=>{
-      const w=document.createTreeWalker(v,NodeFilter.SHOW_TEXT);let n;
-      while((n=w.nextNode())){if(/\d/.test(n.textContent))nodes.push(n)}
-    });
-    const items=nodes.map(n=>{
-      const m=n.textContent.match(/^(.*?)(-?)([\d,]*\d)(\.\d+)?(.*)$/s);if(!m)return null;
-      const target=parseFloat((m[2]+m[3]).replace(/,/g,'')+(m[4]||''));
-      if(!isFinite(target)||target===0)return null;
-      return {n,orig:n.textContent,pre:m[1],sign:m[2],dp:m[4]?m[4].length-1:0,commas:m[3].includes(','),target:Math.abs(target)};
-    }).filter(Boolean);
-    if(items.length){
-      const fmt=(x,it)=>{let s=x.toFixed(it.dp);if(it.commas){const [i,d]=s.split('.');s=i.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(d?'.'+d:'')}return s};
-      const tail=it=>{const m=it.orig.match(/^(.*?)(-?)([\d,]*\d)(\.\d+)?(.*)$/s);return m?m[5]:''};
-      items.forEach(it=>{it.post=tail(it);it.n.textContent=it.pre+it.sign+fmt(0,it)+it.post});
-      const dur=650,t0=performance.now();
-      const step=t=>{const k=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-k,3);
-        items.forEach(it=>{it.n.textContent=k<1?it.pre+it.sign+fmt(it.target*e,it)+it.post:it.orig});
-        if(k<1)requestAnimationFrame(step)};
-      requestAnimationFrame(step);
-    }
-  }
+  // Editing a field that had a mistake clears its red edge and fades its message out.
+  document.addEventListener('input',e=>{const el=e.target;if(!el.matches||!el.matches('input,select,textarea'))return;
+    const field=el.closest('.field');
+    if(el.getAttribute('aria-invalid')==='true')el.removeAttribute('aria-invalid');
+    if(field)field.querySelectorAll('.err:not(.fixed)').forEach(x=>x.classList.add('fixed'))});
+
 })();
