@@ -30,6 +30,7 @@ from django.utils import timezone
 logger = logging.getLogger("smpp")
 
 BIND_RX, BIND_TX, BIND_TRX = 0x01, 0x02, 0x09
+BIND_NAMES = {BIND_RX: "receiver", BIND_TX: "transmitter", BIND_TRX: "transceiver"}
 SUBMIT_SM, DELIVER_SM, UNBIND, ENQUIRE_LINK, GENERIC_NACK = 0x04, 0x05, 0x06, 0x15, 0x80000000
 RESP = 0x80000000
 ROK, RINVCMDID, RALYBND, RINVBNDSTS, RSYSERR, RBINDFAIL, RINVPASWD, RINVSYSID, RSUBMITFAIL = (
@@ -126,24 +127,39 @@ REFUSALS = {RINVSYSID: "unknown or disabled username", RINVPASWD: "wrong passwor
 def authenticate(system_id, password, ip):
     from crm.models import SmppUser
     u = SmppUser.objects.select_related("account").filter(username=system_id).first()
-    if not u or not u.enabled:
+    if not u:
+        return None, RINVSYSID
+    if not u.enabled:
+        refused(u, "This login is disabled in the portal.", ip)
         return None, RINVSYSID
     if not hmac.compare_digest(u.password.encode(), (password or "").encode()):
+        refused(u, "Wrong password.", ip)
         return None, RINVPASWD
     from core.iplock import ip_allowed
     if not ip_allowed(u.ip, ip):
+        refused(u, f"Connected from {ip}, which isn't on this login's allowed IP list.", ip)
         return None, RBINDFAIL
     return u, ROK
 
 
+def refused(user, reason, ip):
+    from monitor.events import record
+    record("smpp_user", user, "refused", reason, ip)
+
+
+@sync_to_async
+def refused_async(user, reason, ip):
+    refused(user, reason, ip)
+
+
 @sync_to_async
 @_retry
-def set_bound(user_id, bound):
+def set_bound(user_id, bound, reason="", ip=""):
     from crm.models import SmppUser
     from crm.notify import bind_changed
-    u = SmppUser.objects.select_related("account").filter(pk=user_id).first()
-    SmppUser.objects.filter(pk=user_id).update(bound=bound, last_status_at=timezone.now())
-    if u and u.bound != bound:
+    from monitor.events import changed
+    u = changed("smpp_user", SmppUser, user_id, bound, reason, ip)
+    if u:
         bind_changed(u.account, u, bound)
 
 
@@ -248,13 +264,16 @@ class Session:
                 head = await self.reader.readexactly(16)
                 length, cmd, status, seq = struct.unpack(">IIII", head)
                 if length < 16 or length > 64 * 1024:
+                    self.close_reason = f"They sent a malformed SMPP packet (length {length}), so we closed the connection."
                     break
                 body = await self.reader.readexactly(length - 16) if length > 16 else b""
                 if not await self.handle(cmd, status, seq, body):
                     break
         except (asyncio.IncompleteReadError, ConnectionError):
-            pass
-        except Exception:
+            self.close_reason = ("The connection closed without an unbind: their side or the network between us "
+                                 "dropped it.")
+        except Exception as e:
+            self.close_reason = f"Error on our side: {type(e).__name__}."
             logger.exception("SMPP session error from %s", self.ip)
         finally:
             await self.close()
@@ -267,6 +286,7 @@ class Session:
             return True
         if cmd == UNBIND:
             await self.send(pdu(UNBIND | RESP, ROK, seq))
+            self.close_reason = "They sent an unbind (a normal, deliberate disconnect from their side)."
             return False
         if cmd == DELIVER_SM | RESP and seq in self.dlr_inflight:
             mid, _ = self.dlr_inflight.pop(seq)
@@ -299,7 +319,10 @@ class Session:
             return True
         user, err = await authenticate(system_id, password, self.ip)
         if user and user.role == user.CLIENT and cmd == BIND_TX:
-            user, err = None, RBINDFAIL  # a client that can't receive is no use
+            # a client that can't receive is no use
+            await refused_async(user, "A client login bound as transmitter only. Clients must bind as receiver "
+                                      "or transceiver to get their SMS.", self.ip)
+            user, err = None, RBINDFAIL
         if not user:
             logger.warning("Bind refused for %r from %s (0x%02X)", system_id, self.ip, err)
             from core import monitor
@@ -311,7 +334,7 @@ class Session:
         if user.role == user.WHOLESALE:
             self.tps = await wholesale_settings(user.pk)
         self.server.sessions.add(self)
-        await set_bound(user.pk, True)
+        await set_bound(user.pk, True, f"Bound as {BIND_NAMES.get(cmd, 'unknown')}.", self.ip)
         logger.info("%s bound as %s from %s", user.username, user.role, self.ip)
         await self.send(pdu(cmd | RESP, ROK, seq, b"switch\0"))
         return True
@@ -385,7 +408,7 @@ class Session:
             await wholesale_dlr_result(mid, False, "Customer disconnected before confirming")
         self.dlr_inflight.clear()
         if self.user and not any(s.user and s.user.pk == self.user.pk for s in self.server.sessions):
-            await set_bound(self.user.pk, False)
+            await set_bound(self.user.pk, False, getattr(self, "close_reason", "") or "Connection closed.", self.ip)
         try:
             self.writer.close()
         except Exception:

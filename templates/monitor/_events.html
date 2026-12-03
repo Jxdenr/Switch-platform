@@ -1,0 +1,6 @@
+<div class="tablewrap"><table><thead><tr><th>When</th>{% if with_portal %}<th>Portal</th>{% endif %}<th>Alert</th><th>Connection</th><th>Details</th><th>Sent to</th><th>Problem</th></tr></thead><tbody>
+{% for e in events %}<tr><td class="mono muted">{{ e.at|date:"d M H:i" }}</td>{% if with_portal %}<td>{{ e.tenant.name|default:"Platform" }}</td>{% endif %}
+<td>{% if e.kind == "down" %}<span class="pill bad">Down</span>{% elif e.kind == "up" %}<span class="pill ok">Back up</span>{% elif e.kind == "flapping" %}<span class="pill warn">Keeps dropping</span>{% elif e.kind == "steady" %}<span class="pill ok">Steady again</span>{% else %}<span class="pill free">Test</span>{% endif %}</td>
+<td>{{ e.label }}</td><td class="muted">{{ e.detail }}</td><td class="muted">{{ e.sent_to|default:"-" }}</td><td>{% if e.error %}<span class="err">{{ e.error }}</span>{% else %}<span class="muted">-</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="{% if with_portal %}7{% else %}6{% endif %}" class="empty">No alerts yet. When a connection drops you'll see it here as well as in your inbox.</td></tr>{% endfor %}
+</tbody></table></div>

@@ -18,6 +18,10 @@ class Command(BaseCommand):
 
     def handle(self, *a, **o):
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+        from monitor.events import record
+        for u in SmppUser.objects.filter(bound=True):
+            record("smpp_user", u, "down", "Our SMPP server restarted, so every connection to it was closed. "
+                                           "They normally reconnect within a minute.")
         SmppUser.objects.update(bound=False)  # nobody is bound until they connect to this process
 
         async def main():

@@ -121,10 +121,15 @@ class Command(BaseCommand):
         now = timezone.now()
         rows = connectors(j.run("smppccm -l"))
         from crm.notify import bind_changed
+        from monitor.events import record
         for s in Smsc.objects.select_related("account"):
             line = rows.get(s.connector_id, "")
             bound = "BOUND" in line.upper()
             Smsc.objects.filter(pk=s.pk).update(bound=bound, last_status_at=now)
             if s.enabled and bound != s.bound:
                 bind_changed(s.account, s, bound)
+                state = " ".join(line.split()[:2]) or "not listed in Jasmin"
+                record("smsc", s, "up" if bound else "down",
+                       "Bound." if bound else f"Jasmin reports this bind as {state}. Their SMSC refused us, "
+                                              f"dropped the connection, or can't be reached.", at=now)
         self.stdout.write("Bind status refreshed.")

@@ -36,6 +36,8 @@ SERVICES = [
     ("router", "Outbound SMS router", "Binds out to vendors and sends customers' outbound SMS.", timedelta(minutes=3)),
     ("bindstatus", "Bind status check", "Every minute: sends SMSC changes to Jasmin and reads which carrier "
                                         "binds are up.", timedelta(minutes=5)),
+    ("alerts", "Alert checker", "Every minute: emails portal owners and you when a bind drops or a service stops.",
+     timedelta(minutes=5)),
     ("statements", "Statements sender", "Checks every hour and emails monthly invoices and statements.",
      timedelta(hours=2, minutes=10)),
 ]
