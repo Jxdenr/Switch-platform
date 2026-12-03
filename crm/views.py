@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from core.access import client_account, portal_view, require
 from core.models import log
+from core.smpp import PASSWORD_MAX, SYSTEM_TYPE_MAX, USERNAME_MAX
 from sms.views import _date_range
 from wholesale.models import ApiKey as WKey, BuyRate, SellRate, VendorBind as VBind
 from . import models as m
@@ -120,6 +121,7 @@ PANELS = {
                              "currency"], "Bank account", "details"),
 }
 SECRET_FIELDS = {"password"}
+SMPP_LOGIN_PANELS = {"smpp-user", "smsc", "vendor-bind"}
 # How each panel looks on the account page: short title, one-line note, direction.
 # "in" = they connect to us, "out" = we connect to them, "set" = a setting, "" = plain.
 PANEL_LOOK = {
@@ -143,7 +145,12 @@ NPI_CHOICES = [("", "Automatic (recommended)"), (0, "Unknown (0)"), (1, "Phone n
 
 # Plain-English labels and one-line help for the connection forms, plus the fields folded under "More options".
 _IP = "Only accept connections from these IP addresses, comma separated. Leave blank to allow any."
-_SYSTYPE = "Leave blank unless they gave you one. Some servers ask for a short code here, e.g. \"SMPP\"."
+_SYSTYPE = ("Leave blank unless they gave you one. Some servers ask for a short code here, e.g. \"SMPP\". "
+            "12 characters at most.")
+_PW_THEIRS = ("The password they gave you. SMPP allows 8 characters at most: a longer one gets cut short "
+              "and the login fails, so ask them for a shorter one.")
+_PW_OURS = ("The password they log in with. SMPP allows 8 characters at most: their software cuts longer "
+            "ones short and the login fails.")
 PANEL_TEXT = {
     "smpp-user": {
         "labels": {"title": "Name", "role": "What this login is for", "username": "Username (System ID)",
@@ -151,8 +158,8 @@ PANEL_TEXT = {
                    "enabled": "Enabled"},
         "help": {"title": "Your own label, e.g. \"Acme main bind\".",
                  "role": "Whether they send us messages, receive messages from us, or both via wholesale.",
-                 "username": "The username they log in to our SMPP server with. Max 16 characters.",
-                 "password": "The password they log in with. SMPP allows 9 characters at most.",
+                 "username": "The username they log in to our SMPP server with. 15 characters at most.",
+                 "password": _PW_OURS,
                  "ip": _IP, "system_type": _SYSTYPE,
                  "enabled": "Untick to block this login without deleting it."},
         "advanced": ["ip", "system_type"],
@@ -173,8 +180,8 @@ PANEL_TEXT = {
         "help": {"title": "Your own label, e.g. \"Acme SMSC\".",
                  "ip": "The IP address or host name they gave you.",
                  "port": "Usually 2775. Use the port they gave you.",
-                 "username": "The username they gave you for their server.",
-                 "password": "The password they gave you. SMPP allows 9 characters at most.",
+                 "username": "The username they gave you for their server. SMPP allows 15 characters at most.",
+                 "password": _PW_THEIRS,
                  "system_type": _SYSTYPE,
                  "transceiver": "Leave ticked. Untick only if they say they need a receive-only connection.",
                  "src_ton": "Type of number the sender is, e.g. a phone number or a brand name. Leave on Automatic unless they ask.",
@@ -220,8 +227,8 @@ PANEL_TEXT = {
         "help": {"title": "Your own label, e.g. \"Vendor A UK\".",
                  "host": "The IP address or host name they gave you.",
                  "port": "Usually 2775. Use the port they gave you.",
-                 "username": "The username they gave you for their server.",
-                 "password": "The password they gave you. SMPP allows 9 characters at most.",
+                 "username": "The username they gave you for their server. SMPP allows 15 characters at most.",
+                 "password": _PW_THEIRS,
                  "system_type": _SYSTYPE,
                  "bind_mode": "Leave on one connection unless they ask for two.",
                  "tps": "The most messages per second they allow. Use the figure in their offer.",
@@ -316,6 +323,17 @@ def _number_choice(choices, label, help_text):
                                   label=label, help_text=help_text)
 
 
+class SmppLimitMixin:
+    """Stop typing at the SMPP limit. The database column is a character longer so older values
+    still load; the model's validator then explains the limit."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        for f, n in (("username", USERNAME_MAX), ("password", PASSWORD_MAX), ("system_type", SYSTEM_TYPE_MAX)):
+            if f in self.fields:
+                self.fields[f].widget.attrs["maxlength"] = n
+
+
 def panel_form(kind):
     model, fields, _, _ = PANELS[kind]
     text = PANEL_TEXT.get(kind, {})
@@ -328,7 +346,8 @@ def panel_form(kind):
     for names, choices in ((text.get("ton", []), TON_CHOICES), (text.get("npi", []), NPI_CHOICES)):
         for f in names:
             attrs[f] = _number_choice(choices, labels.get(f), helps.get(f))
-    return type(f"{model.__name__}PanelForm", (FoldMixin, base), attrs)
+    mixins = (SmppLimitMixin, FoldMixin) if kind in SMPP_LOGIN_PANELS else (FoldMixin,)
+    return type(f"{model.__name__}PanelForm", (*mixins, base), attrs)
 
 
 @require("customers")

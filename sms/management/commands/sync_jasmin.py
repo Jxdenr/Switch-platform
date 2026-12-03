@@ -7,15 +7,32 @@ What it configures:
   * Binds TO us (SMPP users, suppliers and clients) are NOT in Jasmin: they connect to the
     app's own SMPP server (`manage.py smpp_server`), which keeps their bind status itself.
 
-Run `manage.py sync_jasmin --status` on a schedule (every minute) to refresh bind status.
+Run `manage.py sync_jasmin --status` on a schedule (every minute). It pushes any SMSC added,
+changed or deleted in the portal since the last run (so a new SMSC starts binding within a
+minute), then refreshes bind status. Without --status every SMSC is pushed again.
 NOTE: verify against your Jasmin version on a test bind before relying on it in production.
 """
+import re
+
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from crm.models import Smsc
 from sms.jcli import JCli
+
+# Rows of `smppccm -l` look like "#smsc12   started BOUND_TRX   1   0". Match the id exactly so
+# smsc1 never picks up smsc12's line.
+_ROW = re.compile(r"^#(smsc\d+)\b(.*)$", re.M)
+PUSHED = ("ip", "port", "username", "password", "system_type", "transceiver", "src_ton", "dst_ton", "enabled")
+
+
+_FAILED = re.compile(r"\b(error|unknown|invalid|cannot|failed)\b", re.I)
+
+
+def connectors(listing):
+    """{connector id: rest of its row} from `smppccm -l` output."""
+    return {cid: rest for cid, rest in _ROW.findall(listing)}
 
 
 class Command(BaseCommand):
@@ -33,8 +50,7 @@ class Command(BaseCommand):
         j = JCli(settings.JASMIN_JCLI_HOST, settings.JASMIN_JCLI_PORT,
                  settings.JASMIN_JCLI_USER, settings.JASMIN_JCLI_PASSWORD)
         try:
-            if not o["status"]:
-                self.apply(j)
+            self.apply(j, only_pending=o["status"])
             self.refresh_status(j)
         finally:
             j.close()
@@ -50,13 +66,25 @@ class Command(BaseCommand):
     def ingest_url(self):
         return f"{settings.JASMIN_MO_CALLBACK_URL}?token={settings.INGEST_TOKEN}"
 
-    def apply(self, j):
+    def apply(self, j, only_pending=False):
+        """Push SMSCs to Jasmin. only_pending: just those saved in the portal since the last push,
+        plus removing connectors whose SMSC was deleted."""
+        existing = connectors(j.run("smppccm -l"))
+        smscs = list(Smsc.objects.all())
+        wanted = {s.connector_id for s in smscs}
+        removed = [cid for cid in existing if cid not in wanted]
+        todo = [s for s in smscs if s.needs_push or not only_pending or s.connector_id not in existing]
+        if only_pending and not todo and not removed:
+            return
         if "switchapp" not in j.run("httpccm -l"):
             j.block("httpccm -a", {"cid": "switchapp", "url": self.ingest_url(), "method": "POST"})
         if "DefaultRoute" not in j.run("morouter -l"):
             j.block("morouter -a", {"type": "DefaultRoute", "connector": "http(switchapp)"})
-        existing = j.run("smppccm -l")
-        for s in Smsc.objects.all():
+        for cid in removed:
+            j.run(f"smppccm -0 {cid}")
+            j.run(f"smppccm -r {cid}")
+        pushed = []
+        for s in todo:
             fields = {"host": s.ip, "port": s.port, "username": s.username, "password": s.password,
                       "bind": "transceiver" if s.transceiver else "receiver"}
             if s.system_type:
@@ -66,17 +94,26 @@ class Command(BaseCommand):
             if s.dst_ton is not None:
                 fields["dst_ton"] = s.dst_ton
             if s.connector_id in existing:
-                j.block(f"smppccm -u {s.connector_id}", fields)
+                out = j.block(f"smppccm -u {s.connector_id}", fields)
             else:
-                j.block("smppccm -a", {"cid": s.connector_id, **fields})
+                out = j.block("smppccm -a", {"cid": s.connector_id, **fields})
+            if _FAILED.search(out):
+                # Keep needs_push so the next run tries again, and say why.
+                self.stderr.write(f"Jasmin refused {s.connector_id} ({s.title}): {out.strip()[-300:]}")
+                continue
             j.run(f"smppccm -{'1' if s.enabled else '0'} {s.connector_id}")
+            pushed.append(s)
         j.run("persist")
-        self.stdout.write(self.style.SUCCESS("Jasmin configuration synced."))
+        for s in pushed:
+            # Only clear the flag if nobody changed the SMSC while we were pushing it.
+            Smsc.objects.filter(pk=s.pk, **{f: getattr(s, f) for f in PUSHED}).update(needs_push=False)
+        self.stdout.write(self.style.SUCCESS(
+            f"Jasmin configuration synced ({len(pushed)} pushed, {len(removed)} removed)."))
 
     def refresh_status(self, j):
         now = timezone.now()
-        listing = j.run("smppccm -l")
+        rows = connectors(j.run("smppccm -l"))
         for s in Smsc.objects.all():
-            line = next((ln for ln in listing.splitlines() if s.connector_id in ln), "")
+            line = rows.get(s.connector_id, "")
             Smsc.objects.filter(pk=s.pk).update(bound="BOUND" in line.upper(), last_status_at=now)
         self.stdout.write("Bind status refreshed.")

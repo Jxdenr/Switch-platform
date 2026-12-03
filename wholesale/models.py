@@ -16,6 +16,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 
+from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
 from core.tenancy import TenantOwned
 
 
@@ -184,9 +185,9 @@ class VendorBind(TenantOwned):
     title = models.CharField(max_length=80)
     host = models.CharField(max_length=120)
     port = models.PositiveIntegerField(default=2775)
-    username = models.CharField("System ID", max_length=16)
-    password = models.CharField(max_length=9)
-    system_type = models.CharField(max_length=13, blank=True)
+    username = models.CharField("System ID", max_length=16, validators=USERNAME_LIMIT)
+    password = models.CharField(max_length=9, validators=PASSWORD_LIMIT)
+    system_type = models.CharField(max_length=13, blank=True, validators=SYSTEM_TYPE_LIMIT)
     bind_mode = models.CharField(max_length=5, choices=MODES, default=TRX)
     tps = models.PositiveSmallIntegerField("Max messages per second", default=10)
     window = models.PositiveSmallIntegerField(default=10, help_text="Messages sent before waiting for replies")
