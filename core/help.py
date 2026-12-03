@@ -914,7 +914,7 @@ BUTTONS = {
         "New login": "Invite someone to sign in.", "Create and send invite": "Create the login and email them a link to set a password.",
         "Disable": "Stop this person signing in. Nothing is deleted.", "Enable": "Let this person sign in again.",
         "Resend invite": "Email the set-password link again.", "Reset two-factor": "Turn off their authenticator so they can set it up again.",
-        "Change password": "Save your new password.", "Turn on two-factor": "Ask for an authenticator code at every sign-in.",
+        "Change password": "Save your new password.", "Save username": "Save the short name you can sign in with instead of your email.", "Turn on two-factor": "Ask for an authenticator code at every sign-in.",
         "Turn off two-factor": "Stop asking for an authenticator code.",
         "Last N days ▾": "Pick the period the figures cover.", "New ▾": "Add a new supplier, client or range.",
         "Resend": "Try passing this SMS to the client again.", "Hide": "Hide this card.", "Show setup": "Show the setup checklist again.",
