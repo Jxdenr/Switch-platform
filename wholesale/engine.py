@@ -48,9 +48,16 @@ def lookup(number):
     return (countries[0] if len(countries) == 1 else _shared_code(countries)), None
 
 
+# Codes shared by a main country and smaller territories (e.g. +44 UK, Jersey, Guernsey).
+# Without network prefix data, a number on a shared code is counted as the main country.
+MAIN_COUNTRY_FOR_CODE = {"1": "US", "7": "RU", "39": "IT", "44": "GB", "47": "NO", "61": "AU", "212": "MA",
+                         "262": "RE", "290": "SH", "358": "FI", "590": "GP", "599": "CW"}
+
+
 def _shared_code(countries):
-    """+1 is shared (US, Canada, ...). Without network data, use the first by name."""
-    return sorted(countries, key=lambda c: c.name)[0]
+    """Pick the main country for a shared code, else the first by name."""
+    main = MAIN_COUNTRY_FOR_CODE.get(countries[0].dial_code)
+    return next((c for c in countries if c.iso2 == main), None) or sorted(countries, key=lambda c: c.name)[0]
 
 
 def rate_for(model, account, country, network):
