@@ -117,6 +117,11 @@ def _retry(fn):
     return wrapper
 
 
+# Why a bind was refused, in words, for the platform admin's Errors page.
+REFUSALS = {RINVSYSID: "unknown or disabled username", RINVPASWD: "wrong password",
+            RBINDFAIL: "their IP isn't on the allowed list, or a client tried to bind as transmitter only"}
+
+
 @sync_to_async
 def authenticate(system_id, password, ip):
     from crm.models import SmppUser
@@ -293,6 +298,9 @@ class Session:
             user, err = None, RBINDFAIL  # a client that can't receive is no use
         if not user:
             logger.warning("Bind refused for %r from %s (0x%02X)", system_id, self.ip, err)
+            from core import monitor
+            monitor.record("smpp", f"Bind refused for {system_id!r} from {self.ip}: "
+                                   f"{REFUSALS.get(err, f'error 0x{err:02X}')}", level="warning")
             await self.send(pdu(cmd | RESP, err, seq))
             return False
         self.user, self.mode = user, cmd

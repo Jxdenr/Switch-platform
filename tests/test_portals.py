@@ -321,8 +321,9 @@ class Platform(Base):
             self.assertNotIn(b"Alpha Supplier", r.content)
 
     def test_create_portal_then_owner_sets_password_and_signs_in(self):
-        r = self.client.post("/platform/", {"portal": "Charlie Networks", "colourway": "paper",
-                                            "first_name": "Cat", "email": "cat@charlie.example.com"}, follow=True)
+        r = self.client.post("/platform/portals/", {"portal": "Charlie Networks", "colourway": "paper",
+                                                     "first_name": "Cat", "email": "cat@charlie.example.com"},
+                             follow=True)
         link = re.search(r"https?://[^\"']+/password/set/[^\"']+", r.content.decode()).group(0)
         t = Tenant.objects.get(name="Charlie Networks")
         owner = User.objects.get(email="cat@charlie.example.com")
