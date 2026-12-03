@@ -125,8 +125,8 @@ def authenticate(system_id, password, ip):
         return None, RINVSYSID
     if not hmac.compare_digest(u.password.encode(), (password or "").encode()):
         return None, RINVPASWD
-    allowed = [x.strip() for x in u.ip.split(",") if x.strip()]
-    if allowed and ip not in allowed:
+    from core.iplock import ip_allowed
+    if not ip_allowed(u.ip, ip):
         return None, RBINDFAIL
     return u, ROK
 
@@ -135,7 +135,11 @@ def authenticate(system_id, password, ip):
 @_retry
 def set_bound(user_id, bound):
     from crm.models import SmppUser
+    from crm.notify import bind_changed
+    u = SmppUser.objects.select_related("account").filter(pk=user_id).first()
     SmppUser.objects.filter(pk=user_id).update(bound=bound, last_status_at=timezone.now())
+    if u and u.bound != bound:
+        bind_changed(u.account, u, bound)
 
 
 @sync_to_async

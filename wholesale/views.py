@@ -227,17 +227,32 @@ def import_networks(text):
 class CustomerForm(forms.ModelForm):
     class Meta:
         model = Customer
-        fields = ["enabled", "route_plan", "charge_on", "credit_limit", "low_balance_alert", "daily_limit",
-                  "duplicate_minutes", "delivery_alert_pct", "allow_loss", "allowed_senders"]
-        widgets = {"charge_on": forms.RadioSelect}
+        fields = ["enabled", "route_plan", "charge_on", "credit_mode", "credit_limit", "low_balance_alert",
+                  "daily_limit", "monthly_limit", "daily_spend_cap", "monthly_spend_cap", "duplicate_minutes",
+                  "delivery_alert_pct", "allow_loss", "allowed_senders", "blocked_countries"]
+        widgets = {"charge_on": forms.RadioSelect, "credit_mode": forms.RadioSelect,
+                   "blocked_countries": forms.SelectMultiple(attrs={"size": 6})}
         help_texts = {"enabled": "Untick to stop this customer sending. Messages are refused until you tick it again.",
-                      "charge_on": "When the customer pays for a message."}
+                      "charge_on": "When the customer pays for a message.",
+                      "credit_mode": "Optional. Off: their balance is tracked but traffic never stops for money. "
+                                     "Prepaid or Credit limit: we refuse messages they can't pay for.",
+                      "credit_limit": "Only used with Credit limit: how much they may owe before traffic stops.",
+                      "blocked_countries": "Optional. Messages to these countries are refused. Hold Ctrl (Cmd on "
+                                           "a Mac) to pick more than one. Leave empty to allow every country."}
+
+    def clean(self):
+        d = super().clean()
+        if d.get("credit_mode") == Customer.CREDIT_LIMIT and not d.get("credit_limit"):
+            self.add_error("credit_limit", "Enter how much they may owe, or choose Prepaid or Off.")
+        return d
 
 
 CUSTOMER_SECTIONS = [
     ("Routing and billing", ["enabled", "route_plan", "charge_on", "allow_loss"]),
-    ("Credit", ["credit_limit", "low_balance_alert"]),
-    ("Limits and protection", ["daily_limit", "duplicate_minutes", "allowed_senders"]),
+    ("Credit (optional)", ["credit_mode", "credit_limit", "low_balance_alert"]),
+    ("Limits (optional, all off unless filled in)", ["daily_limit", "monthly_limit", "daily_spend_cap",
+                                                     "monthly_spend_cap", "duplicate_minutes", "allowed_senders",
+                                                     "blocked_countries"]),
     ("Alerts", ["delivery_alert_pct"]),
 ]
 
@@ -271,7 +286,7 @@ def account(request, pk):
     if request.method == "POST":
         if action == "enable_customer" and not cust:
             Customer.objects.create(account=acc)
-            messages.success(request, f"{acc} can now send wholesale traffic (prepaid, balance 0).")
+            messages.success(request, f"{acc} can now send wholesale traffic. No limits are on: add any you want below.")
         elif action == "enable_vendor" and not vend:
             Vendor.objects.create(account=acc)
             messages.success(request, f"{acc} is now a vendor. Add a bind and buy rates.")
@@ -281,6 +296,11 @@ def account(request, pk):
                 form.save()
                 log(request.user, "wholesale.customer.save", acc)
                 messages.success(request, "Saved customer settings.")
+            else:
+                for name, errs in form.errors.items():
+                    label = form.fields[name].label if name in form.fields else ""
+                    for e in errs:
+                        messages.error(request, f"Not saved. {label + ': ' if label else ''}{e}")
         elif action == "vendor" and vend:
             form = VendorForm(request.POST, instance=vend)
             if form.is_valid():

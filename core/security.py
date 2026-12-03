@@ -50,3 +50,10 @@ def needs_2fa(user):
         return True
     p = getattr(user, "profile", None)
     return bool(p and p.role in getattr(settings, "REQUIRE_2FA_ROLES", ()))
+
+
+def login_ip_ok(user, ip):
+    """The login's optional IP lock (Team page). Blank = any address."""
+    from .iplock import ip_allowed
+    p = getattr(user, "profile", None)
+    return ip_allowed(getattr(p, "allowed_ips", ""), ip)

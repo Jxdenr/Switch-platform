@@ -10,7 +10,7 @@ from django.contrib.auth import logout
 from django.shortcuts import redirect
 
 from . import tenancy
-from .security import needs_2fa
+from .security import client_ip, login_ip_ok, needs_2fa
 
 # Paths a signed-in user who still has to set up two-factor may open.
 SETUP_PATHS = ("/account/security/", "/logout/", "/static/")
@@ -39,6 +39,11 @@ class TenantMiddleware:
                     logout(request)
                     messages.error(request, "This portal is suspended. Please contact your provider."
                                    if t else "This login isn't linked to a portal.")
+                    return redirect(settings.LOGIN_URL)
+                if p.allowed_ips and not login_ip_ok(user, client_ip(request)):
+                    # Signed in from an approved address, now somewhere else: end the session.
+                    logout(request)
+                    messages.error(request, "This login can only be used from approved IP addresses.")
                     return redirect(settings.LOGIN_URL)
                 request.tenant = t
                 value = t.pk

@@ -9,7 +9,7 @@ from django.db import transaction
 
 from core.tenancy import use_tenant
 
-from inventory.models import Allocation, Number
+from inventory.models import Allocation
 from inventory.services import normalise
 from .models import Call
 
@@ -53,7 +53,10 @@ def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, e
     call = Call(uuid=uuid, number_called=dest, caller_id=caller_id[:64], start_stamp=start, answer_stamp=answer,
                 end_stamp=end, duration=duration, billsec=billsec,
                 **{k: v for k, v in extra.items() if v not in (None, "")})
-    number = Number.objects.select_related("billing_group__supplier", "billing_group__currency").filter(number=dest).first()
+    from .models import ActiveCall
+    from .routing import identify
+    ActiveCall.unscoped.filter(uuid=uuid).delete()  # the call has ended
+    number = identify(number_called, caller_id, extra.get("from_ip") or "")
     if not number:
         # A call to a number no portal has: nobody to bill or show it to.
         logger.warning("Dropped CDR %s to unknown number %s", uuid, dest)
