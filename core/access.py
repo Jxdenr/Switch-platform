@@ -1,7 +1,9 @@
 """Who can see and change what.
 
-* Platform admins (Django superusers) only manage portals: create, brand, suspend, invite owners.
-  They have no portal of their own and see none of a portal's data.
+* Platform admins (Django superusers) manage portals (create, brand, suspend, invite owners) and
+  see the master admin pages: each portal's health (bind state, counts, error text) across the
+  switch, via core.monitor. They have no portal of their own and never see a portal's SMS,
+  numbers or money.
 * In a portal: the **owner** sees and changes everything, including logins. **Team members**
   see only the areas (sections) they were given, and change things only if allowed.
   **Client portal** users see only their own account's numbers, traffic and statements.

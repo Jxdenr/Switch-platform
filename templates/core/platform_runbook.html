@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Runbook{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Runbook</h1><div class="sub">What to do when something goes wrong, step by step. Commands are typed exactly as shown; press Copy to copy one. The same text is in the code as docs/RUNBOOK.md, for when the portal itself is down.</div></div></div>
+{% page_help "platform_runbook" %}
+<nav class="card runbook-toc" aria-label="Runbook sections"><h2>Sections</h2><ol>{% for sec in sections %}<li><a href="#{{ sec.id }}">{{ sec.title }}</a></li>{% endfor %}</ol></nav>
+{% for sec in sections %}<section class="card runbook" id="{{ sec.id }}"><h2>{{ sec.title }}</h2>
+<p class="when"><b>When:</b> {{ sec.when }}</p>
+<ol>{% for st in sec.steps %}<li><p>{{ st.text }}</p>{% if st.cmd %}<div class="cmd"><code>{{ st.cmd }}</code><button type="button" class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.previousElementSibling.textContent).then(()=>{this.textContent='Copied';setTimeout(()=>this.textContent='Copy',1500)})">Copy</button></div>{% endif %}</li>{% endfor %}</ol>
+{% if sec.note %}<p class="note">{{ sec.note }}</p>{% endif %}
+<p class="muted small"><a href="#">Back to top</a></p></section>{% endfor %}
+{% endblock %}

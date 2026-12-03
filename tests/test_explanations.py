@@ -114,7 +114,14 @@ class ExplanationTests(TestCase):
         p.totp_secret, p.totp_enabled = totp.new_secret(), True
         p.save()
         self.client.force_login(admin)
-        self.check(["/platform/", f"/platform/{self.tenant.pk}/"])
+        from core.models import ServiceBeat, SystemEvent
+        from django.utils import timezone
+        ServiceBeat.objects.create(name="worker", last_beat=timezone.now(), started_at=timezone.now())
+        ServiceBeat.objects.create(name="smpp", last_beat=timezone.now() - timezone.timedelta(hours=1))
+        SystemEvent.objects.create(source="smpp", message="Bind refused", level="warning", tenant=self.tenant)
+        SystemEvent.objects.create(source="web", message="Page crashed", detail="Traceback ...")
+        self.check(["/platform/", "/platform/portals/", f"/platform/{self.tenant.pk}/", "/platform/binds/",
+                    "/platform/binds/?state=down", "/platform/errors/", "/platform/runbook/"])
 
     def test_signed_out_pages(self):
         self.check(["/login/", "/password/forgot/"])
