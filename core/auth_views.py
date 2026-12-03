@@ -35,7 +35,7 @@ IP_REFUSED = ("This login can only be used from approved IP addresses, and this 
 
 class LoginForm(forms.Form):
     username = forms.CharField(label="Email or username", max_length=150,
-                               help_text="The email your invite was sent to.",
+                               help_text="Your username, or the email your invite was sent to.",
                                widget=forms.TextInput(attrs={"autofocus": True, "autocomplete": "username"}))
     password = forms.CharField(widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
                                help_text="Forgotten it? Use the reset link below.")
@@ -85,7 +85,7 @@ def login_view(request):
             user = _authenticate(request, name, form.cleaned_data["password"])
             if not user:
                 security.record(name, ip, False)
-                form.add_error(None, "That email or password isn't right.")
+                form.add_error(None, "That username, email or password isn't right.")
             elif not security.login_ip_ok(user, ip):
                 security.record(name, ip, False)
                 log(user, "login.ip_refused", user.username, tenant=getattr(user.profile, "tenant_id", None), ip=ip)
@@ -102,8 +102,10 @@ def login_view(request):
 
 def _authenticate(request, name, password):
     User = get_user_model()
-    # Sign in with the email address or the username; usernames are emails for new logins.
-    match = User.objects.filter(email__iexact=name).first() if "@" in name else None
+    # Sign in with the email address or the username (any capitals). New logins start with the
+    # email as their username; each person can pick a short one on their Security page.
+    match = (User.objects.filter(email__iexact=name).first() if "@" in name
+             else User.objects.filter(username__iexact=name).first())
     return authenticate(request, username=match.username if match else name, password=password)
 
 
@@ -196,6 +198,29 @@ def send_invite(request, user, portal_name):
 
 # --- Each user's own security page -----------------------------------------------------------
 
+USERNAME_RE = r"^[A-Za-z0-9][A-Za-z0-9._-]{2,29}$"
+
+
+class UsernameForm(forms.Form):
+    username = forms.RegexField(
+        label="Username", regex=USERNAME_RE, max_length=30,
+        help_text="A short name to sign in with instead of your email, e.g. Konektapanel. 3 to 30 letters "
+                  "or numbers (dots, dashes and underscores allowed). Capitals don't matter when you sign in.",
+        error_messages={"invalid": "Use 3 to 30 letters or numbers, starting with one. Dots, dashes and "
+                                   "underscores are fine; spaces and @ aren't."},
+        widget=forms.TextInput(attrs={"autocomplete": "username", "maxlength": 30}))
+
+    def __init__(self, user, *a, **kw):
+        self.user = user
+        super().__init__(*a, **kw)
+
+    def clean_username(self):
+        name = self.cleaned_data["username"]
+        if get_user_model().objects.filter(username__iexact=name).exclude(pk=self.user.pk).exists():
+            raise forms.ValidationError("Someone already uses that username. Pick another.")
+        return name
+
+
 @never_cache
 def security_page(request):
     p = request.user.profile
@@ -205,6 +230,9 @@ def security_page(request):
     code_form = CodeForm(request.POST if request.POST.get("action") == "enable" else None)
     pw_form = PasswordChangeForm(request.user, request.POST if request.POST.get("action") == "password" else None)
     pw_form.fields["old_password"].help_text = "The password you use now, to prove it's you."
+    current = "" if request.user.username == request.user.email else request.user.username
+    name_form = UsernameForm(request.user, request.POST if request.POST.get("action") == "username" else None,
+                             initial={"username": current})
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "enable" and code_form.is_valid():
@@ -228,6 +256,13 @@ def security_page(request):
                 log(request.user, "2fa.disable", request.user.username, tenant=p.tenant_id)
                 messages.success(request, "Two-factor sign-in is off.")
             return redirect("security")
+        elif action == "username" and name_form.is_valid():
+            old = request.user.username
+            request.user.username = name_form.cleaned_data["username"]
+            request.user.save(update_fields=["username"])
+            log(request.user, "username.change", f"{old} -> {request.user.username}", tenant=p.tenant_id)
+            messages.success(request, f"Username saved. You can now sign in as {request.user.username}.")
+            return redirect("security")
         elif action == "password" and pw_form.is_valid():
             pw_form.save()
             update_session_auth_hash(request, pw_form.user)  # stay signed in here, sign out elsewhere
@@ -235,7 +270,7 @@ def security_page(request):
             messages.success(request, "Password changed. Other devices have been signed out.")
             return redirect("security")
     issuer = (p.tenant.name if p.tenant else "Switch platform")
-    ctx = {"p": p, "code_form": code_form, "pw_form": pw_form, "required": security.needs_2fa(request.user),
+    ctx = {"p": p, "code_form": code_form, "pw_form": pw_form, "name_form": name_form, "required": security.needs_2fa(request.user),
            "setup": request.GET.get("setup"), "nav": "security"}
     if not p.totp_enabled:
         link = totp.uri(p.totp_secret, request.user.email or request.user.username, issuer)

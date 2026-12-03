@@ -21,6 +21,10 @@
   </div>
 {% endif %}
 </section>
+<section class="card stack" style="max-width:520px"><h2>Sign-in username</h2>
+<p class="muted" style="margin:0">Sign in with this or with your email ({{ user.email }}). Password resets and invites still go to your email.</p>
+<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="username">{% include "partials/form.html" with form=name_form %}
+<div><button class="btn primary">Save username</button></div></form></section>
 <section class="card stack" style="max-width:520px"><h2>Change password</h2>
 <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="password">{% include "partials/form.html" with form=pw_form %}
 <div><button class="btn primary">Change password</button></div></form>

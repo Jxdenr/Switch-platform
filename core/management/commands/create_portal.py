@@ -23,10 +23,11 @@ class Command(BaseCommand):
         parser.add_argument("email")
         parser.add_argument("--name", default="", help="Owner's first name")
         parser.add_argument("--site", default="https://localhost:8000", help="Public address of the switch")
+        parser.add_argument("--username", default="", help="A short sign-in name for the owner, e.g. Konektapanel.")
         parser.add_argument("--test-password", default="",
                             help="Test and local copies only: set this password now instead of printing a link.")
 
-    def handle(self, portal, email, name, site, test_password="", **opts):
+    def handle(self, portal, email, name, site, test_password="", username="", **opts):
         from core.environment import is_production
         if test_password and is_production():
             raise CommandError("--test-password is refused on the live copy. Use the set-password link.")
@@ -43,6 +44,17 @@ class Command(BaseCommand):
             u.set_unusable_password()
             u.save()
         Profile.objects.filter(user=u).update(tenant=t, role=Profile.ROLE_OWNER)
+        if username and username != u.username:
+            import re
+
+            from core.auth_views import USERNAME_RE
+            if not re.match(USERNAME_RE, username):
+                raise CommandError("Usernames are 3 to 30 letters or numbers (dots, dashes, underscores allowed).")
+            if User.objects.filter(username__iexact=username).exclude(pk=u.pk).exists():
+                raise CommandError(f"The username {username} is already taken.")
+            u.username = username
+            u.save(update_fields=["username"])
+            self.stdout.write(f"Username: {username}")
         if test_password:
             u.set_password(test_password)
             u.save(update_fields=["password"])
