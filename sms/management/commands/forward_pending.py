@@ -19,7 +19,12 @@ class Command(BaseCommand):
         parser.add_argument("--loop", action="store_true", help="Keep running, polling every second.")
 
     def handle(self, *args, **opts):
+        from monitor.heartbeat import EVERY, beat
+        last_beat = 0
         while True:
+            if opts["loop"] and time.monotonic() - last_beat >= EVERY:
+                beat("forwarder")
+                last_beat = time.monotonic()
             n = self.run_once()
             if not opts["loop"]:
                 self.stdout.write(f"Processed {n} messages.")

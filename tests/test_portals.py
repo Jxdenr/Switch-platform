@@ -20,7 +20,7 @@ from sms.models import Message
 from tests.base import make_login, make_portal
 
 # The only URLs that answer without a login. Each checks its own token or API key.
-PUBLIC = {"health", "login", "login_code", "password_reset", "set_password",
+PUBLIC = {"health", "health_status", "login", "login_code", "password_reset", "set_password",
           "ingest_jasmin", "api_inbound", "ingest_freeswitch", "wholesale_send"}
 
 

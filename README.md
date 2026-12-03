@@ -41,6 +41,10 @@ Open the printed link to choose a password, then sign in. Run the tests with `py
 6. Put a TLS proxy (Caddy is simplest) in front of port 8000. Keep `TRUST_PROXY=1` behind it.
 7. Open port 2775 to your suppliers' IPs only, for their SMPP binds.
 8. After adding binds in the CRM: `docker compose exec web python manage.py sync_jasmin`.
+9. Alerts: set `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `ALERT_FROM_EMAIL` and `SITE_URL` in `.env`
+   (any SMTP account works, e.g. a free Brevo account). The `alerts` service checks every bind and process once a
+   minute. Point an outside uptime checker at `https://your-domain/health/status/` (200 = all running, 503 = something
+   stopped) and at TCP port 2775, so you also hear when the whole server is down.
 
 ## Portals and logins
 
@@ -77,6 +81,7 @@ number), countries, currencies, payment terms and networks.
 | Area | State |
 | --- | --- |
 | CRM, contacts, addresses, bank details | Done |
+| Bind-down alerts (email + webhook, debounce, flapping guard), connection history with reasons, platform process monitoring, `/health/status/` | Done, tested; **needs an SMTP account in .env for emails** |
 | SMPP users, SMSCs, HTTP endpoints, prefixes, notifications | Done (stored and shown) |
 | Billing groups with 3 payment-term rate slots | Done |
 | Add numbers by range, pasted list or CSV | Done |

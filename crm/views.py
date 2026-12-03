@@ -15,6 +15,8 @@ from core.models import log
 from core.smpp import PASSWORD_MAX, SYSTEM_TYPE_MAX, USERNAME_MAX
 from sms.views import _date_range
 from wholesale.models import ApiKey as WKey, BuyRate, SellRate, VendorBind as VBind
+from monitor.models import BindEvent
+
 from . import models as m
 from . import statements as st
 
@@ -554,4 +556,5 @@ def bind_status(request):
         "smpp_users": m.SmppUser.objects.select_related("account").order_by("role", "account__title"),
         "http_users": m.HttpUser.objects.select_related("account"),
         "http_endpoints": m.HttpEndpoint.objects.select_related("account"),
-        "smscs": m.Smsc.objects.select_related("account"), "nav": "binds"})
+        "smscs": m.Smsc.objects.select_related("account"), "nav": "binds",
+        "history": BindEvent.objects.select_related("account")[:100]})

@@ -86,7 +86,31 @@ PAGES = {
         [("Bound", "Connected right now."), ("Not bound", "Enabled but not connected. Check with the other side."),
          ("Disabled", "Switched off on purpose. Not counted as down."),
          ("SMPP user", "They connect to us with a username and password."),
-         ("SMSC", "We connect to them.")]),
+         ("SMSC", "We connect to them."),
+         ("Connection history", "Every connect, drop and refused SMPP login, with the reason, for 90 days."),
+         ("Login refused", "Someone tried to bind with one of your SMPP logins and we turned them away: wrong "
+                           "password, an IP not on the allowed list, or the login is disabled.")]),
+    "alerts": _p(
+        "Alerts",
+        "We check every bind once a minute and email you (or post to a webhook) when one drops and when it's back.",
+        [("Down", "Enabled, has connected before, and has now been disconnected for longer than your delay."),
+         ("Back up", "A connection we reported down is connected again."),
+         ("Keeps dropping", "It dropped 3 times within an hour. You get this one alert instead of a flood, then "
+                            "nothing more until it has been steady for 30 minutes."),
+         ("Steady again", "A connection that kept dropping has stayed the same way for 30 minutes."),
+         ("New logins", "We don't alert about a bind that has never connected, so setting up a new customer "
+                        "doesn't set off alarms."),
+         ("Webhook", "An address we post each alert to, so it lands in Slack, Discord, Teams or a phone app.")],
+        [("See bind status", "/binds/")]),
+    "platform_alerts": _p(
+        "Platform alerts",
+        "Tells you when one of the switch's own processes stops, and (if you choose) about every portal's binds.",
+        [("Running", "The process reported in within the last 3 minutes."),
+         ("Stopped", "It hasn't reported for 3 minutes: it has crashed or the server is struggling. "
+                     "Bind status from it can't be trusted until it's back."),
+         ("/health/status/", "An address an outside uptime checker can watch. It answers 200 when everything is "
+                             "running and 503 when something has stopped, and it says nothing about any portal."),
+         ("Down / Back up", "The same bind alerts portal owners get, with the portal's name in front.")]),
     "groups": _p(
         "Billing groups",
         "Each group is one supplier range: who it's from, the country, what it's for and the rates.",
@@ -345,6 +369,17 @@ _WS_STATUS = ("With vendor: waiting for its receipt. Delivered / Undelivered / E
               "receipt said. Unknown: no receipt in time. Refused by us: never sent.")
 
 # Column headers, figures and status pills. "*" is shared by every page.
+_ALERT_TERMS = {
+    "When": "When the alert went out.", "Alert": "What happened: down, back up, keeps dropping, steady again or a test.",
+    "Connection": "Which bind or process it was about.", "Details": "How long it was down, or since when.",
+    "Sent to": "The email addresses (and webhook) it went to.",
+    "Problem": "Why it couldn't be sent, if it couldn't. Blank means it went out.",
+    "Down": "Disconnected for longer than your delay.", "Back up": "Connected again after a down alert.",
+    "Keeps dropping": "Dropped 3 times in an hour. We go quiet about it until it's steady.",
+    "Steady again": "Stayed the same way for 30 minutes after dropping repeatedly.",
+    "Test": "A test alert someone sent from this page.",
+}
+
 TERMS = {
     "*": {
         # Money
@@ -540,13 +575,25 @@ TERMS = {
     "ws_account": {"Status": "Whether this connection is live.", "Messages": "Failed messages with this code.",
                    "Bind": "The SMPP connection's name.", "Updated": "When this rate last changed.",
                    "Mode": "Live sends real messages. Test never reaches a phone."},
-    "bind_status": {"Status": "Bound: connected now. Not bound: enabled but not connected. Disabled: off on purpose.",
+    "bind_status": {"When": "When it happened.", "Connection": "Which bind: its name and login or address.",
+                    "Type": "SMPP login to us (they connect in), or our bind to their SMSC or a vendor (we connect out).",
+                    "What happened": "Connected, dropped, or a login we refused.",
+                    "Why": "The reason, in plain words: who closed it, a wrong password, an IP not allowed, and so on.",
+                    "From IP": "The address the other side connected from (SMPP logins to us only).",
+                    "Connected": "The bind came up.", "Dropped": "The bind went down.",
+                    "Login refused": "We turned the login away. The reason says why.","Status": "Bound: connected now. Not bound: enabled but not connected. Disabled: off on purpose.",
                     "Title": "Your name for this connection."},
     "team": {"Status": "Active, invited (no password yet) or disabled.", "Kind": "Owner, team member or client login."},
     "platform": {"Status": "Whether people in this portal can sign in.", "Name": "The portal's name.",
                  "Portal": "A separate business on this switch, with its own data and logins.",
                  "Created": "When the portal was made.", "Owner set": "Whether an owner has set their password yet."},
     "platform_portal": {"Status": "Whether this owner can sign in."},
+    "alert_settings": _ALERT_TERMS,
+    "platform_alerts": {**_ALERT_TERMS, "Process": "One of the switch's background programs.",
+                        "Status": "Running: reported in the last 3 minutes. Stopped: it hasn't.",
+                        "Last report": "When the process last said it was alive.",
+                        "Running": "Reported in the last 3 minutes.", "Stopped": "Hasn't reported for 3 minutes.",
+                        "Portal": "Which portal the alert was about. Platform means our own processes."},
     "voice_stats": {"Connected": "Calls that were answered.", "Calls": "Calls in this period."},
     "sms_stats": {"Count": "SMS in this period."},
 }
@@ -595,6 +642,10 @@ CLIENT_CONTROLS = {"*": {"destination": "One of your numbers, or the start of it
 _BLOCKED = {"0": "Ranges that pass traffic normally.", "1": "Ranges whose traffic is recorded but not paid or passed on."}
 OPTIONS = {
     "*": {
+        "down_after": {"1": "Alert after 1 minute down. Fastest, but a quick restart on their side may alert you.",
+                       "2": "Alert after 2 minutes down.", "3": "Alert after 3 minutes down (suggested).",
+                       "5": "Alert after 5 minutes down.", "10": "Alert after 10 minutes down.",
+                       "15": "Alert after 15 minutes down.", "30": "Alert after 30 minutes down. Only long outages."},
         "routing": {"sms": "Numbers that take SMS.", "voice": "Numbers that take calls."},
         "routing_type": {"sms": "The numbers in this range only take SMS.", "voice": "They only take calls.",
                          "both": "They take SMS and calls. You can set a rate for each."},
@@ -704,6 +755,8 @@ BUTTONS = {
         "Yes, unblock N": "Unblock them now.",
         "Allocate N numbers": "Give the ticked numbers to the client at this rate.",
         "Create portal and invite owner": "Create an empty portal and email its owner a link to set a password.",
+        "Send a test alert": "Send one test alert now so you can check it arrives.",
+        "See bind status": "See every connection and its history.",
         "Add owner and send invite": "Add another owner login and email them a link to set a password.", "Set password": "Save your password.",
     },
 }

@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Platform alerts</h1><div class="sub">Alerts about the switch's own background processes, and (if you choose) every portal's binds. Each portal's owners get their own binds' alerts separately.</div></div></div>
+{% page_help "platform_alerts" %}
+{% include "monitor/_email_note.html" %}
+<div class="card"><h2>Background processes</h2><p class="muted" style="margin-top:0">Each one reports in every 30 seconds. One that hasn't reported for 3 minutes is treated as stopped.</p>
+<div class="tablewrap"><table><thead><tr><th>Process</th><th>Status</th><th>Last report</th></tr></thead><tbody>
+{% for name, label, up, at in components %}<tr><td>{{ label }}</td><td>{% if up %}<span class="pill ok">Running</span>{% else %}<span class="pill bad">Stopped</span>{% endif %}</td><td class="mono muted">{{ at|date:"d M H:i:s"|default:"never" }}</td></tr>
+{% empty %}<tr><td colspan="3" class="empty">No process has reported yet. They start reporting once the updated server is running.</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="muted">For an outside uptime checker, use <span class="mono">/health/status/</span>: it answers 200 when everything is running and 503 when something has stopped.</p></div>
+<form class="card stack" method="post" style="max-width:680px">{% csrf_token %}<input type="hidden" name="action" value="save">
+<h2>Who we tell, and when</h2>
+<p class="muted" style="margin:0">Platform admins right now: {% if admins %}{{ admins|join:", " }}{% else %}none with an email address{% endif %}.</p>
+{% include "partials/form.html" %}
+<div><button class="btn primary">Save</button></div></form>
+<form class="card stack" method="post" style="max-width:680px">{% csrf_token %}<input type="hidden" name="action" value="test">
+<h2>Check it works</h2><p class="muted" style="margin:0">Sends one test alert to the addresses above, using the saved settings.</p>
+<div><button class="btn">Send a test alert</button></div></form>
+<div class="card"><h2>Recent alerts, all portals</h2>{% with with_portal=True %}{% include "monitor/_events.html" %}{% endwith %}</div>
+{% endblock %}

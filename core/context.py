@@ -30,6 +30,7 @@ ICONS = {
     "block": '<circle cx="8" cy="8" r="5.8"/><path d="m4 4 8 8"/>',
     "phone": '<path d="M4 2h2.5l1 3-1.5 1a7 7 0 0 0 3.5 3.5l1-1.5 3 1V12a2 2 0 0 1-2 2A10 10 0 0 1 2 4a2 2 0 0 1 2-2z"/>',
     "doc": '<path d="M4 1.5h5.5L12.5 4.5V14.5H4z"/><path d="M6 7.5h4.5M6 10h4.5"/>',
+    "bell": '<path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14h3"/>',
     "set": '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',
 }
 
@@ -57,9 +58,11 @@ NAV = [
     ("Voice", [("cdrs", "Call records", "/voice/cdrs/", "phone", ("voice", "client")),
                ("voicestats", "Voice stats", "/voice/stats/", "stat", ("voice", "money"))]),
     ("Portal", [("team", "Logins", "/team/", "acc", "owner"),
-                ("portal_settings", "Settings", "/settings/", "set", "owner")]),
+                ("portal_settings", "Settings", "/settings/", "set", "owner"),
+                ("alerts", "Alerts", "/settings/alerts/", "bell", "owner")]),
 ]
-PLATFORM_NAV = [("Platform", [("platform", "Portals", "/platform/", "home", "platform")])]
+PLATFORM_NAV = [("Platform", [("platform", "Portals", "/platform/", "home", "platform"),
+                              ("platform_alerts", "Alerts", "/platform/alerts/", "bell", "platform")])]
 
 
 def _visible(who, user, is_client):

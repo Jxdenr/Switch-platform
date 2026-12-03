@@ -113,7 +113,16 @@ class Command(BaseCommand):
     def refresh_status(self, j):
         now = timezone.now()
         rows = connectors(j.run("smppccm -l"))
+        from monitor.events import record
+        from monitor.heartbeat import beat
         for s in Smsc.objects.all():
             line = rows.get(s.connector_id, "")
-            Smsc.objects.filter(pk=s.pk).update(bound="BOUND" in line.upper(), last_status_at=now)
+            bound = "BOUND" in line.upper()
+            Smsc.objects.filter(pk=s.pk).update(bound=bound, last_status_at=now)
+            if bound != s.bound and s.enabled:
+                state = " ".join(line.split()[:2]) or "not listed in Jasmin"
+                record("smsc", s, "up" if bound else "down",
+                       "Bound." if bound else f"Jasmin reports this bind as {state}. Their SMSC refused us, "
+                                              f"dropped the connection, or can't be reached.", at=now)
+        beat("jasmin_status")
         self.stdout.write("Bind status refreshed.")

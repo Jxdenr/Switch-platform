@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "sms",
     "voice",
     "wholesale",
+    "monitor",
 ]
 
 MIDDLEWARE = [
@@ -112,7 +113,7 @@ if TRUST_PROXY:
 if not DEBUG:
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "1") == "1"
-    SECURE_REDIRECT_EXEMPT = [r"^health/$", r"^ingest/", r"^api/"]  # machine endpoints
+    SECURE_REDIRECT_EXEMPT = [r"^health/", r"^ingest/", r"^api/"]  # machine endpoints
     SECURE_HSTS_SECONDS = int(os.environ.get("HSTS_SECONDS", "31536000"))
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
@@ -151,6 +152,10 @@ EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
 EMAIL_BACKEND = ("django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST
                  else "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "billing@example.com")
+# Bind-down alerts (monitor app). Sent from this address through the same SMTP account.
+ALERT_FROM_EMAIL = os.environ.get("ALERT_FROM_EMAIL", DEFAULT_FROM_EMAIL)
+# The portal's public address, used for links in alert emails, e.g. https://switch.example.com
+SITE_URL = os.environ.get("SITE_URL", "")
 
 # Built-in SMPP server: suppliers bind to send us SMS, clients bind to receive theirs.
 SMPP_SERVER_HOST = os.environ.get("SMPP_SERVER_HOST", "0.0.0.0")
