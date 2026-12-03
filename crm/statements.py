@@ -11,16 +11,16 @@ import io
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from email.utils import formataddr, parseaddr
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import TruncDate, TruncMonth
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from emails import sender
+from emails.models import EmailLog
 from sms.models import Message
 from voice.models import Call
 from .models import Document
@@ -191,17 +191,18 @@ def send_document(doc, to=None):
     html = render_to_string("crm/document.html", {**ctx, "email": True})
     text = render_to_string("crm/document_email.txt", ctx)
     tenant = doc.account.tenant
+    if not sender.configured():  # don't mark it sent; the next hourly run sends it once email is on
+        doc.last_error = sender.OFF_ERROR
+        doc.save(update_fields=["last_error"])
+        return False
     subject = f'{ctx["kind_label"]} {doc.number} from {tenant.legal_name} ({doc.period_start:%B %Y})'
     # Sent from the platform's address (so SPF/DKIM pass) under the portal's name; replies go to the portal.
-    sender = formataddr((tenant.legal_name, parseaddr(settings.DEFAULT_FROM_EMAIL)[1]))
-    msg = EmailMultiAlternatives(subject, text, sender, to,
-                                 reply_to=[tenant.billing_email] if tenant.billing_email else None)
-    msg.attach_alternative(html, "text/html")
-    msg.attach(f"{doc.number}-daily.csv", rows_csv(ctx["daily"], "Day"), "text/csv")
-    try:
-        msg.send()
-    except Exception as e:  # SMTP errors vary by server; record and let the next run retry
-        doc.last_error = f"{type(e).__name__}: {e}"[:300]
+    result = sender.send(EmailLog.INVOICE, subject, to, text, html=html,
+                         attachments=[(f"{doc.number}-daily.csv", rows_csv(ctx["daily"], "Day"), "text/csv")],
+                         reply_to=[tenant.billing_email] if tenant.billing_email else None,
+                         from_name=tenant.legal_name, tenant=tenant)
+    if not result.ok:  # recorded; the next run retries
+        doc.last_error = result.error
         doc.save(update_fields=["last_error"])
         return False
     doc.sent_at, doc.sent_to, doc.last_error = timezone.now(), ", ".join(to)[:300], ""

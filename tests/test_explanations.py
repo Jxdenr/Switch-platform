@@ -19,7 +19,7 @@ from tests.base import make_login
 from tests.explain_audit import missing
 
 FORM_MODULES = ["crm.views", "sms.views", "sms.rules", "inventory.views", "wholesale.views",
-                "core.auth_views", "core.team_views"]
+                "core.auth_views", "core.team_views", "emails.views"]
 
 
 class ExplanationTests(TestCase):
@@ -114,7 +114,7 @@ class ExplanationTests(TestCase):
         p.totp_secret, p.totp_enabled = totp.new_secret(), True
         p.save()
         self.client.force_login(admin)
-        self.check(["/platform/", f"/platform/{self.tenant.pk}/"])
+        self.check(["/platform/", f"/platform/{self.tenant.pk}/", "/platform/email/"])
 
     def test_signed_out_pages(self):
         self.check(["/login/", "/password/forgot/"])

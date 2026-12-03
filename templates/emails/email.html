@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Email{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/platform/">Portals</a></div>
+<div class="pagehead"><div><h1>Email</h1><div class="sub">Invoices, statements, login invites, password resets and alerts are all emailed from here. Check it's working, send a test, and see every email the platform tried to send.</div></div></div>
+
+<section class="card stack" style="max-width:760px"><h2>Sending status</h2>
+<div class="tablewrap"><table><tbody>
+<tr><th>Status</th><td>{% if st.configured %}<span class="pill ok">On</span>{% else %}<span class="pill bad">Off</span>{% endif %}</td></tr>
+<tr><th>Provider</th><td>{{ st.provider_name }}</td></tr>
+<tr><th>Mail server</th><td class="mono">{% if st.host %}{{ st.host }}:{{ st.port }}{% else %}-{% endif %}</td></tr>
+<tr><th>Sent from</th><td class="mono">{{ st.from }}</td></tr>
+</tbody></table></div>
+{% if not st.configured %}<p class="muted" style="margin:0">Nothing is emailed yet. Invoices and statements wait and go out on the next hourly run once email is on. Invite links show on screen to copy instead. To turn it on, set EMAIL_PROVIDER and EMAIL_API_KEY in the server's .env file (see the runbook in docs/email.md) and redeploy.</p>{% endif %}
+{% for w in st.warnings %}<p style="margin:0;color:var(--warn)"><b>Check:</b> {{ w }}</p>{% endfor %}
+</section>
+
+<div class="kpis">
+<div class="kpi"><b>Sent (24h)</b><span>{{ n_sent }}</span></div>
+<div class="kpi"><b>Failed (24h)</b><span>{{ n_failed }}</span></div>
+<div class="kpi"><b>Invoices waiting</b><span>{{ n_waiting }}</span></div>
+</div>
+
+<section class="card stack" style="max-width:640px"><h2>Send a test email</h2>
+<form method="post" class="stack">{% csrf_token %}{% include "partials/form.html" %}
+<div><button class="btn primary">Send test email</button></div></form></section>
+
+<section class="card stack"><h2>Recent emails</h2>
+<div class="tablewrap"><table><thead><tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Portal</th><th>Result</th></tr></thead><tbody>
+{% for e in recent %}<tr><td class="muted">{{ e.at|date:"j M H:i" }}</td><td>{{ e.get_kind_display }}</td><td>{{ e.to }}</td><td>{{ e.subject }}</td><td>{{ e.tenant.name|default:"-" }}</td>
+<td>{% if e.status == "sent" %}<span class="pill ok">Sent</span>{% elif e.status == "failed" %}<span class="pill bad">Failed</span> <span class="muted">{{ e.error }}</span>{% else %}<span class="pill">Email off</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="empty">No emails yet. Send a test above.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

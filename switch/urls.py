@@ -6,6 +6,7 @@ from core import auth_views as auth
 from core import team_views as team
 from core import views as core
 from crm import views as crm
+from emails import views as emails
 from inventory import views as inv
 from sms import views as sms
 from voice import views as voice
@@ -34,6 +35,7 @@ urlpatterns = [
     path("team/<int:pk>/action/", team.team_action, name="team_action"),
     path("settings/", team.portal_settings, name="portal_settings"),
     path("platform/", team.platform, name="platform"),
+    path("platform/email/", emails.email_page, name="platform_email"),
     path("platform/<int:pk>/", team.platform_portal, name="platform_portal"),
     path("platform/<int:pk>/owners/<int:profile_pk>/", team.platform_owner_action, name="platform_owner_action"),
     # CRM

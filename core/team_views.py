@@ -262,7 +262,21 @@ def platform(request):
         _show_link(request, u, link, emailed)
         return redirect("platform")
     return render(request, "core/platform.html", {"portals": portals, "form": form, "invite": _pop_link(request),
-                                                  "nav": "platform"})
+                                                  "nav": "platform", "email_problem": _email_problem()})
+
+
+def _email_problem():
+    """Short warning for the Email button on the Portals page, so a failure is seen without looking."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from emails import sender
+    from emails.models import EmailLog
+    if not sender.configured():
+        return "off"
+    n = EmailLog.objects.filter(status=EmailLog.FAILED, at__gte=timezone.now() - timedelta(hours=24)).count()
+    return f"{n} failed" if n else ""
 
 
 @platform_admin_required
