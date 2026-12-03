@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ brand }}{% endblock %} · {{ brand }}</title>
-{% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}">
+{% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/motion.css' %}">
+<script>/* UI UX Pro Max "navigation direction": a Back/Forward page change slides the other way (see motion.css). */
+addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation.navigationType==='traverse')e.viewTransition.types.add('back')}catch(_){}});</script>
 {% block extrahead %}{% endblock %}
 </head>
 <body data-page="{{ request.resolver_match.url_name }}"{% if is_client_user %} data-client="1"{% endif %}>
@@ -64,6 +66,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 </script>
 <script src="/help.js?v={% help_js_version %}" defer></script>
 <script src="{% static 'js/guide.js' %}" defer></script>
+<script src="{% static 'js/motion.js' %}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

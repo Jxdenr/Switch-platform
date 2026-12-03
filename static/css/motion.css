@@ -1,0 +1,87 @@
+/* Portal motion (Dec 2026). Every rule here comes from one of the two design skills Jaden chose:
+   Unslop (github.com/heydamir/unslop, CC BY 4.0, by Damir Sokolovsky) and
+   UI UX Pro Max (github.com/nextlevelbuilder/ui-ux-pro-max-skill). Each block names its source.
+   Builds on the older "Motion" block in app.css; kept in its own file so other work on app.css doesn't collide.
+   Shared rules from both: transform and opacity only, never width/height/top/left; named transitions,
+   no catch-all; everything off for reduced motion (bottom of this file, plus the rule in app.css). */
+
+/* Unslop tokens: one easing curve for everything, and an ease-in for things leaving
+   (UI UX Pro Max "easing": decelerate when arriving, accelerate when leaving). */
+:root{--ease:cubic-bezier(.22,1,.36,1);--ease-out-leave:cubic-bezier(.4,0,1,1)}
+
+/* UI UX Pro Max "exit faster than enter" and Unslop "entrances 300 to 500ms": the old page leaves quickly
+   with an ease-in, the new one rises in over 320ms. */
+::view-transition-old(page){animation:vt-out 120ms var(--ease-out-leave) both}
+::view-transition-new(page){animation:vt-in 320ms var(--ease) both}
+
+/* UI UX Pro Max "navigation direction": going Back, the page comes in from above instead of below
+   (motion.js marks Back navigations). */
+html:active-view-transition-type(back)::view-transition-new(page){animation-name:vt-in-back}
+@keyframes vt-in-back{from{opacity:0;transform:translateY(-6px)}}
+
+/* Both skills: stagger list items 30 to 60ms, at most six. Dashboard cards rise 45ms apart. */
+.statrow>*:nth-child(2){animation-delay:45ms}.statrow>*:nth-child(3){animation-delay:90ms}
+.statrow>*:nth-child(4){animation-delay:135ms}.statrow>*:nth-child(5){animation-delay:180ms}
+
+/* UI UX Pro Max "continuity" and "shared element transition": the highlighted sidebar link and the
+   selected tab glide to their new place when you change page (Chrome, Edge, Safari 18+; others swap).
+   Only one element per page may carry each name, so tests check every page has at most one .tabs bar. */
+.navlink.on{view-transition-name:nav-on}
+.tabs a.on{view-transition-name:tab-on}
+::view-transition-group(nav-on),::view-transition-group(tab-on){animation-duration:var(--t-med);animation-timing-function:var(--ease)}
+
+/* UI UX Pro Max "loading states" (no flashing indicator for near-instant work) and "continuous animation is
+   for loading indicators only": a thin bar along the top while the next page or a saved form is on its way,
+   shown only once the wait passes 150ms. */
+.loadbar{position:fixed;top:0;left:0;right:0;height:2px;z-index:300;pointer-events:none;background:var(--accent);
+  transform-origin:left;transform:scaleX(0);opacity:0;transition:opacity 200ms var(--ease)}
+.loadbar.go{opacity:1;transition-delay:150ms;animation:loadbar-go 10s cubic-bezier(.08,.7,.2,1) forwards}
+.loadbar.done{opacity:0;transform:scaleX(1);transition:transform 160ms var(--ease),opacity 200ms 120ms var(--ease-out-leave)}
+@keyframes loadbar-go{0%{transform:scaleX(0)}8%{transform:scaleX(.3)}100%{transform:scaleX(.94)}}
+
+/* UI UX Pro Max "submit feedback" and "submit button not pre-disabled": a pressed Save/Submit shows a spinner
+   only while the form is being sent, and a second click is ignored (motion.js). */
+.btn.is-busy{pointer-events:none;opacity:.85}
+.btn.is-busy::after{content:"";width:11px;height:11px;margin-left:1px;flex:none;border-radius:50%;border:2px solid currentColor;
+  border-right-color:transparent;vertical-align:-1px;display:inline-block;animation:spin 700ms linear infinite,fade-in 150ms 200ms var(--ease) both}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fade-in{from{opacity:0}}
+
+/* Unslop "a press is a tiny scale down" (0.97 to 0.98) and "hover is a quick colour or surface change"
+   (app.css already does the colour change, so nothing extra on hover). */
+.btn{transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),
+  box-shadow var(--t-fast) var(--ease),transform 120ms var(--ease)}
+.btn:active:not(:disabled){transform:scale(.98)}
+
+/* Unslop "menus, popovers, tooltips 160 to 220ms, fade and rise a few pixels": tooltips ease in. */
+.tipbox:not([hidden]){animation:tip-in 180ms var(--ease)}
+@keyframes tip-in{from{opacity:0;transform:translateY(3px)}}
+
+/* Unslop "semantic colours only carry meaning, red for an error" and UI UX Pro Max "error placement":
+   the message under a field fades in and the field gets a red edge. UI UX Pro Max "clear errors after
+   correction": motion.js removes both as soon as the field is edited. */
+.errorlist,.field .err{animation:fade-up var(--t-med) var(--ease)}
+input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="true"],
+.field:has(.err:not(.fixed)) :is(input,select,textarea){border-color:var(--bad)}
+.field .err.fixed{opacity:0;transition:opacity var(--t-fast) var(--ease-out-leave)}
+
+/* Unslop "keep motion that explains something" and UI UX Pro Max "motion conveys meaning": on the live
+   ticker each new message slides in with a brief highlight, so you can see what just arrived. */
+#tk-body tr{animation:row-in 400ms var(--ease)}
+#tk-body tr>td{animation:row-glow 1.6s var(--ease)}
+@keyframes row-in{from{opacity:0;transform:translateY(-6px)}}
+@keyframes row-glow{from{background-color:var(--accent-soft)}}
+
+/* UI UX Pro Max "toasts auto-dismiss after 3 to 5s" and "persistent errors": "Saved" notes leave after
+   5 seconds, problems stay until clicked. Leaving uses the faster ease-in. */
+.flash{transition:opacity 180ms var(--ease-out-leave),transform 180ms var(--ease-out-leave)}
+.flash.leaving{opacity:0;transform:translateY(-6px)}
+
+/* Both skills: never animate width. The dashboard's share bars had a width transition; turn it off. */
+.bar i{transition:none}
+
+@media (prefers-reduced-motion:reduce){
+  /* app.css already turns animation and transition off everywhere; these keep the meaning without the movement. */
+  .loadbar.go{transform:none;opacity:.7}
+  .btn.is-busy::after{display:none}
+}
