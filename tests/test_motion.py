@@ -1,0 +1,53 @@
+"""Portal motion (static/css/motion.css, static/js/motion.js): loaded on every page, safe for page transitions,
+and kept to cheap, subtle effects that switch off for people who ask for reduced motion."""
+import re
+from pathlib import Path
+
+from django.conf import settings
+from django.core.management import call_command
+from django.test import TestCase
+
+from tests.base import PortalMixin, make_login
+
+ROOT = Path(settings.BASE_DIR)
+CSS = (ROOT / "static/css/motion.css").read_text()
+JS = (ROOT / "static/js/motion.js").read_text()
+
+
+class MotionLoaded(PortalMixin, TestCase):
+    def setUp(self):
+        call_command("seed_lookups", verbosity=0)
+        self.client.force_login(make_login("owner", self.tenant))
+
+    def test_portal_pages_load_motion(self):
+        for url in ["/", "/sms/records/", "/clients/", "/numbers/"]:
+            html = self.client.get(url).content.decode()
+            self.assertIn("css/motion.css", html, url)
+            self.assertIn("js/motion.js", html, url)
+
+    def test_sign_in_page_loads_motion(self):
+        self.client.logout()
+        html = self.client.get("/login/").content.decode()
+        self.assertIn("css/motion.css", html)
+        self.assertIn("js/motion.js", html)
+
+
+class MotionRules(TestCase):
+    def test_one_tab_bar_per_page(self):
+        # The selected tab glides between pages via view-transition-name; two on one page would cancel the transition.
+        for t in (ROOT / "templates").rglob("*.html"):
+            self.assertLessEqual(len(re.findall(r'class="tabs[" ]', t.read_text())), 1, t)
+
+    def test_reduced_motion_respected(self):
+        self.assertIn("prefers-reduced-motion:reduce", CSS)
+        self.assertIn("prefers-reduced-motion: reduce", JS)
+
+    def test_only_cheap_properties_animate(self):
+        # No catch-all transitions and no animating of size or position properties (they stutter on big tables).
+        self.assertNotRegex(CSS, r"transition:\s*all")
+        for prop in ("width", "height", "top", "left", "margin"):
+            self.assertNotRegex(CSS, rf"transition:[^;}}]*\b{prop}\b", prop)
+        self.assertNotIn("tbody tr{animation", CSS.replace(" ", ""))  # whole-table row animations stay off
+
+    def test_downloads_do_not_trigger_loading_state(self):
+        self.assertIn("export|format", JS)
