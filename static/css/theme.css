@@ -23,15 +23,16 @@ th,table.rates th{font-size:12.5px;font-weight:500}
 .stat.accent .v{color:var(--accent)}
 .card,.stat,.dcard{border-color:color-mix(in srgb,var(--fg) 9%,transparent);box-shadow:0 1px 2px rgba(0,0,0,.04)}
 
-/* Blended colour across the top of each tile. The five blends run into each other, so a row of tiles
-   reads as one band from teal through blue, violet and pink to amber. */
-.stat{position:relative;overflow:hidden}
-.stat::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--tile-blend,linear-gradient(90deg,#14b8a6,#5b8cff))}
-.statrow>.stat:nth-child(5n+1){--tile-blend:linear-gradient(90deg,#14b8a6,#3b82f6)}
-.statrow>.stat:nth-child(5n+2){--tile-blend:linear-gradient(90deg,#3b82f6,#8b5cf6)}
-.statrow>.stat:nth-child(5n+3){--tile-blend:linear-gradient(90deg,#8b5cf6,#ec4899)}
-.statrow>.stat:nth-child(5n+4){--tile-blend:linear-gradient(90deg,#ec4899,#f59e0b)}
-.statrow>.stat:nth-child(5n+5){--tile-blend:linear-gradient(90deg,#f59e0b,#22c55e)}
+/* Each dashboard tile has its own colour: a line across the top that fades out towards the right,
+   and a faint wash of the same colour fading down into the tile (like Jaden's reference). */
+.stat{position:relative;overflow:hidden;--tile:var(--accent);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--tile) 7%,var(--surface)),var(--surface) 70%)}
+.stat::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;
+  background:linear-gradient(90deg,var(--tile),color-mix(in srgb,var(--tile) 45%,transparent) 55%,transparent)}
+.statrow>.stat:nth-child(5n+2){--tile:#8b5cf6}
+.statrow>.stat:nth-child(5n+3){--tile:#f59e0b}
+.statrow>.stat:nth-child(5n+4){--tile:#22c55e}
+.statrow>.stat:nth-child(5n+5){--tile:#ec4899}
 
 /* The chart is the one rich moment: each series shaded within its own colour, rounded bars. */
 .chart .s-in-top{stop-color:color-mix(in srgb,var(--accent) 50%,var(--surface))}
@@ -65,7 +66,7 @@ th,table.rates th{font-size:12.5px;font-weight:500}
 /* Midnight's "command centre" dashboard: the figures in one joined strip, the chart full width,
    and the "Needs attention" items side by side underneath. */
 [data-cw="midnight"] .statrow{gap:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-[data-cw="midnight"] .statrow>.stat{border:0;border-radius:0;border-right:1px solid var(--line);background:transparent}
+[data-cw="midnight"] .statrow>.stat{border:0;border-radius:0;border-right:1px solid var(--line)}
 [data-cw="midnight"] .statrow>.stat:last-child{border-right:0}
 [data-cw="midnight"] .stat.accent{background:linear-gradient(160deg,rgba(107,151,255,.28),rgba(63,99,224,.08))}
 [data-cw="midnight"] .stat.accent .v{color:#8fb0ff}

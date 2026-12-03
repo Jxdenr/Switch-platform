@@ -44,4 +44,4 @@ class Theme(PortalMixin, TestCase):
         self.assertIn('id="g-m"', tpl)
 
     def test_tile_tops_blend(self):
-        self.assertIn("--tile-blend", CSS)
+        self.assertIn("--tile:", CSS)
