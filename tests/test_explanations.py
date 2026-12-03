@@ -120,7 +120,8 @@ class ExplanationTests(TestCase):
         ServiceBeat.objects.create(name="smpp", last_beat=timezone.now() - timezone.timedelta(hours=1))
         SystemEvent.objects.create(source="smpp", message="Bind refused", level="warning", tenant=self.tenant)
         SystemEvent.objects.create(source="web", message="Page crashed", detail="Traceback ...")
-        self.check(["/platform/", "/platform/portals/", f"/platform/{self.tenant.pk}/", "/platform/binds/",
+        self.check(["/platform/", "/platform/portals/", f"/platform/{self.tenant.pk}/", f"/platform/{self.tenant.pk}/activity/",
+                    f"/platform/{self.tenant.pk}/activity/?period=today", "/platform/?period=30d&sort=name", "/platform/binds/",
                     "/platform/binds/?state=down", "/platform/errors/", "/platform/runbook/", "/platform/alerts/", "/platform/email/"])
 
     def test_signed_out_pages(self):

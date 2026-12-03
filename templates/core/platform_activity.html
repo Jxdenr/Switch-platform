@@ -1,0 +1,95 @@
+{% extends "base.html" %}{% load guide humanize switch %}
+{% block title %}{{ t.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/platform/">Master admin</a></div>
+<div class="pagehead"><div><h1>{{ t.name }}</h1><div class="sub">{{ period_label }} · {{ d.start|date:"j M H:i" }} to {{ d.end|date:"j M H:i" }} · compared with the period before{% if not t.active %} · <span class="pill free">Suspended</span>{% endif %}</div></div>
+<div class="actions">
+  <details class="menu"><summary class="btn">{{ period_label }} ▾</summary><div class="menu-list">
+    {% for k, l in periods %}<a href="?period={{ k }}" class="{% if k == period %}on{% endif %}">{{ l }}</a>{% endfor %}</div></details>
+  <a class="btn" href="/platform/{{ t.pk }}/">Manage portal</a></div></div>
+{% page_help "platform_activity" %}
+
+<div class="statrow">
+  <div class="stat accent"><b>Revenue <i class="cur">{{ d.head.cur }}</i></b><span class="v">{{ d.head.sym }}{{ d.head.revenue|money }}</span>{% include "core/_delta.html" with v=d.delta.revenue %}<small>What its customers were charged</small></div>
+  <div class="stat"><b>Margin <i class="cur">{{ d.head.cur }}</i></b><span class="v{% if d.head.margin < 0 %} warn{% endif %}">{{ d.head.sym }}{{ d.head.margin|money }}</span>{% include "core/_delta.html" with v=d.delta.margin %}<small>Cost {{ d.head.sym }}{{ d.head.cost|money }}{% if d.head.margin_pct is not None %} · keeps {{ d.head.margin_pct|floatformat:0 }}%{% endif %}</small></div>
+  <div class="stat"><b>SMS in</b><span class="v">{{ d.traffic.sms_in|intcomma }}</span>{% include "core/_delta.html" with v=d.delta.sms_in neutral=1 %}<small>To its numbers, passed to clients</small></div>
+  <div class="stat"><b>SMS out</b><span class="v">{{ d.traffic.sms_out|intcomma }}</span>{% include "core/_delta.html" with v=d.delta.sms_out neutral=1 %}<small>{% if d.traffic.calls %}{{ d.traffic.minutes|floatformat:0|intcomma }} voice min · {{ d.traffic.calls|intcomma }} calls{% else %}Outbound for its customers{% endif %}</small></div>
+</div>
+{% if d.others %}<div class="infostrip" role="note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.8v.1"/></svg>
+  <span>Also this period, kept separate because currencies are not added together:
+  {% for m in d.others %}<b>{{ m.cur }}</b> revenue {{ m.sym }}{{ m.revenue|money }}, margin {{ m.sym }}{{ m.margin|money }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
+  <span class="infostrip-end">Chart and top customers in {{ d.main }}</span></div>{% endif %}
+
+<div class="grid2">
+<section class="card chartcard"><div class="panelhead"><h2>Revenue and margin ({{ d.main }}) by {% if period == "today" %}hour{% else %}day{% endif %}</h2>
+  <div class="legend"><span><i class="sw in"></i>Revenue</span><span><i class="sw m"></i>Margin kept</span></div></div>
+  {% if d.chart %}<svg class="chart" viewBox="0 0 {{ d.chart.w }} {{ d.chart.h }}" role="img" aria-label="Revenue by {% if period == 'today' %}hour{% else %}day{% endif %}">
+    {% for g in d.chart.grid %}<line x1="{{ d.chart.pad_l }}" x2="{{ d.chart.w }}" y1="{{ g.y }}" y2="{{ g.y }}" class="gridline"/><text x="{{ d.chart.gx }}" y="{{ g.y }}" dy="3" text-anchor="end">{{ g.label }}</text>{% endfor %}
+    <line x1="{{ d.chart.pad_l }}" x2="{{ d.chart.w }}" y1="{{ d.chart.base }}" y2="{{ d.chart.base }}" class="axis"/>
+    {% for b in d.chart.bars %}<g class="col" tabindex="0" data-tip="{{ b.label }}: revenue {{ d.sym }}{{ b.due_in|money }}, margin {{ d.sym }}{{ b.margin|money }}" aria-label="{{ b.label }}: revenue {{ b.due_in|money }}, margin {{ b.margin|money }}">
+      <rect class="hit" x="{{ b.slot_x }}" y="0" width="{{ b.slot_w }}" height="{{ d.chart.base }}"/>
+      <rect x="{{ b.x }}" y="{{ b.y_in }}" width="{{ b.w }}" height="{{ b.h_in }}" rx="2" class="in"/>
+      <rect x="{{ b.x }}" y="{{ b.y_m }}" width="{{ b.w }}" height="{{ b.h_m }}" rx="2" class="m"/>
+      {% if b.show_label %}<text x="{{ b.lx }}" y="{{ d.chart.ly }}" text-anchor="middle">{{ b.label }}</text>{% endif %}</g>{% endfor %}
+  </svg><div class="charttip" hidden></div>{% endif %}
+</section>
+
+<section class="card"><h2>Top customers ({{ d.main }})</h2>
+<div class="tablewrap"><table><thead><tr><th>Customer</th><th class="num">Volume</th><th class="num">Revenue</th><th class="num">Margin</th></tr></thead><tbody>
+{% for c in d.top %}<tr><td>{{ c.title }}<div class="muted small">{{ c.kind }}</div></td><td class="num mono">{{ c.volume|intcomma }} {{ c.unit }}</td>
+<td class="num mono">{{ d.sym }}{{ c.revenue|money }}</td><td class="num mono"><span class="{% if c.margin < 0 %}neg{% endif %}">{{ d.sym }}{{ c.margin|money }}</span></td></tr>
+{% empty %}<tr><td colspan="4" class="empty">No paid traffic in this period.</td></tr>{% endfor %}
+</tbody></table></div></section>
+</div>
+
+<section class="card"><h2>By service</h2>
+<div class="tablewrap"><table><thead><tr><th>Service</th><th class="num">Volume</th><th class="num">Revenue</th><th class="num">Cost</th><th class="num">Margin</th><th class="num">Got through</th></tr></thead><tbody>
+{% for s in d.services %}<tr><td>{{ s.label }}</td><td class="num mono">{{ s.volume }}</td>
+<td class="num mono">{{ s.sym }}{{ s.revenue|money }} <i class="cur muted small">{{ s.cur }}</i></td><td class="num mono">{{ s.sym }}{{ s.cost|money }}</td>
+<td class="num mono"><span class="{% if s.margin < 0 %}neg{% endif %}">{{ s.sym }}{{ s.margin|money }}</span></td>
+<td class="num mono">{% if s.pct is not None %}{{ s.pct|floatformat:1 }}% <span class="muted small">{{ s.pct_label }}</span>{% else %}–{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="empty">No traffic in this period.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<div class="grid2">
+<section class="card"><div class="panelhead"><h2>Binds</h2><a class="textlink" href="/platform/binds/?portal={{ t.pk }}">All its binds</a></div>
+<div class="tablewrap"><table><thead><tr><th>Name</th><th>Kind</th><th>State</th></tr></thead><tbody>
+{% for b in binds|slice:":10" %}<tr><td>{{ b.title }}<div class="muted small">{{ b.account }}</div></td><td class="muted wrapcell">{{ b.kind_label }}</td>
+<td>{% if b.state == "up" %}<span class="pill ok">Up</span>{% elif b.state == "down" %}<span class="pill bad">Down</span>{% elif b.state == "web" %}<span class="pill free">Web address</span>{% else %}<span class="pill free">Turned off</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="3" class="empty">No binds set up.</td></tr>{% endfor %}
+</tbody></table></div>{% if binds|length > 10 %}<p class="muted small" style="margin:8px 0 0">Showing 10 of {{ binds|length }}, down ones first.</p>{% endif %}</section>
+
+<section class="card"><div class="panelhead"><h2>Health</h2><a class="textlink" href="/platform/errors/?portal={{ t.pk }}">All its errors</a></div>
+<ul class="checklist">
+  <li>{% if n_down %}<a href="/platform/binds/?portal={{ t.pk }}&amp;state=down" class="alert"><span class="pill bad">{{ n_down }}</span> bind{{ n_down|pluralize }} down</a>{% else %}<span class="pill ok">OK</span> Every enabled bind is connected{% endif %}</li>
+  <li>{% if health.failed %}<a href="/platform/errors/#deliveries"><span class="pill warn">{{ health.failed|intcomma }}</span> SMS its clients' systems refused (24 hr)</a>{% else %}<span class="pill ok">OK</span> No SMS refused by clients (24 hr){% endif %}</li>
+  <li>{% if health.errors %}<a href="/platform/errors/?portal={{ t.pk }}"><span class="pill warn">{{ health.errors }}</span> errors logged (24 hr)</a>{% else %}<span class="pill ok">OK</span> No errors logged (24 hr){% endif %}</li>
+  <li><span class="muted">{{ health.logins }} login{{ health.logins|pluralize }} · last SMS in {{ health.last_sms|date:"j M H:i"|default:"never" }}</span></li>
+</ul>
+<h3>Latest errors</h3>
+<div class="tablewrap"><table><thead><tr><th>When</th><th>Source</th><th>What happened</th></tr></thead><tbody>
+{% for e in errors %}<tr><td class="mono muted">{{ e.at|date:"j M H:i" }}</td><td class="mono">{{ e.source }}</td><td class="wrap">{% if e.level == "warning" %}<span class="pill warn">Warning</span> {% endif %}{{ e.message|truncatechars:120 }}</td></tr>
+{% empty %}<tr><td colspan="3" class="empty">No errors logged.</td></tr>{% endfor %}
+</tbody></table></div></section>
+</div>
+
+<div class="grid2">
+<section class="card"><div class="panelhead"><h2>Alerts sent</h2><a class="textlink" href="/platform/alerts/">Alert settings</a></div>
+<div class="tablewrap"><table><thead><tr><th>When</th><th>Alert</th><th>About</th></tr></thead><tbody>
+{% for a in alerts %}<tr><td class="mono muted">{{ a.at|date:"j M H:i" }}</td><td>{% if a.kind == "down" or a.kind == "flapping" %}<span class="pill bad">{{ a.get_kind_display }}</span>{% elif a.kind == "test" %}<span class="pill free">{{ a.get_kind_display }}</span>{% else %}<span class="pill ok">{{ a.get_kind_display }}</span>{% endif %}</td><td class="wrap">{{ a.label|truncatechars:90 }}{% if a.error %}<div class="muted small">Not delivered: {{ a.error|truncatechars:80 }}</div>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="3" class="empty">No alerts sent for this portal.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card"><h2>Billing</h2>
+<div class="statrow" style="margin-bottom:12px">
+  <div class="stat"><b>Customers owing</b><span class="v{% if billing.balances.owing %} warn{% endif %}" style="font-size:20px">{{ billing.balances.owing }} <em>of {{ billing.balances.n }}</em></span><small>Outbound customers below zero · {{ billing.balances.owed|money }} owed</small></div>
+  <div class="stat"><b>Unsent invoices</b><span class="v{% if billing.failed %} warn{% endif %}" style="font-size:20px">{{ billing.failed }}</span><small>Couldn't be emailed: retried hourly</small></div>
+</div>
+<div class="tablewrap"><table><thead><tr><th>Document</th><th>Account</th><th>Period</th><th class="num">Total</th><th>Emailed</th></tr></thead><tbody>
+{% for doc in billing.documents %}<tr><td class="mono">{{ doc.get_kind_display }} {{ doc.number }}</td><td>{{ doc.account }}</td>
+<td class="mono muted">{{ doc.period_start|date:"j M" }} to {{ doc.period_end|date:"j M" }}</td><td class="num mono">{{ doc.total|money }} <i class="cur muted small">{{ doc.currency }}</i></td>
+<td>{% if doc.sent_at %}<span class="pill ok">Sent</span>{% elif doc.last_error %}<span class="pill warn">Failed</span>{% else %}<span class="pill free">Waiting</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="empty">No invoices or statements yet.</td></tr>{% endfor %}
+</tbody></table></div></section>
+</div>
+{% endblock %}

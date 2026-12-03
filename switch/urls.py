@@ -46,6 +46,7 @@ urlpatterns = [
     path("platform/errors/", plat.errors, name="platform_errors"),
     path("platform/runbook/", plat.runbook, name="platform_runbook"),
     path("platform/alerts/", mon.platform_alerts, name="platform_alerts"),
+    path("platform/<int:pk>/activity/", plat.portal_activity, name="platform_activity"),
     path("platform/<int:pk>/", team.platform_portal, name="platform_portal"),
     path("platform/<int:pk>/owners/<int:profile_pk>/", team.platform_owner_action, name="platform_owner_action"),
     # CRM

@@ -1,14 +1,15 @@
 """Master admin pages: the whole switch in one place, for the platform admin only.
 
 Overview (problems, server, services, every portal), All binds, Errors and the Runbook.
-These read across portals (core.monitor) but only health: bind state, counts and error text,
-never SMS contents, phone numbers or money.
+These read across portals (core.monitor, core.platform_stats): bind state, counts, error text, and
+traffic counts and money per portal. Never SMS contents or phone numbers.
 """
 from django.core.paginator import Paginator
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 
-from . import monitor
+from . import monitor, platform_stats
+from .dashboard import PERIODS
 from .access import platform_admin_required
 from .models import SystemEvent, Tenant
 from .runbook import SECTIONS, SERVER
@@ -24,13 +25,49 @@ def overview(request):
     server = monitor.server_checks()
     problems = monitor.problems(now)
     day = now - timezone.timedelta(hours=24)
+    period = request.GET.get("period") if request.GET.get("period") in dict(PERIODS) else "7d"
+    traffic = platform_stats.portal_traffic(period)
+    traffic["rows"], sort = platform_stats.sort_rows(traffic["rows"], request.GET.get("sort", "-revenue"))
     return render(request, "core/platform_overview.html", {
         "nav": "platform", "problems": problems, "portals": portals, "services": services, "server": server,
         "n_down": sum(p["down"] for p in portals), "n_up": sum(p["up"] for p in portals),
         "n_failed": sum(p["failed"] for p in portals),
         "n_errors": SystemEvent.objects.filter(at__gte=day, level="error").count(),
         "services_ok": sum(s["status"] == monitor.OK for s in services),
-        "recent": SystemEvent.objects.select_related("tenant")[:5], "now": now})
+        "recent": SystemEvent.objects.select_related("tenant")[:5], "now": now,
+        "traffic": traffic, "period": period, "periods": PERIODS, "period_label": dict(PERIODS)[period],
+        "sort": sort, "sorts": _sort_links(sort, period)})
+
+
+def _sort_links(sort, period):
+    """{column: {"url", "arrow"}}: click a header to sort by it, click again to flip the order."""
+    out = {}
+    for col in platform_stats.SORTS:
+        on = sort.lstrip("-") == col
+        desc = sort.startswith("-")
+        nxt = (col if desc else "-" + col) if on else ("-" + col if col != "name" else col)
+        out[col] = {"url": f"?period={period}&sort={nxt}#traffic", "arrow": ("↓" if desc else "↑") if on else ""}
+    return out
+
+
+@platform_admin_required
+def portal_activity(request, pk):
+    """One portal on one page: traffic, money, binds, errors, alerts and billing. Counts and money only."""
+    from monitor.models import AlertEvent
+    t = get_object_or_404(Tenant, pk=pk)
+    period = request.GET.get("period") if request.GET.get("period") in dict(PERIODS) else "7d"
+    d = platform_stats.portal_detail(t, period)
+    binds = monitor.all_binds(t.pk)
+    for b in binds:
+        b["kind_label"] = dict(monitor.KINDS)[b["kind"]]
+    health = next((r for r in monitor.portal_rows() if r["t"].pk == t.pk), None)
+    return render(request, "core/platform_activity.html", {
+        "nav": "platform", "t": t, "d": d, "period": period, "periods": PERIODS,
+        "period_label": dict(PERIODS)[period], "health": health, "binds": binds,
+        "n_down": sum(b["state"] == "down" for b in binds),
+        "errors": SystemEvent.objects.filter(tenant=t)[:8],
+        "alerts": AlertEvent.objects.filter(tenant=t)[:8],
+        "billing": platform_stats.billing(t)})
 
 
 @platform_admin_required

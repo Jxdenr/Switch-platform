@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load guide humanize %}
+{% extends "base.html" %}{% load guide humanize switch %}
 {% block title %}Master admin{% endblock %}
 {% block content %}
 <div class="pagehead"><div><h1>Master admin</h1><div class="sub">The whole switch in one place: every portal, every bind, the server and its background services. Checked {{ now|date:"j M H:i" }}. Reload to refresh.</div></div>
@@ -17,6 +17,37 @@
 {% else %}<p class="muted" style="margin:0"><span class="pill ok">OK</span> Every portal, bind and service looks healthy.</p>{% endif %}
 </section>
 
+<section class="card" id="traffic"><div class="panelhead"><h2>Traffic and money by portal</h2>
+<details class="menu"><summary class="btn">{{ period_label }} ▾</summary><div class="menu-list">
+{% for k, l in periods %}<a href="?period={{ k }}&amp;sort={{ sort }}#traffic" class="{% if k == period %}on{% endif %}">{{ l }}</a>{% endfor %}</div></details></div>
+<p class="muted small" style="margin:0 0 10px">{{ traffic.start|date:"j M H:i" }} to {{ traffic.end|date:"j M H:i" }}. <b>Revenue</b> is what each portal charges its own customers, so it's that portal's business, not money paid to you (portals don't pay a platform fee yet). Click a column to sort; click a portal for everything about it. Figures are up to 2 minutes old (worked out {{ traffic.as_of|date:"H:i" }}).</p>
+<div class="tablewrap"><table class="traffic"><thead><tr>
+<th><a class="sort" href="{{ sorts.name.url }}">Portal {{ sorts.name.arrow }}</a></th>
+<th class="num"><a class="sort" href="{{ sorts.sms_in.url }}">SMS in {{ sorts.sms_in.arrow }}</a></th>
+<th class="num"><a class="sort" href="{{ sorts.sms_out.url }}">SMS out {{ sorts.sms_out.arrow }}</a></th>
+<th class="num"><a class="sort" href="{{ sorts.minutes.url }}">Voice minutes {{ sorts.minutes.arrow }}</a></th>
+<th class="num"><a class="sort" href="{{ sorts.revenue.url }}">Revenue {{ sorts.revenue.arrow }}</a></th>
+<th class="num"><a class="sort" href="{{ sorts.cost.url }}">Cost {{ sorts.cost.arrow }}</a></th>
+<th class="num"><a class="sort" href="{{ sorts.margin.url }}">Margin {{ sorts.margin.arrow }}</a></th>
+<th class="num"><a class="sort" href="{{ sorts.margin_pct.url }}">Margin % {{ sorts.margin_pct.arrow }}</a></th></tr></thead><tbody>
+{% for r in traffic.rows %}<tr><td><a href="/platform/{{ r.t.pk }}/activity/?period={{ period }}">{{ r.t.name }}</a>{% if not r.t.active %} <span class="pill free">Suspended</span>{% endif %}</td>
+<td class="num mono">{{ r.sms_in|intcomma }}</td><td class="num mono">{{ r.sms_out|intcomma }}</td>
+<td class="num mono">{{ r.minutes|floatformat:0|intcomma }}</td>
+<td class="num mono">{% include "core/_money_cell.html" with ms=r.money f="revenue" %}</td>
+<td class="num mono">{% include "core/_money_cell.html" with ms=r.money f="cost" %}</td>
+<td class="num mono">{% include "core/_money_cell.html" with ms=r.money f="margin" %}</td>
+<td class="num mono">{% include "core/_money_cell.html" with ms=r.money f="pct" %}</td></tr>
+{% empty %}<tr><td colspan="8" class="empty">No portals yet.</td></tr>{% endfor %}
+</tbody>{% if traffic.rows %}<tfoot><tr><td>All portals</td>
+<td class="num mono">{{ traffic.totals.sms_in|intcomma }}</td><td class="num mono">{{ traffic.totals.sms_out|intcomma }}</td>
+<td class="num mono">{{ traffic.totals.minutes|floatformat:0|intcomma }}</td>
+<td class="num mono">{% include "core/_money_cell.html" with ms=traffic.totals.money f="revenue" %}</td>
+<td class="num mono">{% include "core/_money_cell.html" with ms=traffic.totals.money f="cost" %}</td>
+<td class="num mono">{% include "core/_money_cell.html" with ms=traffic.totals.money f="margin" %}</td>
+<td class="num mono">{% include "core/_money_cell.html" with ms=traffic.totals.money f="pct" %}</td></tr></tfoot>{% endif %}
+</table></div>
+<p class="muted small" style="margin:8px 0 0">Amounts in different currencies are never added together: each gets its own line. Money columns sort by each portal's main currency.</p></section>
+
 <div class="grid2">
 <section class="card" id="server"><h2>Server</h2>
 <div class="tablewrap"><table><thead><tr><th>Check</th><th>Status</th><th>Reading</th></tr></thead><tbody>
@@ -31,7 +62,7 @@
 
 <section class="card"><div class="panelhead"><h2>Portals</h2><a class="textlink" href="/platform/portals/">Manage portals</a></div>
 <div class="tablewrap"><table><thead><tr><th>Portal</th><th>Health</th><th class="num">Logins</th><th class="num">Binds up</th><th class="num">Binds down</th><th class="num">Refused SMS (24 hr)</th><th class="num">Errors (24 hr)</th><th>Last SMS in</th></tr></thead><tbody>
-{% for p in portals %}<tr><td><a href="/platform/{{ p.t.pk }}/">{{ p.t.name }}</a></td>
+{% for p in portals %}<tr><td><a href="/platform/{{ p.t.pk }}/activity/">{{ p.t.name }}</a></td>
 <td>{% if not p.t.active %}<span class="pill free">Suspended</span>{% else %}{% include "core/_health.html" with s=p.status warn="Needs a look" down="Binds down" %}{% endif %}</td>
 <td class="num mono">{{ p.logins }}</td><td class="num mono">{{ p.up }}</td>
 <td class="num mono">{% if p.down %}<a href="/platform/binds/?portal={{ p.t.pk }}&amp;state=down">{{ p.down }}</a>{% else %}0{% endif %}</td>
