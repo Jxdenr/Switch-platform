@@ -120,7 +120,10 @@ def forward(msg: Message) -> bool:
               ep.message_param: msg.body, ep.uuid_param: str(msg.uuid)}
     msg.forward_attempts += 1
     msg.last_attempt_at = timezone.now()
+    from core.environment import blocked_reason, outbound_allowed
     try:
+        if not outbound_allowed(ep.url):
+            raise requests.RequestException(blocked_reason(ep.url))
         if ep.method == "GET":
             r = requests.get(ep.url, params=params, timeout=settings.FORWARD_TIMEOUT)
         else:

@@ -20,7 +20,7 @@ from monitor.events import changed, prune, record
 from core.models import ServiceBeat
 from monitor.models import AlertEvent, AlertSettings, BindEvent, Watch
 from monitor.notify import webhook_problem
-from tests.base import PortalMixin, make_login, make_portal
+from tests.base import PortalMixin, make_login, make_portal, stop_loop
 
 M = timedelta(minutes=1)
 PUBLIC_IP = [(2, 1, 6, "", ("93.184.216.34", 443))]
@@ -293,8 +293,7 @@ class SmppHistoryTests(PortalMixin, TransactionTestCase):
     def tearDown(self):
         asyncio.run_coroutine_threadsafe(self.server.stop(), self.loop).result(2)
         _time.sleep(0.2)
-        self.loop.call_soon_threadsafe(self.loop.stop)
-        self.thread.join(2)
+        stop_loop(self.loop, self.thread)
 
     def _client(self):
         c = smpplib.client.Client("127.0.0.1", self.server.port, timeout=5, allow_unknown_opt_params=True)

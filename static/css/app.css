@@ -387,6 +387,11 @@ fieldset.fs legend{font-size:11px;text-transform:uppercase;letter-spacing:.06em;
 .tiplabel{white-space:nowrap}
 .kpi span.tip{font-size:9.5px;letter-spacing:0}
 
+/* Which copy this is: a stripe on every page of a test or local copy, and a TEST/LIVE mark in the top bar. */
+.envbanner{background:repeating-linear-gradient(135deg,#f5b400 0 14px,#f7c531 14px 28px);color:#2a1d00;font-size:13px;padding:6px 16px;text-align:center;border-bottom:1px solid #c98f00}
+.envbanner b{display:inline-block;background:#2a1d00;color:#ffd24d;border-radius:4px;padding:1px 7px;margin-right:8px;letter-spacing:.06em}
+.envpill{font-size:11px;font-weight:700;letter-spacing:.08em;padding:3px 8px;border-radius:999px;background:#f5b400;color:#2a1d00;cursor:help}
+.envpill.live{background:var(--ok-bg);color:var(--ok)}
 /* Capture results: one line per finding, coloured by how it went */
 .findings{margin:0;padding:0;list-style:none;display:grid;gap:6px}
 .findings li{padding:6px 10px;border-left:3px solid var(--line);background:var(--surface-2);border-radius:4px}

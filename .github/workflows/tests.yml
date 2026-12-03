@@ -1,0 +1,63 @@
+# Runs on every pull request and every change to main. A red cross on a PR means don't merge it.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Full test suite (PostgreSQL, like the live server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_DB: switch
+          POSTGRES_USER: switch
+          POSTGRES_PASSWORD: switch
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U switch" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://switch:switch@localhost:5432/switch
+      APP_ENV: local
+      DEBUG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # same as the Dockerfile
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: No database changes left out of a migration
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: python manage.py test tests
+
+  build:
+    name: Server image builds and the settings start
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose file is valid
+        run: cp .env.example .env && docker compose config -q
+      - name: Build the app image
+        run: docker build -t switch-ci .
+      - name: Live settings refuse to start with placeholder secrets
+        run: |
+          if docker run --rm -e APP_ENV=production -e DEBUG=0 switch-ci python manage.py check 2>/dev/null; then
+            echo "Live settings started without real secrets"; exit 1; fi
+      - name: Test-copy settings start with real-looking secrets
+        run: >-
+          docker run --rm -e APP_ENV=staging -e DEBUG=0
+          -e SECRET_KEY=ci-only-0123456789abcdefghijklmnopqrstuvwxyz
+          -e INGEST_TOKEN=ci-only-token-0123456789abcdef
+          switch-ci python manage.py check --deploy --fail-level ERROR

@@ -23,8 +23,13 @@ class Command(BaseCommand):
         parser.add_argument("email")
         parser.add_argument("--name", default="", help="Owner's first name")
         parser.add_argument("--site", default="https://localhost:8000", help="Public address of the switch")
+        parser.add_argument("--test-password", default="",
+                            help="Test and local copies only: set this password now instead of printing a link.")
 
-    def handle(self, portal, email, name, site, **opts):
+    def handle(self, portal, email, name, site, test_password="", **opts):
+        from core.environment import is_production
+        if test_password and is_production():
+            raise CommandError("--test-password is refused on the live copy. Use the set-password link.")
         User = get_user_model()
         email = email.strip().lower()
         t, created = Tenant.objects.get_or_create(name=portal, defaults={"company_name": portal})
@@ -38,6 +43,11 @@ class Command(BaseCommand):
             u.set_unusable_password()
             u.save()
         Profile.objects.filter(user=u).update(tenant=t, role=Profile.ROLE_OWNER)
+        if test_password:
+            u.set_password(test_password)
+            u.save(update_fields=["password"])
+            self.stdout.write(f"{'Created' if created else 'Using'} portal \"{t}\". Sign in as {email} / {test_password}")
+            return
         link = site.rstrip("/") + reverse("set_password", args=[urlsafe_base64_encode(force_bytes(u.pk)),
                                                                 default_token_generator.make_token(u)])
         self.stdout.write(f"{'Created' if created else 'Using'} portal \"{t}\". Owner: {email}")

@@ -33,3 +33,19 @@ class PortalMixin:
     def _post_teardown(self, *a, **kw):
         tenancy.deactivate(self._tenant_token)
         super()._post_teardown(*a, **kw)
+
+
+def stop_loop(loop, thread):
+    """Stop a background event loop running an SMPP server or router. First close the database
+    connection its worker thread opened (sync_to_async), or PostgreSQL can't drop the test database
+    at the end of the run ("being accessed by other users")."""
+    import asyncio
+
+    from asgiref.sync import sync_to_async
+    from django.db import connections
+    # Only PostgreSQL: the SQLite test database lives in memory and closing a thread's connection
+    # there can drop data the next test still needs.
+    if connections["default"].vendor != "sqlite":
+        asyncio.run_coroutine_threadsafe(sync_to_async(connections.close_all)(), loop).result(5)
+    loop.call_soon_threadsafe(loop.stop)
+    thread.join(2)

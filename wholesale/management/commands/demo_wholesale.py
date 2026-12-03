@@ -6,7 +6,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.core.management import call_command
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from core.models import Country
@@ -23,8 +23,13 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--portal", default="Demo Telecom", help="Portal to fill (created if missing).")
+        parser.add_argument("--allow-live", action="store_true",
+                            help="Run even on the live copy (APP_ENV=production). Normally refused.")
 
     def handle(self, *a, **o):
+        from core.environment import is_production
+        if is_production() and not o["allow_live"]:
+            raise CommandError("This is the live copy: fake demo data is refused here. Use a test or local copy.")
         from core.models import Tenant
         from core.tenancy import use_tenant
         tenant, _ = Tenant.objects.get_or_create(name=o["portal"], defaults={"company_name": f'{o["portal"]} Ltd'})

@@ -1,5 +1,5 @@
 {% include "core/_auth_head.html" with auth_title="Enter your code" %}
-<body><div class="login"><form class="card" method="post">{% csrf_token %}
+<body>{% include "partials/env_banner.html" %}<div class="login"><form class="card" method="post">{% csrf_token %}
 <h1 style="margin:0;font-size:20px">Two-factor sign-in</h1>
 <p class="muted" style="margin:0">Open your authenticator app and enter the 6-digit code for this login.</p>
 {% include "partials/form.html" %}

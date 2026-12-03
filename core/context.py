@@ -17,6 +17,12 @@ def ui(request):
     }
 
 
+def environment(request):
+    """Which copy this is, for the TEST/LIVE marks on every page (see core/environment.py)."""
+    from core.environment import is_production, label
+    return {"app_env": settings.APP_ENV, "app_env_label": label(), "app_env_live": is_production()}
+
+
 ICONS = {
     "home": '<path d="M2 7.5 8 2.5l6 5V14H2z"/>',
     "acc": '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.5 14c.8-3 3-4.3 5.5-4.3s4.7 1.3 5.5 4.3"/>',

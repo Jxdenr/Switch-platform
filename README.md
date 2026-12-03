@@ -16,7 +16,17 @@ an open-source SMS gateway; this app configures Jasmin and receives every inboun
 3. The `worker` process pushes it to the client's **HTTP endpoint**, retrying failures with back-off.
 4. SMS records, stats (Due in / Due out / Margin) and exports read from the same table.
 
+## Local, test and live copies
+
+Changes go local → test copy → live, never straight onto the live switch. Test and local copies
+show a yellow TEST/LOCAL stripe and can't reach real carriers, client endpoints or inboxes. Every
+pull request runs the tests automatically. The whole flow, including `scripts/deploy.sh`, is in
+[docs/environments.md](docs/environments.md).
+
 ## Run it locally
+
+One command: `./scripts/local.sh`, then sign in at http://127.0.0.1:8000 as
+`demo@example.test` / `local-demo-pass`. Or by hand:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
@@ -32,7 +42,8 @@ Open the printed link to choose a password, then sign in. Run the tests with `py
 ## Run it on a server
 
 1. A Linux VPS with Docker and a fixed public IP. Point a domain at it.
-2. `cp .env.example .env` and change every value marked CHANGE.
+2. `cp .env.example .env` and change every value marked CHANGE (test copy:
+   `deploy/staging.env.example`, see [docs/environments.md](docs/environments.md)).
 3. `docker compose up -d --build`
 4. Create the platform admin (only manages portals, must use an authenticator app):
    `docker compose exec web python manage.py createsuperuser`

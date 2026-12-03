@@ -16,6 +16,7 @@ import struct
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
+from core.environment import blocked_reason, outbound_allowed
 from sms.smpp_server import cstr, pdu
 from . import engine, pdu as wpdu
 from .models import Customer, OutboundMessage as M, VendorBind
@@ -92,6 +93,8 @@ class Link:
             delay = min(delay * 2, 60)
 
     async def connect(self):
+        if not outbound_allowed(self.bind.host):
+            raise ConnectionError(blocked_reason(self.bind.host))
         self.reader, self.writer = await asyncio.wait_for(
             asyncio.open_connection(self.bind.host, self.bind.port), 10)
         reader_task = asyncio.get_running_loop().create_task(self.read_loop())

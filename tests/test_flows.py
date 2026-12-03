@@ -16,7 +16,7 @@ from inventory.models import Allocation, BillingGroup, BillingGroupRate, Number
 from sms.models import BlockRule, Message
 
 
-@override_settings(INGEST_TOKEN="t0k")
+@override_settings(INGEST_TOKEN="t0k", APP_ENV="production")  # live behaviour: really forwards
 class FlowTests(PortalMixin, TestCase):
     def setUp(self):
         call_command("seed_lookups", verbosity=0)

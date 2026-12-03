@@ -53,11 +53,14 @@ class ProviderSettings(TestCase):
 
         import switch.settings as s
         keys = ["EMAIL_PROVIDER", "EMAIL_API_KEY", "EMAIL_HOST", "EMAIL_PORT", "EMAIL_HOST_USER",
-                "EMAIL_HOST_PASSWORD", "EMAIL_USE_SSL", "EMAIL_USE_TLS"]
+                "EMAIL_HOST_PASSWORD", "EMAIL_USE_SSL", "EMAIL_USE_TLS", "EMAIL_REDIRECT_TO",
+                "APP_ENV", "DEBUG", "SECRET_KEY", "INGEST_TOKEN"]
+        # The live copy unless a test says otherwise: test copies never send to real recipients.
+        live = {"APP_ENV": "production", "DEBUG": "0", "SECRET_KEY": "x" * 50, "INGEST_TOKEN": "t" * 30}
         with mock.patch.dict(os.environ, {k: "" for k in keys}):
             for k in keys:
                 os.environ.pop(k)
-            os.environ.update(env)
+            os.environ.update({**live, **env})
             return importlib.reload(s)
 
     def tearDown(self):
@@ -71,6 +74,13 @@ class ProviderSettings(TestCase):
         self.assertEqual((s.EMAIL_HOST, s.EMAIL_PORT, s.EMAIL_HOST_USER, s.EMAIL_HOST_PASSWORD),
                          ("smtp.postmarkapp.com", 587, "tok", "tok"))
         self.assertTrue(s.EMAIL_BACKEND.endswith("smtp.EmailBackend"))
+
+    def test_test_copy_redirects_or_prints_instead_of_sending(self):
+        s = self.load(EMAIL_PROVIDER="postmark", EMAIL_API_KEY="tok", APP_ENV="staging")
+        self.assertTrue(s.EMAIL_BACKEND.endswith("console.EmailBackend"))
+        s = self.load(EMAIL_PROVIDER="postmark", EMAIL_API_KEY="tok", APP_ENV="staging",
+                      EMAIL_REDIRECT_TO="inbox@example.test")
+        self.assertEqual(s.EMAIL_BACKEND, "core.mail.RedirectEmailBackend")
 
     def test_resend(self):
         s = self.load(EMAIL_PROVIDER="Resend", EMAIL_API_KEY="re_x")
