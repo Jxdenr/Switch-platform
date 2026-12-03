@@ -74,6 +74,14 @@ services:
     depends_on: [web, jasmin]
     restart: unless-stopped
 
+  alerts:
+    build: .
+    env_file: .env
+    # Checks every bind and background process once a minute; emails/webhooks owners when one drops.
+    command: python manage.py check_alerts --loop
+    depends_on: [db, web]
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped

@@ -36,6 +36,8 @@ SERVICES = [
     ("router", "Outbound SMS router", "Binds out to vendors and sends customers' outbound SMS.", timedelta(minutes=3)),
     ("bindstatus", "Bind status check", "Every minute: sends SMSC changes to Jasmin and reads which carrier "
                                         "binds are up.", timedelta(minutes=5)),
+    ("alerts", "Alert checker", "Every minute: emails portal owners and you when a bind drops or a service stops.",
+     timedelta(minutes=5)),
     ("statements", "Statements sender", "Checks every hour and emails monthly invoices and statements.",
      timedelta(hours=2, minutes=10)),
 ]
@@ -373,5 +375,20 @@ def problems(now=None):
     if n:
         out.append({"level": WARN, "text": f"{n} error{'s' if n != 1 else ''} logged in the last hour.",
                     "link": "/platform/errors/", "runbook": "errors"})
+    out += email_problems(now)
     out.sort(key=lambda p: {DOWN: 0, WARN: 1}.get(p["level"], 2))
     return out
+
+
+def email_problems(now):
+    """Email off, or emails failing: invoices, invites and alerts aren't reaching people."""
+    from emails import sender
+    from emails.models import EmailLog
+    if not sender.configured():
+        return [{"level": WARN, "text": "Email is off: invoices, invites and alerts aren't being emailed.",
+                 "link": "/platform/email/", "runbook": "email"}]
+    n = EmailLog.objects.filter(status=EmailLog.FAILED, at__gte=now - timedelta(hours=24)).count()
+    if n:
+        return [{"level": WARN, "text": f"{n} email{'s' if n != 1 else ''} failed to send in 24 hours.",
+                 "link": "/platform/email/", "runbook": "email"}]
+    return []

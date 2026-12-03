@@ -14,6 +14,9 @@ class Command(BaseCommand):
 
     def handle(self, *a, **o):
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+        from monitor.events import record
+        for b in VendorBind.objects.filter(bound=True):
+            record("vendor_bind", b, "down", "Our outbound router restarted, so it reconnects to every vendor.")
         VendorBind.objects.update(bound=False)
 
         async def main():

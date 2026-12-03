@@ -29,6 +29,8 @@ INSTALLED_APPS = [
     "voice",
     "wholesale",
     "captures",
+    "emails",
+    "monitor",
 ]
 
 MIDDLEWARE = [
@@ -113,7 +115,7 @@ if TRUST_PROXY:
 if not DEBUG:
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "1") == "1"
-    SECURE_REDIRECT_EXEMPT = [r"^health/$", r"^ingest/", r"^api/"]  # machine endpoints
+    SECURE_REDIRECT_EXEMPT = [r"^health/", r"^ingest/", r"^api/"]  # machine endpoints
     SECURE_HSTS_SECONDS = int(os.environ.get("HSTS_SECONDS", "31536000"))
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
@@ -143,15 +145,35 @@ DEFAULT_CURRENCY = os.environ.get("DEFAULT_CURRENCY", "GBP")
 COMPANY_DETAILS = os.environ.get("COMPANY_DETAILS", "").replace("\\n", "\n")
 STATEMENT_SEND_DAY = int(os.environ.get("STATEMENT_SEND_DAY", "1"))
 
-# Email (statements). Without EMAIL_HOST, emails are printed to the log instead of sent.
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
-EMAIL_BACKEND = ("django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST
+# Email: invoices, statements, login invites, password resets and alerts all go through
+# emails.sender. Pick a provider with EMAIL_PROVIDER; nothing else in the code names one.
+#   postmark / resend: set EMAIL_API_KEY (the provider's SMTP token or API key) and we fill in the rest.
+#   smtp: any other service (Brevo, Amazon SES, Mailgun, Gmail...): set EMAIL_HOST, _PORT, _HOST_USER, _HOST_PASSWORD.
+#   off: nothing is sent; emails are printed to the log and shown as "not sent" in the master admin.
+# Left empty, it is "smtp" when EMAIL_HOST is set (older .env files) and "off" otherwise.
+EMAIL_PRESETS = {
+    "postmark": {"host": "smtp.postmarkapp.com", "port": 587, "user": None},  # user = the server token
+    "resend": {"host": "smtp.resend.com", "port": 587, "user": "resend"},
+}
+EMAIL_PROVIDER = (os.environ.get("EMAIL_PROVIDER", "").strip().lower()
+                  or ("smtp" if os.environ.get("EMAIL_HOST") else "off"))
+EMAIL_API_KEY = os.environ.get("EMAIL_API_KEY", "")
+_preset = EMAIL_PRESETS.get(EMAIL_PROVIDER, {})
+EMAIL_HOST = os.environ.get("EMAIL_HOST") or _preset.get("host", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or _preset.get("port", 587))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER") or (
+    (_preset["user"] or EMAIL_API_KEY) if _preset else "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD") or (EMAIL_API_KEY if _preset else "")
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "0") == "1"  # port 465 only; leave 0 with 587
+EMAIL_USE_TLS = not EMAIL_USE_SSL and os.environ.get("EMAIL_USE_TLS", "1") == "1"
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "15"))  # seconds; a stuck mail server can't hang a page
+EMAIL_BACKEND = ("django.core.mail.backends.smtp.EmailBackend" if EMAIL_PROVIDER != "off" and EMAIL_HOST
                  else "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "billing@example.com")
+# Bind-down alerts (monitor app). Sent from this address through the same email provider.
+ALERT_FROM_EMAIL = os.environ.get("ALERT_FROM_EMAIL", DEFAULT_FROM_EMAIL)
+# The portal's public address, used for links in alert emails, e.g. https://switch.example.com
+SITE_URL = os.environ.get("SITE_URL", "")
 
 # Built-in SMPP server: suppliers bind to send us SMS, clients bind to receive theirs.
 SMPP_SERVER_HOST = os.environ.get("SMPP_SERVER_HOST", "0.0.0.0")

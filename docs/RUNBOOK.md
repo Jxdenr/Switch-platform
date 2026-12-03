@@ -360,6 +360,29 @@ What to do when something on the switch goes wrong, in plain English. The same t
 
 7. Sign in and check the data looks right, and the master admin Overview is green.
 
+## Email isn't sending
+
+*When: The Overview says email is off or emails failed, or a customer says an invoice or invite never came.*
+
+1. Open Email in the master admin menu. It shows whether email is on, the provider, the 'from' address, any warnings, and every recent email with the reason it failed.
+2. Press Send test email to your own address. If it arrives (check spam too), sending works and the problem is with that one recipient's address.
+3. "Email is off": email has never been set up. Follow docs/email.md (it needs your own domain and a Postmark or Resend account).
+4. Authentication or 'invalid API key' errors: the key in the .env file is wrong or was revoked. Make a new key in the provider's dashboard, then on the server copy the .env first and change EMAIL_API_KEY.
+
+   ```
+   cp .env .env.backup && nano .env
+   ```
+
+5. 'Sender not verified' or 'domain not verified': the 'from' address isn't on a domain verified with the provider. Check the domain's DNS records in the provider's dashboard.
+6. Timeouts: the server can't reach the provider. Try the other port (2525 for Postmark, 2587 for Resend) by adding EMAIL_PORT to the .env.
+7. After any .env change, restart so it's read again, then send another test.
+
+   ```
+   docker compose up -d
+   ```
+
+8. Invoices that failed retry by themselves every hour, so nothing else is needed once the test works.
+
 ## Things never to do
 
 *When: Always.*

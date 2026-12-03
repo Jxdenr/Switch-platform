@@ -279,6 +279,30 @@ SECTIONS = [
         ],
     },
     {
+        "id": "email",
+        "title": "Email isn't sending",
+        "when": "The Overview says email is off or emails failed, or a customer says an invoice or invite never came.",
+        "steps": [
+            s("Open Email in the master admin menu. It shows whether email is on, the provider, the "
+              "'from' address, any warnings, and every recent email with the reason it failed."),
+            s("Press Send test email to your own address. If it arrives (check spam too), sending works "
+              "and the problem is with that one recipient's address."),
+            s("\"Email is off\": email has never been set up. Follow docs/email.md (it needs your own "
+              "domain and a Postmark or Resend account)."),
+            s("Authentication or 'invalid API key' errors: the key in the .env file is wrong or was "
+              "revoked. Make a new key in the provider's dashboard, then on the server copy the .env "
+              "first and change EMAIL_API_KEY.", "cp .env .env.backup && nano .env"),
+            s("'Sender not verified' or 'domain not verified': the 'from' address isn't on a domain "
+              "verified with the provider. Check the domain's DNS records in the provider's dashboard."),
+            s("Timeouts: the server can't reach the provider. Try the other port (2525 for Postmark, "
+              "2587 for Resend) by adding EMAIL_PORT to the .env."),
+            s("After any .env change, restart so it's read again, then send another test.",
+              "docker compose up -d"),
+            s("Invoices that failed retry by themselves every hour, so nothing else is needed once the "
+              "test works."),
+        ],
+    },
+    {
         "id": "never",
         "title": "Things never to do",
         "when": "Always.",

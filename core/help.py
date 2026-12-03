@@ -91,7 +91,31 @@ PAGES = {
         [("Bound", "Connected right now."), ("Not bound", "Enabled but not connected. Check with the other side."),
          ("Disabled", "Switched off on purpose. Not counted as down."),
          ("SMPP user", "They connect to us with a username and password."),
-         ("SMSC", "We connect to them.")]),
+         ("SMSC", "We connect to them."),
+         ("Connection history", "Every connect, drop and refused SMPP login, with the reason, for 90 days."),
+         ("Login refused", "Someone tried to bind with one of your SMPP logins and we turned them away: wrong "
+                           "password, an IP not on the allowed list, or the login is disabled.")]),
+    "alerts": _p(
+        "Alerts",
+        "We check every bind once a minute and email you (or post to a webhook) when one drops and when it's back.",
+        [("Down", "Enabled, has connected before, and has now been disconnected for longer than your delay."),
+         ("Back up", "A connection we reported down is connected again."),
+         ("Keeps dropping", "It dropped 3 times within an hour. You get this one alert instead of a flood, then "
+                            "nothing more until it has been steady for 30 minutes."),
+         ("Steady again", "A connection that kept dropping has stayed the same way for 30 minutes."),
+         ("New logins", "We don't alert about a bind that has never connected, so setting up a new customer "
+                        "doesn't set off alarms."),
+         ("Webhook", "An address we post each alert to, so it lands in Slack, Discord, Teams or a phone app.")],
+        [("See bind status", "/binds/")]),
+    "platform_alerts": _p(
+        "Platform alerts",
+        "Tells you when one of the switch's own processes stops, and (if you choose) about every portal's binds.",
+        [("Running", "The service is checking in on time."),
+         ("Stopped", "It has missed its check-ins (3 to 5 minutes; statements 2 hours): it has crashed or the server is struggling. "
+                     "Bind status from it can't be trusted until it's back."),
+         ("/health/status/", "An address an outside uptime checker can watch. It answers 200 when everything is "
+                             "running and 503 when something has stopped, and it says nothing about any portal."),
+         ("Down / Back up", "The same bind alerts portal owners get, with the portal's name in front.")]),
     "platform": _p(
         "Master admin",
         "Everything on the switch at a glance. Red needs fixing now, amber soon, green is fine.",
@@ -407,6 +431,17 @@ _WS_STATUS = ("With vendor: waiting for its receipt. Delivered / Undelivered / E
               "receipt said. Unknown: no receipt in time. Refused by us: never sent.")
 
 # Column headers, figures and status pills. "*" is shared by every page.
+_ALERT_TERMS = {
+    "When": "When the alert went out.", "Alert": "What happened: down, back up, keeps dropping, steady again or a test.",
+    "Connection": "Which bind or process it was about.", "Details": "How long it was down, or since when.",
+    "Sent to": "The email addresses (and webhook) it went to.",
+    "Problem": "Why it couldn't be sent, if it couldn't. Blank means it went out.",
+    "Down": "Disconnected for longer than your delay.", "Back up": "Connected again after a down alert.",
+    "Keeps dropping": "Dropped 3 times in an hour. We go quiet about it until it's steady.",
+    "Steady again": "Stayed the same way for 30 minutes after dropping repeatedly.",
+    "Test": "A test alert someone sent from this page.",
+}
+
 TERMS = {
     "*": {
         # Bind captures
@@ -612,7 +647,13 @@ TERMS = {
     "ws_account": {"Status": "Whether this connection is live.", "Messages": "Failed messages with this code.",
                    "Bind": "The SMPP connection's name.", "Updated": "When this rate last changed.",
                    "Mode": "Live sends real messages. Test never reaches a phone."},
-    "bind_status": {"Status": "Bound: connected now. Not bound: enabled but not connected. Disabled: off on purpose.",
+    "bind_status": {"When": "When it happened.", "Connection": "Which bind: its name and login or address.",
+                    "Type": "SMPP login to us (they connect in), or our bind to their SMSC or a vendor (we connect out).",
+                    "What happened": "Connected, dropped, or a login we refused.",
+                    "Why": "The reason, in plain words: who closed it, a wrong password, an IP not allowed, and so on.",
+                    "From IP": "The address the other side connected from (SMPP logins to us only).",
+                    "Connected": "The bind came up.", "Dropped": "The bind went down.",
+                    "Login refused": "We turned the login away. The reason says why.","Status": "Bound: connected now. Not bound: enabled but not connected. Disabled: off on purpose.",
                     "Title": "Your name for this connection."},
     "team": {"Status": "Active, invited (no password yet) or disabled.", "Kind": "Owner, team member or client login."},
     "platform_portals": {"Status": "Whether people in this portal can sign in.", "Name": "The portal's name.",
@@ -620,6 +661,29 @@ TERMS = {
                          "Created": "When the portal was made.",
                          "Owner set": "Whether the portal has an owner login."},
     "platform_portal": {"Status": "Whether this owner can sign in."},
+    "platform_email": {
+        "Status": "On: emails really go out. Off: nothing is emailed yet; set it up in the server's .env file.",
+        "On": "Emails are being sent through the provider below.",
+        "Off": "Nothing is emailed yet. Invoices wait, invite links show on screen instead.",
+        "Provider": "The email service that delivers our emails (for example Postmark or Resend).",
+        "Mail server": "The provider's server address and port we hand emails to.",
+        "Sent from": "The address emails come from. It must be on a domain you own and have set up with the provider.",
+        "Sent (24h)": "Emails the provider accepted in the last 24 hours.",
+        "Failed (24h)": "Emails the provider refused or that couldn't reach it in the last 24 hours. The reason is in the list below.",
+        "Invoices waiting": "Invoices and statements not sent yet because of an error. They retry every hour.",
+        "When": "When we tried to send it (server time).", "Type": "What the email was: invoice, invite, reset, alert or test.",
+        "To": "Who it was sent to.", "Subject": "The email's subject line.",
+        "Portal": "Which portal it was for. A dash means the platform itself (e.g. a test).",
+        "Result": "Sent: the provider accepted it. Failed: it didn't go, with the reason. Email off: not sent because email isn't set up.",
+        "Sent": "The provider accepted it for delivery.", "Failed": "It didn't go. The reason is next to it.",
+        "Email off": "Not sent because email isn't set up on this server yet.",
+    },
+    "alert_settings": _ALERT_TERMS,
+    "platform_alerts": {**_ALERT_TERMS, "Process": "One of the switch's background programs.",
+                        "Status": "Running: checking in on time. Stopped: it has missed its check-ins.",
+                        "Last report": "When the process last said it was alive.",
+                        "Running": "Checking in on time.", "Stopped": "Has missed its check-ins for too long.",
+                        "Portal": "Which portal the alert was about. Platform means our own processes."},
     "platform": {
         "Check": "What is being checked on the server.", "Reading": "What the check found just now.",
         "Service": "A program that runs behind the portal.",
@@ -746,6 +810,10 @@ OPTIONS = {
     },
     "platform_errors": {"source": _SOURCES},
     "*": {
+        "down_after": {"1": "Alert after 1 minute down. Fastest, but a quick restart on their side may alert you.",
+                       "2": "Alert after 2 minutes down.", "3": "Alert after 3 minutes down (suggested).",
+                       "5": "Alert after 5 minutes down.", "10": "Alert after 10 minutes down.",
+                       "15": "Alert after 15 minutes down.", "30": "Alert after 30 minutes down. Only long outages."},
         "routing": {"sms": "Numbers that take SMS.", "voice": "Numbers that take calls."},
         "routing_type": {"sms": "The numbers in this range only take SMS.", "voice": "They only take calls.",
                          "both": "They take SMS and calls. You can set a rate for each."},
@@ -858,6 +926,8 @@ BUTTONS = {
         "Yes, unblock N": "Unblock them now.",
         "Allocate N numbers": "Give the ticked numbers to the client at this rate.",
         "Create portal and invite owner": "Create an empty portal and email its owner a link to set a password.",
+        "Send a test alert": "Send one test alert now so you can check it arrives.",
+        "See bind status": "See every connection and its history.",
         "Refresh": "Check everything again now.", "Runbook": "Step-by-step fixes for when something goes wrong.",
         "A bind is down: what to do": "Open the runbook steps for a bind that's down.",
         "What to do about errors": "Open the runbook steps for errors.",
@@ -868,6 +938,8 @@ BUTTONS = {
         "Delete now": "Delete the file now. The written result is kept.",
         "Stop and delete": "Stop recording and throw away the file.",
         "Capture again": "Record this bind again.", "Captures": "See every bind capture.",
+        "Email": "Check email sending is working, send a test, and see every email sent or failed.",
+        "Send test email": "Send one email now to the address above, to check sending works.",
     },
 }
 
