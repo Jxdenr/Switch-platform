@@ -20,7 +20,7 @@ from sms.models import Message
 from tests.base import make_login, make_portal
 
 # The only URLs that answer without a login. Each checks its own token or API key.
-PUBLIC = {"health", "login", "login_code", "password_reset", "set_password",
+PUBLIC = {"health", "health_status", "login", "login_code", "password_reset", "set_password",
           "ingest_jasmin", "api_inbound", "ingest_freeswitch", "wholesale_send", "voice_route", "voice_hangup"}
 
 
@@ -325,8 +325,9 @@ class Platform(Base):
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend")  # email off: link shown
     def test_create_portal_then_owner_sets_password_and_signs_in(self):
-        r = self.client.post("/platform/", {"portal": "Charlie Networks", "colourway": "paper",
-                                            "first_name": "Cat", "email": "cat@charlie.example.com"}, follow=True)
+        r = self.client.post("/platform/portals/", {"portal": "Charlie Networks", "colourway": "paper",
+                                                     "first_name": "Cat", "email": "cat@charlie.example.com"},
+                             follow=True)
         link = re.search(r"https?://[^\"']+/password/set/[^\"']+", r.content.decode()).group(0)
         t = Tenant.objects.get(name="Charlie Networks")
         owner = User.objects.get(email="cat@charlie.example.com")

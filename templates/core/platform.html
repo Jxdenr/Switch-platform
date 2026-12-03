@@ -1,8 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Portals{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>Portals</h1><div class="sub">Each portal is a separate business on this switch, with its own customers, numbers, traffic and logins. This login only manages portals. It can't see any portal's data.</div></div>
-<div><a class="btn" href="/platform/email/">Email{% if email_problem %} ({{ email_problem }}){% endif %}</a></div></div>
+<div class="pagehead"><div><h1>Portals</h1><div class="sub">Each portal is a separate business on this switch, with its own customers, numbers, traffic and logins. Here you create, brand and suspend them. You see each portal's health on the Overview, never its SMS, numbers or money.</div></div></div>
 {% include "core/_invite.html" %}
 <div class="tablewrap"><table><thead><tr><th>Portal</th><th class="num">Logins</th><th>Owner set</th><th>Created</th><th>Status</th></tr></thead><tbody>
 {% for t in portals %}<tr><td><a href="/platform/{{ t.pk }}/">{{ t.name }}</a></td><td class="num mono">{{ t.n_logins }}</td>

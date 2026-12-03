@@ -19,7 +19,7 @@ from tests.base import make_login
 from tests.explain_audit import missing
 
 FORM_MODULES = ["crm.views", "sms.views", "sms.rules", "inventory.views", "wholesale.views",
-                "core.auth_views", "core.team_views", "emails.views"]
+                "core.auth_views", "core.team_views", "monitor.views", "emails.views"]
 
 
 class ExplanationTests(TestCase):
@@ -84,7 +84,7 @@ class ExplanationTests(TestCase):
                 "/sms/blocking/", "/voice/cdrs/", "/voice/stats/", "/voice/stats/?by=group",
                 "/wholesale/", "/wholesale/messages/", "/wholesale/quality/", "/wholesale/routes/",
                 "/wholesale/networks/", f"/wholesale/accounts/{cust.pk}/", f"/wholesale/accounts/{vend.pk}/",
-                f"/wholesale/accounts/{sup.pk}/", "/team/", "/team/new/", "/settings/", "/account/security/"]
+                f"/wholesale/accounts/{sup.pk}/", "/team/", "/team/new/", "/settings/", "/settings/alerts/", "/account/security/"]
         for acc in (sup, cli):
             urls += [f"/accounts/{acc.pk}/?tab={t}" for t in
                      ("connections", "details", "groups", "numbers", "statement", "users", "voice")]
@@ -114,7 +114,14 @@ class ExplanationTests(TestCase):
         p.totp_secret, p.totp_enabled = totp.new_secret(), True
         p.save()
         self.client.force_login(admin)
-        self.check(["/platform/", f"/platform/{self.tenant.pk}/", "/platform/email/"])
+        from core.models import ServiceBeat, SystemEvent
+        from django.utils import timezone
+        ServiceBeat.objects.create(name="worker", last_beat=timezone.now(), started_at=timezone.now())
+        ServiceBeat.objects.create(name="smpp", last_beat=timezone.now() - timezone.timedelta(hours=1))
+        SystemEvent.objects.create(source="smpp", message="Bind refused", level="warning", tenant=self.tenant)
+        SystemEvent.objects.create(source="web", message="Page crashed", detail="Traceback ...")
+        self.check(["/platform/", "/platform/portals/", f"/platform/{self.tenant.pk}/", "/platform/binds/",
+                    "/platform/binds/?state=down", "/platform/errors/", "/platform/runbook/", "/platform/alerts/", "/platform/email/"])
 
     def test_signed_out_pages(self):
         self.check(["/login/", "/password/forgot/"])

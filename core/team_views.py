@@ -8,7 +8,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from . import tenancy
+from . import monitor, tenancy
 from .access import owner_required, platform_admin_required
 from .auth_views import send_invite
 from .models import SECTIONS, Profile, Tenant, log
@@ -260,23 +260,9 @@ def platform(request):
         log(request.user, "portal.create", t, tenant=t)
         messages.success(request, f"Created {t}. It's empty until {u.email} signs in and sets it up.")
         _show_link(request, u, link, emailed)
-        return redirect("platform")
+        return redirect("platform_portals")
     return render(request, "core/platform.html", {"portals": portals, "form": form, "invite": _pop_link(request),
-                                                  "nav": "platform", "email_problem": _email_problem()})
-
-
-def _email_problem():
-    """Short warning for the Email button on the Portals page, so a failure is seen without looking."""
-    from datetime import timedelta
-
-    from django.utils import timezone
-
-    from emails import sender
-    from emails.models import EmailLog
-    if not sender.configured():
-        return "off"
-    n = EmailLog.objects.filter(status=EmailLog.FAILED, at__gte=timezone.now() - timedelta(hours=24)).count()
-    return f"{n} failed" if n else ""
+                                                  "nav": "platform_portals"})
 
 
 @platform_admin_required
@@ -301,7 +287,8 @@ def platform_portal(request, pk):
         size = {"accounts": Account.objects.count(), "numbers": Number.objects.count()}
     return render(request, "core/platform_portal.html", {
         "t": t, "form": form, "owner_form": owner_form, "owners": owners, "size": size,
-        "n_logins": Profile.objects.filter(tenant=t).count(), "invite": _pop_link(request), "nav": "platform"})
+        "n_logins": Profile.objects.filter(tenant=t).count(), "invite": _pop_link(request), "nav": "platform_portals",
+        "health": next((r for r in monitor.portal_rows() if r["t"].pk == t.pk), None)})
 
 
 @platform_admin_required

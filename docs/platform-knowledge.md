@@ -20,6 +20,15 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - **HTTP endpoint**: where we push each inbound SMS for a client. Parameter names for to, from, message and uuid are configurable; GET or POST.
 - A bind is "down" when it is enabled but not currently connected. Status refreshes every minute.
 
+## Bind alerts and connection history
+- **Connection history** (Bind status page, bottom): every connect, drop and refused SMPP login, with the reason and the IP they came from, kept 90 days. Use it to answer "why did my bind drop at 3 AM?". Reasons: "They sent an unbind" (deliberate, their side), "closed without an unbind" (their side or the network dropped it), "Our SMPP server restarted", "Wrong password", "Connected from IP x, not on the allowed list", "login is disabled", "client bound as transmitter only". For our binds out (SMSCs, vendors) the reason says whether they refused our login, didn't answer in time, or refused the connection.
+- Refused logins with the same reason are recorded at most once per 10 minutes per login. Logins with an unknown username can't be tied to a portal, so they only go to the server log.
+- **Alerts** (Portal > Alerts, owners only): checked every minute. An enabled bind that has connected before and stays down for the portal's delay (default 3 minutes; 1 to 30) sends one "Down" alert to the portal's owners and any extra addresses, and an optional webhook (Slack/Discord/Teams incoming webhook, https only, public addresses only). "Back up" follows once it has been connected for a minute (can be turned off). A bind that drops 3 times in an hour sends one "Keeps dropping" alert and then nothing until it has been steady 30 minutes ("Steady again"). A bind that has never connected never alerts. Several binds changing in the same minute are sent as one email.
+- "Send a test alert" on the Alerts page checks the addresses work. The Recent alerts table shows where each alert went, and why it couldn't be sent if it failed.
+- The platform admin (Platform > Alerts) is told when one of the switch's own processes stops (the same background services as the master admin Overview page: SMPP server, bind status check, outbound router, forwarding worker, statements) and, by default, about every portal's binds. While a process is stopped, the binds it reports on are not judged, so portals aren't told about a false outage.
+- `/health/status/` is for an outside uptime checker: 200 when the database and every process are running, 503 when not. It names processes only, nothing about any portal.
+- Emails need an SMTP account in .env (EMAIL_HOST etc.). Without one, alert emails are only written to the server log; webhooks still go out.
+
 ## Billing groups and numbers
 - A billing group is one supplier's range in one country, with one currency and routing type: SMS, Voice, or SMS & voice. Numbers are uploaded once whatever the routing type.
 - It has up to three rate slots, one per payment terms (e.g. 30/45), each with rate in and a default rate out, set separately for SMS (per message) and voice (per minute).

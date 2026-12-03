@@ -44,7 +44,7 @@ def email_page(request):
     day = timezone.now() - timedelta(hours=24)
     recent = EmailLog.objects.select_related("tenant")[:50]
     return render(request, "emails/email.html", {
-        "nav": "platform", "form": form, "st": sender.status(), "recent": recent,
+        "nav": "platform_email", "form": form, "st": sender.status(), "recent": recent,
         "n_sent": EmailLog.objects.filter(at__gte=day, status=EmailLog.SENT).count(),
         "n_failed": EmailLog.objects.filter(at__gte=day, status=EmailLog.FAILED).count(),
         "n_waiting": waiting_documents()})

@@ -56,12 +56,14 @@ def status():
             "from": addr, "domain": domain, "warnings": warnings}
 
 
-def send(kind, subject, to, text, html=None, attachments=(), reply_to=None, from_name=None, tenant=None):
-    """Send one email. `to` is a list of addresses. Returns Result(ok, error); never raises."""
+def send(kind, subject, to, text, html=None, attachments=(), reply_to=None, from_name=None, tenant=None,
+         from_email=None):
+    """Send one email. `to` is a list of addresses. Returns Result(ok, error); never raises.
+    from_email overrides the whole sender (e.g. ALERT_FROM_EMAIL); from_name keeps our address under another name."""
     to = [a for a in (to or []) if a]
     if not to:
         return Result(False, "No email address to send to.")
-    sender = formataddr((from_name, from_address())) if from_name else settings.DEFAULT_FROM_EMAIL
+    sender = from_email or (formataddr((from_name, from_address())) if from_name else settings.DEFAULT_FROM_EMAIL)
     msg = EmailMultiAlternatives(subject, text, sender, to, reply_to=reply_to or None)
     if html:
         msg.attach_alternative(html, "text/html")

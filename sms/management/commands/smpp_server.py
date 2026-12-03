@@ -5,6 +5,7 @@ import logging
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
+from core import monitor
 from crm.models import SmppUser
 from sms.smpp_server import SmppServer
 
@@ -17,10 +18,15 @@ class Command(BaseCommand):
 
     def handle(self, *a, **o):
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+        from monitor.events import record
+        for u in SmppUser.objects.filter(bound=True):
+            record("smpp_user", u, "down", "Our SMPP server restarted, so every connection to it was closed. "
+                                           "They normally reconnect within a minute.")
         SmppUser.objects.update(bound=False)  # nobody is bound until they connect to this process
 
         async def main():
             await SmppServer(settings.SMPP_SERVER_HOST, o["port"]).start()
+            asyncio.get_running_loop().create_task(monitor.beat_forever("smpp"))
             await asyncio.Event().wait()
 
         asyncio.run(main())

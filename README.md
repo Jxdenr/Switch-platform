@@ -41,6 +41,15 @@ Open the printed link to choose a password, then sign in. Run the tests with `py
 6. Put a TLS proxy (Caddy is simplest) in front of port 8000. Keep `TRUST_PROXY=1` behind it.
 7. Open port 2775 to your suppliers' IPs only, for their SMPP binds.
 8. After adding binds in the CRM: `docker compose exec web python manage.py sync_jasmin`.
+9. Alerts: set `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `ALERT_FROM_EMAIL` and `SITE_URL` in `.env`
+   (any SMTP account works, e.g. a free Brevo account). The `alerts` service checks every bind and process once a
+   minute. Point an outside uptime checker at `https://your-domain/health/status/` (200 = all running, 503 = something
+   stopped) and at TCP port 2775, so you also hear when the whole server is down.
+
+## When something goes wrong
+
+See [docs/RUNBOOK.md](docs/RUNBOOK.md) (also in the portal for the platform admin under Runbook).
+The platform admin's Overview at `/platform/` shows every portal, bind, background service and error.
 
 ## Portals and logins
 
@@ -50,7 +59,7 @@ other portal. Your own business is a portal like any other.
 
 | Login | Can do |
 | --- | --- |
-| Platform admin (`createsuperuser`) | Create, rename, brand and suspend portals; invite or reset their owners. Sees no portal's data. Two-factor required. |
+| Platform admin (`createsuperuser`) | Master admin pages: every portal's health, all binds, server and service health, errors, and the runbook. Create, rename, brand and suspend portals; invite or reset their owners. Sees health only (bind state, counts, error text), never a portal's SMS, numbers or money. Two-factor required. |
 | Portal owner | Everything in their portal, including its logins and its company/bank details (Settings). |
 | Team member | Only the areas the owner ticks (Customers, Numbers, SMS, Voice, Wholesale, Money), view-only unless allowed to make changes. |
 | Client portal | One client account's own numbers, SMS, calls and statements. Never sees suppliers or buy rates. |
@@ -91,6 +100,7 @@ Bridge to `bridge` when allowed; otherwise answer with `sip_code`. Rules live in
 | Area | State |
 | --- | --- |
 | CRM, contacts, addresses, bank details | Done |
+| Bind-down alerts (email + webhook, debounce, flapping guard), connection history with reasons, platform process monitoring, `/health/status/` | Done, tested; **needs an SMTP account in .env for emails** |
 | SMPP users, SMSCs, HTTP endpoints, prefixes, notifications | Done. Notification URLs get JSON events (bind up/down, limit reached, low balance); supplier prefixes check numbers as they're added |
 | Optional limits (all off unless set): wholesale Prepaid / credit limit, daily and monthly message and spend caps, blocked destination countries; IP locks with ranges on binds, API keys and web logins | Done, tested |
 | Voice call setup (`/api/voice/route/`): origination IP lock, A/B-number match, partial match, overlapping and max concurrent calls, termination IPs in order; ACD/ASR targets flagged in Voice stats | Done, tested; **no voice switch is running yet, so nothing calls it until FreeSWITCH is set up** |

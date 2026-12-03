@@ -105,15 +105,15 @@ class AdminPage(TestCase):
         self.assertEqual(mail.outbox[-1].to, ["check@example.com"])
         self.assertContains(r, "Test email")  # in the recent list
 
-    def test_failure_shows_on_page_and_portals_button(self):
+    def test_failure_shows_on_page_and_overview(self):
         EmailLog.objects.create(kind=EmailLog.INVOICE, status=EmailLog.FAILED, to="x@example.com",
                                 subject="Invoice", error="SMTPAuthenticationError: bad key")
         self.assertContains(self.client.get("/platform/email/"), "bad key")
-        self.assertContains(self.client.get("/platform/"), "Email (1 failed)")
+        self.assertContains(self.client.get("/platform/"), "1 email failed to send in 24 hours")
 
     @OFF
     def test_off_says_so(self):
-        self.assertContains(self.client.get("/platform/"), "Email (off)")
+        self.assertContains(self.client.get("/platform/"), "Email is off")
         r = self.client.post("/platform/email/", {"to": "check@example.com"}, follow=True)
         self.assertContains(r, "Not sent: Email isn&#x27;t set up")
 
@@ -142,3 +142,16 @@ class PasswordResetGoesThroughSender(TestCase):
         self.client.post("/password/forgot/", {"email": "someone@example.com"})
         self.assertEqual(EmailLog.objects.get().kind, EmailLog.RESET)
         self.assertIn("/password/set/", mail.outbox[-1].body)
+
+
+class AlertsGoThroughSender(TestCase):
+    def test_alert_email_is_logged_with_alert_address(self):
+        from monitor import notify
+        cfg = mock.Mock(send_recovered=True, enabled=True, webhook_url="", addresses=lambda: ["ops@example.com"])
+        ev = mock.Mock(kind="down", tenant_id=None, tenant=None, label="Core bind", detail="closed",
+                       get_kind_display=lambda: "Down")
+        with override_settings(ALERT_FROM_EMAIL="Alerts <alerts@example.net>"):
+            sent, errors = notify.deliver(cfg, [ev])
+        self.assertEqual((sent, errors), (["ops@example.com"], []))
+        self.assertEqual(mail.outbox[-1].from_email, "Alerts <alerts@example.net>")
+        self.assertEqual(EmailLog.objects.get().kind, EmailLog.ALERT)

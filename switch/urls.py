@@ -3,11 +3,13 @@ from django.contrib import admin
 from django.urls import path
 
 from core import auth_views as auth
+from core import platform_views as plat
 from core import team_views as team
 from core import views as core
 from crm import views as crm
 from emails import views as emails
 from inventory import views as inv
+from monitor import views as mon
 from sms import views as sms
 from voice import views as voice
 from wholesale import api as wapi
@@ -20,6 +22,7 @@ urlpatterns = [
     path("", core.dashboard, name="dashboard"),
     path("ui/", core.set_ui, name="set_ui"),
     path("health/", core.health, name="health"),
+    path("health/status/", mon.health_status, name="health_status"),
     path("help.js", core.help_js, name="help_js"),
     # Sign in and security
     path("login/", auth.login_view, name="login"),
@@ -34,8 +37,14 @@ urlpatterns = [
     path("team/<int:pk>/", team.team_edit, name="team_edit"),
     path("team/<int:pk>/action/", team.team_action, name="team_action"),
     path("settings/", team.portal_settings, name="portal_settings"),
-    path("platform/", team.platform, name="platform"),
     path("platform/email/", emails.email_page, name="platform_email"),
+    path("settings/alerts/", mon.alert_settings, name="alert_settings"),
+    path("platform/", plat.overview, name="platform"),
+    path("platform/portals/", team.platform, name="platform_portals"),
+    path("platform/binds/", plat.binds, name="platform_binds"),
+    path("platform/errors/", plat.errors, name="platform_errors"),
+    path("platform/runbook/", plat.runbook, name="platform_runbook"),
+    path("platform/alerts/", mon.platform_alerts, name="platform_alerts"),
     path("platform/<int:pk>/", team.platform_portal, name="platform_portal"),
     path("platform/<int:pk>/owners/<int:profile_pk>/", team.platform_owner_action, name="platform_owner_action"),
     # CRM
