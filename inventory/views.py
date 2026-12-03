@@ -16,8 +16,6 @@ from . import services
 from .models import Allocation, BillingGroup, BillingGroupRate, Number
 
 
-_RECORDS_ONLY = " For your records: the switch doesn't act on this yet."
-
 
 class BillingGroupForm(forms.ModelForm):
     class Meta:
@@ -36,7 +34,7 @@ class BillingGroupForm(forms.ModelForm):
             "supplier": "The company these numbers come from. They pay us for traffic to them.",
             "title": "Shown to clients on their monthly statements.",
             "routing_type": "Whether these numbers take SMS, calls or both.",
-            "number_type": "Optional label for the kind of number, e.g. mobile." + _RECORDS_ONLY,
+            "number_type": "Optional label for the kind of number, e.g. mobile. Lets you filter the list by it.",
             "country": "Country of the numbers. Numbers typed in local format get its dialling code.",
             "network": "Optional. The mobile network, e.g. EE. Shown in lists and filters.",
             "currency": "The currency the supplier pays us in, and the rates below are in.",
@@ -47,12 +45,16 @@ class BillingGroupForm(forms.ModelForm):
             "billing_increment_next": "After the first block, calls are billed in blocks of this many seconds.",
             "min_duration": "Calls shorter than this are billed as this many seconds. 0 = no minimum.",
             "max_duration": "Calls longer than this are only billed up to it. Blank = no maximum.",
-            "acd": "The average call length the supplier promised, in seconds. Compare it with Voice stats." + _RECORDS_ONLY,
-            "asr": "The share of calls answered that the supplier promised, in %. Compare it with Voice stats."
-                   + _RECORDS_ONLY,
-            "allow_partial_match": "Match calls to these numbers by their first digits too." + _RECORDS_ONLY,
-            "restrict_overlapping": "Refuse a second call to a number that's already on a call." + _RECORDS_ONLY,
-            "concurrent_limit": "Most calls at once across the range. Blank = no limit." + _RECORDS_ONLY,
+            "acd": "Optional. The average answered call length the supplier promised, in seconds. Voice stats "
+                   "(by billing group) marks the range Below target when the real figure is lower. Blank = no check.",
+            "asr": "Optional. The share of calls answered that the supplier promised, in %. Voice stats (by "
+                   "billing group) marks the range Below target when the real figure is lower. Blank = no check.",
+            "allow_partial_match": "Optional. Also take calls whose dialled number starts with one of these "
+                                   "numbers, e.g. 442079460000 also takes 4420794600001. Off = exact match only.",
+            "restrict_overlapping": "Optional. Refuse a new call to a number that's already on a call. "
+                                    "Off = numbers can take several calls at once.",
+            "concurrent_limit": "Optional. The most calls at once across all numbers in this range; extra calls "
+                                "are refused. Blank = no limit.",
         }
 
 
@@ -228,6 +230,9 @@ class AddNumbersForm(forms.Form):
     other_country = forms.BooleanField(required=False, label="Allow numbers from another country",
                                        help_text="Tick if some numbers really are from a different country "
                                                  "from the billing group's.")
+    outside_prefix = forms.BooleanField(required=False, label="Allow numbers outside the supplier's prefixes",
+                                        help_text="Only matters if the supplier has number prefixes set on their "
+                                                  "account. Tick to add numbers that don't start with one of them.")
 
 
 @require("numbers")
@@ -266,6 +271,12 @@ def add_numbers(request):
                 raise ValueError(f"{len(foreign):,} of these don't start with +{dial} ({group.country.name}), "
                                  f"for example +{foreign[0]}. Check the billing group, or tick “Allow numbers "
                                  "from another country”.")
+            prefixes = list(group.supplier.prefixes.values_list("prefix", flat=True))
+            outside = [n for n in nums if prefixes and not n.startswith(tuple(prefixes))]
+            if outside and not d["outside_prefix"]:
+                raise ValueError(f"{len(outside):,} of these don't start with {group.supplier}'s number prefixes "
+                                 f"({', '.join(prefixes)}), for example +{outside[0]}. Check the billing group, "
+                                 "or tick “Allow numbers outside the supplier's prefixes”.")
         except ValueError as e:
             form.add_error(None, str(e))
         else:

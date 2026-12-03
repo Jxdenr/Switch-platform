@@ -5,6 +5,7 @@ One Account can be a supplier, a client or both, as in the original CRM.
 from django.db import models
 
 from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
+from core.iplock import validate_ip_list
 from core.tenancy import TenantOwned
 
 
@@ -113,7 +114,7 @@ class SmppUser(TenantOwned):
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="smpp_users")
     role = models.CharField(max_length=9, choices=ROLES, default=SUPPLIER)
     title = models.CharField(max_length=80)
-    ip = models.CharField(max_length=200, blank=True, help_text="Allowed source IPs, comma separated. Blank = any.")
+    ip = models.CharField(max_length=200, blank=True, help_text="Allowed source IPs or ranges, comma separated. Blank = any.", validators=[validate_ip_list])
     username = models.CharField(max_length=16, unique=True, validators=USERNAME_LIMIT,
                                 help_text="SMPP system_id the supplier binds with")
     password = models.CharField(max_length=9, validators=PASSWORD_LIMIT, help_text="SMPP passwords are max 8 chars")
@@ -192,7 +193,7 @@ class HttpUser(TenantOwned):
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="http_users")
     title = models.CharField(max_length=80)
     api_key = models.CharField(max_length=64, unique=True, default=_new_key)
-    ip = models.CharField(max_length=200, blank=True, help_text="Allowed source IPs, comma separated. Blank = any.")
+    ip = models.CharField(max_length=200, blank=True, help_text="Allowed source IPs or ranges, comma separated. Blank = any.", validators=[validate_ip_list])
     enabled = models.BooleanField(default=True)
     last_used = models.DateTimeField(null=True, blank=True, editable=False)
 
@@ -203,8 +204,8 @@ class HttpUser(TenantOwned):
         return self.title
 
     def allows(self, ip):
-        allowed = [x.strip() for x in self.ip.split(",") if x.strip()]
-        return not allowed or ip in allowed
+        from core.iplock import ip_allowed
+        return ip_allowed(self.ip, ip)
 
 
 class HttpEndpoint(TenantOwned):
@@ -230,6 +231,28 @@ class Notification(TenantOwned):
 
     def __str__(self):
         return self.url
+
+
+class NotificationEvent(TenantOwned):
+    """One event we POST (as JSON) to each of an account's Notification URLs, retried with back-off
+    by the forward_pending worker. Only made when the account has at least one URL."""
+
+    BIND_UP, BIND_DOWN, LIMIT, LOW_BALANCE = "bind.up", "bind.down", "limit.reached", "balance.low"
+    notification = models.ForeignKey(Notification, on_delete=models.CASCADE, related_name="events")
+    event = models.CharField(max_length=30)
+    key = models.CharField(max_length=120, blank=True, help_text="Stops the same event repeating in one day")
+    data = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.event} -> {self.notification}"
 
 
 class OriginationIp(TenantOwned):
