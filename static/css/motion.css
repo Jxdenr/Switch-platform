@@ -1,0 +1,70 @@
+/* Motion, part 2 (Dec 2026). Builds on the "Motion" block in app.css (same --ease and --t-* timings).
+   Kept in its own file so other work on app.css doesn't collide with it.
+   Rule of thumb: nothing over ~300ms, nothing that moves layout, nothing on every row of a big table,
+   and everything off for people who ask their device for reduced motion (bottom of this file). */
+:root{
+  /* One curve everywhere: fast start, soft landing (from the Unslop motion tokens). */
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+/* Dashboard cards rise in one after another, 45ms apart (both skills suggest 30 to 60ms, at most six items). */
+.statrow>*:nth-child(2){animation-delay:45ms}.statrow>*:nth-child(3){animation-delay:90ms}
+.statrow>*:nth-child(4){animation-delay:135ms}.statrow>*:nth-child(5){animation-delay:180ms}
+
+/* Changing page: the highlighted sidebar link and the selected tab glide to their new place
+   instead of jumping (Chrome, Edge and Safari 18+; other browsers simply swap as before).
+   Only one element per page may carry each name, so tests check every page has at most one .tabs bar. */
+.navlink.on{view-transition-name:nav-on}
+.tabs a.on{view-transition-name:tab-on}
+::view-transition-group(nav-on),::view-transition-group(tab-on){animation-duration:var(--t-med);animation-timing-function:var(--ease)}
+
+/* Loading bar along the top while the next page or a saved form is on its way.
+   Appears only if the wait passes ~150ms, so quick pages don't flicker. */
+.loadbar{position:fixed;top:0;left:0;right:0;height:2px;z-index:300;pointer-events:none;background:var(--accent);
+  transform-origin:left;transform:scaleX(0);opacity:0;transition:opacity 200ms var(--ease)}
+.loadbar.go{opacity:1;transition-delay:150ms;animation:loadbar-go 10s cubic-bezier(.08,.7,.2,1) forwards}
+.loadbar.done{opacity:0;transform:scaleX(1);transition:transform 160ms var(--ease),opacity 200ms 120ms var(--ease)}
+@keyframes loadbar-go{0%{transform:scaleX(0)}8%{transform:scaleX(.3)}100%{transform:scaleX(.94)}}
+
+/* A pressed Save/Submit shows it is working (and a second click is ignored, see motion.js). */
+.btn.is-busy{pointer-events:none;opacity:.85}
+.btn.is-busy::after{content:"";width:11px;height:11px;margin-left:1px;flex:none;border-radius:50%;border:2px solid currentColor;
+  border-right-color:transparent;vertical-align:-1px;display:inline-block;animation:spin 700ms linear infinite,fade-in 150ms 200ms var(--ease) both}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fade-in{from{opacity:0}}
+
+/* Buttons: a soft lift on hover and a crisp press. */
+.btn{transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),
+  box-shadow var(--t-fast) var(--ease),transform 90ms var(--ease)}
+.btn:hover:not(:disabled){box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.btn:active:not(:disabled){transform:translateY(1px) scale(.98);box-shadow:none}
+
+/* Tooltips and the (i) marks ease in rather than popping. */
+.tipbox:not([hidden]){animation:tip-in 130ms var(--ease)}
+@keyframes tip-in{from{opacity:0;transform:translateY(-3px)}}
+.tip{transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
+
+/* Form mistakes: the message fades in and the field it belongs to gets a red edge (motion.js also moves
+   the cursor to the first one, so you don't have to hunt for it). */
+.errorlist,.field .err{animation:fade-up var(--t-med) var(--ease)}
+input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="true"],
+.field:has(.err) :is(input,select,textarea){border-color:var(--bad)}
+
+/* Live ticker: each new message slides in with a brief highlight, so you can see what just arrived. */
+#tk-body tr{animation:row-in 420ms var(--ease)}
+#tk-body tr>td{animation:row-glow 1.6s var(--ease)}
+@keyframes row-in{from{opacity:0;transform:translateY(-4px)}}
+@keyframes row-glow{from{background-color:var(--accent-soft)}}
+
+/* Flash messages: "Saved" style notes slide away by themselves after 5 seconds; problems stay until clicked. */
+.flash{transition:opacity var(--t-med) var(--ease),transform var(--t-med) var(--ease)}
+.flash.leaving{opacity:0;transform:translateY(-6px)}
+
+/* Checkboxes and radios tick over smoothly; table rows keep their quick hover. */
+input[type=checkbox],input[type=radio]{transition:box-shadow var(--t-fast) var(--ease),transform 90ms var(--ease)}
+input[type=checkbox]:active,input[type=radio]:active{transform:scale(.9)}
+
+@media (prefers-reduced-motion:reduce){
+  /* app.css already turns animation and transition off everywhere; these keep the meaning without the movement. */
+  .loadbar.go{transform:none;opacity:.7}
+  .btn.is-busy::after{display:none}
+}

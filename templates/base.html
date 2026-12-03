@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ brand }}{% endblock %} · {{ brand }}</title>
-{% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}">
+{% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/motion.css' %}">
 </head>
 <body data-page="{{ request.resolver_match.url_name }}"{% if is_client_user %} data-client="1"{% endif %}>
 <div class="shell" data-layout="{{ ui_layout }}">
@@ -62,6 +62,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 </script>
 <script src="/help.js?v={% help_js_version %}" defer></script>
 <script src="{% static 'js/guide.js' %}" defer></script>
+<script src="{% static 'js/motion.js' %}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
