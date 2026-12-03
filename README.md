@@ -76,13 +76,29 @@ from web logins and never work as one.
 Shared across all portals: SMPP bind usernames (one SMPP port), phone numbers (one route per
 number), countries, currencies, payment terms and networks.
 
+## Voice call setup
+
+There's no voice switch in `docker-compose.yml` yet. When FreeSWITCH is added, have its dialplan ask
+us about each new call before bridging it, and tell us when it hangs up:
+
+```
+GET /api/voice/route/?token=INGEST_TOKEN&uuid=${uuid}&to=${destination_number}&from=${caller_id_number}&ip=${sip_network_ip}
+  -> {"action": "allow", "bridge": "sofia/external/447700900100@198.51.100.1|...", "targets": [...]}
+  -> {"action": "reject", "reason": "Range is at its limit of 30 calls at once", "sip_code": 503}
+POST /api/voice/hangup/?token=INGEST_TOKEN&uuid=${uuid}     (optional: the CDR arriving does the same)
+```
+
+Bridge to `bridge` when allowed; otherwise answer with `sip_code`. Rules live in `voice/routing.py`.
+
 ## Status
 
 | Area | State |
 | --- | --- |
 | CRM, contacts, addresses, bank details | Done |
 | Bind-down alerts (email + webhook, debounce, flapping guard), connection history with reasons, platform process monitoring, `/health/status/` | Done, tested; **needs an SMTP account in .env for emails** |
-| SMPP users, SMSCs, HTTP endpoints, prefixes, notifications | Done (stored and shown) |
+| SMPP users, SMSCs, HTTP endpoints, prefixes, notifications | Done. Notification URLs get JSON events (bind up/down, limit reached, low balance); supplier prefixes check numbers as they're added |
+| Optional limits (all off unless set): wholesale Prepaid / credit limit, daily and monthly message and spend caps, blocked destination countries; IP locks with ranges on binds, API keys and web logins | Done, tested |
+| Voice call setup (`/api/voice/route/`): origination IP lock, A/B-number match, partial match, overlapping and max concurrent calls, termination IPs in order; ACD/ASR targets flagged in Voice stats | Done, tested; **no voice switch is running yet, so nothing calls it until FreeSWITCH is set up** |
 | Billing groups with 3 payment-term rate slots | Done |
 | Add numbers by range, pasted list or CSV | Done |
 | Allocate / unallocate / move / block / delete, incl. "all matching" | Done, with confirm step |

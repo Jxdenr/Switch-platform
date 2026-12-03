@@ -197,7 +197,10 @@ class Link:
 def set_status(bind_id, bound, error):
     from monitor.events import changed
     reason = "Bound." if bound else (_explain(error) or "Connection dropped.")
-    changed("vendor_bind", VendorBind, bind_id, bound, reason, **({"last_error": error} if error or bound else {}))
+    b = changed("vendor_bind", VendorBind, bind_id, bound, reason, **({"last_error": error} if error or bound else {}))
+    if b:
+        from crm.notify import bind_changed
+        bind_changed(b.account, b, bound, error)
 
 
 def _explain(error):

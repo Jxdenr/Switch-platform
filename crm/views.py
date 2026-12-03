@@ -146,7 +146,8 @@ NPI_CHOICES = [("", "Automatic (recommended)"), (0, "Unknown (0)"), (1, "Phone n
                (8, "National (8)"), (9, "Private (9)")]
 
 # Plain-English labels and one-line help for the connection forms, plus the fields folded under "More options".
-_IP = "Only accept connections from these IP addresses, comma separated. Leave blank to allow any."
+_IP = ("Optional. Only accept connections from these IP addresses, comma separated. A range like "
+       "203.0.113.0/24 works too. Leave blank to allow any.")
 _SYSTYPE = ("Leave blank unless they gave you one. Some servers ask for a short code here, e.g. \"SMPP\". "
             "12 characters at most.")
 _PW_THEIRS = ("The password they gave you. SMPP allows 8 characters at most: a longer one gets cut short "
@@ -245,7 +246,6 @@ PANEL_TEXT = {
 
 
 # The account page's other panels: contacts, bank details, voice IPs, outbound rates.
-_RECORDS_ONLY = " For your records: the switch doesn't act on this yet."
 PANEL_TEXT.update({
     "sell-rate": {
         "labels": {"rate": "Price per message"},
@@ -261,25 +261,30 @@ PANEL_TEXT.update({
     },
     "prefix": {
         "labels": {"prefix": "Number prefix"},
-        "help": {"prefix": "The start of this supplier's numbers, e.g. 447700. Digits only." + _RECORDS_ONLY},
+        "help": {"prefix": "Optional. The start of this supplier's numbers, e.g. 447700. Digits only. When set, "
+                           "adding numbers to their billing groups checks every number starts with one of these."},
     },
     "notification": {
         "labels": {"url": "Notification URL"},
-        "help": {"url": "A web address of theirs to notify about account events, e.g. https://example.com/hook."
-                        + _RECORDS_ONLY},
+        "help": {"url": "Optional. A web address of theirs, e.g. https://example.com/hook. We send it a short "
+                        "message (JSON) when one of their binds connects or drops, when a limit you set stops "
+                        "their traffic, or when their balance drops below the warning level."},
     },
     "origination-ip": {
         "labels": {"title": "Name", "ip": "IP address", "ip_type": "Match calls by"},
         "help": {"title": "Your own label, e.g. \"Acme SBC 1\".",
-                 "ip": "An address their calls come to us from, e.g. 203.0.113.10.",
-                 "ip_type": "Which number on the call this address is checked against." + _RECORDS_ONLY},
+                 "ip": "An address their calls come to us from, e.g. 203.0.113.10. Once a supplier has any, "
+                       "calls from other addresses are refused. None = calls from any address.",
+                 "ip_type": "How we find which of our numbers a call from this address is for: by the number "
+                            "dialled (usual), or by the caller's number for routes where our numbers show as "
+                            "the caller."},
         "choices": {"ip_type": [("B", "Number dialled (B-number)"), ("A", "Caller's number (A-number)")]},
     },
     "termination-ip": {
         "labels": {"title": "Name", "ip": "IP address or host", "priority": "Order"},
         "help": {"title": "Your own label, e.g. \"Acme SBC 1\".",
                  "ip": "Where we send their calls, e.g. 203.0.113.20 or sip.example.com.",
-                 "priority": "1 is tried first, then 2 if it fails, and so on." + _RECORDS_ONLY},
+                 "priority": "1 is tried first, then 2 if it fails, and so on."},
     },
     "contact": {
         "labels": {"surname": "Last name"},

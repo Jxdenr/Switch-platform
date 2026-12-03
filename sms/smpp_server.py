@@ -130,8 +130,8 @@ def authenticate(system_id, password, ip):
     if not hmac.compare_digest(u.password.encode(), (password or "").encode()):
         refused(u, "Wrong password.", ip)
         return None, RINVPASWD
-    allowed = [x.strip() for x in u.ip.split(",") if x.strip()]
-    if allowed and ip not in allowed:
+    from core.iplock import ip_allowed
+    if not ip_allowed(u.ip, ip):
         refused(u, f"Connected from {ip}, which isn't on this login's allowed IP list.", ip)
         return None, RBINDFAIL
     return u, ROK
@@ -151,8 +151,11 @@ def refused_async(user, reason, ip):
 @_retry
 def set_bound(user_id, bound, reason="", ip=""):
     from crm.models import SmppUser
+    from crm.notify import bind_changed
     from monitor.events import changed
-    changed("smpp_user", SmppUser, user_id, bound, reason, ip)
+    u = changed("smpp_user", SmppUser, user_id, bound, reason, ip)
+    if u:
+        bind_changed(u.account, u, bound)
 
 
 @sync_to_async

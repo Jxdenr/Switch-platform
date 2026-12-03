@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 
 from core.models import Country
@@ -215,7 +215,13 @@ def _accept(account, fields, smpp_user=None, api_key=None):
         sent_today = M.objects.filter(customer=account, created_at__gte=midnight, test=False).exclude(
             status=M.REFUSED).count()
         if sent_today >= customer.daily_limit:
-            return refuse(RTHROTTLED, f"Daily cap of {customer.daily_limit} messages reached")
+            return _limit(refuse(RTHROTTLED, f"Daily cap of {customer.daily_limit} messages reached"), "daily_messages")
+    if customer.monthly_limit and not is_test:
+        sent_month = M.objects.filter(customer=account, created_at__gte=_month_start(now), test=False).exclude(
+            status=M.REFUSED).count()
+        if sent_month >= customer.monthly_limit:
+            return _limit(refuse(RTHROTTLED, f"Monthly cap of {customer.monthly_limit} messages reached"),
+                          "monthly_messages")
     if customer.duplicate_minutes and msg.body:
         if M.objects.filter(customer=account, destination=dest, body=msg.body, part_num=msg.part_num,
                             created_at__gte=now - timedelta(minutes=customer.duplicate_minutes)).exclude(
@@ -228,6 +234,8 @@ def _accept(account, fields, smpp_user=None, api_key=None):
     msg.country, msg.network = lookup(dest)
     if not msg.country:
         return refuse(RINVDSTADR, "Unknown country for this number")
+    if customer.blocked_countries.filter(pk=msg.country.pk).exists():
+        return refuse(RINVDSTADR, f"{msg.country} is a blocked destination for this customer")
     msg.charge_on = customer.charge_on
 
     if is_test:
@@ -243,11 +251,20 @@ def _accept(account, fields, smpp_user=None, api_key=None):
     with transaction.atomic():
         c = Customer.objects.select_for_update().get(pk=customer.pk)
         price = msg.sell_rate
-        if price and c.balance + c.credit_limit < price:
-            return refuse(RX_NO_CREDIT, "Not enough credit")
+        if price and c.available is not None and c.available < price:
+            return _limit(refuse(RX_NO_CREDIT, "Not enough credit"), "credit")
+        if price and not is_test:
+            cap = _spend_cap_hit(c, account, now, price)
+            if cap:
+                return _limit(refuse(RTHROTTLED, cap), cap.split()[0].lower() + "_spend")
         # Hold the price now so a burst can't run past the credit limit; refunded if it never goes out.
         if price:
             Customer.objects.filter(pk=c.pk).update(balance=F("balance") - price)
+            if c.low_balance_alert is not None and c.balance >= c.low_balance_alert > c.balance - price:
+                from crm.notify import notify
+                transaction.on_commit(lambda: notify(account, "balance.low", key="low", once_per_day=True,
+                                                     balance=str(c.balance - price),
+                                                     warning_level=str(c.low_balance_alert)))
         msg.charged = price
         msg.status = M.QUEUED
         msg.next_attempt_at = now
@@ -256,6 +273,28 @@ def _accept(account, fields, smpp_user=None, api_key=None):
 
 
 # ---------- money ----------
+
+def _limit(result, which):
+    """Tell the customer's Notification URLs (if any) the first time a limit stops traffic each day."""
+    from crm.notify import notify
+    notify(result.message.customer, "limit.reached", key=which, once_per_day=True, limit=which, reason=result.reason)
+    return result
+
+def _month_start(now):
+    return timezone.localtime(now).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def _spend_cap_hit(c, account, now, price):
+    """The customer's optional daily / monthly spend caps, on what they are charged (live traffic)."""
+    midnight = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    for cap, since, label in ((c.daily_spend_cap, midnight, "Daily"), (c.monthly_spend_cap, _month_start(now), "Monthly")):
+        if cap is None:
+            continue
+        spent = M.objects.filter(customer=account, created_at__gte=since, test=False).aggregate(
+            s=Sum("charged"))["s"] or Decimal(0)
+        if spent + price > cap:
+            return f"{label} spend cap of {cap} reached"
+    return None
 
 def refund(msg: M, why=""):
     if msg.charged:

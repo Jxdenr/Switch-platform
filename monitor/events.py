@@ -48,12 +48,15 @@ def _record(kind, obj, event, reason, ip, at):
 
 
 def changed(kind, model, pk, bound, reason="", ip="", **extra):
-    """Set a bind's bound flag (plus `extra` fields) and record a row only if it actually changed."""
+    """Set a bind's bound flag (plus `extra` fields) and record a row only if it actually changed.
+    Returns the bind (as it was before) when it changed, else None."""
     now = timezone.now()
-    obj = model.objects.filter(pk=pk).first()
+    obj = model.objects.select_related("account").filter(pk=pk).first()
     model.objects.filter(pk=pk).update(bound=bound, last_status_at=now, **extra)
     if obj is not None and obj.bound != bound:
         record(kind, obj, "up" if bound else "down", reason, ip, at=now)
+        return obj
+    return None
 
 
 def prune(now=None):

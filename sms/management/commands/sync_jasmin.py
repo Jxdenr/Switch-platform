@@ -113,13 +113,15 @@ class Command(BaseCommand):
     def refresh_status(self, j):
         now = timezone.now()
         rows = connectors(j.run("smppccm -l"))
+        from crm.notify import bind_changed
         from monitor.events import record
         from monitor.heartbeat import beat
-        for s in Smsc.objects.all():
+        for s in Smsc.objects.select_related("account"):
             line = rows.get(s.connector_id, "")
             bound = "BOUND" in line.upper()
             Smsc.objects.filter(pk=s.pk).update(bound=bound, last_status_at=now)
-            if bound != s.bound and s.enabled:
+            if s.enabled and bound != s.bound:
+                bind_changed(s.account, s, bound)
                 state = " ".join(line.split()[:2]) or "not listed in Jasmin"
                 record("smsc", s, "up" if bound else "down",
                        "Bound." if bound else f"Jasmin reports this bind as {state}. Their SMSC refused us, "
