@@ -78,11 +78,12 @@ class AcceptTests(PortalMixin, TestCase):
 
     def test_prepaid_stops_at_zero_and_credit_limit_extends(self):
         self.cust.balance = Decimal("0.05")
+        self.cust.credit_mode = Customer.CREDIT_PREPAID
         self.cust.save()
         self.assertEqual(engine.accept(self.cust_acc, fields()).status, engine.ROK)
         r = engine.accept(self.cust_acc, fields())
         self.assertEqual((r.status, r.reason), (engine.RX_NO_CREDIT, "Not enough credit"))
-        Customer.objects.filter(pk=self.cust.pk).update(credit_limit=1)
+        Customer.objects.filter(pk=self.cust.pk).update(credit_mode=Customer.CREDIT_LIMIT, credit_limit=1)
         self.assertEqual(engine.accept(self.cust_acc, fields()).status, engine.ROK)
 
     def test_never_routes_at_a_loss_unless_allowed(self):

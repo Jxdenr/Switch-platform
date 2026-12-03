@@ -21,6 +21,7 @@ CDR_COLUMNS = ["start_stamp", "end_stamp", "duration", "billsec", "billable_seco
                "caller_id", "cnam", "billing_group", "supplier", "client", "service", "hangup_cause",
                "hangup_cause_q850", "proto_specific_cause", "sip_hangup_disposition", "mos_in", "from_ip",
                "remote_media_ip", "rate_in", "rate_out", "due_in", "due_out"]
+TARGET_MIN_CALLS = 20
 
 
 def _filtered(request):
@@ -80,7 +81,8 @@ def stats(request):
         by = "supplier_client"
     fields = {"supplier_client": ["supplier__title", "client__title", "payment_terms", "currency"],
               "supplier": ["supplier__title", "currency"], "client": ["client__title", "currency"],
-              "group": ["billing_group__title", "supplier__title", "currency"],
+              "group": ["billing_group__title", "supplier__title", "currency", "billing_group__acd",
+                        "billing_group__asr"],
               "day": ["start_stamp__date", "currency"]}[by]
     rows = list(qs.values(*fields).annotate(
         calls=Count("pk"), connected=Count("pk", filter=Q(billsec__gt=0)), secs=Sum("billable_seconds"),
@@ -90,6 +92,11 @@ def stats(request):
         r["minutes"] = (r["secs"] or 0) / 60
         r["asr"] = (r["connected"] / r["calls"] * 100) if r["calls"] else 0
         r["pct"] = (r["margin"] / r["due_in"] * 100) if r["due_in"] else 0
+        # Optional targets on the billing group, checked once there are enough calls to mean something.
+        enough = r["calls"] >= TARGET_MIN_CALLS
+        r["asr_low"] = enough and r.get("billing_group__asr") is not None and r["asr"] < r["billing_group__asr"]
+        r["acd_low"] = (enough and r.get("billing_group__acd") is not None and r["connected"]
+                        and (r["acd"] or 0) < r["billing_group__acd"])
     return render(request, "voice/stats.html", {
         "rows": rows, "by": by, "nav": "voicestats",
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}"})
@@ -114,4 +121,42 @@ def ingest_freeswitch(request):
         return HttpResponseBadRequest("missing uuid or start time")
     if not Call.objects.filter(uuid=data["uuid"]).exists():  # FreeSWITCH may retry
         record_call(**data)
+    return HttpResponse("ok")
+
+
+def _token_ok(request):
+    return hmac.compare_digest(request.GET.get("token", "") or request.POST.get("token", ""), settings.INGEST_TOKEN)
+
+
+@machine_endpoint
+@csrf_exempt
+def route_call(request):
+    """The voice switch asks at the start of each call: take it, and where to send it?
+
+    GET or POST ?token=INGEST_TOKEN&uuid=<call id>&to=<dialled>&from=<caller id>&ip=<signalling IP>
+    Answers JSON: {"action": "allow", "targets": [...], "bridge": "sofia/external/...|..."} or
+    {"action": "reject", "reason": "...", "sip_code": 403}. See voice/routing.py."""
+    from django.http import JsonResponse
+
+    from .routing import authorise
+    if not _token_ok(request):
+        return HttpResponseForbidden("bad token")
+    q = request.POST if request.method == "POST" else request.GET
+    if not q.get("uuid") or not q.get("to"):
+        return HttpResponseBadRequest("uuid and to are required")
+    d = authorise(uuid=q["uuid"][:64], to=q["to"], caller=q.get("from", ""), from_ip=q.get("ip", "").strip())
+    return JsonResponse(d.as_dict())
+
+
+@machine_endpoint
+@csrf_exempt
+@require_POST
+def call_ended(request):
+    """The voice switch tells us a call hung up (?token=...&uuid=...), so it stops counting
+    towards max concurrent calls. The CDR arriving does the same."""
+    from .routing import hangup
+    if not _token_ok(request):
+        return HttpResponseForbidden("bad token")
+    if request.POST.get("uuid") or request.GET.get("uuid"):
+        hangup((request.POST.get("uuid") or request.GET.get("uuid"))[:64])
     return HttpResponse("ok")
