@@ -110,12 +110,51 @@ PAGES = {
     "platform_alerts": _p(
         "Platform alerts",
         "Tells you when one of the switch's own processes stops, and (if you choose) about every portal's binds.",
-        [("Running", "The process reported in within the last 3 minutes."),
-         ("Stopped", "It hasn't reported for 3 minutes: it has crashed or the server is struggling. "
+        [("Running", "The service is checking in on time."),
+         ("Stopped", "It has missed its check-ins (3 to 5 minutes; statements 2 hours): it has crashed or the server is struggling. "
                      "Bind status from it can't be trusted until it's back."),
          ("/health/status/", "An address an outside uptime checker can watch. It answers 200 when everything is "
                              "running and 503 when something has stopped, and it says nothing about any portal."),
          ("Down / Back up", "The same bind alerts portal owners get, with the portal's name in front.")]),
+    "platform": _p(
+        "Master admin",
+        "Everything on the switch at a glance. Red needs fixing now, amber soon, green is fine.",
+        [("Needs attention", "Every current problem, most serious first, with a link to fix it."),
+         ("Server", "Disk, memory and processor of the machine, and whether the database and Jasmin answer."),
+         ("Background services", "The programs that run behind the portal. Each one checks in every 30 seconds "
+                                 "(statements every hour)."),
+         ("Portals", "Each business on the switch with its binds, refused SMS and errors. Health only: you never "
+                     "see their SMS, numbers or money here."),
+         ("Errors", "Problems the app logged. The same one is saved at most once a minute.")],
+        [("All binds", "/platform/binds/"), ("Errors", "/platform/errors/"), ("Runbook", "/platform/runbook/")]),
+    "platform_portals": _p(
+        "Portals",
+        "Create, brand and suspend the businesses on this switch, and invite their owners.",
+        [("Portal", "A separate business with its own customers, numbers, traffic and logins."),
+         ("Owner set", "Whether the portal has an owner who can manage it.")]),
+    "platform_binds": _p(
+        "All binds",
+        "Every connection in every portal. Down ones come first.",
+        [("Up", "Connected right now."), ("Down", "Enabled but not connected. See the runbook."),
+         ("Turned off", "Disabled on purpose by the portal. Not counted as down."),
+         ("They bind to us", "A supplier or client connects to our port 2775."),
+         ("We bind to a carrier", "We connect out to a supplier's SMSC (through Jasmin)."),
+         ("We bind to a vendor", "We connect out to a vendor to send outbound SMS."),
+         ("We post to a client", "We pass SMS to the client's website. There's no live connection to watch.")],
+        [("What to do when one is down", "/platform/runbook/#bind-down")]),
+    "platform_errors": _p(
+        "Errors",
+        "What went wrong on the switch, newest first, plus SMS clients refused and emails that didn't send.",
+        [("Error", "Something failed and may need fixing."),
+         ("Warning", "Worth knowing, e.g. someone tried to bind with a wrong password."),
+         ("Source", "Which part of the switch logged it: web (portal), worker, smpp, router, statements, bindstatus."),
+         ("Whole switch", "Not tied to one portal.")],
+        [("What to do about errors", "/platform/runbook/#errors")]),
+    "platform_runbook": _p(
+        "Runbook",
+        "Step-by-step fixes for when something goes wrong. Start with \"Before you start\".",
+        [("Command", "Text you type into the Terminal on the server, exactly as shown, then press Enter."),
+         ("Server", "The OVH machine the switch runs on. Reach it from Terminal with: ssh switch")]),
     "groups": _p(
         "Billing groups",
         "Each group is one supplier range: who it's from, the country, what it's for and the rates.",
@@ -363,7 +402,8 @@ def button(label, page="*"):
 # the option names explain themselves, so only the dropdown itself needs a line.
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
-           "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries"}
+           "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
+           "portal"}
 
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
@@ -587,16 +627,60 @@ TERMS = {
                     "Login refused": "We turned the login away. The reason says why.","Status": "Bound: connected now. Not bound: enabled but not connected. Disabled: off on purpose.",
                     "Title": "Your name for this connection."},
     "team": {"Status": "Active, invited (no password yet) or disabled.", "Kind": "Owner, team member or client login."},
-    "platform": {"Status": "Whether people in this portal can sign in.", "Name": "The portal's name.",
-                 "Portal": "A separate business on this switch, with its own data and logins.",
-                 "Created": "When the portal was made.", "Owner set": "Whether an owner has set their password yet."},
+    "platform_portals": {"Status": "Whether people in this portal can sign in.", "Name": "The portal's name.",
+                         "Portal": "A separate business on this switch, with its own data and logins.",
+                         "Created": "When the portal was made.",
+                         "Owner set": "Whether the portal has an owner login."},
     "platform_portal": {"Status": "Whether this owner can sign in."},
     "alert_settings": _ALERT_TERMS,
     "platform_alerts": {**_ALERT_TERMS, "Process": "One of the switch's background programs.",
-                        "Status": "Running: reported in the last 3 minutes. Stopped: it hasn't.",
+                        "Status": "Running: checking in on time. Stopped: it has missed its check-ins.",
                         "Last report": "When the process last said it was alive.",
-                        "Running": "Reported in the last 3 minutes.", "Stopped": "Hasn't reported for 3 minutes.",
+                        "Running": "Checking in on time.", "Stopped": "Has missed its check-ins for too long.",
                         "Portal": "Which portal the alert was about. Platform means our own processes."},
+    "platform": {
+        "Check": "What is being checked on the server.", "Reading": "What the check found just now.",
+        "Service": "A program that runs behind the portal.",
+        "Last check-in": "When the service last said it was alive.",
+        "Running since": "When the service last started. A recent time means it restarted.",
+        "Portal": "A separate business on this switch.",
+        "Health": "Green: fine. Amber: refused SMS, errors or no owner. Red: binds down. Grey: suspended.",
+        "Logins": "People who can sign in to this portal.",
+        "Binds up": "Enabled connections that are connected now.",
+        "Binds down": "Enabled connections that aren't connected.",
+        "Refused SMS (24 hr)": "Inbound SMS the client's system refused in the last 24 hours. We retry them.",
+        "Errors (24 hr)": "Errors logged in this portal in the last 24 hours.",
+        "Last SMS in": "When this portal last received an inbound SMS.",
+        "When": "When it happened.", "Source": "Which part of the switch logged it.",
+        "What happened": "The error, in the app's words.",
+        "Running": "Checking in on time.", "Not responding": "Hasn't checked in for too long. Restart it.",
+        "Never reported": "Hasn't checked in since this page was added. Normal until the next update goes live.",
+        "Needs a look": "Working, but has refused SMS, errors or no owner.",
+        "Look soon": "Working, but close to a limit. Have a look soon.",
+        "Warning": "Worth knowing, not necessarily broken.",
+        "No report": "Nothing has reported yet.",
+    },
+    "platform_binds": {
+        "Portal": "The business this connection belongs to.", "Kind": "Who connects to whom, and how.",
+        "Direction": "Which way the SMS travel on it.", "Name": "The portal's name for this connection.",
+        "Connects to": "The username, or the address and port we connect to.",
+        "State": "Up: connected now. Down: enabled but not connected. Turned off: disabled on purpose.",
+        "Checked": "When the state was last updated.",
+        "Up": "Connected right now.", "Down": "Enabled but not connected.",
+        "Turned off": "Disabled on purpose. Not counted as down.",
+        "Web address": "We post SMS to this web address. There's no live connection to watch.",
+    },
+    "platform_errors": {
+        "When": "When it happened.", "Level": "Error: something failed. Warning: worth knowing.",
+        "Source": "Which part of the switch logged it.", "Portal": "The business it happened in.",
+        "What happened": "The error, in the app's words. Open Technical detail for what to send the developer.",
+        "Error": "Something failed.", "Warning": "Worth knowing, e.g. a refused bind.",
+        "Client": "The client whose system refused the SMS.",
+        "Refused SMS": "How many SMS their system refused in the last 24 hours.",
+        "Latest": "When the newest refused SMS arrived.",
+        "Latest error": "What their system answered last time.",
+        "Account": "The customer the document is for.", "Document": "The invoice or statement number.",
+    },
     "voice_stats": {"Connected": "Calls that were answered.", "Calls": "Calls in this period."},
     "sms_stats": {"Count": "SMS in this period."},
 }
@@ -635,6 +719,10 @@ CONTROLS = {
         "globalsearch": "Search accounts, numbers and pages. Shortcut: Ctrl+K.",
     },
     "ws_networks": {"csv": "CSV with columns: country, network, MCC, MNC, prefixes."},
+    "platform_binds": {"portal": "Only show this portal's connections.", "state": "Only show connections in this state.",
+                       "kind": "Only show this kind of connection."},
+    "platform_errors": {"portal": "Only show errors from this portal.",
+                        "source": "Only show errors from this part of the switch."},
     "number_bulk": {"use_for": "Take back SMS, calls or both. Numbers used for both can keep one.",
                     "target_group": "The range to move them into. Future traffic uses its supplier and rates."},
     "ws_account": {"csv": "CSV with columns: country, network (optional), rate."},
@@ -643,7 +731,22 @@ CLIENT_CONTROLS = {"*": {"destination": "One of your numbers, or the start of it
 
 # What each fixed option in a dropdown or radio list means, by the control's name.
 _BLOCKED = {"0": "Ranges that pass traffic normally.", "1": "Ranges whose traffic is recorded but not paid or passed on."}
+_SOURCES = {"web": "The portal website.", "worker": "Passes inbound SMS on to clients.",
+            "smpp": "Our SMPP server, where suppliers and clients bind to us.",
+            "router": "Our binds out to vendors for outbound SMS.", "statements": "Monthly invoice emails.",
+            "bindstatus": "The every-minute check of carrier binds in Jasmin.",
+            "core": "The portal's own logic.", "crm": "Customers and statements.", "sms": "Inbound SMS handling.",
+            "wholesale": "Outbound SMS handling."}
 OPTIONS = {
+    "platform_binds": {
+        "state": {"": "Show every connection.", "down": "Only connections that should be up and aren't.",
+                  "up": "Only connections that are connected.", "disabled": "Only ones turned off on purpose."},
+        "kind": {"to_us": "A supplier or client connects to our port 2775.",
+                 "smsc": "We connect out to a supplier's SMSC.",
+                 "vendor": "We connect out to a vendor to send outbound SMS.",
+                 "http": "We pass SMS to a client's web address."},
+    },
+    "platform_errors": {"source": _SOURCES},
     "*": {
         "down_after": {"1": "Alert after 1 minute down. Fastest, but a quick restart on their side may alert you.",
                        "2": "Alert after 2 minutes down.", "3": "Alert after 3 minutes down (suggested).",
@@ -763,6 +866,10 @@ BUTTONS = {
         "Create portal and invite owner": "Create an empty portal and email its owner a link to set a password.",
         "Send a test alert": "Send one test alert now so you can check it arrives.",
         "See bind status": "See every connection and its history.",
+        "Refresh": "Check everything again now.", "Runbook": "Step-by-step fixes for when something goes wrong.",
+        "A bind is down: what to do": "Open the runbook steps for a bind that's down.",
+        "What to do about errors": "Open the runbook steps for errors.",
+        "Copy": "Copy this command, ready to paste into Terminal.",
         "Add owner and send invite": "Add another owner login and email them a link to set a password.", "Set password": "Save your password.",
     },
 }

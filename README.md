@@ -46,6 +46,11 @@ Open the printed link to choose a password, then sign in. Run the tests with `py
    minute. Point an outside uptime checker at `https://your-domain/health/status/` (200 = all running, 503 = something
    stopped) and at TCP port 2775, so you also hear when the whole server is down.
 
+## When something goes wrong
+
+See [docs/RUNBOOK.md](docs/RUNBOOK.md) (also in the portal for the platform admin under Runbook).
+The platform admin's Overview at `/platform/` shows every portal, bind, background service and error.
+
 ## Portals and logins
 
 One switch serves several separate businesses (**portals**). Each portal has its own suppliers,
@@ -54,7 +59,7 @@ other portal. Your own business is a portal like any other.
 
 | Login | Can do |
 | --- | --- |
-| Platform admin (`createsuperuser`) | Create, rename, brand and suspend portals; invite or reset their owners. Sees no portal's data. Two-factor required. |
+| Platform admin (`createsuperuser`) | Master admin pages: every portal's health, all binds, server and service health, errors, and the runbook. Create, rename, brand and suspend portals; invite or reset their owners. Sees health only (bind state, counts, error text), never a portal's SMS, numbers or money. Two-factor required. |
 | Portal owner | Everything in their portal, including its logins and its company/bank details (Settings). |
 | Team member | Only the areas the owner ticks (Customers, Numbers, SMS, Voice, Wholesale, Money), view-only unless allowed to make changes. |
 | Client portal | One client account's own numbers, SMS, calls and statements. Never sees suppliers or buy rates. |

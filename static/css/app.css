@@ -386,3 +386,13 @@ fieldset.fs legend{font-size:11px;text-transform:uppercase;letter-spacing:.06em;
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dchip.out,:root:not([data-theme="light"]) .dchip.set{color:#111}}
 .tiplabel{white-space:nowrap}
 .kpi span.tip{font-size:9.5px;letter-spacing:0}
+
+/* Master admin: runbook and error detail */
+.runbook-toc ol{margin:0;padding-left:20px;columns:2;column-gap:32px}.runbook-toc li{margin:3px 0;break-inside:avoid}
+.runbook{scroll-margin-top:16px}.runbook .when{margin:0 0 10px;color:var(--muted)}
+.runbook ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px}.runbook li p{margin:0}
+.cmd{display:flex;align-items:center;gap:8px;margin-top:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:6px 6px 6px 10px}
+.cmd code{flex:1;font-family:var(--font-data);font-size:12.5px;white-space:pre-wrap;word-break:break-all}
+.runbook .note{margin:12px 0 0;padding:8px 12px;border-left:3px solid var(--warn);background:var(--warn-bg);border-radius:4px}
+pre.trace{white-space:pre-wrap;word-break:break-all;font-size:11.5px;max-height:320px;overflow:auto;background:var(--surface-2);padding:8px;border-radius:6px;margin:6px 0 0}
+@media (max-width:700px){.runbook-toc ol{columns:1}}

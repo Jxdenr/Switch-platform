@@ -17,8 +17,8 @@ from core.models import Profile
 from crm.models import Account, SmppUser, Smsc
 from monitor import engine
 from monitor.events import changed, prune, record
-from monitor.heartbeat import beat
-from monitor.models import AlertEvent, AlertSettings, BindEvent, Heartbeat, Watch
+from core.models import ServiceBeat
+from monitor.models import AlertEvent, AlertSettings, BindEvent, Watch
 from monitor.notify import webhook_problem
 from tests.base import PortalMixin, make_login, make_portal
 
@@ -26,8 +26,13 @@ M = timedelta(minutes=1)
 PUBLIC_IP = [(2, 1, 6, "", ("93.184.216.34", 443))]
 
 
+def beat(name, now=None):
+    t = now or timezone.now()
+    ServiceBeat.objects.update_or_create(name=name, defaults={"last_beat": t, "started_at": t})
+
+
 def fresh(now):
-    for name in ("smpp_server", "jasmin_status", "wholesale_router"):
+    for name in ("smpp", "bindstatus", "router"):
         beat(name, now)
 
 
@@ -137,8 +142,8 @@ class EngineTests(PortalMixin, TestCase):
         SmppUser.objects.filter(pk=self.bind.pk).update(bound=False)  # stale flag: must not alert the portal
         for i in range(1, 12):
             now = self.t0 + i * M
-            beat("jasmin_status", now)
-            beat("wholesale_router", now)
+            beat("bindstatus", now)
+            beat("router", now)
             with tenancy.all_tenants():
                 engine.run(now)
         mail_subjects = [m.subject for m in mail.outbox]
@@ -249,7 +254,7 @@ class PageTests(PortalMixin, TestCase):
         p.totp_secret, p.totp_enabled = totp.new_secret(), True
         p.save()
         AlertEvent.objects.create(tenant=self.tenant, kind="down", label="Portal bind")
-        beat("smpp_server")
+        beat("smpp")
         self.client.force_login(admin)
         r = self.client.get("/platform/alerts/")
         self.assertContains(r, "Portal bind")
@@ -263,12 +268,12 @@ class HealthTests(TestCase):
         r = self.client.get("/health/status/")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["checks"], {"database": "ok"})
-        beat("smpp_server")
-        self.assertEqual(self.client.get("/health/status/").json()["checks"]["smpp_server"], "ok")
-        Heartbeat.objects.update(at=timezone.now() - timedelta(minutes=5))
+        beat("smpp")
+        self.assertEqual(self.client.get("/health/status/").json()["checks"]["smpp"], "ok")
+        ServiceBeat.objects.update(last_beat=timezone.now() - timedelta(minutes=5))
         r = self.client.get("/health/status/")
         self.assertEqual(r.status_code, 503)
-        self.assertEqual(r.json()["checks"]["smpp_server"], "stopped")
+        self.assertEqual(r.json()["checks"]["smpp"], "stopped")
 
 
 class SmppHistoryTests(PortalMixin, TransactionTestCase):

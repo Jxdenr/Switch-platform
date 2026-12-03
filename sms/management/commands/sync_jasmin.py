@@ -12,6 +12,7 @@ changed or deleted in the portal since the last run (so a new SMSC starts bindin
 minute), then refreshes bind status. Without --status every SMSC is pushed again.
 NOTE: verify against your Jasmin version on a test bind before relying on it in production.
 """
+import logging
 import re
 
 from django.conf import settings
@@ -52,8 +53,14 @@ class Command(BaseCommand):
         try:
             self.apply(j, only_pending=o["status"])
             self.refresh_status(j)
+        except Exception as e:
+            logging.getLogger("sms.jasmin").error("Bind status check failed: %s", e, exc_info=True)
+            raise
         finally:
             j.close()
+        if o["status"]:
+            from core import monitor
+            monitor.beat("bindstatus", force=True)
 
     def plan(self):
         lines = [f"httpccm -a / cid switchapp / url {self.ingest_url()} / method POST",
@@ -115,7 +122,6 @@ class Command(BaseCommand):
         rows = connectors(j.run("smppccm -l"))
         from crm.notify import bind_changed
         from monitor.events import record
-        from monitor.heartbeat import beat
         for s in Smsc.objects.select_related("account"):
             line = rows.get(s.connector_id, "")
             bound = "BOUND" in line.upper()
@@ -126,5 +132,4 @@ class Command(BaseCommand):
                 record("smsc", s, "up" if bound else "down",
                        "Bound." if bound else f"Jasmin reports this bind as {state}. Their SMSC refused us, "
                                               f"dropped the connection, or can't be reached.", at=now)
-        beat("jasmin_status")
         self.stdout.write("Bind status refreshed.")

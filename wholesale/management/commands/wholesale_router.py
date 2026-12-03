@@ -4,8 +4,7 @@ import logging
 
 from django.core.management.base import BaseCommand
 
-from monitor.heartbeat import beat_forever
-
+from core import monitor
 from wholesale.models import VendorBind
 from wholesale.router import Router
 
@@ -22,6 +21,7 @@ class Command(BaseCommand):
 
         async def main():
             await Router().start()
-            await beat_forever("wholesale_router")  # runs forever
+            asyncio.get_running_loop().create_task(monitor.beat_forever("router"))
+            await asyncio.Event().wait()
 
         asyncio.run(main())

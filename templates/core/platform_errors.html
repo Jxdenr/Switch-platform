@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% load guide humanize %}
+{% block title %}Errors{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Errors</h1><div class="sub">Anything that went wrong on the switch, newest first. The same error is saved at most once a minute so one fault can't flood the list.</div></div>
+<div class="actions"><a class="btn" href="/platform/runbook/#errors">What to do about errors</a></div></div>
+{% page_help "platform_errors" %}
+<form class="filters" method="get">
+  <label>Portal<select name="portal" id="e-portal"><option value="">Every portal</option>{% for t in portals %}<option value="{{ t.pk }}" {% if t.pk == portal %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+  <label>Source<select name="source" id="e-source"><option value="">Every source</option>{% for s in sources %}<option value="{{ s }}" {% if s == source %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <button class="btn">Show</button>{% if portal or source %}<a class="btn" href="/platform/errors/">Clear</a>{% endif %}
+</form>
+<div class="tablewrap"><table><thead><tr><th>When</th><th>Level</th><th>Source</th><th>Portal</th><th>What happened</th></tr></thead><tbody>
+{% for e in page %}<tr><td class="mono muted" style="white-space:nowrap">{{ e.at|date:"j M H:i:s" }}</td>
+<td>{% if e.level == "warning" %}<span class="pill warn">Warning</span>{% else %}<span class="pill bad">Error</span>{% endif %}</td>
+<td class="mono">{{ e.source }}</td><td>{{ e.tenant.name|default:"Whole switch" }}</td>
+<td>{{ e.message }}{% if e.detail %}<details class="more" style="margin-top:4px"><summary>Technical detail</summary><pre class="trace">{{ e.detail }}</pre></details>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="empty">No errors logged{% if portal or source %} for this filter{% endif %}.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if page.has_other_pages %}<div class="toolbar">{% if page.has_previous %}<a class="btn sm" href="?portal={{ portal|default:'' }}&amp;source={{ source }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}<span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="btn sm" href="?portal={{ portal|default:'' }}&amp;source={{ source }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}</div>{% endif %}
+
+<section class="card" id="deliveries"><h2>Failed deliveries, last 24 hours</h2>
+<p class="muted" style="margin-top:0">Inbound SMS a client's system refused. We retry each one up to 5 times. Usually the client's side: send them the error. <a href="/platform/runbook/#deliveries">What to do</a></p>
+<div class="tablewrap"><table><thead><tr><th>Portal</th><th>Client</th><th class="num">Refused SMS</th><th>Latest</th><th>Latest error</th></tr></thead><tbody>
+{% for d in deliveries %}<tr><td>{{ d.portal }}</td><td>{{ d.client__title|default:"No client" }}</td><td class="num mono">{{ d.n|intcomma }}</td><td class="mono muted">{{ d.last|date:"j M H:i" }}</td><td class="mono muted">{{ d.error|truncatechars:100|default:"–" }}</td></tr>
+{% empty %}<tr><td colspan="5" class="empty">Every client accepted every SMS.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card"><h2>Invoices and statements that didn't send</h2>
+<div class="tablewrap"><table><thead><tr><th>Portal</th><th>Account</th><th>Document</th><th>Error</th></tr></thead><tbody>
+{% for d in documents %}<tr><td>{% for k, v in names.items %}{% if k == d.tenant_id %}{{ v }}{% endif %}{% endfor %}</td><td>{{ d.account }}</td><td class="mono">{{ d.number }}</td><td class="mono muted">{{ d.last_error|truncatechars:100 }}</td></tr>
+{% empty %}<tr><td colspan="4" class="empty">Nothing failed to send.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

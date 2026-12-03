@@ -5,8 +5,7 @@ import logging
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
-from monitor.heartbeat import beat_forever
-
+from core import monitor
 from crm.models import SmppUser
 from sms.smpp_server import SmppServer
 
@@ -27,6 +26,7 @@ class Command(BaseCommand):
 
         async def main():
             await SmppServer(settings.SMPP_SERVER_HOST, o["port"]).start()
-            await beat_forever("smpp_server")  # runs forever
+            asyncio.get_running_loop().create_task(monitor.beat_forever("smpp"))
+            await asyncio.Event().wait()
 
         asyncio.run(main())

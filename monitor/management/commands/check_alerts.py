@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand
 
 from monitor import engine
 from monitor.events import prune
-from monitor.heartbeat import beat
+from core import monitor as service
 
 
 class Command(BaseCommand):
@@ -17,8 +17,10 @@ class Command(BaseCommand):
 
     def handle(self, *a, **o):
         n = 0
+        if o["loop"]:
+            service.started("alerts")
         while True:
-            beat("alerts")
+            service.beat("alerts", force=True)
             try:
                 created = engine.run()
                 if created:

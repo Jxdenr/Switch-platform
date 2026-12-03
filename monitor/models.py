@@ -69,7 +69,7 @@ class AlertSettings(models.Model):
 class Watch(models.Model):
     """What the checker last saw for one bind or process, and whether it has alerted about it."""
 
-    key = models.CharField(max_length=60, unique=True)  # "smpp_user:12", "smsc:3", "component:smpp_server"
+    key = models.CharField(max_length=60, unique=True)  # "smpp_user:12", "smsc:3", "component:smpp"
     tenant = models.ForeignKey("core.Tenant", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     label = models.CharField(max_length=300)
     up = models.BooleanField(default=False)
@@ -102,16 +102,6 @@ class AlertEvent(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()}: {self.label}"
-
-
-class Heartbeat(models.Model):
-    """Each background process writes here every 30 seconds, so we can tell when one stops."""
-
-    name = models.CharField(max_length=40, unique=True)
-    at = models.DateTimeField()
-
-    def __str__(self):
-        return self.name
 
 
 class BindEvent(TenantOwned):

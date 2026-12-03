@@ -3,6 +3,7 @@ from django.contrib import admin
 from django.urls import path
 
 from core import auth_views as auth
+from core import platform_views as plat
 from core import team_views as team
 from core import views as core
 from crm import views as crm
@@ -36,7 +37,11 @@ urlpatterns = [
     path("team/<int:pk>/action/", team.team_action, name="team_action"),
     path("settings/", team.portal_settings, name="portal_settings"),
     path("settings/alerts/", mon.alert_settings, name="alert_settings"),
-    path("platform/", team.platform, name="platform"),
+    path("platform/", plat.overview, name="platform"),
+    path("platform/portals/", team.platform, name="platform_portals"),
+    path("platform/binds/", plat.binds, name="platform_binds"),
+    path("platform/errors/", plat.errors, name="platform_errors"),
+    path("platform/runbook/", plat.runbook, name="platform_runbook"),
     path("platform/alerts/", mon.platform_alerts, name="platform_alerts"),
     path("platform/<int:pk>/", team.platform_portal, name="platform_portal"),
     path("platform/<int:pk>/owners/<int:profile_pk>/", team.platform_owner_action, name="platform_owner_action"),

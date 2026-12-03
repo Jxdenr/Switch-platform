@@ -4,7 +4,7 @@
 <div class="pagehead"><div><h1>Platform alerts</h1><div class="sub">Alerts about the switch's own background processes, and (if you choose) every portal's binds. Each portal's owners get their own binds' alerts separately.</div></div></div>
 {% page_help "platform_alerts" %}
 {% include "monitor/_email_note.html" %}
-<div class="card"><h2>Background processes</h2><p class="muted" style="margin-top:0">Each one reports in every 30 seconds. One that hasn't reported for 3 minutes is treated as stopped.</p>
+<div class="card"><h2>Background processes</h2><p class="muted" style="margin-top:0">Each one checks in every 30 seconds (statements every hour). One that misses its check-ins for a few minutes is treated as stopped, and you're alerted. The same list is on the Overview page.</p>
 <div class="tablewrap"><table><thead><tr><th>Process</th><th>Status</th><th>Last report</th></tr></thead><tbody>
 {% for name, label, up, at in components %}<tr><td>{{ label }}</td><td>{% if up %}<span class="pill ok">Running</span>{% else %}<span class="pill bad">Stopped</span>{% endif %}</td><td class="mono muted">{{ at|date:"d M H:i:s"|default:"never" }}</td></tr>
 {% empty %}<tr><td colspan="3" class="empty">No process has reported yet. They start reporting once the updated server is running.</td></tr>{% endfor %}

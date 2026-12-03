@@ -1,9 +1,16 @@
 {% extends "base.html" %}
 {% block title %}{{ t.name }}{% endblock %}
 {% block content %}
-<div class="crumbs"><a href="/platform/">Portals</a></div>
+<div class="crumbs"><a href="/platform/portals/">Portals</a></div>
 <div class="pagehead"><div><h1>{{ t.name }}</h1><div class="sub">{{ n_logins }} login{{ n_logins|pluralize }} · {{ size.accounts }} customer account{{ size.accounts|pluralize }} · {{ size.numbers }} number{{ size.numbers|pluralize }}</div></div></div>
 {% include "core/_invite.html" %}
+{% if health %}<section class="card"><div class="panelhead"><h2>Health</h2><a class="textlink" href="/platform/binds/?portal={{ t.pk }}">All its binds</a></div>
+<div class="statrow">
+  <div class="stat"><b>Binds</b><span class="v{% if health.down %} warn{% endif %}">{{ health.up }} <em>up</em> · {{ health.down }} <em>down</em></span><small>{% if health.down %}<a href="/platform/binds/?portal={{ t.pk }}&amp;state=down">See which</a>{% else %}Every enabled bind is connected{% endif %}</small></div>
+  <div class="stat"><b>Refused SMS, 24 hours</b><span class="v{% if health.failed %} warn{% endif %}">{{ health.failed }}</span><small>SMS a client's system turned away</small></div>
+  <div class="stat"><b>Errors, 24 hours</b><span class="v{% if health.errors %} warn{% endif %}">{{ health.errors }}</span><small><a href="/platform/errors/?portal={{ t.pk }}">See errors</a></small></div>
+  <div class="stat"><b>Last SMS in</b><span class="v" style="font-size:18px">{{ health.last_sms|date:"j M H:i"|default:"never" }}</span><small>Newest inbound SMS in this portal</small></div>
+</div></section>{% endif %}
 <section class="card stack" style="max-width:640px"><h2>Portal</h2>
 <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="save">{% include "partials/form.html" %}
 <div><button class="btn primary">Save</button></div></form>

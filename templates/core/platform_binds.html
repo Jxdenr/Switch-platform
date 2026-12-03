@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}All binds{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>All binds</h1><div class="sub">Every connection on the switch, in every portal: {{ every }} in total, {{ n_down }} down. Down ones are listed first.</div></div>
+<div class="actions"><a class="btn" href="/platform/runbook/#bind-down">A bind is down: what to do</a></div></div>
+{% page_help "platform_binds" %}
+<form class="filters" method="get">
+  <label>Portal<select name="portal" id="b-portal"><option value="">Every portal</option>{% for t in portals %}<option value="{{ t.pk }}" {% if t.pk == portal %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+  <label>State<select name="state" id="b-state">{% for v, l in states %}<option value="{{ v }}" {% if v == state %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label>Kind<select name="kind" id="b-kind"><option value="">Every kind</option>{% for v, l in kinds %}<option value="{{ v }}" {% if v == kind %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <button class="btn">Show</button>{% if portal or state or kind %}<a class="btn" href="/platform/binds/">Clear</a>{% endif %}
+</form>
+<div class="tablewrap"><table><thead><tr><th>Portal</th><th>Account</th><th>Kind</th><th>Name</th><th>Connects to</th><th>State</th><th>Checked</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="/platform/{{ r.tenant_id }}/">{{ r.portal }}</a></td><td>{{ r.account }}</td><td>{{ r.kind_label }}<div class="muted small">{{ r.role }}</div></td><td>{{ r.title }}</td><td class="mono muted">{{ r.where }}</td>
+<td>{% if r.state == "up" %}<span class="pill ok">Up</span>{% elif r.state == "down" %}<span class="pill bad">Down</span>{% elif r.state == "web" %}<span class="pill free">Web address</span>{% else %}<span class="pill free">Turned off</span>{% endif %}{% if r.error %}<div class="muted small">{{ r.error|truncatechars:80 }}</div>{% endif %}</td>
+<td class="mono muted">{{ r.checked|date:"j M H:i"|default:"–" }}</td></tr>
+{% empty %}<tr><td colspan="7" class="empty">No binds match. {% if portal or state or kind %}<a href="/platform/binds/">Show every bind</a>.{% else %}Portals add binds on their customers' Connections tab.{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="muted small">To change a bind, its portal's owner opens the account's Connections tab. This page only shows health: it never shows passwords or traffic.</p>
+{% endblock %}

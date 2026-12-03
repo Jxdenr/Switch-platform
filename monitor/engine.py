@@ -15,8 +15,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from .heartbeat import STALE
-from .models import AlertEvent, AlertSettings, Heartbeat, Watch
+from .models import AlertEvent, AlertSettings, Watch
 
 UP_FOR = timedelta(seconds=50)        # "back up" once seen up on a later check
 FLAP_WINDOW = timedelta(hours=1)
@@ -27,37 +26,31 @@ STEADY_FOR = timedelta(minutes=30)
 def _sources():
     from crm.models import SmppUser, Smsc
     from wholesale.models import VendorBind
-    # bind kind -> (process that reports it, model, how to describe one)
+    # bind kind -> (service that reports it, model, how to describe one)
     return {
-        "smpp_user": ("smpp_server", SmppUser,
+        "smpp_user": ("smpp", SmppUser,
                       lambda o: f"{o.account} · {o.title} ({o.username}), their SMPP login to us"),
-        "smsc": ("jasmin_status", Smsc, lambda o: f"{o.account} · {o.title} ({o.ip}:{o.port}), our bind to their SMSC"),
-        "vendor_bind": ("wholesale_router", VendorBind,
+        "smsc": ("bindstatus", Smsc, lambda o: f"{o.account} · {o.title} ({o.ip}:{o.port}), our bind to their SMSC"),
+        "vendor_bind": ("router", VendorBind,
                         lambda o: f"{o.account} · {o.title} ({o.host}:{o.port}), our bind to this vendor"),
     }
 
 
-COMPONENTS = {
-    "smpp_server": "SMPP server (suppliers and clients bind to us here)",
-    "jasmin_status": "Jasmin bind check (our binds to carriers' SMSCs)",
-    "wholesale_router": "Outbound SMS router (our binds to vendors)",
-    "forwarder": "Inbound SMS forwarder (passes SMS to clients over HTTP)",
-    "alerts": "Alert checker (sends these alerts)",
-}
-
-
 def components(now=None):
-    """[(name, label, up, last beat)] for every process we expect to be running."""
+    """[(name, label, up, last beat)] for every background service we expect to be running
+    (the same services, names and limits as the master admin page, core.monitor.SERVICES)."""
+    from core.models import ServiceBeat
+    from core.monitor import SERVICES
     now = now or timezone.now()
-    beats = {h.name: h.at for h in Heartbeat.objects.all()}
+    beats = {b.name: b.last_beat for b in ServiceBeat.objects.all()}
     src = {proc: model for _, (proc, model, _) in _sources().items()}
     out = []
-    for name, label in COMPONENTS.items():
+    for name, label, _, limit in SERVICES:
         # unscoped: a platform-level yes/no across portals (the platform page has no portal open)
         expected = name in beats or (name in src and src[name].unscoped.filter(enabled=True).exists())
         if expected:
             at = beats.get(name)
-            out.append((name, label, bool(at and now - at <= STALE), at))
+            out.append((name, label, bool(at and now - at <= limit), at))
     return out
 
 
@@ -68,7 +61,7 @@ def observe(now):
     comps = {name: up for name, _, up, _ in found}
     for name, label, up, _ in found:
         if name != "alerts":  # the checker can't watch itself; /health/status/ does
-            seen.append((f"component:{name}", None, label, up))
+            seen.append((f"component:{name}", None, f"{label} (background service)", up))
     for kind, (proc, model, describe) in _sources().items():
         if not comps.get(proc, False):
             blind.add(kind)
