@@ -12,7 +12,6 @@ from urllib.parse import urlparse
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.mail import EmailMessage
 
 from .models import AlertEvent, AlertSettings
 
@@ -91,12 +90,14 @@ def deliver(cfg, events, with_portal=False, emails=(), page="/binds/"):
         return sent, errors
     to = sorted(set(emails) | set(cfg.addresses()))
     if to:
-        try:
-            EmailMessage(subject(events, with_portal), body(events, with_portal, page),
-                         settings.ALERT_FROM_EMAIL, to).send()
+        from emails import sender
+        from emails.models import EmailLog
+        result = sender.send(EmailLog.ALERT, subject(events, with_portal), to, body(events, with_portal, page),
+                             from_email=settings.ALERT_FROM_EMAIL, tenant=events[0].tenant if not with_portal else None)
+        if result.ok:
             sent += to
-        except Exception as ex:
-            errors.append(f"Email failed: {type(ex).__name__}: {ex}"[:150])
+        else:
+            errors.append(f"Email not sent: {result.error}"[:150])
     if cfg.webhook_url:
         problem = webhook_problem(cfg.webhook_url)
         if problem:

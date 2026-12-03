@@ -126,6 +126,7 @@ Bridge to `bridge` when allowed; otherwise answer with `sip_code`. Rules live in
 | Built-in SMPP server (`smpp_server`): suppliers bind to send, clients bind to receive | Done, tested with a real SMPP client; **test with one real supplier and one real client before go-live** |
 | Supplier HTTP bind (`/api/sms/inbound/`), client HTTP delivery | Done, tested |
 | Statements tab, monthly invoices (suppliers) and statements (clients), auto email | Done, tested |
+| Email: one sender for invoices, invites, resets and alerts; provider set in `.env` (Postmark, Resend or any SMTP); every send logged; test email and failures at `/platform/email/` ([docs/email.md](docs/email.md)) | Done, tested; **needs a domain and a provider account before it can go live** |
 | Dashboard: due in/out per currency, traffic, delivery rate (ASR/ACD for voice), unrouted traffic, top suppliers/clients | Done, tested |
 | Bulk allocation: allocate a quantity (e.g. next 5,000 free), select all matching, page size up to 1,000, streaming CSV export | Done, tested (10k in ~1.5s on SQLite) |
 | Blocking rules/limits per supplier, client or billing group, set from the group form or allocate step | Done, tested |

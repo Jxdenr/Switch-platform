@@ -13,14 +13,17 @@ from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.forms import PasswordChangeForm, PasswordResetForm, SetPasswordForm
 from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import send_mail
 from django.shortcuts import redirect, render
+from django.template import loader
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import url_has_allowed_host_and_scheme, urlsafe_base64_encode
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
+
+from emails import sender
+from emails.models import EmailLog
 
 from . import security, totp
 from .models import log
@@ -136,6 +139,14 @@ class ResetForm(PasswordResetForm):
     email = forms.EmailField(label="Your email", max_length=254,
                              help_text="The email you sign in with. We'll send a link to choose a new password.")
 
+    def send_mail(self, subject_template_name, email_template_name, context, from_email, to_email,
+                  html_email_template_name=None):
+        """Through emails.sender, so a failed reset email shows on the master admin's Email page.
+        The person asking always sees the same answer, sent or not (no hint which emails exist)."""
+        subject = "".join(loader.render_to_string(subject_template_name, context).splitlines())
+        body = loader.render_to_string(email_template_name, context)
+        sender.send(EmailLog.RESET, subject, [to_email], body)
+
 
 @login_not_required
 def password_reset(request):
@@ -174,13 +185,13 @@ def send_invite(request, user, portal_name):
     body = (f"Hello {user.first_name or ''},\n\nA login has been created for you on {portal_name}.\n\n"
             f"Choose your password here (the link works once and expires in {days} days):\n{link}\n\n"
             f"Your sign-in email is {user.email}.\n")
-    sent = False
-    if user.email:
-        try:
-            sent = bool(send_mail(f"Your login for {portal_name}", body, settings.DEFAULT_FROM_EMAIL, [user.email]))
-        except Exception as e:  # noqa: BLE001 - shown to the person creating the login
-            messages.error(request, f"Couldn't email the invite ({type(e).__name__}). Copy the link below instead.")
-    return link, sent and bool(settings.EMAIL_HOST)
+    if not user.email:
+        return link, False
+    result = sender.send(EmailLog.INVITE, f"Your login for {portal_name}", [user.email], body,
+                         tenant=getattr(getattr(user, "profile", None), "tenant", None))
+    if not result.ok and sender.configured():  # when email is off, the page explains that by itself
+        messages.error(request, f"Couldn't email the invite ({result.error[:120]}). Copy the link below instead.")
+    return link, result.ok
 
 
 # --- Each user's own security page -----------------------------------------------------------
