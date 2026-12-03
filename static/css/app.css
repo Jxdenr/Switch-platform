@@ -386,3 +386,8 @@ fieldset.fs legend{font-size:11px;text-transform:uppercase;letter-spacing:.06em;
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dchip.out,:root:not([data-theme="light"]) .dchip.set{color:#111}}
 .tiplabel{white-space:nowrap}
 .kpi span.tip{font-size:9.5px;letter-spacing:0}
+
+/* Capture results: one line per finding, coloured by how it went */
+.findings{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.findings li{padding:6px 10px;border-left:3px solid var(--line);background:var(--surface-2);border-radius:4px}
+.findings .f-ok{border-color:var(--ok)}.findings .f-warn{border-color:var(--warn)}.findings .f-bad{border-color:var(--bad)}

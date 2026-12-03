@@ -49,7 +49,7 @@
 <div class="tablewrap"><table><thead><tr>{% for c in p.cols %}<th>{{ c|capfirst }}</th>{% endfor %}{% if p.kind == "smpp-user" or p.kind == "smsc" %}<th>Bound</th>{% endif %}<th></th></tr></thead><tbody>
 {% for r in p.rows %}<tr>{% for f in p.fields %}<td>{{ r|cell:f }}</td>{% endfor %}
 {% if p.kind == "smpp-user" or p.kind == "smsc" %}<td>{% if not r.enabled %}<span class="pill free">Disabled</span>{% elif r.bound %}<span class="pill ok">Up</span>{% else %}<span class="pill bad">Down</span>{% endif %}</td>{% endif %}
-<td class="rowacts"><a href="/accounts/{{ acc.pk }}/{{ p.kind }}/{{ r.pk }}/">Edit</a></td></tr>
+<td class="rowacts">{% if p.kind == "smpp-user" or p.kind == "smsc" or p.kind == "vendor-bind" %}<a href="/captures/new/{{ p.kind }}/{{ r.pk }}/" title="Record this bind's traffic for a few minutes and get a PCAP file plus a plain-English diagnosis.">Capture</a> {% endif %}<a href="/accounts/{{ acc.pk }}/{{ p.kind }}/{{ r.pk }}/">Edit</a></td></tr>
 {% empty %}<tr><td colspan="8" class="empty">None yet.</td></tr>{% endfor %}</tbody></table></div></section>
 {% endif %}{% endfor %}
 </div>

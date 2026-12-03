@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ brand }}{% endblock %} · {{ brand }}</title>
 {% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}">
+{% block extrahead %}{% endblock %}
 </head>
 <body data-page="{{ request.resolver_match.url_name }}"{% if is_client_user %} data-client="1"{% endif %}>
 <div class="shell" data-layout="{{ ui_layout }}">

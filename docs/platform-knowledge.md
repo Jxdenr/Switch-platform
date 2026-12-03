@@ -20,6 +20,16 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - **HTTP endpoint**: where we push each inbound SMS for a client. Parameter names for to, from, message and uuid are configurable; GET or POST.
 - A bind is "down" when it is enabled but not currently connected. Status refreshes every minute.
 
+## Bind captures (PCAP)
+- **Capture** next to an SMPP user, SMSC or vendor bind records that bind's SMPP traffic on our server for 1, 2, 5 or 10 minutes (default 2), then shows a plain-English result and offers a `.pcap` download (opens in Wireshark; send it to the carrier, vendor or customer).
+- The result says whose side the fault is on: **Working**, **Their side**, **Our side**, **Settings don't match** (password, username, allowed IP, speed) or **Not sure**. Examples: they never connect; their firewall doesn't answer us (we show our IP to whitelist); login refused with the SMPP error by name; wrong password, including "sent 10 characters, SMPP allows 8"; IP not in Allowed IPs; unanswered keep-alives; throttling.
+- Only the bind's own connections are kept (matched by its login, or by an IP only it uses). Other customers' and other portals' traffic is thrown away before anything is saved.
+- Passwords and message text are hidden in the file by default (delivery receipts stay readable). SMPP isn't encrypted, so untick these only when needed.
+- Who: the portal owner, or team members who can change Customers (SMPP users, SMSCs) or Wholesale (vendor binds). Not read-only members, not client logins, not the platform admin.
+- Files are deleted automatically 24 hours after the capture ends (CAPTURE_KEEP_HOURS), or by **Delete now**. The written result stays. Every start, download and delete is in the activity log.
+- It needs the `capture` service on the server (docker compose). If it isn't running, the capture page says so after about 45 seconds.
+- A capture can't see a connection that was already up and sends nothing while it runs. If a bind accepts any IP, attempts that never get as far as logging in can't be told apart from other people's, so they're left out; add the customer's IP to Allowed IPs to catch them.
+
 ## Billing groups and numbers
 - A billing group is one supplier's range in one country, with one currency and routing type: SMS, Voice, or SMS & voice. Numbers are uploaded once whatever the routing type.
 - It has up to three rate slots, one per payment terms (e.g. 30/45), each with rate in and a default rate out, set separately for SMS (per message) and voice (per minute).

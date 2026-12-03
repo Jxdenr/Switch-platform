@@ -16,6 +16,24 @@ services:
     command: sh -c "python manage.py migrate --noinput && python manage.py seed_lookups && gunicorn switch.wsgi:application --bind 0.0.0.0:8000 --workers 3"
     ports: ["127.0.0.1:8000:8000"]
     depends_on: [db]
+    environment:
+      CAPTURE_DIR: /captures
+    volumes: [captures:/captures]
+    restart: unless-stopped
+
+  capture:
+    build: .
+    # Bind captures (PCAP). Records one bind's SMPP traffic with tcpdump when someone presses
+    # "Capture" in the portal. Needs the host's network to see real traffic, and NET_RAW for
+    # tcpdump. Deliberately gets no .env: no database access, no secrets. It only reads jobs
+    # from, and writes results to, the shared captures volume.
+    command: python -m captures.agent
+    network_mode: host
+    cap_add: [NET_RAW, NET_ADMIN]
+    environment:
+      CAPTURE_DIR: /captures
+      # CAPTURE_INTERFACE: ens3   # optional; default is the interface of the default route
+    volumes: [captures:/captures]
     restart: unless-stopped
 
   worker:
@@ -76,5 +94,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  captures:
   pgdata:
   jasminstore:

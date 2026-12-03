@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core.access import client_account, portal_view, require
+from core.access import can, client_account, portal_view, require
 from core.models import log
 from core.smpp import PASSWORD_MAX, SYSTEM_TYPE_MAX, USERNAME_MAX
 from sms.views import _date_range
@@ -554,4 +554,5 @@ def bind_status(request):
         "smpp_users": m.SmppUser.objects.select_related("account").order_by("role", "account__title"),
         "http_users": m.HttpUser.objects.select_related("account"),
         "http_endpoints": m.HttpEndpoint.objects.select_related("account"),
-        "smscs": m.Smsc.objects.select_related("account"), "nav": "binds"})
+        "smscs": m.Smsc.objects.select_related("account"), "nav": "binds",
+        "can_capture": can(request.user, "customers", edit=True)})

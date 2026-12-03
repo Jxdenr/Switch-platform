@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}{{ c }}{% endblock %}
+{% block extrahead %}{% if c.active %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/captures/">Captures</a> / <a href="/accounts/{{ acc.pk }}/">{{ acc }}</a> / {{ c.bind_label }}</div>
+<div class="pagehead"><div><h1>Capture of {{ c.bind_label }}</h1><div class="sub">Started {{ c.created_at|date:"d M Y H:i" }} by {{ c.requested_by.get_full_name|default:c.requested_by.email|default:"someone" }} · {{ c.seconds }} seconds</div></div>
+<div>{% if c.has_file %}<a class="btn primary" href="/captures/{{ c.pk }}/download/">Download PCAP</a>{% endif %}
+{% if c.status == "done" or c.active %}<form method="post" action="/captures/{{ c.pk }}/delete/" style="display:inline">{% csrf_token %}<button class="btn danger">{% if c.active %}Stop and delete{% else %}Delete now{% endif %}</button></form>{% endif %}
+{% if bind %}<a class="btn" href="/captures/new/{{ c.kind }}/{{ c.bind_id }}/">Capture again</a>{% endif %}</div></div>
+{% page_help "capture_detail" %}
+{% if c.active %}
+<div class="card"><h2>{% if c.status == "queued" %}Starting…{% else %}Capturing…{% endif %} {% include "captures/_status.html" %}</h2>
+<p style="margin:0">Recording until about {{ c.ends_at|date:"H:i:s" }}. This page refreshes by itself. You can leave and come back.</p>
+{% if agent_missing %}<p class="flash error" style="margin-bottom:0">The capture tool hasn't picked this up. It runs as its own service on the server (called "capture"); it may not be installed yet or may be stopped.</p>{% endif %}</div>
+{% elif c.status == "failed" %}
+<div class="card"><h2>The capture failed {% include "captures/_status.html" %}</h2><p class="mono" style="margin:0">{{ c.error }}</p></div>
+{% else %}
+{% if result %}<div class="card"><h2>{{ result.headline }} <span class="pill {{ result.tone }}">{{ result.verdict_label }}</span></h2>
+<ul class="findings">{% for level, text in result.findings %}<li class="f-{{ level }}">{{ text }}</li>{% empty %}<li>Nothing to report.</li>{% endfor %}</ul></div>{% endif %}
+<div class="kpis"><div class="kpi"><b>Packets kept</b><span>{{ c.packets }}</span></div><div class="kpi"><b>File size</b><span>{{ c.file_size|filesizeformat }}</span></div>
+<div class="kpi"><b>Deleted</b><span>{% if c.has_file %}{{ c.expires_at|timeuntil }}{% else %}Already{% endif %}</span></div><div class="kpi"><b>Downloads</b><span>{{ c.downloads }}</span></div></div>
+<div class="card"><h2>Connections seen</h2><div class="tablewrap"><table><thead><tr><th>Started</th><th>Their address</th><th>Our address</th><th>Opened by</th><th>Login</th><th>Login result</th><th>Packets</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="mono">{{ r.start }}</td><td class="mono">{{ r.them }}</td><td class="mono">{{ r.us }}</td><td>{{ r.opened_by }}</td><td class="mono">{{ r.login }}</td><td class="mono">{{ r.result }}</td><td class="num">{{ r.packets }}</td></tr>
+{% empty %}<tr><td colspan="7" class="empty">No connections for this bind during the capture.</td></tr>{% endfor %}</tbody></table></div>
+<p class="muted small">Passwords {% if c.hide_passwords %}hidden{% else %}<b>not hidden</b>{% endif %} · message text {% if c.hide_text %}hidden{% else %}<b>not hidden</b>{% endif %} in the file.{% if c.last_download_at %} Last downloaded {{ c.last_download_at|date:"d M H:i" }} by {{ c.last_download_by.email|default:"someone" }}.{% endif %}</p></div>
+{% endif %}
+{% endblock %}

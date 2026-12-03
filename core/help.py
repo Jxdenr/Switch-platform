@@ -187,6 +187,25 @@ PAGES = {
         [("Balance", GLOSSARY["balance"]), ("Credit limit", GLOSSARY["credit_limit"]),
          ("Charge", GLOSSARY["charge_on"]), ("Sell rates", "What this customer pays us per message, by country or network."),
          ("Buy rates", "What we pay this vendor per message."), ("Test mode", GLOSSARY["test"])]),
+    "capture_new": _p(
+        "Capture a bind",
+        "Record this bind's SMPP traffic for a few minutes to see why it's down, and get a PCAP file to share.",
+        [("PCAP", "A standard file of the network packets. Opens in Wireshark; carriers and vendors ask for it."),
+         ("Capture", "Our server records only this bind's connections, nothing else, while it runs."),
+         ("Hidden", "Passwords and message text can be blanked out in the file before anyone downloads it.")]),
+    "capture_detail": _p(
+        "Capture",
+        "What happened on this bind during the capture, whose side any fault is on, and the file to download.",
+        [("Working", "The bind was up and healthy while we recorded."),
+         ("Their side", "They didn't answer, refused us, or never connected. Send them the PCAP."),
+         ("Our side", "Something on our platform didn't connect or answer. Check our services."),
+         ("Settings don't match", "Both sides work but a password, username, IP or speed setting differs."),
+         ("Not sure", "Not enough happened during the capture. Try a longer one.")]),
+    "capture_list": _p(
+        "Captures",
+        "Every bind capture in this portal. Files are deleted automatically; the results stay.",
+        [("Ready", "Finished. The file can be downloaded until it expires."),
+         ("File deleted", "The file expired or was deleted. The summary is kept.")]),
 }
 
 # Empty tables: a friendly line and the one button that fixes it.
@@ -336,7 +355,7 @@ def button(label, page="*"):
 # the option names explain themselves, so only the dropdown itself needs a line.
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
-           "number_type", "per", "title", "sections", "default_currency", "target_group"}
+           "number_type", "per", "title", "sections", "default_currency", "target_group", "seconds"}
 
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
@@ -347,6 +366,16 @@ _WS_STATUS = ("With vendor: waiting for its receipt. Delivered / Undelivered / E
 # Column headers, figures and status pills. "*" is shared by every page.
 TERMS = {
     "*": {
+        # Bind captures
+        "Ready": "The capture finished. Open it to read the result and download the file.",
+        "Capturing": "Recording now. The page updates by itself.",
+        "Waiting to start": "Waiting for the capture tool on the server to begin.",
+        "File deleted": "The file expired or was deleted. The summary is kept.",
+        "Working": "The bind was up and healthy during the capture.",
+        "Their side": "The capture points to a problem on the other side.",
+        "Our side": "The capture points to a problem on our side.",
+        "Settings don't match": "Both sides are up but the login or speed settings differ.",
+        "Not sure": "Not enough happened during the capture to tell.",
         # Money
         "Due in": _G["due_in"], "Due out": _G["due_out"], "Margin": _G["margin"],
         "Total due in": "Due in for SMS and calls together.", "Total due out": "Due out for SMS and calls together.",
@@ -549,6 +578,22 @@ TERMS = {
     "platform_portal": {"Status": "Whether this owner can sign in."},
     "voice_stats": {"Connected": "Calls that were answered.", "Calls": "Calls in this period."},
     "sms_stats": {"Count": "SMS in this period."},
+    "capture_new": {"Failed": "The capture couldn't run. Open it to see why.", "Started": "When the capture began.", "Length": "How long it recorded for.",
+                    "Result": "The one-line answer from the capture."},
+    "capture_list": {"Failed": "The capture couldn't run. Open it to see why.", "Started": "When the capture began.", "Bind": "The connection that was recorded.",
+                     "Result": "The one-line answer from the capture.", "Run by": "Who started the capture."},
+    "capture_detail": {
+        "Failed": "The capture couldn't run. Open it to see why.", "Started": "When this connection began (UTC).",
+        "Their address": "The other side's IP address and port.",
+        "Our address": "Our server's IP address and port.",
+        "Opened by": "Who started this connection. 'Before capture' means it was already open.",
+        "Login": "The username (system ID) used to log in (bind).",
+        "Login result": "What the other side answered to the login. Codes are the SMPP standard's names.",
+        "Packets": "Packets on this connection in the file.",
+        "Packets kept": "Packets in the file. Only this bind's connections are kept.",
+        "File size": "Size of the PCAP file.", "Deleted": "When the file is deleted automatically.",
+        "Downloads": "How many times the file has been downloaded.",
+    },
 }
 
 # Client logins see their own side of the money.
@@ -705,6 +750,11 @@ BUTTONS = {
         "Allocate N numbers": "Give the ticked numbers to the client at this rate.",
         "Create portal and invite owner": "Create an empty portal and email its owner a link to set a password.",
         "Add owner and send invite": "Add another owner login and email them a link to set a password.", "Set password": "Save your password.",
+        "Start capture": "Start recording this bind's traffic now.",
+        "Download PCAP": "Download the capture file. Open it in Wireshark or send it to the other side.",
+        "Delete now": "Delete the file now. The written result is kept.",
+        "Stop and delete": "Stop recording and throw away the file.",
+        "Capture again": "Record this bind again.", "Captures": "See every bind capture.",
     },
 }
 
