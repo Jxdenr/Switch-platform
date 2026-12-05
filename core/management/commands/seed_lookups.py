@@ -422,7 +422,8 @@ class Command(BaseCommand):
         for code, name, sym in CURRENCIES:
             Currency.objects.get_or_create(code=code, defaults={"name": name, "symbol": sym})
         for title, a, b in [("30/30", 30, 30), ("30/45", 30, 45), ("7/7/7", 7, 7), ("1", 1, 1)]:
-            PaymentTerms.objects.get_or_create(title=title, defaults={"interval_1": a, "interval_2": b})
+            PaymentTerms.objects.get_or_create(title=title, defaults={
+                "interval_1": a, "interval_2": b, "cycle": PaymentTerms.WEEKLY if a <= 7 else PaymentTerms.MONTHLY})
         for title in ["All Times", "Day", "Evening", "Weekend"]:
             TimeOfDay.objects.get_or_create(title=title)
         NumberType.objects.get_or_create(title="Default")

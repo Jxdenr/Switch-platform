@@ -988,7 +988,7 @@ BUTTONS = {
         "New supplier": "Add a company that sends traffic to your numbers.", "New client": "Add a company you pass traffic on to.",
         "New billing group": "Add a supplier range with its country and rates.", "Billing group": "Add a range from this supplier.",
         "Create a billing group": "Add a range from this supplier.", "Save billing group": "Save the range and its rates.",
-        "Add another rate": "Add one more rate line.", "Add more payment terms or time-of-day rates": "Set extra rates, e.g. for weekly terms or weekends.",
+        "Add another rate": "Add one more rate line.", "Add rates for other payment terms": "Set extra rates, e.g. a different rate for suppliers on weekly terms.",
         "Add numbers": "Put numbers into a billing group.", "Allocate numbers": "Give numbers to a client.",
         "Allocated numbers": "See the numbers this client has.", "Allocate a quantity": "Give a client a number of free numbers without ticking them.",
         "Allocate": "Give the numbers to the client.", "Allocate to client": "Give the ticked numbers to a client.",

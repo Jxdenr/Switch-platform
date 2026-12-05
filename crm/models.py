@@ -20,6 +20,10 @@ class Account(TenantOwned):
     )
     currency = models.ForeignKey("core.Currency", null=True, blank=True, on_delete=models.PROTECT)
     payment_terms = models.ForeignKey("core.PaymentTerms", null=True, blank=True, on_delete=models.PROTECT)
+    vat_rate = models.DecimalField(
+        "VAT on invoices (%)", max_digits=5, decimal_places=2, null=True, blank=True,
+        help_text="Optional. Blank = the portal's rate (Settings). 0 = no VAT for this account, e.g. a "
+                  "supplier abroad.")
     process_insights = models.BooleanField(default=True)
     active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
@@ -300,7 +304,10 @@ class Document(TenantOwned):
     calls = models.PositiveIntegerField(default=0)
     minutes = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     voice_amount = models.DecimalField(max_digits=14, decimal_places=5, default=0)
-    total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=14, decimal_places=2, default=0)  # before VAT
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    vat_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    due_date = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     sent_to = models.CharField(max_length=300, blank=True)
@@ -312,3 +319,14 @@ class Document(TenantOwned):
 
     def __str__(self):
         return f"{self.get_kind_display()} {self.number}"
+
+    @property
+    def total_due(self):
+        return self.total + self.vat_amount
+
+    @property
+    def period_label(self):
+        """"December 2026" for a month, "1 to 7 Dec 2026" for a week."""
+        if self.period_start.day == 1 and (self.period_end - self.period_start).days >= 27:
+            return f"{self.period_start:%B %Y}"
+        return f"{self.period_start.day} {self.period_start:%b} to {self.period_end.day} {self.period_end:%b %Y}"
