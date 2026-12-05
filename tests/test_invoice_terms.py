@@ -103,3 +103,14 @@ class PortalTimeZone(PortalMixin, TestCase):
         self.assertEqual((self.tenant.vat_rate, self.tenant.time_zone), (Decimal("20"), "America/Toronto"))
         r = self.client.get("/")  # pages now run in the portal's zone
         self.assertEqual(str(timezone.get_current_timezone()), "UTC")  # reset after the request
+
+
+class OutboundCurrency(TestCase):
+    def test_each_portal_uses_its_own_currency(self):
+        from core import tenancy
+        from tests.base import make_portal
+        from wholesale.models import wholesale_currency
+        a, b = make_portal("A", default_currency="USD"), make_portal("B", default_currency="EUR")
+        self.assertEqual((wholesale_currency(a), wholesale_currency(b.pk)), ("USD", "EUR"))
+        with tenancy.use_tenant(a):
+            self.assertEqual(wholesale_currency(), "USD")

@@ -202,6 +202,7 @@ SMPP_SERVER_PORT = int(os.environ.get("SMPP_SERVER_PORT", "2775"))
 
 # Wholesale SMS (customers send us traffic, we route it to vendors). All wholesale rates and
 # balances are in this one currency.
+# Outbound SMS uses each portal's own default currency (Settings); this is only the fallback.
 WHOLESALE_CURRENCY = os.environ.get("WHOLESALE_CURRENCY", DEFAULT_CURRENCY)
 # A message with a vendor and no receipt after this long is marked UNKNOWN ("no receipt from route").
 WHOLESALE_DLR_TIMEOUT_HOURS = int(os.environ.get("WHOLESALE_DLR_TIMEOUT_HOURS", "72"))

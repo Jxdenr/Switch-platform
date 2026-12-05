@@ -197,7 +197,8 @@ class PortalSettingsForm(forms.ModelForm):
                       "company_details": "Printed at the top of statements and invoices.",
                       "billing_email": "Replies to statement and invoice emails go here.",
                       "default_currency": "Used where an account has no currency of its own, and for Outbound "
-                                          "SMS balances and rates.",
+                                          "SMS balances and rates. Changing it later doesn't convert balances "
+                                          "already held.",
                       "vat_rate": "Added to every invoice you send suppliers, e.g. 20 for UK VAT. 0 = no VAT line. "
                                   "Set an account's own rate on the account (More options).",
                       "time_zone": "Where your days and months start and end: dashboards, records, statements "
