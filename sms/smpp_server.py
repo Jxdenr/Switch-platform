@@ -27,6 +27,8 @@ from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 
+from core.codes import smpp_key
+
 logger = logging.getLogger("smpp")
 
 BIND_RX, BIND_TX, BIND_TRX = 0x01, 0x02, 0x09
@@ -130,26 +132,27 @@ def authenticate(system_id, password, ip):
     if not u:
         return None, RINVSYSID
     if not u.enabled:
-        refused(u, "This login is disabled in the portal.", ip)
+        refused(u, "This login is disabled in the portal.", ip, RINVSYSID)
         return None, RINVSYSID
     if not hmac.compare_digest(u.password.encode(), (password or "").encode()):
-        refused(u, "Wrong password.", ip)
+        refused(u, "Wrong password.", ip, RINVPASWD)
         return None, RINVPASWD
     from core.iplock import ip_allowed
     if not ip_allowed(u.ip, ip):
-        refused(u, f"Connected from {ip}, which isn't on this login's allowed IP list.", ip)
+        refused(u, f"Connected from {ip}, which isn't on this login's allowed IP list.", ip, RBINDFAIL)
         return None, RBINDFAIL
     return u, ROK
 
 
-def refused(user, reason, ip):
+def refused(user, reason, ip, status=None):
+    """Record a refused login, with the SMPP code we answered (bind_resp command_status)."""
     from monitor.events import record
-    record("smpp_user", user, "refused", reason, ip)
+    record("smpp_user", user, "refused", reason, ip, code=smpp_key(status) if status is not None else "")
 
 
 @sync_to_async
-def refused_async(user, reason, ip):
-    refused(user, reason, ip)
+def refused_async(user, reason, ip, status=None):
+    refused(user, reason, ip, status)
 
 
 @sync_to_async
@@ -196,14 +199,14 @@ def wholesale_settings(user_id):
 def wholesale_dlrs(account_id):
     from wholesale import engine, pdu as wpdu
     return [(m.pk, wpdu.build_receipt(m.source, m.destination, m.message_id, m.stat, m.err, m.created_at,
-                                      m.done_at, m.body)) for m in engine.due_dlrs(account_id)]
+                                      m.done_at, m.body, m.network_error)) for m in engine.due_dlrs(account_id)]
 
 
 @sync_to_async
 @_retry
-def wholesale_dlr_result(msg_pk, ok, error=""):
+def wholesale_dlr_result(msg_pk, ok, error="", code=""):
     from wholesale import engine
-    engine.dlr_result(msg_pk, ok, error)
+    engine.dlr_result(msg_pk, ok, error, code)
 
 
 @sync_to_async
@@ -229,9 +232,9 @@ def due_for(user_id, exclude):
 
 @sync_to_async
 @_retry
-def delivery_result(msg_id, ok, error=""):
+def delivery_result(msg_id, ok, error="", code=""):
     from .models import Message
-    fields = {"status": Message.FORWARDED if ok else Message.FAILED, "last_error": error[:300]}
+    fields = {"status": Message.FORWARDED if ok else Message.FAILED, "last_error": error[:300], "client_code": code}
     if ok:
         fields["forwarded_at"] = timezone.now()
     Message.objects.filter(pk=msg_id).update(**fields)
@@ -290,12 +293,14 @@ class Session:
             return False
         if cmd == DELIVER_SM | RESP and seq in self.dlr_inflight:
             mid, _ = self.dlr_inflight.pop(seq)
-            await wholesale_dlr_result(mid, status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}")
+            await wholesale_dlr_result(mid, status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
+                                       smpp_key(status))
             return True
         if cmd == DELIVER_SM | RESP:
             msg = self.inflight.pop(seq, None)
             if msg:
-                await delivery_result(msg[0], status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}")
+                await delivery_result(msg[0], status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
+                                      smpp_key(status))
             return True
         if cmd & RESP:
             return True  # e.g. enquire_link_resp
@@ -321,7 +326,7 @@ class Session:
         if user and user.role == user.CLIENT and cmd == BIND_TX:
             # a client that can't receive is no use
             await refused_async(user, "A client login bound as transmitter only. Clients must bind as receiver "
-                                      "or transceiver to get their SMS.", self.ip)
+                                      "or transceiver to get their SMS.", self.ip, RBINDFAIL)
             user, err = None, RBINDFAIL
         if not user:
             logger.warning("Bind refused for %r from %s (0x%02X)", system_id, self.ip, err)
@@ -381,11 +386,11 @@ class Session:
         for s, (mid, sent) in list(self.inflight.items()):
             if now - sent > DELIVERY_TIMEOUT:
                 self.inflight.pop(s)
-                await delivery_result(mid, False, "No deliver_sm_resp from client")
+                await delivery_result(mid, False, "No deliver_sm_resp from client", "net:noresp")
         for s, (mid, sent) in list(self.dlr_inflight.items()):
             if now - sent > DELIVERY_TIMEOUT:
                 self.dlr_inflight.pop(s)
-                await wholesale_dlr_result(mid, False, "No deliver_sm_resp from customer")
+                await wholesale_dlr_result(mid, False, "No deliver_sm_resp from customer", "net:noresp")
         if self.user and self.user.role == self.user.WHOLESALE and self.can_receive:
             for mid, body in await wholesale_dlrs(self.user.account_id):
                 seq = self.next_seq()
@@ -402,10 +407,10 @@ class Session:
     async def close(self):
         self.server.sessions.discard(self)
         for mid, _ in self.inflight.values():
-            await delivery_result(mid, False, "Client disconnected before confirming")
+            await delivery_result(mid, False, "Client disconnected before confirming", "net:disconnect")
         self.inflight.clear()
         for mid, _ in self.dlr_inflight.values():
-            await wholesale_dlr_result(mid, False, "Customer disconnected before confirming")
+            await wholesale_dlr_result(mid, False, "Customer disconnected before confirming", "net:disconnect")
         self.dlr_inflight.clear()
         if self.user and not any(s.user and s.user.pk == self.user.pk for s in self.server.sessions):
             await set_bound(self.user.pk, False, getattr(self, "close_reason", "") or "Connection closed.", self.ip)

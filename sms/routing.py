@@ -106,6 +106,7 @@ def _route(msg, number, dest, body):
     elif not msg.http_endpoint and not msg.client_bind:
         msg.status = Message.FAILED
         msg.last_error = "Client has no enabled HTTP endpoint or SMPP bind"
+        msg.client_code = "net:nobind"
     msg.save()
     if number:
         number.billing_group.__class__.objects.filter(pk=number.billing_group_id).update(last_used=msg.received_at)
@@ -120,6 +121,7 @@ def forward(msg: Message) -> bool:
               ep.message_param: msg.body, ep.uuid_param: str(msg.uuid)}
     msg.forward_attempts += 1
     msg.last_attempt_at = timezone.now()
+    from core.codes import from_exception
     from core.environment import blocked_reason, outbound_allowed
     try:
         if not outbound_allowed(ep.url):
@@ -130,11 +132,14 @@ def forward(msg: Message) -> bool:
             r = requests.post(ep.url, data=params, timeout=settings.FORWARD_TIMEOUT)
         ok = 200 <= r.status_code < 300
         msg.last_error = "" if ok else f"HTTP {r.status_code}: {r.text[:200]}"
+        msg.client_code = f"http:{r.status_code}"
     except requests.RequestException as e:
         ok = False
         msg.last_error = f"{type(e).__name__}: {e}"[:300]
+        msg.client_code = "net:blocked" if not outbound_allowed(ep.url) else from_exception(e)
     msg.status = Message.FORWARDED if ok else Message.FAILED
     if ok:
         msg.forwarded_at = timezone.now()
-    msg.save(update_fields=["status", "forward_attempts", "forwarded_at", "last_error", "last_attempt_at"])
+    msg.save(update_fields=["status", "forward_attempts", "forwarded_at", "last_error", "last_attempt_at",
+                            "client_code"])
     return ok

@@ -75,17 +75,19 @@ def flags(row, delays):
 
 
 def top_failures(qs, n=3):
-    """The most common failure codes as the vendor reported them: [(label, count, %)]."""
+    """The most common failure codes as the vendor reported them:
+    [(stat key, err key, count, %)], keys as in core/codes.py ("stat:UNDELIV", "err:027")."""
     failed = qs.filter(status__in=[M.UNDELIVERED, M.EXPIRED, M.REJECTED, M.UNKNOWN])
     total = failed.count()
     rows = failed.values("stat", "err").annotate(c=Count("pk")).order_by("-c")[:n]
-    return [((f"{r['stat']} {r['err']}".strip() or "No code"), r["c"], pct(r["c"], total)) for r in rows]
+    return [(f"stat:{r['stat']}" if r["stat"] else "", f"err:{r['err']}" if r["err"] else "", r["c"],
+             pct(r["c"], total)) for r in rows]
 
 
 def refusal_reasons(qs, n=5):
-    """Why we refused a customer's messages, most common first: [(reason, count)]."""
-    return [(r["reason"] or "No reason", r["c"]) for r in
-            qs.filter(status=M.REFUSED).values("reason").annotate(c=Count("pk")).order_by("-c")[:n]]
+    """Why we refused a customer's messages, most common first: [(reason, SMPP code we answered, count)]."""
+    return [(r["reason"] or "No reason", r["answer_code"], r["c"]) for r in
+            qs.filter(status=M.REFUSED).values("reason", "answer_code").annotate(c=Count("pk")).order_by("-c")[:n]]
 
 
 def by_country(qs):

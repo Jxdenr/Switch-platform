@@ -427,3 +427,7 @@ table.traffic tfoot td{font-weight:650;border-top:2px solid var(--line);backgrou
 @media (prefers-reduced-motion:reduce){.bubble.thinking{animation:none}}
 .change-card{border-left:3px solid var(--warn)}
 .helpgrid textarea{width:100%;font:inherit}
+
+/* Telecom status codes (core/codes.py): a code and its meaning on hover */
+.codes{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:360px;white-space:normal}
+.codetext{cursor:help;border-bottom:1px dotted currentColor;font-size:12px}
