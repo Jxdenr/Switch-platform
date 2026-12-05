@@ -2,7 +2,9 @@
 
 POST /api/wholesale/send/  (header X-Api-Key, or key=)
   to, from, text            required
-  Long text is sent as one message part per 153 GSM / 67 UCS-2 characters.
+  Text in the standard SMS alphabet (GSM 03.38: letters, digits, @ £ $ € _ é è and so on) goes as
+  standard SMS, 160 characters, or 153 per part when longer. Anything else (emoji, Arabic, Chinese...)
+  goes as Unicode: 70 characters, or 67 per part.
 Answers {"status": "accepted", "ids": [...]} or {"status": "error", "error": "..."}.
 Receipts are POSTed to the key's DLR callback URL: id, status, err, to, from, done_at, test.
 """
@@ -16,7 +18,7 @@ from django.views.decorators.http import require_POST
 
 from core.access import machine_endpoint
 from core.security import client_ip as _client_ip
-from sms.smpp_server import GSM_SAFE
+from sms import gsm7
 from . import engine
 from .models import ApiKey
 
@@ -34,18 +36,47 @@ def _throttled(key):
     return False
 
 
+def _gsm_chunks(text, size):
+    """GSM text -> encoded parts of at most `size` septets, never cutting a two-septet character."""
+    chunks, cur = [], b""
+    for c in text:
+        enc = gsm7.encode(c)
+        if len(cur) + len(enc) > size:
+            chunks.append(cur)
+            cur = b""
+        cur += enc
+    return chunks + [cur] if cur else chunks
+
+
 def split(text):
     """[(data_coding, esm_class, payload bytes, (ref, num, total) or None)]"""
-    gsm = all(c in GSM_SAFE for c in text)
-    coding, raw = (0, text.encode("ascii")) if gsm else (8, text.encode("utf-16-be"))
-    single, part = (160, 153) if gsm else (140, 134)
-    if len(raw) <= single:
-        return [(coding, 0, raw, None)]
-    step = part if gsm else part - part % 2
-    chunks = [raw[i:i + step] for i in range(0, len(raw), step)]
+    if gsm7.is_gsm(text):
+        coding, raw = 0, gsm7.encode(text)
+        if len(raw) <= 160:
+            return [(0, 0, raw, None)]
+        chunks = _gsm_chunks(text, 153)
+    else:
+        coding, raw = 8, text.encode("utf-16-be")
+        if len(raw) <= 140:
+            return [(8, 0, raw, None)]
+        # 134 bytes = 67 characters; never cut an emoji's surrogate pair in half.
+        chunks, cur = [], b""
+        for c in text:
+            enc = c.encode("utf-16-be")
+            if len(cur) + len(enc) > 134:
+                chunks.append(cur)
+                cur = b""
+            cur += enc
+        chunks.append(cur)
     ref = random.randint(0, 255)
     return [(coding, 0x40, bytes([5, 0, 3, ref, len(chunks), n + 1]) + c, (ref, n + 1, len(chunks)))
             for n, c in enumerate(chunks)]
+
+
+def part_text(coding, payload):
+    """The readable text of one part (after its 6-byte header), for the message list."""
+    body = payload[6:]
+    return body.decode("utf-16-be", "replace") if coding == 8 else gsm7.decode(body)
 
 
 ERRORS = {engine.RINVDSTADR: 400, engine.RINVSRCADR: 400, engine.RSUBMITFAIL: 422}
@@ -71,8 +102,7 @@ def send(request):
     ids = []
     for coding, esm, payload, udh in parts:
         fields = dict(source=frm, destination=to, esm_class=esm, data_coding=coding, payload=payload,
-                      body=text if not udh else payload[6:].decode("utf-16-be" if coding == 8 else "latin-1",
-                                                                      "replace"),
+                      body=text if not udh else part_text(coding, payload),
                       part_ref=udh[0] if udh else None, part_num=udh[1] if udh else None,
                       part_total=udh[2] if udh else None)
         res = engine.accept(key.account, fields, api_key=key)
