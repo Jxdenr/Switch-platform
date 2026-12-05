@@ -121,6 +121,7 @@ class BindEvent(TenantOwned):
     event = models.CharField(max_length=8, choices=EVENTS)
     reason = models.CharField(max_length=300, blank=True)
     ip = models.CharField(max_length=60, blank=True)
+    code = models.CharField(max_length=24, blank=True, help_text="Protocol code behind it, e.g. smpp:0x0E")
 
     class Meta:
         ordering = ["-at", "-pk"]

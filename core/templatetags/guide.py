@@ -1,6 +1,7 @@
 """Help on every page: {% page_help %}, {% tip "margin" %}, {% empty_row 7 "suppliers" %}, {% setup_checklist %}."""
 from django import template
 from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 
 from core import help as h
 
@@ -63,7 +64,27 @@ def npi(code):
 
 
 @register.simple_tag
-def hangup_pill(code, tone="free"):
-    """A call's end reason in words, with the raw code in its tip."""
-    name, meaning = h.HANGUP.get(code, (code.replace("_", " ").capitalize(), "Code reported by the network."))
-    return format_html('<span class="pill {}" data-tip="{}">{}</span>', tone, f"{meaning} Code: {code}", name)
+def code(key, style="pill", prefix=""):
+    """A real telecom status code, e.g. "503 Service Unavailable", with what it means on hover.
+    style "pill" colours it by outcome; "text" is plain monospace for tables of codes."""
+    if not key:
+        return ""
+    from core.codes import explain
+    c = explain(key)
+    label = f"{prefix}{c.label}"
+    if style == "text":
+        return format_html('<span class="mono codetext" tabindex="0" data-tip="{}">{}</span>', c.tip, label)
+    return format_html('<span class="pill {} mono" tabindex="0" data-tip="{}">{}</span>', c.tone, c.tip, label)
+
+
+@register.simple_tag
+def call_cause(call):
+    """A call's hang-up cause (Q.850, or the switch's own) and its final SIP answer, each explained."""
+    from core.codes import hangup_key
+    cause = call.hangup_cause or ("NORMAL_CLEARING" if call.billsec else "")
+    key = hangup_key(cause, call.hangup_cause_q850)
+    parts = [code(key) if key else ""]
+    if call.sip_code:
+        parts.append(code(f"sip:{call.sip_code}", prefix="SIP "))
+    html = " ".join(p for p in parts if p)  # each part is already escaped by format_html
+    return mark_safe(f'<span class="codes">{html}</span>') if html else format_html('<span class="pill free">—</span>')

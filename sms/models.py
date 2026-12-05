@@ -38,6 +38,9 @@ class Message(TenantOwned):
     forwarded_at = models.DateTimeField(null=True, blank=True)
     last_attempt_at = models.DateTimeField(null=True, blank=True)
     last_error = models.CharField(max_length=300, blank=True)
+    client_code = models.CharField(max_length=24, blank=True, db_index=True,
+                                   help_text="The client's answer on the last delivery try, e.g. http:503 or "
+                                             "smpp:0x58 (see core/codes.py)")
     block_rule = models.ForeignKey("BlockRule", null=True, blank=True, on_delete=models.SET_NULL, related_name="hits")
     # Rates are copied in when the message arrives so later rate changes never rewrite history.
     currency = models.CharField(max_length=3, blank=True)

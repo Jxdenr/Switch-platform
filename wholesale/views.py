@@ -19,6 +19,7 @@ from crm.models import Account, SmppUser
 from sms.views import _date_range
 from .models import (ApiKey, BuyRate, Customer, LedgerEntry, Network, NetworkPrefix, OutboundMessage as M, RouteEntry,
                      RoutePlan, SellRate, SmppTestSettings, Vendor, VendorBind, wholesale_currency)
+from core.codes import explain
 from .quality import by_country, pct, refusal_reasons, top_failures, vendor_quality
 
 
@@ -89,24 +90,56 @@ def message_list(request):
         qs = qs.filter(Q(message_id=f["id"].strip().lower()) | Q(vendor_message_id=f["id"].strip().lower()))
     if f.get("test") in ("0", "1"):
         qs = qs.filter(test=f["test"] == "1")
+    codes = codes_in(qs)
+    code = f.get("code", "")
+    if code:
+        qs = qs.filter(code_q(code))
     if f.get("export") == "csv":
         resp = HttpResponse(content_type="text/csv")
         resp["Content-Disposition"] = f'attachment; filename="wholesale-{start:%Y%m%d}-{end:%Y%m%d}.csv"'
         w = csv.writer(resp)
         w.writerow(["Date", "Our ID", "Customer", "Vendor", "Vendor ID", "From", "To", "Network", "Status", "Stat",
-                    "Err", "Reason", "Sell", "Buy", "Charged", "Test", "Receipt sent"])
+                    "Err", "Err meaning", "Network error", "Our answer to customer", "Vendor's answer", "Reason",
+                    "Sell", "Buy", "Charged", "Test", "Receipt sent", "Customer's answer to receipt"])
+        lbl = lambda k: explain(k).label if k else ""  # noqa: E731
         for m in qs.iterator():
             w.writerow([m.created_at.isoformat(), m.message_id, m.customer, m.vendor or "", m.vendor_message_id,
                         m.source, m.destination, m.network or m.country or "", m.get_status_display(), m.stat,
-                        m.err, m.reason, m.sell_rate, m.buy_rate if m.vendor_id else "", m.charged,
-                        "yes" if m.test else "", m.get_dlr_state_display()])
+                        m.err, explain(f"err:{m.err}").meaning if m.err else "",
+                        lbl(f"neterr:{m.network_error}" if m.network_error else ""), lbl(m.answer_code),
+                        lbl(m.vendor_code), m.reason, m.sell_rate, m.buy_rate if m.vendor_id else "", m.charged,
+                        "yes" if m.test else "", m.get_dlr_state_display(), lbl(m.dlr_code)])
         return resp
     page = Paginator(qs, 100).get_page(f.get("page"))
     return render(request, "wholesale/messages.html", {
         "nav": "ws_messages", "page": page, "t": totals(qs), "currency": wholesale_currency(),
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
         "customers": Account.objects.filter(wholesale_customer__isnull=False),
-        "vendors": Account.objects.filter(wholesale_vendor__isnull=False), "statuses": M.STATUSES, "f": f})
+        "vendors": Account.objects.filter(wholesale_vendor__isnull=False), "statuses": M.STATUSES, "f": f,
+        "codes": codes})
+
+
+def code_q(key):
+    """Rows where any hop reported this code: our answer, the vendor's answer, or the receipt."""
+    fam, _, val = key.partition(":")
+    if fam == "stat":
+        return Q(stat=val)
+    if fam == "err":
+        return Q(err=val)
+    if fam == "neterr":
+        return Q(network_error=val)
+    return Q(answer_code=key) | Q(vendor_code=key) | Q(dlr_code=key)
+
+
+def codes_in(qs):
+    """Every code seen in these rows, grouped by hop, for the filter: [(group label, [(key, label)])]."""
+    def seen(field, prefix=""):
+        keys = qs.exclude(**{field: ""}).values_list(field, flat=True).distinct().order_by(field)[:100]
+        return [(prefix + k, explain(prefix + k).label, explain(prefix + k).tip) for k in keys]
+    groups = [("Receipt state (stat)", seen("stat", "stat:")), ("Receipt error (err)", seen("err", "err:")),
+              ("Network error", seen("network_error", "neterr:")), ("Our answer to the customer", seen("answer_code")),
+              ("Vendor's answer to us", seen("vendor_code")), ("Customer's answer to the receipt", seen("dlr_code"))]
+    return [(g, opts) for g, opts in groups if opts]
 
 
 @require("wholesale")

@@ -209,16 +209,21 @@ PAGES = {
         "Every inbound SMS. Filter by date, supplier, client or number. Export to CSV.",
         [("Status", "Delivered: passed to the client. Failed: the client's endpoint refused it (we retry). "
                     "Blocked: stopped by a rule. Unrouted: the number has no client."),
+         ("Client's answer", "The real code the client's system sent back: an HTTP status (e.g. 503 Service "
+                             "Unavailable) or an SMPP status (e.g. 0x58 ESME_RTHROTTLED). Hover it for what it means."),
          ("Columns", "Pick which columns to show with the Columns button.")],
-        [("Blocking rules", "/sms/blocking/"), ("Live ticker", "/sms/ticker/")],
+        [("Blocking rules", "/sms/blocking/"), ("Live ticker", "/sms/ticker/"), ("Status codes", "/codes/")],
         client=_p("SMS records", "Every SMS to your numbers. Filter by date or number, export to CSV.",
-                  [("Status", "Delivered: reached your endpoint. Failed: your endpoint refused it and we're retrying.")])),
+                  [("Status", "Delivered: reached your endpoint. Failed: your endpoint refused it and we're retrying."),
+                   ("Client's answer", "The real code your system sent back, e.g. 200 OK or 503 Service Unavailable. "
+                                       "Hover it for what it means.")])),
     "ticker": _p("Live ticker", "SMS as they arrive, newest at the top. Updates every 3 seconds.",
                  [("Status", "Delivered, failed, blocked or unrouted, as on SMS records.")]),
     "stats": _p(
         "SMS stats",
         "Totals by supplier, client, bind or day, for the dates you pick.",
-        [("Due in", GLOSSARY["due_in"]), ("Due out", GLOSSARY["due_out"]), ("Margin", GLOSSARY["margin"])]),
+        [("Due in", GLOSSARY["due_in"]), ("Due out", GLOSSARY["due_out"]), ("Margin", GLOSSARY["margin"]),
+         ("Client answer codes", "How often each real code came back from clients' systems. Pick one to see those SMS.")]),
     "blocking": _p(
         "Blocking rules",
         "Stop SMS by sender, number, text or volume. Blocked SMS are kept on record but not passed on or paid.",
@@ -226,9 +231,23 @@ PAGES = {
          ("Limit", "At most this many SMS to one number per hour. Stops floods."),
          ("Hits", "How many SMS the rule has stopped. Click to see them.")]),
     "cdrs": _p("Call records", "Every call to our numbers, with duration and money.",
-               [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"])]),
+               [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]),
+                ("Hangup cause", "Why the call ended, as a Q.850 cause (e.g. 17 USER_BUSY), then the final SIP answer "
+                                 "(e.g. SIP 486 Busy Here, SIP 503 Service Unavailable). Hover either for what it means.")],
+               [("Status codes", "/codes/")]),
     "voicestats": _p("Voice stats", "Call totals by supplier, client or day.",
-                     [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]), ("Margin", GLOSSARY["margin"])]),
+                     [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]), ("Margin", GLOSSARY["margin"]),
+                      ("Hang-up causes", "How often each Q.850 cause and SIP answer came up. Pick one to see those calls.")]),
+    "codes": _p(
+        "Status codes",
+        "Every code the switch records, from the complete standards, with what it means in plain English.",
+        [("SMPP command status", "The answer to every SMPP request. 0x00 is OK; anything else is an error."),
+         ("Receipt states", "The stat: word in a delivery receipt, e.g. DELIVRD or UNDELIV."),
+         ("GSM MAP errors", "Mobile network errors. Most vendors use these numbers in a receipt's err: field, "
+                            "but each vendor can have its own list."),
+         ("SIP and Q.850", "SIP answers say how a call setup went (e.g. 486 Busy Here); Q.850 causes say why a call ended."),
+         ("Colours", "Green worked. Amber is temporary: a retry or another route may work. "
+                     "Red is permanent: fix the cause first. Grey is still in progress.")]),
     "statements": _p("Statements", "Monthly statements of what you're owed.",
                      [("Statement", "One per month, with every number and its traffic.")]),
     # Outbound SMS (A2P)
@@ -245,6 +264,9 @@ PAGES = {
         "Every message customers sent, with where it went and the receipt that came back.",
         [("Status", "With vendor: waiting for its receipt. Delivered / Undelivered / Expired: from the receipt. "
                     "Unknown: no receipt came back in time. Refused: we didn't send it."),
+         ("Codes", "Under the status: the receipt state (stat) and error (err) exactly as the vendor sent them, the "
+                   "network error if any, the code we answered the customer for refusals, and the vendor's code when "
+                   "it refused us. Hover any code for what it means."),
          ("Receipt", "Whether we've passed the receipt back to the customer."),
          ("Test, not sent", GLOSSARY["test"])]),
     "ws_quality": _p(
@@ -464,7 +486,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "seconds"}
+           "portal", "seconds", "code", "cause", "sip"}  # code lists: each option carries its meaning as a title
 
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
@@ -597,7 +619,10 @@ TERMS = {
         "Billable minutes": "Minutes we bill, after the billing-block rounding.",
         "Duration": "How long the call was connected.", "Billable": "Seconds we bill, after rounding to the billing blocks.",
         "Caller ID": "The number the call came from (A-number).", "Number called": "Our number that was called (B-number).",
-        "Hangup cause": "Why the call ended. Hover the label for what it means.",
+        "Hangup cause": "Why the call ended (Q.850 cause) and the final SIP answer. Hover a code for what it means.",
+        "Client's answer": "The real code the client's system sent back (HTTP or SMPP status). Hover it for what it means.",
+        "Meaning": "What the code means, in plain English.",
+        "Standard name": "The code's name in the standard it comes from.",
         "MOS": "Call audio quality, 1 (bad) to 5 (excellent). 4 and above is good.",
         "PDD": "Post-dial delay: seconds from dialling until it rang. Under 3 is good.",
         "ASR %": _G["asr"], "ACD": _G["acd"], "Min": "Minutes of answered calls.",
@@ -685,6 +710,7 @@ TERMS = {
     "sms_records": {"Status": _SMS_STATUS},
     "sms_ticker": {"Status": _SMS_STATUS},
     "ws_messages": {"Status": _WS_STATUS, "Date": "When the customer sent it."},
+    "status_codes": {"Code": "The code as it appears on records. Hover it for what it means."},
     "ws_overview": {"Status": "Whether this customer can send now."},
     "ws_account": {"Status": "Whether this connection is live.", "Messages": "Failed messages with this code.",
                    "Bind": "The SMPP connection's name.", "Updated": "When this rate last changed.",
@@ -809,8 +835,12 @@ TERMS = {
         "Latest error": "What their system answered last time.",
         "Account": "The customer the document is for.", "Document": "The invoice or statement number.",
     },
-    "voice_stats": {"Connected": "Calls that were answered.", "Calls": "Calls in this period."},
-    "sms_stats": {"Count": "SMS in this period."},
+    "voice_stats": {"Connected": "Calls that were answered.", "Calls": "Calls in this period, or with this code.",
+                    "Code": "A Q.850 hang-up cause or SIP answer. Hover it for what it means.",
+                    "Share": "This code's share of all calls in the period."},
+    "sms_stats": {"Count": "SMS in this period.", "Code": "A real code a client's system sent back. Hover it for what it means.",
+                  "Messages": "SMS that got this answer on their last delivery try.",
+                  "Share": "This code's share of all delivery answers in the period."},
     "capture_new": {"Failed": "The capture couldn't run. Open it to see why.", "Started": "When the capture began.", "Length": "How long it recorded for.",
                     "Result": "The one-line answer from the capture."},
     "capture_list": {"Failed": "The capture couldn't run. Open it to see why.", "Started": "When the capture began.", "Bind": "The connection that was recorded.",
@@ -871,6 +901,9 @@ CONTROLS = {
         "layout": "Where the menu sits: down the side, along the top, or as icons only.",
         "DELETE": "Tick to delete this rate when you save.", "remove_rule": "Tick to remove this rule when you save.",
         "globalsearch": "Search accounts, numbers and pages. Shortcut: Ctrl+K.",
+        "code": "Only show rows with this status code. Only codes that happened in this period are listed.",
+        "cause": "Only calls that ended with this hang-up cause.", "sip": "Only calls with this final SIP answer.",
+        "family": "Only show one kind of code.",
     },
     "ws_networks": {"csv": "CSV with columns: country, network, MCC, MNC, prefixes."},
     "platform_binds": {"portal": "Only show this portal's connections.", "state": "Only show connections in this state.",
@@ -971,6 +1004,9 @@ OPTIONS = {
 }
 
 # Buttons and button-style links, by their text. Shown as hover text.
+from core.codes import FAMILIES as _CODE_FAMILIES  # noqa: E402
+OPTIONS["status_codes"] = {"family": {k: about for k, _t, about in _CODE_FAMILIES}}
+
 BUTTONS = {
     "*": {
         "Save": "Save your changes.", "Cancel": "Go back without saving.", "Log out": "Sign out of the portal.",
