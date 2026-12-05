@@ -36,6 +36,14 @@ class Currency(models.Model):
         return self.code
 
 
+def portal_default_currency():
+    """The current portal's default currency, to pre-fill new accounts and billing groups."""
+    from .tenancy import current_id
+    tid = current_id()
+    code = Tenant.objects.filter(pk=tid).values_list("default_currency", flat=True).first() if tid else None
+    return Currency.objects.filter(code=code or "GBP").first()
+
+
 class NumberType(models.Model):
     title = models.CharField(max_length=60, unique=True)
 

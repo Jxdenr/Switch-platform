@@ -78,6 +78,7 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 ## Dashboard
 - Due in (with "you keep X (Y%)" = margin), Due out, Traffic, Delivered (SMS % delivered; voice ASR and average call), Unrouted (traffic to numbers with no client).
 - Each currency is totalled separately. The biggest is the headline; others are listed under the cards.
+- Every currency a country uses today is offered (about 150). New accounts and billing groups start on the portal's default currency (Settings).
 
 ## Billing group form
 - Default view: one rate per channel the range is used for (SMS per message, voice per minute), with payment terms. "+ Add more payment terms or time-of-day rates" opens extra rows one at a time.
@@ -116,7 +117,7 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - Money: one wholesale currency (WHOLESALE_CURRENCY). Balance plus credit limit must cover each message; credit limit 0 = prepaid. The price is held when the message is accepted and refunded if it never reaches a vendor. "Charge: only when delivered" refunds anything that doesn't end DELIVRD. Top-ups and adjustments are on the account's Wholesale tab.
 - Test binds (SMPP "Speed & test", or an HTTP key's test mode): nothing goes to any network. Receipts are simulated with the bind's "% delivered", carry err:TST, and the messages are marked test everywhere (excluded from stats). For customers testing their integration only, who know it's a sandbox. There is deliberately no setting that changes real receipts on live traffic.
 - Vendor quality: delivered %, failed, no receipt %, receipt delay. Warnings when receipts look generated (almost all DELIVRD with no failures, receipts in under ~1.5s, identical delays) or many have no receipt. Live-test such routes with real handsets.
-- Networks: import prefix → network (MCC/MNC) CSV; otherwise country by dial code. Ported numbers need an HLR/MNP lookup (not built yet).
+- Networks: import prefix → network (MCC/MNC) CSV; otherwise country by dial code. Codes shared by several countries are split where the prefix tells them apart: Canada's area codes from the US on +1, the Caribbean's second area codes, Kazakhstan (+76/+77) from Russia, Vatican from Italy. Ported numbers need an HLR/MNP lookup (not built yet).
 - Message text is cleared after 30 days (WHOLESALE_BODY_RETENTION_DAYS); metadata stays.
 
 ## AI help (Ask for help)

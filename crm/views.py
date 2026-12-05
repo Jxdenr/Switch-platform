@@ -75,6 +75,9 @@ class AccountForm(FoldMixin, forms.ModelForm):
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
+        if not self.instance.pk and not self.initial.get("currency"):
+            from core.models import portal_default_currency
+            self.initial["currency"] = portal_default_currency()  # long list: start on the usual one
         team = portal_team()
         if team.count() <= 1:
             # A one-person portal has nobody to hand an account to, so the question is pointless.
