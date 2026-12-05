@@ -127,3 +127,11 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - A proposed fix is emailed to the portal's owners and shown in Help > Support inbox. The owner, or a team member who can change that section, approves or declines it. Fixes expire after 24 hours. On approval the setting is checked again; if it changed since, nothing is applied ("Out of date"). Approved fixes are logged as via AI help with who approved, and most can be undone while nobody has changed the setting again.
 - "Send to support" emails the whole chat to the portal's owners and lists it in the Support inbox until someone marks it handled.
 - Chats are saved. Owners can read every chat and its approximate AI cost in the Support inbox; people rate answers helpful or not.
+
+## Invoices, VAT and time zones (Dec 2026)
+- Payment terms (shared list, platform admin > Shared lists) say how often an account is invoiced (weekly Monday to Sunday, or monthly) and how many days it has to pay. 30/45 = monthly, due 45 days after the month ends. 7/7/7 = weekly, due 7 days after the week.
+- The invoice shows a "Due by" date. Statements to clients have no due date.
+- VAT: off unless set. Portal Settings > "VAT on invoices (%)" applies to every supplier invoice; an account can override it (More options; 0 = no VAT for that account). Statements never carry VAT.
+- Weekly documents go out every Monday for the week before; monthly ones from STATEMENT_SEND_DAY.
+- Each portal has its own time zone (Settings). Days, months, dashboards, records and invoice periods follow it.
+- The Day/Evening/Weekend rate field is hidden: every rate applies around the clock.

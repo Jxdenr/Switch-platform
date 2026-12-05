@@ -236,7 +236,7 @@ PAGES = {
                [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"])]),
     "voicestats": _p("Voice stats", "Call totals by supplier, client or day.",
                      [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]), ("Margin", GLOSSARY["margin"])]),
-    "statements": _p("Statements", "Monthly statements of what you're owed.",
+    "statements": _p("Statements", "Statements of what you're owed, weekly or monthly.",
                      [("Statement", "One per month, with every number and its traffic.")]),
     # Outbound SMS (A2P)
     "ws_overview": _p(
@@ -471,7 +471,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "seconds"}
+           "portal", "seconds", "time_zone"}
 
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
@@ -597,7 +597,7 @@ TERMS = {
         "Name for the sender": "The name their system uses for the sender.",
         "SMPP user": "They connect to our server with a username and password.", "SMSC": "We connect to their server.",
         "Receives SMS by": "How we pass SMS on to this client: over the web (HTTP) or an SMPP connection.",
-        "Numbers allocated": "Numbers this client has now.", "Statements": "Whether monthly statements are emailed automatically.",
+        "Numbers allocated": "Numbers this client has now.", "Statements": "Whether statements are emailed automatically.",
         # Voice
         "Calls": "Number of calls.", "Connected": "Calls that were answered.",
         "Minutes": "Billable minutes of answered calls.", "Billable min": "Minutes we bill, after the billing-block rounding.",
@@ -625,7 +625,7 @@ TERMS = {
         "Inactive": "Paused. Kept, but not used.", "Suspended": "Nobody in this portal can sign in.",
         "Invited": "Invite sent, password not set yet.", "No owner": "Nobody can manage this portal's logins.",
         "Draft": "Made but not emailed yet.", "Not sent": "Emailing failed. Hover for why.", "Sent N": "Emailed on this date.",
-        "Not created yet": "No statement for this month yet.", "Monthly email": "A statement is emailed on the 1st of each month.",
+        "Not created yet": "No statement for this period yet.", "Monthly email": "A statement is emailed at the start of each month (or each Monday on weekly terms).",
         "Not set up": "Nothing configured yet.", "Nothing": "None.", "No bind": "No connection to this vendor yet.",
         "Low balance": "Balance is under the alert level you set.", "Out of credit": "Can't send until topped up.",
         "Delivery low": "Delivered % has dropped under the alert level you set.",
@@ -684,10 +684,15 @@ TERMS = {
     "supplier_list": {"Numbers": "Numbers in this supplier's ranges.", "Status": "Active or paused."},
     "client_list": {"Status": "Active or paused."},
     "number_list": {"Status": "Free, allocated to a client, or blocked."},
-    "account_detail": {"Total": "What the statement or invoice adds up to.", "Status": "Whether it has been emailed.",
+    "account_detail": {"Total": "What the statement or invoice adds up to, including any VAT.",
+                       "Status": "Whether it has been emailed.",
+                       "Period": "The week or month it covers. Weekly or monthly comes from the account's payment terms.",
+                       "Due by": "When payment is due: the end of the period plus the days in the payment terms. "
+                                 "A dash means no due date (statements, or no payment terms set).",
                        "Number": "The statement or invoice number.", "Since": "When the client got this number.",
                        "Title": "Your own label for this item.", "Priority": "Lower numbers are tried first."},
     "client_statements": {"Number": "The statement number, or one of your numbers when grouping by number.",
+                          "Period": "The week or month the statement covers.",
                           "Total": "Everything you earned on this line."},
     "sms_records": {"Status": _SMS_STATUS},
     "sms_ticker": {"Status": _SMS_STATUS},

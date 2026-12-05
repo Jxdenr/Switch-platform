@@ -22,15 +22,18 @@ th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7280} .
 {% if address %}<div class="muted">{{ address.address1 }}{% if address.address2 %}, {{ address.address2 }}{% endif %}{% if address.postcode %}, {{ address.postcode }}{% endif %}{% if address.country %}, {{ address.country }}{% endif %}</div>{% endif %}</div>
 <table class="meta" style="width:auto"><tr><td class="muted">Period</td><td>{{ first|date:"j M Y" }} – {{ last|date:"j M Y" }}</td></tr>
 <tr><td class="muted">Issued</td><td>{{ issued|date:"j M Y" }}</td></tr>
-{% if acc.payment_terms %}<tr><td class="muted">Terms</td><td>{{ acc.payment_terms }}</td></tr>{% endif %}</table></div>
+{% if acc.payment_terms %}<tr><td class="muted">Terms</td><td>{{ acc.payment_terms }}</td></tr>{% endif %}
+{% if due_date %}<tr><td class="muted">Due by</td><td><b>{{ due_date|date:"j M Y" }}</b></td></tr>{% endif %}</table></div>
 
 <h2>Summary</h2>
 <table><thead><tr><th>Service</th><th class="num">Volume</th><th class="num">Amount ({{ currency }})</th></tr></thead><tbody>
 <tr><td>Inbound SMS</td><td class="num">{{ t.sms|intcomma }} messages</td><td class="num">{{ t.sms_amount|money }}</td></tr>
 {% if t.calls %}<tr><td>Inbound voice</td><td class="num">{{ t.calls|intcomma }} calls · {{ t.minutes|floatformat:0|intcomma }} min</td><td class="num">{{ t.voice_amount|money }}</td></tr>{% endif %}
-<tr class="total"><td>{% if kind == "invoice" %}Amount due to {{ company_name }}{% else %}Amount payable to {{ acc.title }}{% endif %}</td><td></td><td class="num">{{ t.total|money }}</td></tr>
+{% if vat_rate %}<tr><td>Subtotal</td><td></td><td class="num">{{ t.total|money }}</td></tr>
+<tr><td>VAT at {{ vat_rate|floatformat:"-2" }}%</td><td></td><td class="num">{{ vat_amount|money }}</td></tr>{% endif %}
+<tr class="total"><td>{% if kind == "invoice" %}Amount due to {{ company_name }}{% else %}Amount payable to {{ acc.title }}{% endif %}</td><td></td><td class="num">{{ total_due|money }}</td></tr>
 </tbody></table>
-<p class="muted" style="font-size:12px">Amounts exclude VAT/tax unless stated. {% if kind == "invoice" %}Please pay within your agreed terms using the bank details above, quoting {{ number }}.{% else %}This statement shows the traffic delivered to you and what we owe you for the period.{% endif %}</p>
+<p class="muted" style="font-size:12px">{% if not vat_rate %}No VAT has been added. {% endif %}{% if kind == "invoice" %}Please pay {% if due_date %}by {{ due_date|date:"j M Y" }}{% else %}within your agreed terms{% endif %} using the bank details above, quoting {{ number }}.{% else %}This statement shows the traffic delivered to you and what we owe you for the period.{% endif %}</p>
 
 {% if by_group|length > 1 %}<h2>By billing group</h2>
 <table><thead><tr><th>Billing group</th><th class="num">SMS</th><th class="num">Calls</th><th class="num">Minutes</th><th class="num">Amount</th></tr></thead><tbody>

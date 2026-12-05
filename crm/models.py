@@ -29,9 +29,9 @@ class Account(TenantOwned):
     notes = models.TextField(blank=True)
     billing_email = models.CharField(
         max_length=300, blank=True,
-        help_text="Where monthly statements and invoices go. Separate several addresses with commas.")
+        help_text="Where statements and invoices go. Separate several addresses with commas.")
     auto_statements = models.BooleanField(
-        default=False, help_text="Email last month's invoice (suppliers) or statement (clients) on the 1st.")
+        default=False, help_text="Email each invoice (suppliers) or statement (clients) when its week or month ends.")
     created_at = models.DateTimeField(auto_now_add=True)
     last_access = models.DateTimeField(null=True, blank=True)
 

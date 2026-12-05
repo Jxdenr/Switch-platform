@@ -43,6 +43,65 @@ def month_bounds(month: str | date | None = None):
     return d, d.replace(day=calendar.monthrange(d.year, d.month)[1])
 
 
+def week_bounds(day: date):
+    """The Monday-to-Sunday week that holds `day`."""
+    first = day - timedelta(days=day.weekday())
+    return first, first + timedelta(days=6)
+
+
+def is_weekly(account):
+    t = account.payment_terms
+    return bool(t and t.cycle == "weekly")
+
+
+def period_bounds(key: str):
+    """A period in a link: '2026-10' is that month, '2026-11-30' the week starting that Monday."""
+    if len(key) == 7:
+        return month_bounds(key)
+    return week_bounds(date.fromisoformat(key))
+
+
+def period_key(first: date, last: date):
+    return f"{first:%Y-%m}" if is_month(first, last) else f"{first:%Y-%m-%d}"
+
+
+def is_month(first: date, last: date):
+    return first.day == 1 and last == month_bounds(first)[1]
+
+
+def last_period(account, today: date | None = None):
+    """The last full period the account is invoiced for: last week (weekly terms) or last month."""
+    today = today or timezone.localdate()
+    if is_weekly(account):
+        return week_bounds(today - timedelta(days=7))
+    return month_bounds(today.replace(day=1) - timedelta(days=1))
+
+
+def recent_periods(account, n=6, today: date | None = None):
+    """[(first, last)] of the last n full periods, newest first."""
+    first, last = last_period(account, today)
+    out = []
+    for _ in range(n):
+        out.append((first, last))
+        first, last = (week_bounds(first - timedelta(days=7)) if is_weekly(account)
+                       else month_bounds(first - timedelta(days=1)))
+    return out
+
+
+def vat_rate(account, kind):
+    """VAT % on this document: invoices only (statements are what we owe clients; their VAT is on their
+    own invoice to us). The account's own rate if set, else the portal's."""
+    if kind != Document.INVOICE:
+        return ZERO
+    rate = account.vat_rate if account.vat_rate is not None else account.tenant.vat_rate
+    return Decimal(rate or 0)
+
+
+def due_date(account, kind, last: date):
+    t = account.payment_terms
+    return last + timedelta(days=t.interval_2) if kind == Document.INVOICE and t else None
+
+
 def aware_range(first: date, last: date):
     tz = timezone.get_current_timezone()
     return (timezone.make_aware(datetime.combine(first, time.min), tz),
@@ -143,8 +202,13 @@ def document_context(account, kind, first, last, doc=None):
     daily = volumes(account, side, start, end, by="day")
     by_group = volumes(account, side, start, end, by="group")
     t = totals(daily)
-    number = doc.number if doc else doc_number(account, kind, first)
-    return {"acc": account, "kind": kind, "kind_label": dict(Document.KINDS)[kind], "number": number,
+    number = doc.number if doc else doc_number(account, kind, first, last)
+    rate = doc.vat_rate if doc else vat_rate(account, kind)
+    vat = doc.vat_amount if doc else (t["total"] * rate / 100).quantize(Decimal("0.01"))
+    return {"vat_rate": rate, "vat_amount": vat, "total_due": t["total"].quantize(Decimal("0.01")) + vat,
+            "due_date": doc.due_date if doc else due_date(account, kind, last),
+            "period_label": _label(first, last),
+            "acc": account, "kind": kind, "kind_label": dict(Document.KINDS)[kind], "number": number,
             "first": first, "last": last, "daily": daily, "by_group": by_group, "t": t, "doc": doc,
             "currency": (t["currencies"][0] if len(t["currencies"]) == 1 else ", ".join(t["currencies"]))
             or (account.currency.code if account.currency else ""),
@@ -153,26 +217,37 @@ def document_context(account, kind, first, last, doc=None):
             "address": account.addresses.first(), "issued": doc.created_at.date() if doc else timezone.localdate()}
 
 
-def doc_number(account, kind, first):
-    return f'{"INV" if kind == Document.INVOICE else "ST"}-{first:%Y%m}-{account.pk:04d}'
+def _label(first, last):
+    if is_month(first, last):
+        return f"{first:%B %Y}"
+    return f"{first.day} {first:%b} to {last.day} {last:%b %Y}"
+
+
+def doc_number(account, kind, first, last=None):
+    """INV-202612-0007 for a month, INV-20261130-0007 for the week starting 30 Nov."""
+    stamp = f"{first:%Y%m}" if last is None or is_month(first, last) else f"{first:%Y%m%d}"
+    return f'{"INV" if kind == Document.INVOICE else "ST"}-{stamp}-{account.pk:04d}'
 
 
 @transaction.atomic
-def create_document(account, kind, first):
-    first, last = month_bounds(first)
+def create_document(account, kind, first, last=None):
+    """Create (or refresh, while unsent) the document for one period. Without `last`, the month."""
+    if last is None:
+        first, last = month_bounds(first)
     doc = Document.objects.filter(account=account, kind=kind, period_start=first).first()
-    ctx = document_context(account, kind, first, last, doc)
+    ctx = document_context(account, kind, first, last, None)
     t = ctx["t"]
     values = dict(period_end=last, currency=ctx["currency"][:3], sms_count=t["sms"], sms_amount=t["sms_amount"],
                   calls=t["calls"], minutes=t["minutes"].quantize(Decimal("0.01")),
-                  voice_amount=t["voice_amount"], total=t["total"].quantize(Decimal("0.01")))
+                  voice_amount=t["voice_amount"], total=t["total"].quantize(Decimal("0.01")),
+                  vat_rate=ctx["vat_rate"], vat_amount=ctx["vat_amount"], due_date=ctx["due_date"])
     if doc:
         if not doc.sent_at:  # an unsent draft is refreshed; a sent one is never changed
             Document.objects.filter(pk=doc.pk).update(**values)
             doc.refresh_from_db()
     else:
         doc = Document.objects.create(account=account, kind=kind, period_start=first,
-                                      number=doc_number(account, kind, first), **values)
+                                      number=doc_number(account, kind, first, last), **values)
     return doc
 
 
@@ -195,7 +270,7 @@ def send_document(doc, to=None):
         doc.last_error = sender.OFF_ERROR
         doc.save(update_fields=["last_error"])
         return False
-    subject = f'{ctx["kind_label"]} {doc.number} from {tenant.legal_name} ({doc.period_start:%B %Y})'
+    subject = f'{ctx["kind_label"]} {doc.number} from {tenant.legal_name} ({doc.period_label})'
     # Sent from the platform's address (so SPF/DKIM pass) under the portal's name; replies go to the portal.
     result = sender.send(EmailLog.INVOICE, subject, to, text, html=html,
                          attachments=[(f"{doc.number}-daily.csv", rows_csv(ctx["daily"], "Day"), "text/csv")],

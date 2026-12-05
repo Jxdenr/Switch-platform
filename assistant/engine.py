@@ -125,7 +125,8 @@ def answer(conv_id, api=None):
     conv = Conversation.unscoped.select_related("tenant", "user__profile").get(pk=conv_id)
     if conv.status != Conversation.THINKING:
         return conv
-    with tenancy.use_tenant(conv.tenant_id):
+    from core.timezones import portal_time
+    with tenancy.use_tenant(conv.tenant_id), portal_time(conv.tenant):  # "today" = the portal's today
         try:
             _answer(conv, api or client())
         except Exception as e:  # noqa: BLE001 - shown to the person; the details go to the log
