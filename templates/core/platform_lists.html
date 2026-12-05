@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Shared lists{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Shared lists</h1><div class="sub">Lists every portal picks from: countries, currencies, payment terms and mobile networks. Only you can change them, because a change here changes every portal.</div></div></div>
+{% page_help "platform_lists" %}
+
+<section class="card stack" id="currencies"><div class="panelhead"><h2>Currencies</h2><span class="muted small">{{ currencies|length }} currencies. {{ n_countries }} countries come with the platform and are kept up to date in the code.</span></div>
+<details class="fold"><summary>Show all currencies</summary>
+<div class="tablewrap"><table><thead><tr><th>Code</th><th>Currency</th><th>Symbol</th></tr></thead><tbody>
+{% for c in currencies %}<tr><td class="mono">{{ c.code }}</td><td>{{ c.name }}</td><td>{{ c.symbol|default:"–" }}</td></tr>{% endfor %}
+</tbody></table></div></details>
+<form method="post" class="stack" style="max-width:520px">{% csrf_token %}<input type="hidden" name="what" value="currency">
+<h3>Add a currency</h3>{% include "partials/form.html" with form=cur_form %}
+<div><button class="btn primary">Add currency</button></div></form></section>
+
+<section class="card stack" id="terms"><div class="panelhead"><h2>Payment terms</h2><span class="muted small">Set on each account. They decide how often it's invoiced and the due date printed on the invoice.</span></div>
+<div class="tablewrap"><table><thead><tr><th>Terms</th><th>Invoice</th><th class="num">Pay within (days)</th><th></th></tr></thead><tbody>
+{% for t in terms %}<tr><td>{{ t.title }}</td><td>{{ t.get_cycle_display }}</td><td class="num mono">{{ t.interval_2 }}</td><td><a class="btn sm" href="?terms={{ t.pk }}#terms">Edit</a></td></tr>{% endfor %}
+</tbody></table></div>
+<form method="post" action="{% if editing %}?terms={{ editing.pk }}{% endif %}#terms" class="stack" style="max-width:520px">{% csrf_token %}<input type="hidden" name="what" value="terms">
+<h3>{% if editing %}Change {{ editing.title }}{% else %}Add payment terms{% endif %}</h3>{% include "partials/form.html" with form=terms_form %}
+<div><button class="btn primary">{% if editing %}Save terms{% else %}Add terms{% endif %}</button>{% if editing %} <a class="btn" href="/platform/lists/#terms">Cancel</a>{% endif %}</div></form></section>
+
+<section class="card stack" id="networks"><div class="panelhead"><h2>Mobile networks</h2><span class="muted small">Number prefixes to mobile networks (MCC/MNC), used by Outbound SMS to price and route per network. Without a match, the country is used.</span></div>
+<p class="muted small" style="margin:0">Prefixes give the network a number was first issued to. Where numbers can be ported (UK and most of Europe) some will have moved network; an HLR/number portability lookup is needed for those to be exact.</p>
+<div class="tablewrap"><table><thead><tr><th>Country</th><th>Network</th><th>MCC</th><th>MNC</th><th class="num">Prefixes</th></tr></thead><tbody>
+{% for n in networks %}<tr><td>{{ n.country }}</td><td>{{ n.name }}</td><td class="mono">{{ n.mcc }}</td><td class="mono">{{ n.mnc }}</td><td class="num mono">{{ n.n_prefixes }}</td></tr>
+{% empty %}<tr><td colspan="5" class="empty">No networks yet. Portals price and route per country until you import a network file.</td></tr>{% endfor %}</tbody></table></div>
+<form method="post" enctype="multipart/form-data" class="stack" style="max-width:520px">{% csrf_token %}<input type="hidden" name="what" value="networks">
+<h3>Import networks</h3>{% include "partials/form.html" with form=net_form %}
+<div><button class="btn primary">Import</button></div></form></section>
+{% endblock %}

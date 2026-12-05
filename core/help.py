@@ -167,6 +167,13 @@ PAGES = {
          ("Source", "Which part of the switch logged it: web (portal), worker, smpp, router, statements, bindstatus."),
          ("Whole switch", "Not tied to one portal.")],
         [("What to do about errors", "/platform/runbook/#errors")]),
+    "platform_lists": _p(
+        "Shared lists",
+        "The lists every portal picks from. Only the platform admin changes them, because a change here "
+        "changes every portal.",
+        [("Currency", "Money a portal can bill in. Each account and billing group picks one."),
+         ("Payment terms", "How often an account is invoiced (weekly or monthly) and how many days it has to pay."),
+         ("Mobile network", "A network such as EE or Vodafone, known by its MCC/MNC codes and number prefixes.")]),
     "platform_runbook": _p(
         "Runbook",
         "Step-by-step fixes for when something goes wrong. Start with \"Before you start\".",
@@ -343,7 +350,7 @@ EMPTY = {
     "ws_plans": ("No route plans yet",
                  "Without a plan, customers use every vendor with a rate, cheapest first. "
                  "Add a plan below to choose vendors yourself.", "", ""),
-    "ws_networks": ("No networks yet", "Rates and routes work per country until you import some.", "", ""),
+    "ws_networks": ("No networks yet", "Rates and routes work per country until the platform admin adds some.", "", ""),
 }
 
 
@@ -703,6 +710,19 @@ TERMS = {
                          "Created": "When the portal was made.",
                          "Owner set": "Whether the portal has an owner login."},
     "platform_portal": {"Status": "Whether this owner can sign in."},
+    "platform_lists": {
+        "Code": "The currency's 3-letter ISO code.", "Currency": "The currency's name.",
+        "Symbol": "Shown before amounts. A dash means only the code is shown.",
+        "Terms": "The payment terms' short name, as picked on each account.",
+        "Invoice": "How often accounts on these terms get an invoice or statement: weekly (Monday to Sunday) or monthly.",
+        "Pay within (days)": "Days after the period ends that payment is due. Printed on the invoice as its due date.",
+        "Country": "The network's country.", "Network": "The mobile network's name.",
+        "MCC": "Mobile country code: 3 digits for the country, e.g. 234 for the UK.",
+        "MNC": "Mobile network code: identifies the network within the country.",
+        "Prefixes": "How many number prefixes belong to this network.",
+        "Monthly (one invoice per calendar month)": "One invoice or statement per calendar month.",
+        "Weekly (one invoice per week, Monday to Sunday)": "One invoice or statement per week, Monday to Sunday.",
+    },
     "platform_email": {
         "Status": "On: emails really go out. Off: nothing is emailed yet; set it up in the server's .env file.",
         "On": "Emails are being sent through the provider below.",
@@ -892,6 +912,10 @@ _SOURCES = {"web": "The portal website.", "worker": "Passes inbound SMS on to cl
             "core": "The portal's own logic.", "crm": "Customers and statements.", "sms": "Inbound SMS handling.",
             "wholesale": "Outbound SMS handling."}
 OPTIONS = {
+    "platform_lists": {
+        "cycle": {"monthly": "One invoice or statement per calendar month, sent after the month ends.",
+                  "weekly": "One invoice or statement per week (Monday to Sunday), sent the following Monday."},
+    },
     "platform_binds": {
         "state": {"": "Show every connection.", "down": "Only connections that should be up and aren't.",
                   "up": "Only connections that are connected.", "disabled": "Only ones turned off on purpose."},
@@ -972,6 +996,12 @@ OPTIONS = {
 
 # Buttons and button-style links, by their text. Shown as hover text.
 BUTTONS = {
+    "platform_lists": {"Add currency": "Add this currency to the list every portal picks from.",
+                       "Add terms": "Add these payment terms for every portal.",
+                       "Save terms": "Save the change. Invoices already made keep their due dates.",
+                       "Edit": "Change these payment terms.",
+                       "Import": "Read the file and add or update its networks for every portal.",
+                       "Show all currencies": "List every currency on the switch."},
     "*": {
         "Save": "Save your changes.", "Cancel": "Go back without saving.", "Log out": "Sign out of the portal.",
         "Menu": "Open the menu.", "Password and two-factor": "Change your password or turn on authenticator codes.",
