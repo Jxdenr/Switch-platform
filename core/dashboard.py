@@ -73,8 +73,9 @@ def currencies(start, end, channel, client=None):
 
 def main_currency(start, end, channel, client=None):
     from django.conf import settings
+    from wholesale.models import wholesale_currency
     rows = currencies(start, end, channel, client)
-    return rows[0][0] if rows else getattr(settings, "DEFAULT_CURRENCY", "GBP")
+    return rows[0][0] if rows else wholesale_currency() or getattr(settings, "DEFAULT_CURRENCY", "GBP")
 
 
 def delivery(start, end, channel, client=None):

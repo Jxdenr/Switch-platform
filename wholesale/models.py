@@ -412,5 +412,13 @@ class OutboundMessage(TenantOwned):
         return mode == 2 and self.status != self.DELIVERED
 
 
-def wholesale_currency():
-    return getattr(settings, "WHOLESALE_CURRENCY", settings.DEFAULT_CURRENCY)
+def wholesale_currency(tenant=None):
+    """The currency of a portal's Outbound SMS balances, rates and charges: the portal's default currency
+    (Settings). `tenant` is a portal or its id; without one, the portal open now."""
+    from core.models import Tenant
+    from core.tenancy import current_id
+    tid = getattr(tenant, "pk", tenant) or current_id()
+    if isinstance(tenant, Tenant):
+        return tenant.default_currency
+    code = Tenant.objects.filter(pk=tid).values_list("default_currency", flat=True).first() if tid else None
+    return code or getattr(settings, "WHOLESALE_CURRENCY", settings.DEFAULT_CURRENCY)

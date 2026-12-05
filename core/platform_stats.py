@@ -76,12 +76,11 @@ def _collect(start, end, group=("tenant_id",)):
         x["calls"] += r["n"]
         x["minutes"] += Decimal(r["s"] or 0) / 60
         _add(x, r["currency"], r["i"], r["o"])
-    wcur = wholesale_currency()
     for r in out.values(*group).annotate(n=Count("pk"), i=Sum("charged"),
                                          o=Sum("buy_rate", filter=Q(vendor__isnull=False))):
         x = row(r)
         x["sms_out"] += r["n"]
-        _add(x, wcur, r["i"], r["o"])
+        _add(x, wholesale_currency(r.get("tenant_id")), r["i"], r["o"])  # each portal's own currency
     return rows
 
 

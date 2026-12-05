@@ -40,6 +40,8 @@ SERVICES = [
      timedelta(minutes=5)),
     ("assistant", "AI help", "Answers the Ask for help chats in portals where AI help is switched on.",
      timedelta(minutes=5)),
+    ("backups", "Nightly backups", "Saves the whole database every night, copies it off the server when that's set up, "
+                                   "and once a week checks a backup really restores.", timedelta(hours=26)),
     ("statements", "Statements sender", "Checks every hour and emails monthly invoices and statements.",
      timedelta(hours=2, minutes=10)),
 ]
@@ -378,8 +380,23 @@ def problems(now=None):
         out.append({"level": WARN, "text": f"{n} error{'s' if n != 1 else ''} logged in the last hour.",
                     "link": "/platform/errors/", "runbook": "errors"})
     out += email_problems(now)
+    out += backup_problems(now)
     out.sort(key=lambda p: {DOWN: 0, WARN: 1}.get(p["level"], 2))
     return out
+
+
+def backup_problems(now):
+    """No nightly backup yet, or backups that never leave this server."""
+    if not getattr(settings, "BACKUPS_EXPECTED", True):
+        return []
+    from .models import ServiceBeat
+    if not ServiceBeat.objects.filter(name="backups").exists():
+        return [{"level": WARN, "text": "No nightly backup has been taken yet. If the server failed, data would be lost.",
+                 "link": "#services", "runbook": "backup"}]
+    if not getattr(settings, "BACKUP_REMOTE", ""):
+        return [{"level": WARN, "text": "Backups are only kept on this server. If the server is lost, so are they.",
+                 "link": "#services", "runbook": "backup"}]
+    return []
 
 
 def email_problems(now):

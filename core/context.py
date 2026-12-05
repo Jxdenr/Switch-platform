@@ -76,7 +76,8 @@ PLATFORM_NAV = [("Platform", [("platform", "Overview", "/platform/", "home", "pl
                               ("platform_binds", "All binds", "/platform/binds/", "bind", "platform"),
                               ("platform_errors", "Errors", "/platform/errors/", "block", "platform"),
                               ("platform_alerts", "Alerts", "/platform/alerts/", "bell", "platform"),
-                              ("platform_email", "Email", "/platform/email/", "mail", "platform")]),
+                              ("platform_email", "Email", "/platform/email/", "mail", "platform"),
+                              ("platform_lists", "Shared lists", "/platform/lists/", "doc", "platform")]),
                 ("Help", [("platform_runbook", "Runbook", "/platform/runbook/", "doc", "platform")])]
 
 

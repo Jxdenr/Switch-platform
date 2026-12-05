@@ -361,8 +361,13 @@ class PageTests(PortalMixin, TestCase):
         self.client.post(url, {"action": "enable_customer"})
         self.client.post(url, {"action": "topup", "amount": "25", "note": "Wire"})
         self.assertEqual(Customer.objects.get(account=acc).balance, Decimal("25"))
-        self.client.post("/wholesale/networks/", {"csv": SimpleUploadedFile(
-            "n.csv", b"country,network,mcc,mnc,prefix\nUnited Kingdom,Vodafone,234,15,447720 447721\n")})
+        csv_bytes = b"country,network,mcc,mnc,prefix\nUnited Kingdom,Vodafone,234,15,447720 447721\n"
+        # The network list is shared by every portal, so a portal can't change it...
+        self.client.post("/wholesale/networks/", {"csv": SimpleUploadedFile("n.csv", csv_bytes)})
+        self.assertEqual(NetworkPrefix.objects.filter(network__mnc="15").count(), 0)
+        # ...only the platform admin can (Shared lists page, tested in test_shared_lists).
+        from wholesale.views import import_networks
+        import_networks(csv_bytes.decode())
         self.assertEqual(NetworkPrefix.objects.filter(network__mnc="15").count(), 2)
         self.client.post(url, {"action": "sell", "csv": SimpleUploadedFile(
             "r.csv", b"country,network,rate\nGB,,0.03\nUnited Kingdom,234-15,0.035\nNowhere,,1\n")})

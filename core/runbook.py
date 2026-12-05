@@ -244,18 +244,22 @@ SECTIONS = [
     {
         "id": "backup",
         "title": "Take a backup",
-        "when": "Before every redeploy, and any time before a risky change.",
+        "when": "Backups happen by themselves every night (Nightly backups on the Overview) and before every "
+                "redeploy. Take one by hand before a risky change, or if the Overview says a backup failed.",
         "steps": [
             s("Get onto the server and into the app folder."),
             s("Save the whole database to a dated file in the backups folder.",
               "mkdir -p ~/backups && docker compose exec -T db pg_dump -U switch switch | gzip > "
               "~/backups/manual-$(date +%Y%m%d-%H%M).sql.gz"),
             s("Check it worked: the newest file should be more than a few KB.", "ls -lht ~/backups | head -5"),
+            s("Or run the nightly backup now, including the off-server copy if it's set up.",
+              "docker compose exec backup bash /usr/local/bin/backup.sh --now"),
             s("Keep a copy off the server. On your Mac, in a NEW Terminal window, with the real file name.",
               "scp switch:~/backups/FILE_NAME.sql.gz ~/Desktop/"),
         ],
         "note": "A backup contains every portal's customers, traffic and logins. Store copies somewhere "
-                "private and never email them.",
+                "private and never email them. Nightly backups are kept 14 days on the server, and 60 days "
+                "off it once off-server storage is set up (docs/backups.md).",
     },
     {
         "id": "restore",
@@ -265,7 +269,7 @@ SECTIONS = [
         "steps": [
             s("Get onto the server and into the app folder. Find the backup you want.", "ls -lht ~/backups"),
             s("Stop everything except the database, so nothing writes while you restore.",
-              "docker compose stop web worker smpp router statements bindstatus"),
+              "docker compose stop web worker smpp router statements bindstatus backup"),
             s("Take a backup of the current state anyway, in case you need it back.",
               "docker compose exec -T db pg_dump -U switch switch | gzip > "
               "~/backups/before-restore-$(date +%Y%m%d-%H%M).sql.gz"),

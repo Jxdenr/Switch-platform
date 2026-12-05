@@ -167,6 +167,13 @@ PAGES = {
          ("Source", "Which part of the switch logged it: web (portal), worker, smpp, router, statements, bindstatus."),
          ("Whole switch", "Not tied to one portal.")],
         [("What to do about errors", "/platform/runbook/#errors")]),
+    "platform_lists": _p(
+        "Shared lists",
+        "The lists every portal picks from. Only the platform admin changes them, because a change here "
+        "changes every portal.",
+        [("Currency", "Money a portal can bill in. Each account and billing group picks one."),
+         ("Payment terms", "How often an account is invoiced (weekly or monthly) and how many days it has to pay."),
+         ("Mobile network", "A network such as EE or Vodafone, known by its MCC/MNC codes and number prefixes.")]),
     "platform_runbook": _p(
         "Runbook",
         "Step-by-step fixes for when something goes wrong. Start with \"Before you start\".",
@@ -229,7 +236,7 @@ PAGES = {
                [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"])]),
     "voicestats": _p("Voice stats", "Call totals by supplier, client or day.",
                      [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]), ("Margin", GLOSSARY["margin"])]),
-    "statements": _p("Statements", "Monthly statements of what you're owed.",
+    "statements": _p("Statements", "Statements of what you're owed, weekly or monthly.",
                      [("Statement", "One per month, with every number and its traffic.")]),
     # Outbound SMS (A2P)
     "ws_overview": _p(
@@ -343,7 +350,7 @@ EMPTY = {
     "ws_plans": ("No route plans yet",
                  "Without a plan, customers use every vendor with a rate, cheapest first. "
                  "Add a plan below to choose vendors yourself.", "", ""),
-    "ws_networks": ("No networks yet", "Rates and routes work per country until you import some.", "", ""),
+    "ws_networks": ("No networks yet", "Rates and routes work per country until the platform admin adds some.", "", ""),
 }
 
 
@@ -464,7 +471,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "seconds"}
+           "portal", "seconds", "time_zone"}
 
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
@@ -590,7 +597,7 @@ TERMS = {
         "Name for the sender": "The name their system uses for the sender.",
         "SMPP user": "They connect to our server with a username and password.", "SMSC": "We connect to their server.",
         "Receives SMS by": "How we pass SMS on to this client: over the web (HTTP) or an SMPP connection.",
-        "Numbers allocated": "Numbers this client has now.", "Statements": "Whether monthly statements are emailed automatically.",
+        "Numbers allocated": "Numbers this client has now.", "Statements": "Whether statements are emailed automatically.",
         # Voice
         "Calls": "Number of calls.", "Connected": "Calls that were answered.",
         "Minutes": "Billable minutes of answered calls.", "Billable min": "Minutes we bill, after the billing-block rounding.",
@@ -618,7 +625,7 @@ TERMS = {
         "Inactive": "Paused. Kept, but not used.", "Suspended": "Nobody in this portal can sign in.",
         "Invited": "Invite sent, password not set yet.", "No owner": "Nobody can manage this portal's logins.",
         "Draft": "Made but not emailed yet.", "Not sent": "Emailing failed. Hover for why.", "Sent N": "Emailed on this date.",
-        "Not created yet": "No statement for this month yet.", "Monthly email": "A statement is emailed on the 1st of each month.",
+        "Not created yet": "No statement for this period yet.", "Monthly email": "A statement is emailed at the start of each month (or each Monday on weekly terms).",
         "Not set up": "Nothing configured yet.", "Nothing": "None.", "No bind": "No connection to this vendor yet.",
         "Low balance": "Balance is under the alert level you set.", "Out of credit": "Can't send until topped up.",
         "Delivery low": "Delivered % has dropped under the alert level you set.",
@@ -677,10 +684,15 @@ TERMS = {
     "supplier_list": {"Numbers": "Numbers in this supplier's ranges.", "Status": "Active or paused."},
     "client_list": {"Status": "Active or paused."},
     "number_list": {"Status": "Free, allocated to a client, or blocked."},
-    "account_detail": {"Total": "What the statement or invoice adds up to.", "Status": "Whether it has been emailed.",
+    "account_detail": {"Total": "What the statement or invoice adds up to, including any VAT.",
+                       "Status": "Whether it has been emailed.",
+                       "Period": "The week or month it covers. Weekly or monthly comes from the account's payment terms.",
+                       "Due by": "When payment is due: the end of the period plus the days in the payment terms. "
+                                 "A dash means no due date (statements, or no payment terms set).",
                        "Number": "The statement or invoice number.", "Since": "When the client got this number.",
                        "Title": "Your own label for this item.", "Priority": "Lower numbers are tried first."},
     "client_statements": {"Number": "The statement number, or one of your numbers when grouping by number.",
+                          "Period": "The week or month the statement covers.",
                           "Total": "Everything you earned on this line."},
     "sms_records": {"Status": _SMS_STATUS},
     "sms_ticker": {"Status": _SMS_STATUS},
@@ -703,6 +715,19 @@ TERMS = {
                          "Created": "When the portal was made.",
                          "Owner set": "Whether the portal has an owner login."},
     "platform_portal": {"Status": "Whether this owner can sign in."},
+    "platform_lists": {
+        "Code": "The currency's 3-letter ISO code.", "Currency": "The currency's name.",
+        "Symbol": "Shown before amounts. A dash means only the code is shown.",
+        "Terms": "The payment terms' short name, as picked on each account.",
+        "Invoice": "How often accounts on these terms get an invoice or statement: weekly (Monday to Sunday) or monthly.",
+        "Pay within (days)": "Days after the period ends that payment is due. Printed on the invoice as its due date.",
+        "Country": "The network's country.", "Network": "The mobile network's name.",
+        "MCC": "Mobile country code: 3 digits for the country, e.g. 234 for the UK.",
+        "MNC": "Mobile network code: identifies the network within the country.",
+        "Prefixes": "How many number prefixes belong to this network.",
+        "Monthly (one invoice per calendar month)": "One invoice or statement per calendar month.",
+        "Weekly (one invoice per week, Monday to Sunday)": "One invoice or statement per week, Monday to Sunday.",
+    },
     "platform_email": {
         "Status": "On: emails really go out. Off: nothing is emailed yet; set it up in the server's .env file.",
         "On": "Emails are being sent through the provider below.",
@@ -892,6 +917,10 @@ _SOURCES = {"web": "The portal website.", "worker": "Passes inbound SMS on to cl
             "core": "The portal's own logic.", "crm": "Customers and statements.", "sms": "Inbound SMS handling.",
             "wholesale": "Outbound SMS handling."}
 OPTIONS = {
+    "platform_lists": {
+        "cycle": {"monthly": "One invoice or statement per calendar month, sent after the month ends.",
+                  "weekly": "One invoice or statement per week (Monday to Sunday), sent the following Monday."},
+    },
     "platform_binds": {
         "state": {"": "Show every connection.", "down": "Only connections that should be up and aren't.",
                   "up": "Only connections that are connected.", "disabled": "Only ones turned off on purpose."},
@@ -972,6 +1001,12 @@ OPTIONS = {
 
 # Buttons and button-style links, by their text. Shown as hover text.
 BUTTONS = {
+    "platform_lists": {"Add currency": "Add this currency to the list every portal picks from.",
+                       "Add terms": "Add these payment terms for every portal.",
+                       "Save terms": "Save the change. Invoices already made keep their due dates.",
+                       "Edit": "Change these payment terms.",
+                       "Import": "Read the file and add or update its networks for every portal.",
+                       "Show all currencies": "List every currency on the switch."},
     "*": {
         "Save": "Save your changes.", "Cancel": "Go back without saving.", "Log out": "Sign out of the portal.",
         "Menu": "Open the menu.", "Password and two-factor": "Change your password or turn on authenticator codes.",
@@ -988,7 +1023,7 @@ BUTTONS = {
         "New supplier": "Add a company that sends traffic to your numbers.", "New client": "Add a company you pass traffic on to.",
         "New billing group": "Add a supplier range with its country and rates.", "Billing group": "Add a range from this supplier.",
         "Create a billing group": "Add a range from this supplier.", "Save billing group": "Save the range and its rates.",
-        "Add another rate": "Add one more rate line.", "Add more payment terms or time-of-day rates": "Set extra rates, e.g. for weekly terms or weekends.",
+        "Add another rate": "Add one more rate line.", "Add rates for other payment terms": "Set extra rates, e.g. a different rate for suppliers on weekly terms.",
         "Add numbers": "Put numbers into a billing group.", "Allocate numbers": "Give numbers to a client.",
         "Allocated numbers": "See the numbers this client has.", "Allocate a quantity": "Give a client a number of free numbers without ticking them.",
         "Allocate": "Give the numbers to the client.", "Allocate to client": "Give the ticked numbers to a client.",
