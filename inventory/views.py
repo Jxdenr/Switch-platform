@@ -57,6 +57,12 @@ class BillingGroupForm(forms.ModelForm):
                                 "are refused. Blank = no limit.",
         }
 
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        if not self.instance.pk and not self.initial.get("currency"):
+            from core.models import portal_default_currency
+            self.initial["currency"] = portal_default_currency()  # long list: start on the usual one
+
 
 class RateForm(forms.ModelForm):
     class Meta:

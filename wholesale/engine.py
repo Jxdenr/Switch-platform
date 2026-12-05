@@ -40,12 +40,36 @@ def lookup(number):
     if hits:
         hit = max(hits, key=lambda p: len(p.prefix))
         return hit.network.country, hit.network
-    countries = [c for c in Country.objects.exclude(dial_code="") if number.startswith(c.dial_code)]
-    if not countries:
+    hits = []  # (prefix, country) for every code the number starts with
+    for c in Country.objects.exclude(dial_code=""):
+        for code in [c.dial_code, *EXTRA_PREFIXES.get(c.iso2, ())]:
+            if number.startswith(code):
+                hits.append((code, c))
+    if not hits:
         return None, None
-    best = max(len(c.dial_code) for c in countries)
-    countries = [c for c in countries if len(c.dial_code) == best]
+    best = max(len(code) for code, _ in hits)
+    countries = [c for code, c in hits if len(code) == best]
     return (countries[0] if len(countries) == 1 else _shared_code(countries)), None
+
+
+# Countries that own more than one prefix inside a shared code, so a number can be told apart from
+# the main country without network data. Canada's area codes and the second +1 area codes come from
+# Google's libphonenumber (v9.0.45, Dec 2026); add new overlay codes here when they open.
+EXTRA_PREFIXES = {
+    "CA": ["1" + ac for ac in (
+        "204 226 236 249 250 257 263 273 289 306 343 354 365 367 368 382 403 416 418 428 431 437 438 450 "
+        "468 474 506 514 519 548 579 581 584 587 600 604 613 622 633 639 647 672 683 705 709 742 753 778 "
+        "780 782 807 819 825 867 873 879 902 905 942").split()],
+    "DO": ["1829", "1849"],
+    "JM": ["1658"],
+    "PR": ["1939"],
+    "KZ": ["76", "77"],
+    "VA": ["3906698", "379"],
+    "SJ": ["4779"],
+    "AX": ["35818"],
+    "CW": ["5999"],
+    "BQ": ["5993", "5994", "5997"],
+}
 
 
 # Codes shared by a main country and smaller territories (e.g. +44 UK, Jersey, Guernsey).
