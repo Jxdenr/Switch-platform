@@ -136,7 +136,8 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - The invoice shows a "Due by" date. Statements to clients have no due date.
 - VAT: off unless set. Portal Settings > "VAT on invoices (%)" applies to every supplier invoice; an account can override it (More options; 0 = no VAT for that account). Statements never carry VAT.
 - Weekly documents go out every Monday for the week before; monthly ones from STATEMENT_SEND_DAY.
-- Each portal has its own time zone (Settings). Days, months, dashboards, records and invoice periods follow it.
+- Each portal has its own time zone (Settings) for what people see on screen: dashboards, records, the days on the Statement tab.
+- Invoices and statements are cut on the ACCOUNT's billing time zone (account > More options; UTC by default, as carrier contracts usually say). It is printed on the document ("1 Nov 2026 00:00 – 30 Nov 2026 23:59 UTC"). If a customer's count differs from ours near midnight on the last day, compare time zones first.
 - The Day/Evening/Weekend rate field is hidden: every rate applies around the clock.
 
 ## Status codes (what each hop really answered)

@@ -1,7 +1,8 @@
 """Create and email invoices (suppliers) and statements (clients) for the last full period.
 
 Each account's payment terms decide the period: weekly terms get last week (Monday to Sunday),
-everything else last month. Days and months follow the account's portal time zone. Only accounts
+everything else last month. Days, weeks and months follow each account's billing time zone (UTC
+unless set otherwise). Only accounts
 with "Email statements / invoices automatically" ticked and a billing email are sent to. Accounts with
 no traffic in the period are skipped. A document already sent is never sent twice unless --resend.
 
@@ -19,7 +20,7 @@ from django.utils import timezone
 
 from crm import statements as st
 from core.tenancy import use_tenant
-from core.timezones import portal_time
+from core.timezones import billing_time
 from crm.models import Account
 
 
@@ -54,7 +55,7 @@ class Command(BaseCommand):
             accounts = accounts.filter(auto_statements=True).exclude(billing_email="")
         sent = skipped = failed = 0
         for acc in accounts:
-            with use_tenant(acc.tenant_id), portal_time(acc.tenant):
+            with use_tenant(acc.tenant_id), billing_time(acc):  # the account's own cut-off
                 if o.get("month"):
                     first, last = st.month_bounds(o["month"])
                 else:

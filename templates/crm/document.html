@@ -20,7 +20,7 @@ th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7280} .
 <div style="text-align:right"><b>{{ company_name }}</b><div class="pre muted">{{ company_details }}</div></div></div>
 <div class="top" style="margin-top:28px"><div><div class="muted">{% if kind == "invoice" %}Bill to{% else %}Statement for{% endif %}</div><b>{{ acc.title }}</b>
 {% if address %}<div class="muted">{{ address.address1 }}{% if address.address2 %}, {{ address.address2 }}{% endif %}{% if address.postcode %}, {{ address.postcode }}{% endif %}{% if address.country %}, {{ address.country }}{% endif %}</div>{% endif %}</div>
-<table class="meta" style="width:auto"><tr><td class="muted">Period</td><td>{{ first|date:"j M Y" }} – {{ last|date:"j M Y" }}</td></tr>
+<table class="meta" style="width:auto"><tr><td class="muted">Period</td><td>{{ first|date:"j M Y" }} 00:00 – {{ last|date:"j M Y" }} 23:59 {{ billing_zone }}</td></tr>
 <tr><td class="muted">Issued</td><td>{{ issued|date:"j M Y" }}</td></tr>
 {% if acc.payment_terms %}<tr><td class="muted">Terms</td><td>{{ acc.payment_terms }}</td></tr>{% endif %}
 {% if due_date %}<tr><td class="muted">Due by</td><td><b>{{ due_date|date:"j M Y" }}</b></td></tr>{% endif %}</table></div>
@@ -40,7 +40,7 @@ th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7280} .
 {% for r in by_group %}<tr><td>{{ r.key|default:"(none)" }}</td><td class="num">{{ r.sms|intcomma }}</td><td class="num">{{ r.calls|intcomma }}</td><td class="num">{{ r.minutes|floatformat:0 }}</td><td class="num">{{ r.total|money }}</td></tr>{% endfor %}
 </tbody></table>{% endif %}
 
-<h2>By day</h2>
+<h2>By day <span class="muted" style="font-weight:400;font-size:12px">(days in {{ billing_zone }})</span></h2>
 <table><thead><tr><th>Day</th><th class="num">SMS</th><th class="num">SMS amount</th><th class="num">Calls</th><th class="num">Minutes</th><th class="num">Voice amount</th><th class="num">Total</th></tr></thead><tbody>
 {% for r in daily %}<tr><td>{{ r.key|date:"D j M" }}</td><td class="num">{{ r.sms|intcomma }}</td><td class="num">{{ r.sms_amount|money }}</td><td class="num">{{ r.calls|intcomma }}</td><td class="num">{{ r.minutes|floatformat:0 }}</td><td class="num">{{ r.voice_amount|money }}</td><td class="num">{{ r.total|money }}</td></tr>
 {% empty %}<tr><td colspan="7" class="muted">No traffic in this period.</td></tr>{% endfor %}

@@ -9,7 +9,7 @@ VAT at {{ vat_rate|floatformat:"-2" }}%: {{ vat_amount|money }} {{ currency }}
 {% endif %}Total {% if kind == "invoice" %}due to us{% else %}payable to you{% endif %}: {{ total_due|money }} {{ currency }}{% if due_date %}
 Due by: {{ due_date|date:"j M Y" }}{% endif %}
 
-A daily breakdown is attached as a CSV file.
+The period and the days are counted in {{ billing_zone }} time. A daily breakdown is attached as a CSV file.
 
 {{ company_name }}
 {{ company_details }}{% endautoescape %}

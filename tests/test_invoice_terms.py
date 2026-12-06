@@ -114,3 +114,39 @@ class OutboundCurrency(TestCase):
         self.assertEqual((wholesale_currency(a), wholesale_currency(b.pk)), ("USD", "EUR"))
         with tenancy.use_tenant(a):
             self.assertEqual(wholesale_currency(), "USD")
+
+
+@override_settings(COMPANY_NAME="Test Co")
+class BillingTimeZone(PortalMixin, TestCase):
+    """Invoices are cut on the account's billing time zone (UTC by default), not the portal's screen zone."""
+
+    def setUp(self):
+        setup_world(self)
+        self.tenant.time_zone = "Asia/Singapore"  # screens are UTC+8
+        self.tenant.save()
+        first, last = st.month_bounds(None)
+        self.first, self.last = first, last
+        # 23:30 UTC on the last day of the month: still that month in UTC, already next month in Singapore.
+        self.edge = timezone.datetime.combine(last, timezone.datetime.min.time(), dt_timezone.utc) + timedelta(
+            hours=23, minutes=30)
+        receive(source="Bank", destination="447700900100", body="code", received_at=self.edge)
+
+    def test_default_is_utc_and_edge_message_stays_in_the_month(self):
+        self.assertEqual(self.sup.billing_time_zone, "UTC")
+        with portal_time(self.tenant):  # as a page in the portal would run
+            inv = st.create_document(self.sup, Document.INVOICE, self.first)
+        self.assertEqual(inv.sms_count, 1)
+
+    def test_account_on_another_zone_moves_the_cut_off(self):
+        self.sup.billing_time_zone = "Asia/Singapore"
+        self.sup.save()
+        inv = st.create_document(self.sup, Document.INVOICE, self.first)
+        self.assertEqual(inv.sms_count, 0)  # it falls into next month for this account
+
+    def test_zone_is_printed_and_set_on_the_form(self):
+        self.client.force_login(make_login("owner", self.tenant))
+        r = self.client.get(f"/accounts/{self.sup.pk}/documents/invoice/{self.first:%Y-%m}/")
+        self.assertContains(r, "23:59 UTC")
+        self.assertEqual(str(timezone.get_current_timezone()), "UTC")  # nothing leaks out of the request
+        r = self.client.get(f"/accounts/{self.sup.pk}/edit/")
+        self.assertContains(r, "Billing time zone")
