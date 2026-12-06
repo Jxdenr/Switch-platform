@@ -37,7 +37,7 @@ class Command(BaseCommand):
         tenant, _ = Tenant.objects.get_or_create(name=PORTAL, defaults={"company_name": "Voice switch test (fake)"})
         with use_tenant(tenant):
             if opts["check"]:
-                return self.check(opts["check"])
+                return self.verify(opts["check"])
             self.setup(opts["client_port"])
         self.stdout.write(f"ANSWERED={ANSWERED} REFUSED={REFUSED}")
 
@@ -63,7 +63,7 @@ class Command(BaseCommand):
         TerminationIp.objects.filter(account=cli).delete()
         TerminationIp.objects.create(account=cli, title="Pretend client on this server", ip=f"127.0.0.1:{port}")
 
-    def check(self, since):
+    def verify(self, since):
         from voice.models import Call
         start = dateparse.parse_datetime(since)
         if start is None:
