@@ -493,7 +493,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "seconds", "time_zone", "code", "cause", "sip"}  # code lists: each option carries its meaning as a title
+           "portal", "seconds", "time_zone", "billing_time_zone", "code", "cause", "sip"}  # code lists: each option carries its meaning as a title
 
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "

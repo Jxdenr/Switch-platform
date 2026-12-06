@@ -19,6 +19,7 @@ from django.db.models.functions import TruncDate, TruncMonth
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from core.timezones import billing_time, billing_zone, zone_label
 from emails import sender
 from emails.models import EmailLog
 from sms.models import Message
@@ -70,8 +71,9 @@ def is_month(first: date, last: date):
 
 
 def last_period(account, today: date | None = None):
-    """The last full period the account is invoiced for: last week (weekly terms) or last month."""
-    today = today or timezone.localdate()
+    """The last full period the account is invoiced for: last week (weekly terms) or last month,
+    counted in the account's billing time zone."""
+    today = today or timezone.localdate(timezone=billing_zone(account))
     if is_weekly(account):
         return week_bounds(today - timedelta(days=7))
     return month_bounds(today.replace(day=1) - timedelta(days=1))
@@ -197,10 +199,13 @@ def side_for(kind):
 
 
 def document_context(account, kind, first, last, doc=None):
-    start, end = aware_range(first, last)
-    side = side_for(kind)
-    daily = volumes(account, side, start, end, by="day")
-    by_group = volumes(account, side, start, end, by="group")
+    # The period is cut on the account's billing time zone, not the zone the portal's screens use.
+    with billing_time(account):
+        start, end = aware_range(first, last)
+        side = side_for(kind)
+        daily = volumes(account, side, start, end, by="day")
+        by_group = volumes(account, side, start, end, by="group")
+        today = timezone.localdate()
     t = totals(daily)
     number = doc.number if doc else doc_number(account, kind, first, last)
     rate = doc.vat_rate if doc else vat_rate(account, kind)
@@ -214,7 +219,8 @@ def document_context(account, kind, first, last, doc=None):
             or (account.currency.code if account.currency else ""),
             # Each portal's own company and bank details, never another portal's.
             "company_name": account.tenant.legal_name, "company_details": account.tenant.company_details,
-            "address": account.addresses.first(), "issued": doc.created_at.date() if doc else timezone.localdate()}
+            "address": account.addresses.first(), "issued": timezone.localtime(doc.created_at, billing_zone(account)).date() if doc else today,
+            "billing_zone": zone_label(billing_zone(account))}
 
 
 def _label(first, last):

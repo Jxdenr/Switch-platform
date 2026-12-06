@@ -24,6 +24,11 @@ class Account(TenantOwned):
         "VAT on invoices (%)", max_digits=5, decimal_places=2, null=True, blank=True,
         help_text="Optional. Blank = the portal's rate (Settings). 0 = no VAT for this account, e.g. a "
                   "supplier abroad.")
+    billing_time_zone = models.CharField(
+        "Billing time zone", max_length=40, default="UTC",
+        help_text="Where this account's billing days, weeks and months start and end. Use the zone in "
+                  "your contract with them, usually UTC, so both sides count the same messages. It is "
+                  "printed on every invoice and statement.")
     process_insights = models.BooleanField(default=True)
     active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)

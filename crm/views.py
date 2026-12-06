@@ -53,7 +53,7 @@ class AccountForm(FoldMixin, forms.ModelForm):
     class Meta:
         model = m.Account
         fields = ["title", "is_supplier", "is_client", "currency", "payment_terms", "account_manager",
-                  "billing_email", "auto_statements", "vat_rate", "tags", "active", "notes"]
+                  "billing_email", "auto_statements", "billing_time_zone", "vat_rate", "tags", "active", "notes"]
         labels = {"is_supplier": "Supplier", "is_client": "Client", "account_manager": "Account manager",
                   "auto_statements": "Email statements / invoices automatically"}
         help_texts = {
@@ -73,13 +73,21 @@ class AccountForm(FoldMixin, forms.ModelForm):
         widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
 
     # Shown folded away under "More options" so the everyday form stays short.
-    advanced_fields = ["account_manager", "vat_rate", "tags"]
+    advanced_fields = ["account_manager", "billing_time_zone", "vat_rate", "tags"]
+
+    def clean_billing_time_zone(self):
+        # Left out of a post: keep what the account has, UTC for a new one.
+        return self.cleaned_data.get("billing_time_zone") or self.instance.billing_time_zone or "UTC"
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         if not self.instance.pk and not self.initial.get("currency"):
             from core.models import portal_default_currency
             self.initial["currency"] = portal_default_currency()  # long list: start on the usual one
+        from core.timezones import choices as tz_choices
+        f = self.fields["billing_time_zone"]
+        self.fields["billing_time_zone"] = forms.ChoiceField(choices=tz_choices(), label=f.label, required=False,
+                                                             help_text=f.help_text, initial="UTC")
         team = portal_team()
         if team.count() <= 1:
             # A one-person portal has nobody to hand an account to, so the question is pointless.
