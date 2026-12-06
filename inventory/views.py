@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.access import client_account, portal_view, require
-from core.models import Country, PaymentTerms, TimeOfDay
+from core.models import Country, PaymentTerms
 from crm.models import Account
 from . import services
 from .models import Allocation, BillingGroup, BillingGroupRate, Number
@@ -67,19 +67,18 @@ class BillingGroupForm(forms.ModelForm):
 class RateForm(forms.ModelForm):
     class Meta:
         model = BillingGroupRate
-        fields = ["channel", "slot", "payment_terms", "time_of_day", "rate_in", "rate_out"]
+        # Time-of-day bands (Day/Evening/Weekend) are hidden: billing charges one rate around the clock.
+        fields = ["channel", "slot", "payment_terms", "rate_in", "rate_out"]
         labels = {"rate_in": "Supplier pays us", "rate_out": "We pay the client"}
         help_texts = {"channel": "Whether this rate is for SMS or calls.",
                       "slot": "Up to three rate sets, e.g. one for monthly and one for weekly payment terms.",
                       "payment_terms": "The supplier's payment terms this rate goes with.",
-                      "time_of_day": "When this rate applies. All day if blank.",
                       "rate_in": "What the supplier pays us per SMS, or per minute for calls.",
                       "rate_out": "What we pay the client by default. You can change it when you allocate."}
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self.fields["payment_terms"].empty_label = "Choose terms"
-        self.fields["time_of_day"].empty_label = "All day"
         for f in ("rate_in", "rate_out"):
             self.fields[f].widget.attrs.update({"placeholder": "0.00000", "step": "0.00001", "inputmode": "decimal"})
 
@@ -102,11 +101,10 @@ class BaseRateFormSet(forms.BaseInlineFormSet):
                 raise forms.ValidationError(
                     f"There's a {d['channel'].upper()} rate, but this group is only used for "
                     f"{' and '.join(c.upper() for c in channels)}. Change “Used for” or clear that rate.")
-            key = (d["channel"], d.get("slot"), d.get("time_of_day"))
+            key = (d["channel"], d.get("slot"))
             if key in seen:
                 raise forms.ValidationError(
-                    f"Two {d['channel'].upper()} rates use Terms {d.get('slot')}"
-                    f"{' for ' + str(d['time_of_day']) if d.get('time_of_day') else ''}. Each needs its own slot.")
+                    f"Two {d['channel'].upper()} rates use Terms {d.get('slot')}. Each needs its own slot.")
             seen.add(key)
 
 
@@ -116,7 +114,7 @@ RateFormSet = forms.inlineformset_factory(
 
 def _rate_formset(data, group, default_terms):
     """Existing rates, plus empty rows for every channel/slot not used yet. The first row per
-    channel is the simple one shown by default; the rest appear under “Add terms or time band”."""
+    channel is the simple one shown by default; the rest appear under “Add rates for other payment terms”."""
     existing = list(group.rates.select_related("time_of_day")) if group.pk else []
     all_day = lambda t: t is None or (t.start_time is None and t.end_time is None)  # noqa: E731
     used = {(r.channel, r.slot) for r in existing if all_day(r.time_of_day)}
@@ -130,7 +128,7 @@ def _rate_formset(data, group, default_terms):
         ch = f["channel"].value()
         slot = str(f["slot"].value())
         tod = f.instance.time_of_day if f.instance.pk else None
-        f.is_simple = ch not in first and slot == "1" and (all_day(tod) if f.instance.pk else not f["time_of_day"].value())
+        f.is_simple = ch not in first and slot == "1" and (all_day(tod) if f.instance.pk else True)
         if f.is_simple:
             first.add(ch)
     return fs
@@ -437,8 +435,6 @@ class AllocateForm(forms.Form):
                                    help_text="Tick to use this rate whatever terms the supplier pays on.")
     rate_out = forms.DecimalField(required=False, max_digits=10, decimal_places=5,
                                   help_text="Client payout per SMS (or per minute for voice). Leave blank to use the billing group's default for each channel.")
-    time_of_day = forms.ModelChoiceField(TimeOfDay.objects.all(), required=False,
-                                         help_text="When this rate applies. Blank = all day.")
     service = forms.CharField(required=False, help_text="Voice only. A label for the call service, "
                                                         "shown on call records, e.g. \"Premium\".")
 
@@ -480,7 +476,7 @@ def bulk_action(request):
             d = form.cleaned_data
             rates = None
             if d["rate_out"] is not None:
-                rates = [dict(slot=1, payment_terms=d["payment_terms"], time_of_day=d["time_of_day"],
+                rates = [dict(slot=1, payment_terms=d["payment_terms"], time_of_day=None,
                               rate_out=d["rate_out"])]
             started = timezone.now()
             created, moved = services.allocate(numbers, d["client"], d["payment_terms"], d["all_terms"], rates,
@@ -583,7 +579,7 @@ def allocate_quantity(request):
             d = form.cleaned_data
             rates = None
             if d["rate_out"] is not None:
-                rates = [dict(slot=1, payment_terms=d["payment_terms"], time_of_day=d["time_of_day"],
+                rates = [dict(slot=1, payment_terms=d["payment_terms"], time_of_day=None,
                               rate_out=d["rate_out"])]
             started = timezone.now()
             created, _ = services.allocate(list(free[:qty]), d["client"], d["payment_terms"], d["all_terms"], rates,

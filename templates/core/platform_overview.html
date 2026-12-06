@@ -55,7 +55,7 @@
 </tbody></table></div></section>
 <section class="card" id="services"><h2>Background services</h2>
 <div class="tablewrap"><table><thead><tr><th>Service</th><th>Status</th><th>Last check-in</th><th>Running since</th></tr></thead><tbody>
-{% for s in services %}<tr><td>{{ s.label }} {% tip s.about %}</td><td>{% include "core/_health.html" with s=s.status ok="Running" down="Not responding" unknown="Never reported" %}</td><td class="mono muted">{{ s.last }}</td><td class="mono muted">{{ s.since|date:"j M H:i"|default:"–" }}</td></tr>{% endfor %}
+{% for s in services %}<tr><td>{{ s.label }} {% tip s.about %}{% if s.note %}<div class="muted small">{{ s.note }}</div>{% endif %}</td><td>{% include "core/_health.html" with s=s.status ok="Running" down="Not responding" unknown="Never reported" %}</td><td class="mono muted">{{ s.last }}</td><td class="mono muted">{{ s.since|date:"j M H:i"|default:"–" }}</td></tr>{% endfor %}
 </tbody></table></div>
 <p class="muted small" style="margin:8px 0 0">Not responding? <a href="/platform/runbook/#restart">Restart it</a>. Never reported is normal until the first update that includes this page goes live.</p></section>
 </div>

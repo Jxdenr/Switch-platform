@@ -28,6 +28,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from core.codes import smpp_key
+from sms import gsm7
 
 logger = logging.getLogger("smpp")
 
@@ -38,6 +39,8 @@ RESP = 0x80000000
 ROK, RINVCMDID, RALYBND, RINVBNDSTS, RSYSERR, RBINDFAIL, RINVPASWD, RINVSYSID, RSUBMITFAIL = (
     0x00, 0x03, 0x05, 0x04, 0x08, 0x0D, 0x0E, 0x0F, 0x45)
 RTHROTTLED = 0x58
+# Text we pass on to clients as plain data_coding 0. Kept to characters that read the same whether a
+# client decodes 0 as GSM or as ASCII; anything else goes as Unicode, which every client reads the same.
 GSM_SAFE = set(string.ascii_letters + string.digits + " \r\n!\"#%&'()*+,-./:;<=>?")
 DELIVERY_TIMEOUT = 30  # seconds to wait for deliver_sm_resp
 
@@ -56,7 +59,9 @@ def decode_text(raw, data_coding, esm_class):
         raw = raw[raw[0] + 1:]
     if data_coding == 8:
         return raw.decode("utf-16-be", "replace")
-    return raw.decode("latin-1")
+    if data_coding == 0:
+        return gsm7.decode_default(raw)  # standard SMS alphabet, or ASCII from senders who use that
+    return raw.decode("latin-1")  # 1 (ASCII), 3 (Latin-1) and anything else 8-bit
 
 
 def encode_text(text):

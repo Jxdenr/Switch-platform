@@ -53,25 +53,27 @@ class AccountForm(FoldMixin, forms.ModelForm):
     class Meta:
         model = m.Account
         fields = ["title", "is_supplier", "is_client", "currency", "payment_terms", "account_manager",
-                  "billing_email", "auto_statements", "tags", "active", "notes"]
+                  "billing_email", "auto_statements", "vat_rate", "tags", "active", "notes"]
         labels = {"is_supplier": "Supplier", "is_client": "Client", "account_manager": "Account manager",
-                  "auto_statements": "Email monthly statement / invoice automatically"}
+                  "auto_statements": "Email statements / invoices automatically"}
         help_texts = {
             "title": "The company name, as it appears on invoices and statements.",
             "is_supplier": "Tick if they send us traffic on numbers they own, and we invoice them for it.",
             "is_client": "Tick if we pass traffic on to them and pay them for it. An account can be both.",
             "currency": "The currency their rates, invoices and statements are in.",
-            "payment_terms": "How often we bill and how long they have to pay, e.g. 30/45 means billed "
-                             "every 30 days, due 45 days later.",
+            "payment_terms": "How often they're invoiced (weekly or monthly) and how many days they have to "
+                             "pay, e.g. 30/45 = a monthly invoice, due 45 days after the month ends.",
+            "auto_statements": "Email each invoice (suppliers) or statement (clients) to the billing email as "
+                               "soon as its week or month ends.",
             "tags": "Optional labels for your own use, e.g. \"UK, priority\". Shown in the list and searchable.",
-            "active": "Untick to pause the account: monthly statements stop and its outbound SMS is refused. "
+            "active": "Untick to pause the account: statements and invoices stop and its outbound SMS is refused. "
                       "Nothing is deleted.",
             "notes": "Private notes for your team. Customers never see these.",
         }
         widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
 
     # Shown folded away under "More options" so the everyday form stays short.
-    advanced_fields = ["account_manager", "tags"]
+    advanced_fields = ["account_manager", "vat_rate", "tags"]
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -468,21 +470,17 @@ def statement_context(request, acc):
     by = f.get("by") if f.get("by") in dict(st.BREAKDOWNS) else "day"
     rows = st.volumes(acc, side, start, end, channel, by)
     docs = {x.period_start: x for x in acc.documents.filter(kind=st.kind_for(side))}
-    months = []
-    d = timezone.localdate().replace(day=1)
-    for _ in range(6):
-        d = (d - timedelta(days=1)).replace(day=1)
-        months.append(d)
+    periods = [(st.period_key(a, b), st._label(a, b), docs.get(a)) for a, b in st.recent_periods(acc)]
     return {"rows": rows, "t": st.totals(rows), "side": side, "sides": sides, "channel": channel, "by": by,
             "by_label": dict(st.BREAKDOWNS)[by], "breakdowns": st.BREAKDOWNS, "start": start, "end": end,
             "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
             "doc_kind": st.kind_for(side),
-            "month_rows": [(d, docs.get(d)) for d in months],
+            "period_rows": periods, "weekly": st.is_weekly(acc),
             "recipients": st.recipients(acc), "sms_amount_label": "Due in" if side == st.SUPPLIER else "Due out"}
 
 
 @portal_view("money")
-def document_view(request, pk, kind, month):
+def document_view(request, pk, kind, period):
     acc = get_object_or_404(m.Account, pk=pk)
     if kind not in dict(m.Document.KINDS):
         raise Http404
@@ -490,7 +488,7 @@ def document_view(request, pk, kind, month):
     if own and (own.pk != acc.pk or kind != m.Document.STATEMENT):
         raise PermissionDenied  # a client sees only its own statements
     try:
-        first, last = st.month_bounds(month)
+        first, last = st.period_bounds(period)
     except ValueError:
         raise Http404
     doc = m.Document.objects.filter(account=acc, kind=kind, period_start=first).first()
@@ -506,14 +504,14 @@ def document_view(request, pk, kind, month):
 @require_POST
 def document_send(request, pk):
     acc = get_object_or_404(m.Account, pk=pk)
-    kind, month = request.POST.get("kind"), request.POST.get("month")
+    kind, period = request.POST.get("kind"), request.POST.get("period") or request.POST.get("month")
     if kind not in dict(m.Document.KINDS):
         raise Http404
     try:
-        first, _ = st.month_bounds(month)
+        first, last = st.period_bounds(period)
     except (TypeError, ValueError):
         raise Http404
-    doc = st.create_document(acc, kind, first)
+    doc = st.create_document(acc, kind, first, last)
     if doc.sent_at and not request.POST.get("resend"):
         messages.info(request, f"{doc} was already sent on {doc.sent_at:%d %b %Y}.")
     elif st.send_document(doc):

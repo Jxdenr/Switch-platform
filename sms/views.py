@@ -18,7 +18,7 @@ from core.access import machine_endpoint, client_account, portal_view, require
 from core.codes import explain
 from core.models import log
 from crm.models import Account, HttpEndpoint, SmppUser, Smsc
-from . import routing
+from . import gsm7, routing
 from .models import BlockRule, Message
 
 COLUMNS = [  # key, label, default on
@@ -298,7 +298,9 @@ def ingest_jasmin(request):
     body = p.get("content", "")
     if not body and p.get("binary"):
         try:
-            body = bytes.fromhex(p["binary"]).decode("utf-16-be" if p.get("coding") == "8" else "latin-1")
+            raw = bytes.fromhex(p["binary"])
+            body = raw.decode("utf-16-be") if p.get("coding") == "8" else (
+                gsm7.decode_default(raw) if p.get("coding", "0") == "0" else raw.decode("latin-1"))
         except ValueError:
             body = p["binary"]
     routing.receive(source=p.get("from", ""), destination=p.get("to", ""), body=body,

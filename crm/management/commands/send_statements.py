@@ -1,12 +1,14 @@
-"""Create and email last month's invoices (suppliers) and statements (clients).
+"""Create and email invoices (suppliers) and statements (clients) for the last full period.
 
-Only accounts with "Email monthly statement / invoice automatically" ticked and a billing
-email are sent to. Accounts with no traffic in the month are skipped. A document that was
-already sent is never sent twice unless --resend is given.
+Each account's payment terms decide the period: weekly terms get last week (Monday to Sunday),
+everything else last month. Days and months follow the account's portal time zone. Only accounts
+with "Email statements / invoices automatically" ticked and a billing email are sent to. Accounts with
+no traffic in the period are skipped. A document already sent is never sent twice unless --resend.
 
-    manage.py send_statements                 # last month, all accounts that opted in
+    manage.py send_statements                 # last period, all accounts that opted in
     manage.py send_statements --month 2026-10 --account 12 --resend
-    manage.py send_statements --loop          # stays running; sends on STATEMENT_SEND_DAY each month
+    manage.py send_statements --loop          # stays running: checks hourly; monthly ones go out from
+                                              # STATEMENT_SEND_DAY, weekly ones every Monday
 """
 import logging
 import time
@@ -16,6 +18,8 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from crm import statements as st
+from core.tenancy import use_tenant
+from core.timezones import portal_time
 from crm.models import Account
 
 
@@ -36,38 +40,43 @@ class Command(BaseCommand):
         monitor.started("statements")
         while True:
             try:
-                if timezone.localdate().day >= settings.STATEMENT_SEND_DAY:
-                    self.run_once({**o, "month": None})  # safe to repeat: sent documents are skipped
+                self.run_once({**o, "month": None}, scheduled=True)  # safe to repeat: sent ones are skipped
             except Exception:
                 logging.getLogger("crm.statements").exception("Sending statements failed; trying again in an hour")
             monitor.beat("statements", force=True)
             time.sleep(3600)
 
-    def run_once(self, o):
-        first, last = st.month_bounds(o.get("month"))
-        start, end = st.aware_range(first, last)
-        accounts = Account.objects.filter(active=True)
+    def run_once(self, o, scheduled=False):
+        accounts = Account.objects.filter(active=True).select_related("tenant", "payment_terms")
         if o.get("account"):
             accounts = accounts.filter(pk=o["account"])
         else:
             accounts = accounts.filter(auto_statements=True).exclude(billing_email="")
         sent = skipped = failed = 0
         for acc in accounts:
-            for side in st.sides(acc):
-                t = st.totals(st.volumes(acc, side, start, end))
-                if not t["sms"] and not t["calls"]:
-                    continue  # no traffic, nothing to send
-                doc = st.create_document(acc, st.kind_for(side), first)
-                if doc.sent_at and not o.get("resend"):
-                    skipped += 1
-                    continue
-                if o.get("dry_run"):
-                    self.stdout.write(f"Would send {doc} ({doc.total} {doc.currency}) to {st.recipients(acc)}")
-                    continue
-                if st.send_document(doc):
-                    sent += 1
+            with use_tenant(acc.tenant_id), portal_time(acc.tenant):
+                if o.get("month"):
+                    first, last = st.month_bounds(o["month"])
                 else:
-                    failed += 1
-                    self.stderr.write(f"{acc}: {doc.last_error}")
-        if o.get("verbosity", 1):
-            self.stdout.write(f"{first:%B %Y}: {sent} sent, {skipped} already sent, {failed} failed.")
+                    first, last = st.last_period(acc)
+                    if scheduled and not st.is_weekly(acc) and timezone.localdate().day < settings.STATEMENT_SEND_DAY:
+                        continue  # monthly documents wait for the send day
+                start, end = st.aware_range(first, last)
+                for side in st.sides(acc):
+                    t = st.totals(st.volumes(acc, side, start, end))
+                    if not t["sms"] and not t["calls"]:
+                        continue  # no traffic, nothing to send
+                    doc = st.create_document(acc, st.kind_for(side), first, last)
+                    if doc.sent_at and not o.get("resend"):
+                        skipped += 1
+                        continue
+                    if o.get("dry_run"):
+                        self.stdout.write(f"Would send {doc} ({doc.total_due} {doc.currency}) to {st.recipients(acc)}")
+                        continue
+                    if st.send_document(doc):
+                        sent += 1
+                    else:
+                        failed += 1
+                        self.stderr.write(f"{acc}: {doc.last_error}")
+        if o.get("verbosity", 1) and not scheduled:
+            self.stdout.write(f"{sent} sent, {skipped} already sent, {failed} failed.")

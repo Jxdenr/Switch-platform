@@ -27,19 +27,18 @@
 <section class="card"><div class="panelhead"><h2>Rate</h2><span class="muted small" id="cur-note"></span></div>
 <p class="muted" style="margin-top:0">What the supplier pays you for each SMS (or each minute of a call), and the default you pay the client. You can change the client's rate when you allocate.</p>
 {{ rates.management_form }}
-<table class="rates simple" id="rates"><thead><tr><th class="simple-only">Rate for</th><th class="adv">Channel</th><th class="adv">Terms slot</th><th>Payment terms</th><th class="adv">Time of day</th><th>Supplier pays us</th><th>We pay the client</th><th>Margin</th><th class="adv"></th></tr></thead><tbody>
+<table class="rates simple" id="rates"><thead><tr><th class="simple-only">Rate for</th><th class="adv">Channel</th><th class="adv">Terms slot</th><th>Payment terms</th><th>Supplier pays us</th><th>We pay the client</th><th>Margin</th><th class="adv"></th></tr></thead><tbody>
 {% for rf in rates %}<tr data-channel="{{ rf.channel.value }}" class="{% if rf.is_simple %}simple-row{% elif not rf.instance.pk %}adv-row{% endif %}">
 {% for h in rf.hidden_fields %}{{ h }}{% endfor %}
 <td class="simple-only rowlabel">{% if rf.channel.value == "voice" %}Voice<span>per minute</span>{% else %}SMS<span>per message</span>{% endif %}</td>
 <td class="adv">{{ rf.channel }}</td><td class="adv">{{ rf.slot }}</td>
 <td>{{ rf.payment_terms }}{% for e in rf.payment_terms.errors %}<span class="err">{{ e }}</span>{% endfor %}</td>
-<td class="adv">{{ rf.time_of_day }}</td>
 <td>{{ rf.rate_in }}{% for e in rf.rate_in.errors %}<span class="err">{{ e }}</span>{% endfor %}</td>
 <td>{{ rf.rate_out }}{% for e in rf.rate_out.errors %}<span class="err">{{ e }}</span>{% endfor %}</td>
 <td class="mono margin"></td>
 <td class="adv">{% if rf.instance.pk %}<label class="muted small">{{ rf.DELETE }} Remove</label>{% endif %}</td></tr>{% endfor %}
 </tbody></table>
-<button type="button" class="btn sm" id="adv-btn" style="margin-top:10px">+ Add more payment terms or time-of-day rates</button>
+<button type="button" class="btn sm" id="adv-btn" style="margin-top:10px">+ Add rates for other payment terms</button>
 <button type="button" class="btn sm" id="more-btn" style="margin-top:10px" hidden>+ Add another rate</button>
 </section>
 

@@ -8,9 +8,11 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.shortcuts import redirect
+from django.utils import timezone
 
 from . import tenancy
 from .security import client_ip, login_ip_ok, needs_2fa
+from .timezones import zone_of
 
 # Paths a signed-in user who still has to set up two-factor may open.
 SETUP_PATHS = ("/account/security/", "/logout/", "/static/")
@@ -48,22 +50,30 @@ class TenantMiddleware:
                 request.tenant = t
                 value = t.pk
         token = tenancy.activate(value)
+        # Days and months (dashboards, records, statements) follow the portal's own time zone.
+        zone = zone_of(request.tenant) if request.tenant else None
+        if zone:
+            timezone.activate(zone)
         try:
             response = self.get_response(request)
         finally:
             tenancy.deactivate(token)
+            timezone.deactivate()
         if getattr(response, "streaming", False):
-            response.streaming_content = _in_portal(response.streaming_content, value)
+            response.streaming_content = _in_portal(response.streaming_content, value, zone)
         return response
 
 
-def _in_portal(iterable, value):
+def _in_portal(iterable, value, zone=None):
     """Streamed responses (CSV exports) run their queries after the view returns."""
     token = tenancy.activate(value)
+    if zone:
+        timezone.activate(zone)
     try:
         yield from iterable
     finally:
         tenancy.deactivate(token)
+        timezone.deactivate()
 
 
 class TwoFactorSetupMiddleware:

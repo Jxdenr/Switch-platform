@@ -29,15 +29,15 @@
 {% if allocations|length == 200 %}<p class="muted">Showing the first 200. <a href="/numbers/?client={{ acc.pk }}">See all</a>.</p>{% endif %}
 {% elif tab == "statement" %}
 {% include "crm/_statement_volumes.html" %}
-<section class="card"><div class="panelhead"><h2>Monthly {% if doc_kind == "invoice" %}invoices{% else %}statements{% endif %}</h2></div>
-<p class="muted" style="margin-top:0">{% if acc.auto_statements and recipients %}Sent automatically on the 1st of each month to {{ recipients|join:", " }}.{% elif recipients %}Automatic sending is off. <a href="/accounts/{{ acc.pk }}/edit/">Turn it on</a>.{% else %}No billing email yet. <a href="/accounts/{{ acc.pk }}/edit/">Add one</a> to send {% if doc_kind == "invoice" %}invoices{% else %}statements{% endif %} by email.{% endif %}</p>
-<div class="tablewrap"><table><thead><tr><th>Month</th><th>Number</th><th class="num">Total</th><th>Status</th><th></th></tr></thead><tbody>
-{% for d, x in month_rows %}<tr><td>{{ d|date:"F Y" }}</td>
-{% if x %}<td class="mono">{{ x.number }}</td><td class="num mono">{{ x.total|money }} {{ x.currency }}</td><td>{% if x.sent_at %}<span class="pill ok">Sent {{ x.sent_at|date:"d M" }}</span>{% elif x.last_error %}<span class="pill bad" title="{{ x.last_error }}">Not sent</span>{% else %}<span class="pill free">Draft</span>{% endif %}</td>
-{% else %}<td class="muted">Not created yet</td><td></td><td></td>{% endif %}
-<td style="text-align:right;white-space:nowrap"><a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ d|date:'Y-m' }}/">View / print</a>
-<a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ d|date:'Y-m' }}/?export=csv">CSV</a>
-{% if recipients %}<form method="post" action="/accounts/{{ acc.pk }}/documents/send/" style="display:inline">{% csrf_token %}<input type="hidden" name="kind" value="{{ doc_kind }}"><input type="hidden" name="month" value="{{ d|date:'Y-m' }}"><input type="hidden" name="resend" value="1"><button class="btn sm">Email now</button></form>{% endif %}</td></tr>
+<section class="card"><div class="panelhead"><h2>{% if weekly %}Weekly{% else %}Monthly{% endif %} {% if doc_kind == "invoice" %}invoices{% else %}statements{% endif %}</h2></div>
+<p class="muted" style="margin-top:0">{% if acc.auto_statements and recipients %}Sent automatically {% if weekly %}every Monday for the week before{% else %}at the start of each month{% endif %} to {{ recipients|join:", " }}.{% elif recipients %}Automatic sending is off. <a href="/accounts/{{ acc.pk }}/edit/">Turn it on</a>.{% else %}No billing email yet. <a href="/accounts/{{ acc.pk }}/edit/">Add one</a> to send {% if doc_kind == "invoice" %}invoices{% else %}statements{% endif %} by email.{% endif %} Weekly or monthly comes from the account's payment terms.</p>
+<div class="tablewrap"><table><thead><tr><th>Period</th><th>Number</th><th class="num">Total</th><th>Due by</th><th>Status</th><th></th></tr></thead><tbody>
+{% for key, label, x in period_rows %}<tr><td>{{ label }}</td>
+{% if x %}<td class="mono">{{ x.number }}</td><td class="num mono">{{ x.total_due|money }} {{ x.currency }}</td><td>{{ x.due_date|date:"j M Y"|default:"–" }}</td><td>{% if x.sent_at %}<span class="pill ok">Sent {{ x.sent_at|date:"d M" }}</span>{% elif x.last_error %}<span class="pill bad" title="{{ x.last_error }}">Not sent</span>{% else %}<span class="pill free">Draft</span>{% endif %}</td>
+{% else %}<td class="muted">Not created yet</td><td></td><td></td><td></td>{% endif %}
+<td style="text-align:right;white-space:nowrap"><a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ key }}/">View / print</a>
+<a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ key }}/?export=csv">CSV</a>
+{% if recipients %}<form method="post" action="/accounts/{{ acc.pk }}/documents/send/" style="display:inline">{% csrf_token %}<input type="hidden" name="kind" value="{{ doc_kind }}"><input type="hidden" name="period" value="{{ key }}"><input type="hidden" name="resend" value="1"><button class="btn sm">Email now</button></form>{% endif %}</td></tr>
 {% endfor %}</tbody></table></div></section>
 {% elif tab == "users" %}
 <div class="card"><p style="margin-top:0">Client portal logins see only this account's numbers, SMS and statements.{% if user.profile.role == "owner" %} <a href="/team/new/">Add one on the Logins page</a> and choose {{ acc }} as the client account.{% else %} Your portal owner adds them on the Logins page.{% endif %}</p>

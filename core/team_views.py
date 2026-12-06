@@ -186,7 +186,8 @@ def _account_action(request, p, back, **kw):
 class PortalSettingsForm(forms.ModelForm):
     class Meta:
         model = Tenant
-        fields = ["name", "company_name", "company_details", "billing_email", "default_currency", "colourway"]
+        fields = ["name", "company_name", "company_details", "billing_email", "default_currency", "vat_rate",
+                  "time_zone", "colourway"]
         labels = {"name": "Portal name", "company_name": "Company legal name",
                   "company_details": "Company details for statements and invoices",
                   "billing_email": "Billing reply-to email", "colourway": "Colour scheme",
@@ -195,7 +196,13 @@ class PortalSettingsForm(forms.ModelForm):
                       "company_name": "Your registered company name, printed on statements and invoices.",
                       "company_details": "Printed at the top of statements and invoices.",
                       "billing_email": "Replies to statement and invoice emails go here.",
-                      "default_currency": "Used where an account has no currency of its own.",
+                      "default_currency": "Used where an account has no currency of its own, and for Outbound "
+                                          "SMS balances and rates. Changing it later doesn't convert balances "
+                                          "already held.",
+                      "vat_rate": "Added to every invoice you send suppliers, e.g. 20 for UK VAT. 0 = no VAT line. "
+                                  "Set an account's own rate on the account (More options).",
+                      "time_zone": "Where your days and months start and end: dashboards, records, statements "
+                                   "and invoices all use it.",
                       "colourway": "The portal's colours. Each person can change their own view."}
         widgets = {"company_details": forms.Textarea(attrs={"rows": 6, "placeholder": (
             "Address\nCompany number, VAT number\nBank: name, account name, sort code, account number, IBAN, SWIFT")}),
@@ -211,6 +218,9 @@ class PortalSettingsForm(forms.ModelForm):
             choices.insert(0, (current, current))
         f = self.fields["default_currency"]
         self.fields["default_currency"] = forms.ChoiceField(choices=choices, label=f.label, help_text=f.help_text)
+        from core.timezones import choices as tz_choices
+        f = self.fields["time_zone"]
+        self.fields["time_zone"] = forms.ChoiceField(choices=tz_choices(), label="Time zone", help_text=f.help_text)
 
 
 @owner_required

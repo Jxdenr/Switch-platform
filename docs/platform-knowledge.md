@@ -114,10 +114,10 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - If a vendor refuses a message (or doesn't answer in 30s) the next vendor is tried; throttling retries the same vendor. After 4 refusals, or if no vendor can take it within 10 minutes, the message is rejected, refunded, and the customer gets a REJECTD/UNDELIV receipt saying so.
 - Parts of a long message are separate messages, each with its own ID, receipt and charge, and stay on the same vendor.
 - Receipts: only ever what the vendor reported. Vendor IDs are matched in hex or decimal. The first final receipt stands; repeats are ignored. If nothing arrives within 72 hours the message becomes UNKNOWN ("no receipt from route"), never DELIVRD; a real receipt arriving later replaces it. Customers get receipts if they asked (SMPP registered_delivery) on any receiver/transceiver bind, or by POST to their HTTP key's callback URL, retried with back-off.
-- Money: one wholesale currency (WHOLESALE_CURRENCY). Balance plus credit limit must cover each message; credit limit 0 = prepaid. The price is held when the message is accepted and refunded if it never reaches a vendor. "Charge: only when delivered" refunds anything that doesn't end DELIVRD. Top-ups and adjustments are on the account's Wholesale tab.
+- Money: each portal's Outbound SMS is in its own default currency (Settings). Balance plus credit limit must cover each message; credit limit 0 = prepaid. The price is held when the message is accepted and refunded if it never reaches a vendor. "Charge: only when delivered" refunds anything that doesn't end DELIVRD. Top-ups and adjustments are on the account's Wholesale tab.
 - Test binds (SMPP "Speed & test", or an HTTP key's test mode): nothing goes to any network. Receipts are simulated with the bind's "% delivered", carry err:TST, and the messages are marked test everywhere (excluded from stats). For customers testing their integration only, who know it's a sandbox. There is deliberately no setting that changes real receipts on live traffic.
 - Vendor quality: delivered %, failed, no receipt %, receipt delay. Warnings when receipts look generated (almost all DELIVRD with no failures, receipts in under ~1.5s, identical delays) or many have no receipt. Live-test such routes with real handsets.
-- Networks: import prefix → network (MCC/MNC) CSV; otherwise country by dial code. Codes shared by several countries are split where the prefix tells them apart: Canada's area codes from the US on +1, the Caribbean's second area codes, Kazakhstan (+76/+77) from Russia, Vatican from Italy. Ported numbers need an HLR/MNP lookup (not built yet).
+- Networks: shared by every portal; only the platform admin imports the prefix → network (MCC/MNC) CSV (master admin > Shared lists); otherwise country by dial code. Codes shared by several countries are split where the prefix tells them apart: Canada's area codes from the US on +1, the Caribbean's second area codes, Kazakhstan (+76/+77) from Russia, Vatican from Italy. Ported numbers need an HLR/MNP lookup (not built yet).
 - Message text is cleared after 30 days (WHOLESALE_BODY_RETENTION_DAYS); metadata stays.
 
 ## AI help (Ask for help)
@@ -127,6 +127,14 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - A proposed fix is emailed to the portal's owners and shown in Help > Support inbox. The owner, or a team member who can change that section, approves or declines it. Fixes expire after 24 hours. On approval the setting is checked again; if it changed since, nothing is applied ("Out of date"). Approved fixes are logged as via AI help with who approved, and most can be undone while nobody has changed the setting again.
 - "Send to support" emails the whole chat to the portal's owners and lists it in the Support inbox until someone marks it handled.
 - Chats are saved. Owners can read every chat and its approximate AI cost in the Support inbox; people rate answers helpful or not.
+
+## Invoices, VAT and time zones (Dec 2026)
+- Payment terms (shared list, platform admin > Shared lists) say how often an account is invoiced (weekly Monday to Sunday, or monthly) and how many days it has to pay. 30/45 = monthly, due 45 days after the month ends. 7/7/7 = weekly, due 7 days after the week.
+- The invoice shows a "Due by" date. Statements to clients have no due date.
+- VAT: off unless set. Portal Settings > "VAT on invoices (%)" applies to every supplier invoice; an account can override it (More options; 0 = no VAT for that account). Statements never carry VAT.
+- Weekly documents go out every Monday for the week before; monthly ones from STATEMENT_SEND_DAY.
+- Each portal has its own time zone (Settings). Days, months, dashboards, records and invoice periods follow it.
+- The Day/Evening/Weekend rate field is hidden: every rate applies around the clock.
 
 ## Status codes (what each hop really answered)
 - Every hop keeps the real protocol code, with a plain-English meaning shown on hover and in the Status codes page (/codes/). Lists are the complete standards: SMPP 3.4 and 5.0 command_status, receipt states (DELIVRD, UNDELIV, EXPIRED, REJECTD, DELETED, ACCEPTD, ENROUTE, UNKNOWN, SKIPPED), GSM MAP errors (3GPP TS 29.002), SIP responses and HTTP statuses (IANA registries), Q.850 causes plus FreeSWITCH's own hang-up causes.

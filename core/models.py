@@ -52,11 +52,21 @@ class NumberType(models.Model):
 
 
 class PaymentTerms(models.Model):
-    """E.g. "30/45": paid 30 days after a 45 day interval."""
+    """How often an account is invoiced and how long it has to pay. E.g. "30/45": invoiced monthly,
+    due 45 days after the month ends. interval_1 is the old platform's billing interval in days; the
+    invoice cycle now comes from `cycle`."""
 
-    title = models.CharField(max_length=30, unique=True)
+    MONTHLY, WEEKLY = "monthly", "weekly"
+    CYCLES = [(MONTHLY, "Monthly (one invoice per calendar month)"),
+              (WEEKLY, "Weekly (one invoice per week, Monday to Sunday)")]
+
+    title = models.CharField(max_length=30, unique=True, help_text="The short name shown in lists, e.g. 30/45.")
+    cycle = models.CharField("Invoice", max_length=8, choices=CYCLES, default=MONTHLY,
+                             help_text="How often invoices and statements are made for accounts on these terms.")
     interval_1 = models.PositiveIntegerField(default=30)
-    interval_2 = models.PositiveIntegerField(default=30)
+    interval_2 = models.PositiveIntegerField(
+        "Pay within (days)", default=30,
+        help_text="Days after the period ends that payment is due. Printed on each invoice as its due date.")
 
     class Meta:
         ordering = ["title"]
@@ -92,6 +102,14 @@ class Tenant(models.Model):
                               "into. Printed on every statement and invoice.")
     billing_email = models.EmailField(blank=True, help_text="Replies to statement emails go here.")
     default_currency = models.CharField(max_length=3, default="GBP")
+    vat_rate = models.DecimalField(
+        "VAT on invoices (%)", max_digits=5, decimal_places=2, default=0,
+        help_text="Added to every invoice this portal sends its suppliers, e.g. 20 for UK VAT. 0 = no VAT "
+                  "line. An account can have its own rate.")
+    time_zone = models.CharField(
+        max_length=40, default="Europe/London",
+        help_text="Where days and months start and end for this portal: dashboards, records, statements "
+                  "and invoices.")
     assistant_enabled = models.BooleanField(
         "AI help", default=False,
         help_text="Shows the Ask for help button: an AI that reads this portal's live data and answers support "

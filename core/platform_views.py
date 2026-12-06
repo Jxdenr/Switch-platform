@@ -4,14 +4,17 @@ Overview (problems, server, services, every portal), All binds, Errors and the R
 These read across portals (core.monitor, core.platform_stats): bind state, counts, error text, and
 traffic counts and money per portal. Never SMS contents or phone numbers.
 """
+from django import forms
+from django.contrib import messages
 from django.core.paginator import Paginator
-from django.shortcuts import get_object_or_404, render
+from django.db.models import Count
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from . import monitor, platform_stats
 from .dashboard import PERIODS
 from .access import platform_admin_required
-from .models import SystemEvent, Tenant
+from .models import Country, Currency, PaymentTerms, SystemEvent, Tenant, log
 from .runbook import SECTIONS, SERVER
 
 STATES = [("", "Every state"), ("down", "Down only"), ("up", "Up only"), ("disabled", "Turned off only")]
@@ -119,3 +122,71 @@ def errors(request):
 def runbook(request):
     return render(request, "core/platform_runbook.html", {"nav": "platform_runbook", "sections": SECTIONS,
                                                           "server": SERVER})
+
+
+# --- Shared lists: the reference data every portal uses ------------------------------------------
+
+class CurrencyForm(forms.ModelForm):
+    class Meta:
+        model = Currency
+        fields = ["code", "name", "symbol"]
+        help_texts = {"code": "The 3-letter ISO code, e.g. KES.", "name": "Shown in dropdowns, e.g. Kenyan Shilling.",
+                      "symbol": "Optional. Shown before amounts, e.g. KSh. Blank = just the code."}
+
+    def clean_code(self):
+        return self.cleaned_data["code"].strip().upper()
+
+
+class TermsForm(forms.ModelForm):
+    class Meta:
+        model = PaymentTerms
+        fields = ["title", "cycle", "interval_2"]
+
+
+class NetworkImportForm(forms.Form):
+    csv = forms.FileField(label="Network file (CSV)",
+                          help_text="Columns: country, network, MCC, MNC, prefixes. Several prefixes in one row "
+                                    "can be separated by spaces. A prefix already listed moves to the network in "
+                                    "the file.")
+
+
+@platform_admin_required
+def lists(request):
+    """Countries, currencies, payment terms and mobile networks are shared by every portal, so only
+    the platform admin changes them (a portal changing them would change every other portal too)."""
+    from wholesale.models import Network
+    from wholesale.views import import_networks
+    edit = PaymentTerms.objects.filter(pk=request.GET.get("terms")).first()
+    cur_form, terms_form, net_form = CurrencyForm(), TermsForm(instance=edit), NetworkImportForm()
+    if request.method == "POST":
+        what = request.POST.get("what")
+        if what == "currency":
+            cur_form = CurrencyForm(request.POST)
+            if cur_form.is_valid():
+                c = cur_form.save()
+                log(request.user, "platform.currency.add", target=c.code)
+                messages.success(request, f"Added {c.code}. Every portal can use it now.")
+                return redirect("/platform/lists/#currencies")
+        elif what == "terms":
+            terms_form = TermsForm(request.POST, instance=edit)
+            if terms_form.is_valid():
+                t = terms_form.save(commit=False)
+                t.interval_1 = 7 if t.cycle == PaymentTerms.WEEKLY else 30
+                t.save()
+                log(request.user, "platform.terms.save", target=t.title)
+                messages.success(request, f"Saved payment terms {t.title}.")
+                return redirect("/platform/lists/#terms")
+        elif what == "networks":
+            net_form = NetworkImportForm(request.POST, request.FILES)
+            if net_form.is_valid():
+                added, errors = import_networks(net_form.cleaned_data["csv"].read().decode("utf-8-sig", "replace"))
+                log(request.user, "platform.networks.import", detail=f"{added} prefixes")
+                messages.success(request, f"Imported {added} prefixes.")
+                for e in errors[:10]:
+                    messages.error(request, e)
+                return redirect("/platform/lists/#networks")
+    nets = Network.objects.select_related("country").annotate(n_prefixes=Count("prefixes"))
+    return render(request, "core/platform_lists.html", {
+        "nav": "platform_lists", "currencies": Currency.objects.all(), "terms": PaymentTerms.objects.all(),
+        "networks": nets, "n_countries": Country.objects.count(), "cur_form": cur_form, "terms_form": terms_form,
+        "net_form": net_form, "editing": edit})

@@ -202,6 +202,7 @@ SMPP_SERVER_PORT = int(os.environ.get("SMPP_SERVER_PORT", "2775"))
 
 # Wholesale SMS (customers send us traffic, we route it to vendors). All wholesale rates and
 # balances are in this one currency.
+# Outbound SMS uses each portal's own default currency (Settings); this is only the fallback.
 WHOLESALE_CURRENCY = os.environ.get("WHOLESALE_CURRENCY", DEFAULT_CURRENCY)
 # A message with a vendor and no receipt after this long is marked UNKNOWN ("no receipt from route").
 WHOLESALE_DLR_TIMEOUT_HOURS = int(os.environ.get("WHOLESALE_DLR_TIMEOUT_HOURS", "72"))
@@ -236,3 +237,8 @@ ASSISTANT_MAX_MESSAGES = int(os.environ.get("ASSISTANT_MAX_MESSAGES", "30"))  # 
 # US dollars per million tokens, for the cost shown to the platform admin (Claude Opus 5.5 list prices,
 # Nov 2026). Change these if you change ASSISTANT_MODEL.
 ASSISTANT_PRICES = {"input": 4.0, "output": 20.0, "cache_write": 5.0, "cache_read": 0.20}
+
+# Nightly backups (the "backup" service, scripts/backup.sh). The app only reads these to warn the
+# platform admin: no backup yet, or none kept off the server. See docs/backups.md.
+BACKUP_REMOTE = os.environ.get("BACKUP_REMOTE", "").strip()
+BACKUPS_EXPECTED = APP_ENV != "local"

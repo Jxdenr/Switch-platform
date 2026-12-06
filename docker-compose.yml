@@ -92,6 +92,21 @@ services:
     depends_on: [db, web]
     restart: unless-stopped
 
+  backup:
+    # Nightly database backup to the host's ~/backups (the same folder deploy.sh uses), copied off
+    # the server when BACKUP_REMOTE is set. Reports to the master admin page. See docs/backups.md.
+    build: {context: ., dockerfile: deploy/backup.Dockerfile}
+    env_file: .env
+    environment:
+      PGHOST: db
+      PGUSER: switch
+      PGDATABASE: switch
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_DIR: /backups
+    volumes: ["${BACKUP_HOST_DIR:-${HOME:-/root}/backups}:/backups"]
+    depends_on: [db]
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped

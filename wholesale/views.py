@@ -222,13 +222,7 @@ def find_country(v):
 
 @require("wholesale")
 def networks(request):
-    if request.method == "POST" and request.FILES.get("csv"):
-        added, errors = import_networks(request.FILES["csv"].read().decode("utf-8-sig", "replace"))
-        log(request.user, "wholesale.networks.import", added=added)
-        messages.success(request, f"Imported {added} prefixes.")
-        for e in errors[:10]:
-            messages.error(request, e)
-        return redirect("ws_networks")
+    """Read-only for portals: the list is shared, so only the platform admin imports it (/platform/lists/)."""
     nets = Network.objects.select_related("country").annotate(n_prefixes=Count("prefixes"))
     return render(request, "wholesale/networks.html", {"nav": "ws_networks", "networks": nets})
 
