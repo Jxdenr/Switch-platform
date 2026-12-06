@@ -2,7 +2,7 @@
 {% block title %}Call records{% endblock %}
 {% block content %}
 <div class="pagehead"><div><h1>Call records</h1><div class="sub">{{ date_range }}</div></div>
-<div class="actions"><a class="btn primary" href="?{% qs_without 'page' %}&export=csv">Export CSV</a></div></div>
+<div class="actions"><a class="btn" href="/codes/" title="Every status code with what it means">Status codes</a><a class="btn primary" href="?{% qs_without 'page' %}&export=csv">Export CSV</a></div></div>
 {% page_help "cdrs" %}
 <div class="kpis"><div class="kpi"><b>Calls</b><span>{{ totals.calls|intcomma }}</span></div>
 <div class="kpi"><b>Connected</b><span>{{ totals.connected|intcomma }}</span></div>
@@ -16,12 +16,14 @@
   <label>Number called<input type="text" name="number" id="v-number" value="{{ f.number|default:'' }}"></label>
   <label>Caller ID<input type="text" name="caller" id="v-caller" value="{{ f.caller|default:'' }}"></label>
   <label>Answered<select name="connected" id="v-conn"><option value="">Any</option><option value="1" {% if f.connected == "1" %}selected{% endif %}>Connected</option><option value="0" {% if f.connected == "0" %}selected{% endif %}>Not connected</option></select></label>
+  <label>Hang-up cause<select name="cause" id="v-cause"><option value="">Any</option>{% for c, n, p in causes %}<option value="{{ c.key }}" title="{{ c.tip }}" {% if f.cause == c.key %}selected{% endif %}>{{ c.label }} ({{ n|intcomma }})</option>{% endfor %}</select></label>
+  <label>SIP answer<select name="sip" id="v-sip"><option value="">Any</option>{% for c, n, p in sips %}<option value="{{ c.key }}" title="{{ c.tip }}" {% if f.sip == c.key %}selected{% endif %}>{{ c.label }} ({{ n|intcomma }})</option>{% endfor %}</select></label>
   <button class="btn primary">Search</button>
 </form>
 <div class="tablewrap"><table><thead><tr><th>Start</th><th class="num">Duration</th><th class="num">Billable</th><th>Number called</th><th>Caller ID</th>{% if not is_client %}<th>Supplier</th>{% endif %}<th>Client</th><th>Hangup cause</th><th class="num">PDD</th><th class="num">MOS</th>{% if can_money %}{% if not is_client %}<th class="num">Due in</th>{% endif %}<th class="num">{% if is_client %}Earned{% else %}Due out{% endif %}</th>{% endif %}</tr></thead><tbody>
 {% for c in page %}<tr><td>{{ c.start_stamp|date:"Y-m-d H:i:s" }}</td><td class="num">{{ c.duration }}s</td><td class="num">{{ c.billable_seconds }}s</td><td>{{ c.number_called|e164 }}</td><td>{{ c.caller_id }}</td>
 {% if not is_client %}<td>{{ c.supplier|default:"—" }}</td>{% endif %}<td>{{ c.client|default:"—" }}</td>
-<td>{% if c.billsec %}{% hangup_pill c.hangup_cause|default:"NORMAL_CLEARING" "ok" %}{% elif c.hangup_cause %}{% hangup_pill c.hangup_cause "free" %}{% else %}<span class="pill free">—</span>{% endif %}</td>
+<td>{% call_cause c %}</td>
 <td class="num">{% if c.pdd_ms %}{{ c.pdd_ms }}ms{% endif %}</td><td class="num">{{ c.mos_in|default:"" }}</td>
 {% if can_money %}{% if not is_client %}<td class="num">{{ c.due_in|money }}</td>{% endif %}<td class="num">{{ c.due_out|money }}</td>{% endif %}</tr>
 {% empty %}{% empty_row 12 "cdrs" %}{% endfor %}

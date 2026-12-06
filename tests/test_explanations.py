@@ -84,7 +84,7 @@ class ExplanationTests(TestCase):
                 "/sms/blocking/", "/voice/cdrs/", "/voice/stats/", "/voice/stats/?by=group",
                 "/wholesale/", "/wholesale/messages/", "/wholesale/quality/", "/wholesale/routes/",
                 "/wholesale/networks/", f"/wholesale/accounts/{cust.pk}/", f"/wholesale/accounts/{vend.pk}/",
-                f"/wholesale/accounts/{sup.pk}/", "/team/", "/team/new/", "/settings/", "/settings/alerts/", "/account/security/"]
+                f"/wholesale/accounts/{sup.pk}/", "/codes/", "/codes/?q=busy", "/team/", "/team/new/", "/settings/", "/settings/alerts/", "/account/security/"]
         for acc in (sup, cli):
             urls += [f"/accounts/{acc.pk}/?tab={t}" for t in
                      ("connections", "details", "groups", "numbers", "statement", "users", "voice")]

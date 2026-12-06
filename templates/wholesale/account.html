@@ -44,9 +44,9 @@
 <section class="card"><div class="panelhead"><h2>Why messages didn't go, 30 days</h2></div>
 <p class="muted small" style="margin-top:0">Refused by us: turned away before sending, not charged. Failed: the vendor's receipt said it wasn't delivered.</p>
 <div class="tablewrap"><table><thead><tr><th>Refused by us</th><th class="num">Messages</th></tr></thead><tbody>
-{% for reason, n in refusals30 %}<tr><td class="small">{{ reason }}</td><td class="num mono"><a href="/wholesale/messages/?customer={{ acc.pk }}&status=refused">{{ n|intcomma }}</a></td></tr>{% empty %}<tr><td colspan="2" class="muted small">None refused.</td></tr>{% endfor %}</tbody></table></div>
+{% for reason, code, n in refusals30 %}<tr><td class="small">{% if code %}{% code code "text" %} {% endif %}{{ reason }}</td><td class="num mono"><a href="/wholesale/messages/?customer={{ acc.pk }}&status=refused">{{ n|intcomma }}</a></td></tr>{% empty %}<tr><td colspan="2" class="muted small">None refused.</td></tr>{% endfor %}</tbody></table></div>
 <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Failure code {% tip "failure_codes" %}</th><th class="num">Messages</th><th class="num">Share</th></tr></thead><tbody>
-{% for label, n, p in failures30 %}<tr><td class="mono">{{ label }}</td><td class="num mono">{{ n|intcomma }}</td><td class="num mono">{{ p }}%</td></tr>{% empty %}<tr><td colspan="3" class="muted small">No failures.</td></tr>{% endfor %}</tbody></table></div></section>
+{% for s, e, n, p in failures30 %}<tr><td>{% code s %} {% code e "text" "err:" %}{% if not s and not e %}<span class="muted">No code</span>{% endif %}</td><td class="num mono">{{ n|intcomma }}</td><td class="num mono">{{ p }}%</td></tr>{% empty %}<tr><td colspan="3" class="muted small">No failures.</td></tr>{% endfor %}</tbody></table></div></section>
 </div>{% endif %}
 {% endif %}
 
@@ -64,7 +64,7 @@
 </div>
 {% if vendor_failures30 %}<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Top failure codes, 30 days {% tip "failure_codes" %}</h2></div>
 <div class="tablewrap"><table><thead><tr><th>Code</th><th class="num">Messages</th><th class="num">Share of failures</th></tr></thead><tbody>
-{% for label, n, p in vendor_failures30 %}<tr><td class="mono">{{ label }}</td><td class="num mono">{{ n|intcomma }}</td><td class="num mono">{{ p }}%</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% for s, e, n, p in vendor_failures30 %}<tr><td>{% code s %} {% code e "text" "err:" %}{% if not s and not e %}<span class="muted">No code</span>{% endif %}</td><td class="num mono">{{ n|intcomma }}</td><td class="num mono">{{ p }}%</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
 {% include "wholesale/_rates.html" with rates=buy_rates side="buy" title="Buy rates (we pay them)" kind="buy-rate" %}
 {% endif %}
 {% endblock %}

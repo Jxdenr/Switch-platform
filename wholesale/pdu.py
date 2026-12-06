@@ -166,9 +166,10 @@ def receipt_text(message_id, stat, err, submit_at, done_at, body=""):
             f"stat:{stat} err:{(err or '000')[:3].rjust(3, '0')} text:{(body or '')[:20]}")
 
 
-def build_receipt(source, destination, message_id, stat, err, submit_at, done_at, body=""):
+def build_receipt(source, destination, message_id, stat, err, submit_at, done_at, body="", network_error=""):
     """deliver_sm body carrying a receipt to a customer. Addresses are swapped, as the spec says:
-    the receipt comes FROM the handset number TO the original sender."""
+    the receipt comes FROM the handset number TO the original sender. The vendor's network_error_code
+    ("type:code") is passed through as its TLV, so the customer sees the real network error too."""
     text = receipt_text(message_id, stat, err, submit_at, done_at, body).encode("latin-1", "replace")
     d_ton, d_npi = auto_ton(source)
     head = (b"\0" + bytes([1, 1]) + destination.encode()[:20] + b"\0"
@@ -177,6 +178,9 @@ def build_receipt(source, destination, message_id, stat, err, submit_at, done_at
     mid = message_id.encode() + b"\0"
     head += struct.pack(">HH", TLV_RECEIPTED_ID, len(mid)) + mid
     head += struct.pack(">HHB", TLV_MESSAGE_STATE, 1, STAT_TO_STATE.get(stat, 7))
+    t, _, c = (network_error or "").partition(":")
+    if t.isdigit() and c.isdigit() and int(t) < 256 and int(c) < 65536:
+        head += struct.pack(">HHBH", TLV_NETWORK_ERROR, 3, int(t), int(c))
     return head
 
 

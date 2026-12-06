@@ -22,4 +22,8 @@
 <td class="num">{{ r.due_in|money }}</td><td class="num">{{ r.due_out|money }}</td><td class="num">{{ r.margin|money }}</td><td class="num">{{ r.pct|floatformat:1 }}</td></tr>
 {% empty %}{% empty_row 14 "cdrs" %}{% endfor %}
 </tbody></table></div>
+<div class="grid2" style="margin-top:16px">
+{% include "partials/code_breakdown.html" with rows=causes title="Hang-up causes" intro="Why calls ended, as Q.850 cause codes (the standard telephone networks use), or the switch's own reason where there is no Q.850 number." noun="calls" count_label="Calls" link="/voice/cdrs/" param="cause" empty="No calls in this period." %}
+{% include "partials/code_breakdown.html" with rows=sips title="SIP answers" intro="The final SIP response on each call: 200 means answered; 4xx, 5xx and 6xx say why it wasn't." noun="calls" count_label="Calls" link="/voice/cdrs/" param="sip" empty="No SIP codes recorded in this period. They come from the voice switch's call records." %}
+</div>
 {% endblock %}

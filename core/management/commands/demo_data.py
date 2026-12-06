@@ -100,8 +100,11 @@ class Command(BaseCommand):
                         body=f"Example message {k} for the demo", smpp_username=f"demo{rnd.randint(0, 2)}",
                         received_at=now - timedelta(minutes=rnd.randint(0, 60 * 24 * 30)))
             m.status = Message.FORWARDED if rnd.random() > 0.03 else Message.FAILED
+            m.client_code = "http:200"
             if m.status == Message.FAILED:
-                m.last_error = "HTTP 503: Service Unavailable"
+                m.client_code = rnd.choice(["http:503", "http:503", "http:500", "http:404", "net:timeout"])
+                m.last_error = {"http:503": "HTTP 503: Service Unavailable", "http:500": "HTTP 500: Internal error",
+                                "http:404": "HTTP 404: Not Found", "net:timeout": "ReadTimeout: no answer"}[m.client_code]
             m.save()
         self._documents()
         self.stdout.write(self.style.SUCCESS("Demo data ready."))
@@ -128,7 +131,7 @@ class Command(BaseCommand):
         for k in range(220):
             m = receive(source="ShopCo", destination=rnd.choice(nl_nums).number, body=f"NL demo {k}",
                         smpp_username="demo1", received_at=now - timedelta(minutes=rnd.randint(0, 60 * 24 * 30)))
-            m.status = Message.FORWARDED
+            m.status, m.client_code = Message.FORWARDED, "smpp:0x00"
             m.save()
         free = list(Number.objects.filter(allocations__isnull=True).exclude(billing_group=g)[:30])
         for k in range(45):
@@ -157,10 +160,10 @@ class Command(BaseCommand):
         now = timezone.now()
         nums = list(Number.objects.filter(allocations__channel="voice", allocations__ends_at__isnull=True)
                     .order_by("?").values_list("number", flat=True)[:500])
-        causes = [("NORMAL_CLEARING", 16, 0.7), ("NO_ANSWER", 19, 0.12), ("USER_BUSY", 17, 0.1),
-                  ("CALL_REJECTED", 21, 0.05), ("NORMAL_TEMPORARY_FAILURE", 41, 0.03)]
+        causes = [("NORMAL_CLEARING", 16, 200, 0.7), ("NO_ANSWER", 19, 480, 0.12), ("USER_BUSY", 17, 486, 0.1),
+                  ("CALL_REJECTED", 21, 603, 0.05), ("NORMAL_TEMPORARY_FAILURE", 41, 503, 0.03)]
         for k in range(600):
-            cause, q850 = rnd.choices([(c, q) for c, q, _ in causes], weights=[w for *_, w in causes])[0]
+            cause, q850, sip = rnd.choices([(c, q, s) for c, q, s, _ in causes], weights=[w for *_, w in causes])[0]
             start = now - timedelta(minutes=rnd.randint(0, 60 * 24 * 30))
             billsec = int(rnd.expovariate(1 / 95)) + 3 if cause == "NORMAL_CLEARING" else 0
             ring = rnd.randint(2, 12)
@@ -168,7 +171,7 @@ class Command(BaseCommand):
                         caller_id=f"4420790{rnd.randint(0, 99999):05d}", start=start,
                         answer=start + timedelta(seconds=ring) if billsec else None,
                         end=start + timedelta(seconds=ring + billsec), duration=ring + billsec, billsec=billsec,
-                        pdd_ms=rnd.randint(800, 3500), hangup_cause=cause, hangup_cause_q850=q850,
+                        pdd_ms=rnd.randint(800, 3500), hangup_cause=cause, hangup_cause_q850=q850, sip_code=sip,
                         from_ip="198.51.100.20", mos_in=Decimal(str(round(rnd.uniform(3.6, 4.4), 2))) if billsec else None)
 
     def _documents(self):

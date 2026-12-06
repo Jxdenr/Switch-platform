@@ -57,6 +57,15 @@ def mask(text):
     return _DIGITS.sub(lambda m: "#" * len(m.group()), text or "")
 
 
+def _code(key):
+    """A stored status code with its standard name, meaning and whether a retry may help."""
+    if not key:
+        return None
+    from core.codes import explain
+    d = explain(key).as_dict()
+    return {k: d[k] for k in ("code", "label", "meaning", "retry_may_help")}
+
+
 def _hours(v, default=24, most=24 * 30):
     try:
         return max(1, min(int(v or default), most))
@@ -138,8 +147,8 @@ def bind_history(ctx, bind_type, bind_id, hours=72):
     since = ctx.now - timedelta(hours=_hours(hours, 72, 24 * 90))
     events = BindEvent.objects.filter(kind=bind_type, bind_id=b.pk, at__gte=since)[:50]
     return {"bind": _bind_row(bind_type, b),
-            "events": [{"at": _t(e.at), "event": e.get_event_display(), "reason": e.reason, "ip": e.ip or None}
-                       for e in events],
+            "events": [{"at": _t(e.at), "event": e.get_event_display(), "reason": e.reason, "ip": e.ip or None,
+                        "code": _code(e.code)} for e in events],
             "note": "Newest first. Refused logins with the same reason are logged at most once per 10 minutes."}
 
 
@@ -187,7 +196,7 @@ def find_inbound_sms(ctx, number=None, message_id=None, hours=24, status=None):
         r = {"id": str(m.uuid), "received": _t(m.received_at), "from": m.source, "to": m.destination,
              "status": m.get_status_display(), "client": str(m.client) if m.client else None,
              "forwarded": _t(m.forwarded_at), "attempts": m.forward_attempts,
-             "last_error": m.last_error or None,
+             "last_error": m.last_error or None, "client_answer": _code(m.client_code),
              "blocked_by_rule": (f"{m.block_rule} (rule id {m.block_rule_id})" if m.block_rule else None),
              "text_outside_data": mask(m.body)[:300]}
         if not ctx.is_client:
@@ -233,6 +242,11 @@ def find_outbound_sms(ctx, number=None, message_id=None, hours=24, status=None, 
              "network": str(m.network) if m.network else None, "status": m.get_status_display(),
              "why_refused_or_rejected": m.reason or None, "receipt_stat": m.stat or None, "receipt_err": m.err or None,
              "network_error": m.network_error or None, "submitted": _t(m.submitted_at),
+             "codes": {"our_answer_to_customer": _code(m.answer_code),
+                       "receipt_stat": _code(f"stat:{m.stat}" if m.stat else ""),
+                       "receipt_err": _code(f"err:{m.err}" if m.err else ""),
+                       "network_error": _code(f"neterr:{m.network_error}" if m.network_error else ""),
+                       "customer_answer_to_receipt": _code(m.dlr_code)},
              "receipt_received": _t(m.dlr_received_at), "no_receipt_in_time": m.no_receipt, "test": m.test,
              "part": f"{m.part_num}/{m.part_total}" if m.part_total else None,
              "text_outside_data": mask(m.body)[:300]}
@@ -240,6 +254,7 @@ def find_outbound_sms(ctx, number=None, message_id=None, hours=24, status=None, 
             r["vendor"] = str(m.vendor) if m.vendor else None
             r["vendor_attempts"] = m.tried[-6:] if isinstance(m.tried, list) else m.tried
             r["vendor_message_id"] = m.vendor_message_id or None
+            r["codes"]["last_vendor_answer"] = _code(m.vendor_code)
         else:
             r["vendor_attempts"] = len(m.tried or [])
         rows.append(r)
@@ -258,11 +273,28 @@ def find_calls(ctx, number=None, hours=24):
     qs = qs.filter(start_stamp__gte=ctx.now - timedelta(hours=_hours(hours)))
     if number:
         qs = qs.filter(_number_q(["number_called", "caller_id"], number))
+    from core.codes import hangup_key
     rows = [{"start": _t(c.start_stamp), "called": c.number_called, "caller": c.caller_id,
              "answered_seconds": c.billsec, "billable_seconds": c.billable_seconds, "hangup": c.hangup_cause,
-             "q850": c.hangup_cause_q850, "client": str(c.client) if c.client else None}
+             "q850": c.hangup_cause_q850, "client": str(c.client) if c.client else None,
+             "hangup_explained": _code(hangup_key(c.hangup_cause or ("NORMAL_CLEARING" if c.billsec else ""),
+                                                  c.hangup_cause_q850)),
+             "sip_answer": _code(f"sip:{c.sip_code}" if c.sip_code else ""), "post_dial_delay_ms": c.pdd_ms}
             for c in qs[:MAX_ROWS]]
     return {"calls": rows}
+
+
+def explain_code(ctx, query):
+    """Look up telecom status codes (SMPP, receipt states, GSM MAP, SIP, Q.850, HTTP) by number or words."""
+    from core.codes import search
+    q = (query or "").strip()
+    if ":" in q:
+        return {"codes": [_code(q)]}
+    hits = search(q, limit=15)
+    return {"codes": [_code(c.key) for c in hits],
+            "note": "Keys look like smpp:0x58, stat:UNDELIV, err:027, map:27, sip:503, q850:17, http:503. "
+                    "err: codes are vendor specific; most use GSM MAP numbering." if hits else
+                    "Nothing matched. Try the number with its family, e.g. sip:503 or smpp:0x0B."}
 
 
 def number_info(ctx, number):
@@ -476,6 +508,12 @@ TOOLS = {
                   "Volumes and amounts for one account and month (default last month).",
                   _obj({"account_id": {"type": "integer"},
                         "month": {"type": "string", "description": "YYYY-MM"}})),
+    "explain_code": (explain_code, "all",
+                     "Explain any telecom status code in plain English: SMPP command_status (e.g. 0x58 or "
+                     "ESME_RTHROTTLED), delivery receipt stat/err, GSM MAP errors, SIP responses (e.g. 503), Q.850 "
+                     "hang-up causes (e.g. 17 or USER_BUSY) and HTTP statuses. Says whether a retry may help.",
+                     _obj({"query": {"type": "string", "description": "A code key like sip:503 or smpp:0x0B, "
+                                                                     "a number, a name, or words."}}, ["query"])),
     "find_accounts": (find_accounts, "all", "Find customers, suppliers, clients and vendors by name to get their ids.",
                       _obj({"query": {"type": "string"}})),
 }

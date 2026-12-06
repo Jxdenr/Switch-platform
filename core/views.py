@@ -90,3 +90,24 @@ def help_js(request):
     resp = HttpResponse(body, content_type="application/javascript; charset=utf-8")
     resp["Cache-Control"] = "private, max-age=31536000, immutable" if request.GET.get("v") else "private, no-cache"
     return resp
+
+
+@portal_view()
+def status_codes(request):
+    """Every telecom status code the switch shows, with what it means. ?q= searches all of them."""
+    from core import codes
+    q = request.GET.get("q", "").strip()
+    fam = request.GET.get("family", "")
+    families = []
+    for key, title, about in codes.FAMILIES:
+        if fam and fam != key:
+            continue
+        rows = codes.catalogue(key)
+        if q:
+            ql = q.lower()
+            rows = [c for c in rows if ql in f"{c.key} {c.label} {c.name} {c.meaning}".lower()]
+        if rows or not q:
+            families.append({"key": key, "title": title, "about": about, "rows": rows})
+    return render(request, "core/codes.html", {
+        "nav": "codes", "families": families, "q": q, "family": fam, "all_families": codes.FAMILIES,
+        "kinds": [(codes.TONE[k], w) for k, w in codes.KIND_WORDS.items()]})

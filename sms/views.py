@@ -15,6 +15,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from core.access import machine_endpoint, client_account, portal_view, require
+from core.codes import explain
 from core.models import log
 from crm.models import Account, HttpEndpoint, SmppUser, Smsc
 from . import gsm7, routing
@@ -24,6 +25,7 @@ COLUMNS = [  # key, label, default on
     ("received_at", "Date", True), ("supplier", "Supplier", True), ("client", "Client", True),
     ("source", "Source", True), ("destination", "Destination", True),
     ("registered_delivery", "Receipt asked for", False), ("status", "Status", True),
+    ("client_code", "Client's answer", True),
     ("dest_ton", "Recipient number type", False), ("source_ton", "Sender number type", False),
     ("dest_npi", "Recipient number plan", False), ("source_npi", "Sender number plan", False),
     ("billing_group", "Billing group", False),
@@ -70,7 +72,8 @@ def _filtered(request):
     if acc:
         qs = qs.filter(client=acc)
     for key, field in [("supplier", "supplier_id"), ("client", "client_id"), ("smpp_bind", "smpp_user_id"),
-                       ("smsc", "smsc_id"), ("http_bind", "http_endpoint_id"), ("status", "status")]:
+                       ("smsc", "smsc_id"), ("http_bind", "http_endpoint_id"), ("status", "status"),
+                       ("code", "client_code")]:
         if f.get(key):
             qs = qs.filter(**{field: f[key]})
     if f.get("source"):
@@ -80,6 +83,20 @@ def _filtered(request):
     if f.get("text"):
         qs = qs.filter(body__icontains=f["text"])
     return qs, start, end
+
+
+def _csv_value(m, k):
+    if k in ("supplier", "client", "billing_group"):
+        return getattr(m, k) or ""
+    if k == "client_code":
+        return explain(m.client_code).label if m.client_code else ""
+    return getattr(m, k)
+
+
+def codes_seen(qs, field):
+    """[(key, label)] of the codes in these rows, for a filter dropdown: only codes that happened."""
+    keys = qs.exclude(**{field: ""}).values_list(field, flat=True).distinct().order_by(field)[:200]
+    return [(k, explain(k).label, explain(k).tip) for k in keys]
 
 
 @portal_view("sms")
@@ -94,8 +111,7 @@ def records(request):
         w = csv.writer(resp)
         w.writerow([lbl for k, lbl, _ in columns if k in cols])
         for m in qs.iterator(chunk_size=5000):
-            w.writerow([getattr(m, k) if k not in ("supplier", "client", "billing_group") else (getattr(m, k) or "")
-                        for k, _, _ in columns if k in cols])
+            w.writerow([_csv_value(m, k) for k, _, _ in columns if k in cols])
         log(request.user, "sms.export", f"{start:%Y-%m-%d}..{end:%Y-%m-%d}")
         return resp
     totals = qs.aggregate(n=Count("pk"), due_in=Sum("rate_in"), due_out=Sum("rate_out"),
@@ -111,7 +127,16 @@ def records(request):
         "smpp_users": SmppUser.objects.all() if not is_client else [],
         "endpoints": HttpEndpoint.objects.all() if not is_client else [],
         "statuses": Message.STATUSES,
+        "codes": codes_seen(_filtered_without(request, "code"), "client_code"),
     })
+
+
+def _filtered_without(request, key):
+    """The same rows with one filter left out, so its dropdown still offers the other choices."""
+    g = request.GET.copy()
+    g.pop(key, None)
+    r = type("R", (), {"GET": g, "user": request.user})()
+    return _filtered(r)[0]
 
 
 @portal_view("sms")
@@ -125,7 +150,9 @@ def ticker(request):
             qs = qs.filter(pk__gt=int(request.GET["after"]))
         rows = [{"id": m.pk, "at": timezone.localtime(m.received_at).strftime("%H:%M:%S"),
                  "client": str(m.client or "—"), "source": m.source, "destination": m.destination,
-                 "body": m.body[:160], "status": m.get_status_display()} for m in qs[:50]]
+                 "body": m.body[:160], "status": m.get_status_display(),
+                 "code": explain(m.client_code).label if m.client_code else "",
+                 "code_tip": explain(m.client_code).tip if m.client_code else ""} for m in qs[:50]]
         return JsonResponse({"rows": rows})
     return render(request, "sms/ticker.html", {"nav": "ticker"})
 
@@ -145,8 +172,10 @@ def stats(request):
             .annotate(margin=F("due_in") - F("due_out")).order_by(*group_fields))
     for r in rows:
         r["pct"] = (r["margin"] / r["due_in"] * 100) if r["due_in"] else 0
+    from core.codes import breakdown
+    codes = breakdown(qs.values_list("client_code").annotate(n=Count("pk")).values_list("client_code", "n"))
     return render(request, "sms/stats.html", {
-        "rows": rows, "by": by, "f": request.GET, "nav": "stats", "group_fields": group_fields,
+        "rows": rows, "by": by, "f": request.GET, "nav": "stats", "group_fields": group_fields, "codes": codes,
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}"})
 
 

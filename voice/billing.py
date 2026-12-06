@@ -106,6 +106,15 @@ def from_freeswitch_json(cdr: dict):
             return None
 
     mos = v.get("rtp_audio_in_mos")
+    # The final SIP answer: sip_term_status is set when the far side ended it with a SIP response;
+    # otherwise read it from "sip:503" in the protocol-specific causes (this leg, then the bridged one).
+    sip = i(v.get("sip_term_status"))
+    if sip is None:
+        from core.codes import sip_from_cause
+        sip = (sip_from_cause(v.get("proto_specific_hangup_cause"))
+               or sip_from_cause(v.get("last_bridge_proto_specific_hangup_cause")))
+    if sip is None and i(v.get("billsec")):
+        sip = 200
     return dict(
         uuid=v.get("uuid") or cdr.get("core-uuid", ""),
         number_called=v.get("destination_number") or profile.get("destination_number", ""),
@@ -123,5 +132,6 @@ def from_freeswitch_json(cdr: dict):
         hangup_cause_q850=i(v.get("hangup_cause_q850")),
         proto_specific_cause=v.get("proto_specific_hangup_cause", ""),
         sip_hangup_disposition=v.get("sip_hangup_disposition", ""),
+        sip_code=sip if sip is not None and 100 <= sip <= 699 else None,
         mos_in=Decimal(mos) if mos else None,
     )

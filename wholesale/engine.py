@@ -17,6 +17,7 @@ from core.environment import blocked_reason, outbound_allowed
 from core.models import Country
 from core.tenancy import use_tenant
 from inventory.services import normalise
+from core.codes import from_exception, smpp_key
 from sms.models import BlockRule
 from . import pdu
 from .models import BuyRate, Customer, Network, NetworkPrefix, OutboundMessage as M, RouteEntry, SellRate, Vendor, \
@@ -230,6 +231,7 @@ def _accept(account, fields, smpp_user=None, api_key=None):
 
     def refuse(code, reason, rule=None):
         msg.status, msg.reason, msg.block_rule = M.REFUSED, reason[:200], rule
+        msg.answer_code = smpp_key(code)
         msg.save()
         return Result(code, msg, reason)
 
@@ -299,6 +301,7 @@ def _accept(account, fields, smpp_user=None, api_key=None):
                                                      warning_level=str(c.low_balance_alert)))
         msg.charged = price
         msg.status = M.QUEUED
+        msg.answer_code = smpp_key(ROK)
         msg.next_attempt_at = now
         msg.save()
     return Result(ROK, msg)
@@ -350,21 +353,24 @@ def vendor_accepted(msg_id, vendor_id, bind_id, vendor_message_id, buy_rate):
     raw = (vendor_message_id or "").strip().lower()
     M.objects.filter(pk=msg_id).update(
         status=M.SUBMITTED, vendor_id=vendor_id, vendor_bind_id=bind_id, vendor_message_id=raw[:65],
+        vendor_code=smpp_key(ROK),
         vendor_message_id_alt=pdu.id_alternative(raw)[:65], buy_rate=buy_rate, submitted_at=timezone.now(),
         next_attempt_at=None)
 
 
-def vendor_failed(msg_id, vendor_id, bind_id, error, retry_same=False):
-    """The vendor refused it (or never answered). Try the next vendor, or reject it honestly."""
+def vendor_failed(msg_id, vendor_id, bind_id, error, retry_same=False, code=""):
+    """The vendor refused it (or never answered). Try the next vendor, or reject it honestly.
+    `code` is the vendor's answer as a status code key (smpp:0x.. or net:..), kept per attempt."""
     with transaction.atomic():
         msg = M.objects.select_for_update().get(pk=msg_id)
-        msg.tried = msg.tried + [{"vendor": vendor_id, "bind": bind_id, "error": error[:120],
+        msg.tried = msg.tried + [{"vendor": vendor_id, "bind": bind_id, "error": error[:120], "code": code,
                                   "at": timezone.now().isoformat(timespec="seconds"), "retry": retry_same}]
+        msg.vendor_code = code or msg.vendor_code
         failures = [t for t in msg.tried if not t.get("retry")]
         if len(failures) >= settings.WHOLESALE_MAX_VENDOR_ATTEMPTS:
             return reject(msg, f"Rejected by {len(failures)} vendors, last: {error}")
         msg.next_attempt_at = timezone.now() + timedelta(seconds=1 if retry_same else 0)
-        msg.save(update_fields=["tried", "next_attempt_at"])
+        msg.save(update_fields=["tried", "next_attempt_at", "vendor_code"])
 
 
 def reject(msg: M, reason, stat="REJECTD"):
@@ -497,8 +503,9 @@ def due_dlrs(account_id, limit=50):
     return out
 
 
-def dlr_result(msg_pk, ok, error=""):
-    M.objects.filter(pk=msg_pk).update(dlr_state=M.DLR_SENT if ok else M.DLR_FAILED, dlr_error=error[:200])
+def dlr_result(msg_pk, ok, error="", code=""):
+    M.objects.filter(pk=msg_pk).update(dlr_state=M.DLR_SENT if ok else M.DLR_FAILED, dlr_error=error[:200],
+                                       dlr_code=code)
 
 
 def push_http_dlrs(limit=200):
@@ -513,7 +520,8 @@ def push_http_dlrs(limit=200):
         if m.dlr_state == M.DLR_FAILED and (m.dlr_last_attempt or now) + timedelta(
                 seconds=30 * 2 ** m.dlr_attempts) > now:
             continue
-        data = {"id": m.message_id, "status": m.stat, "err": m.err, "to": m.destination, "from": m.source,
+        data = {"id": m.message_id, "status": m.stat, "err": m.err, "network_error": m.network_error,
+                "to": m.destination, "from": m.source,
                 "done_at": m.done_at.isoformat() if m.done_at else "", "test": "1" if m.test else "0"}
         m.dlr_attempts += 1
         m.dlr_last_attempt = now
@@ -522,9 +530,11 @@ def push_http_dlrs(limit=200):
                 raise requests.RequestException(blocked_reason(m.api_key.dlr_url))
             r = requests.post(m.api_key.dlr_url, data=data, timeout=settings.FORWARD_TIMEOUT)
             ok, err = 200 <= r.status_code < 300, f"HTTP {r.status_code}"
+            m.dlr_code = f"http:{r.status_code}"
         except requests.RequestException as e:
             ok, err = False, f"{type(e).__name__}: {e}"
+            m.dlr_code = "net:blocked" if not outbound_allowed(m.api_key.dlr_url) else from_exception(e)
         m.dlr_state, m.dlr_error = (M.DLR_SENT, "") if ok else (M.DLR_FAILED, err[:200])
-        m.save(update_fields=["dlr_state", "dlr_error", "dlr_attempts", "dlr_last_attempt"])
+        m.save(update_fields=["dlr_state", "dlr_error", "dlr_attempts", "dlr_last_attempt", "dlr_code"])
         done += 1
     return done

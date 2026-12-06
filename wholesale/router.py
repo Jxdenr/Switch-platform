@@ -11,11 +11,13 @@ Run exactly one copy: `manage.py wholesale_router`. It
 """
 import asyncio
 import logging
+import re
 import struct
 
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
+from core.codes import explain, smpp_key
 from core.environment import blocked_reason, outbound_allowed
 from sms.smpp_server import cstr, pdu
 from . import engine, pdu as wpdu
@@ -200,7 +202,10 @@ class Link:
 def set_status(bind_id, bound, error):
     from monitor.events import changed
     reason = "Bound." if bound else (_explain(error) or "Connection dropped.")
-    b = changed("vendor_bind", VendorBind, bind_id, bound, reason, **({"last_error": error} if error or bound else {}))
+    m = re.search(r"bind refused 0x([0-9A-Fa-f]+)", error or "")
+    code = f"smpp:0x{int(m.group(1), 16):02X}" if m else ""
+    b = changed("vendor_bind", VendorBind, bind_id, bound, reason, code=code,
+                **({"last_error": error} if error or bound else {}))
     if b:
         from crm.notify import bind_changed
         bind_changed(b.account, b, bound, error)
@@ -210,6 +215,11 @@ def _explain(error):
     """The router's raw error, with a plain-English start."""
     e = error or ""
     if "bind refused" in e:
+        m = re.search(r"0x([0-9A-Fa-f]+)", e)
+        if m:
+            from core.codes import explain
+            c = explain(f"smpp:0x{int(m.group(1), 16):02X}")
+            return f"The vendor refused our login: {c.label}. {c.meaning}"
         return f"The vendor refused our login ({e}). Check the System ID, password and that our IP is whitelisted."
     if "TimeoutError" in e:
         return f"No answer from the vendor in time ({e}). Their SMSC or the network may be down."
@@ -269,8 +279,8 @@ def accepted(msg_pk, vendor_id, bind_id, vendor_msg_id, buy):
 
 
 @sync_to_async
-def failed(msg_pk, vendor_id, bind_id, error, retry_same=False):
-    engine.vendor_failed(msg_pk, vendor_id, bind_id, error, retry_same)
+def failed(msg_pk, vendor_id, bind_id, error, retry_same=False, code=""):
+    engine.vendor_failed(msg_pk, vendor_id, bind_id, error, retry_same, code)
 
 
 @sync_to_async
@@ -374,11 +384,13 @@ class Router:
                 vendor_id, _ = cstr(resp, 0) if resp else ("", 0)
                 await accepted(msg.pk, b.account_id, b.pk, vendor_id, cand.buy_rate)
             else:
-                await failed(msg.pk, b.account_id, b.pk, f"Vendor refused 0x{status:02X}", status in RETRY_SAME)
+                await failed(msg.pk, b.account_id, b.pk, f"Vendor refused {explain(smpp_key(status)).label}",
+                             status in RETRY_SAME, smpp_key(status))
         except (asyncio.TimeoutError, ConnectionError) as e:
             # No answer: the vendor may or may not have it. Failing over risks a duplicate, but
             # holding it risks losing it; for OTP traffic a duplicate is the lesser harm.
-            await failed(msg.pk, b.account_id, b.pk, f"No answer from vendor ({type(e).__name__})")
+            await failed(msg.pk, b.account_id, b.pk, f"No answer from vendor ({type(e).__name__})", code=(
+                "net:noresp" if isinstance(e, asyncio.TimeoutError) else "net:disconnect"))
         except Exception as e:
             logger.exception("Sending %s to %s failed", msg.message_id, b)
             await failed(msg.pk, b.account_id, b.pk, str(e)[:100])

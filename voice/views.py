@@ -19,7 +19,7 @@ from .models import Call
 
 CDR_COLUMNS = ["start_stamp", "end_stamp", "duration", "billsec", "billable_seconds", "pdd_ms", "number_called",
                "caller_id", "cnam", "billing_group", "supplier", "client", "service", "hangup_cause",
-               "hangup_cause_q850", "proto_specific_cause", "sip_hangup_disposition", "mos_in", "from_ip",
+               "hangup_cause_q850", "proto_specific_cause", "sip_hangup_disposition", "sip_code", "mos_in", "from_ip",
                "remote_media_ip", "rate_in", "rate_out", "due_in", "due_out"]
 TARGET_MIN_CALLS = 20
 
@@ -43,7 +43,38 @@ def _filtered(request):
         qs = qs.filter(billsec__gt=0)
     elif f.get("connected") == "0":
         qs = qs.filter(billsec=0)
+    cause = f.get("cause", "")
+    if cause.startswith("q850:") and cause[5:].isdigit():
+        n = int(cause[5:])
+        q = Q(hangup_cause_q850=n)
+        if n == 16:  # answered calls the switch sent without a cause are normal clearing too
+            q |= Q(hangup_cause="", hangup_cause_q850__isnull=True, billsec__gt=0)
+        qs = qs.filter(q)
+    elif cause.startswith("fs:"):
+        qs = qs.filter(hangup_cause=cause[3:])
+    sip = (f.get("sip") or "").removeprefix("sip:")
+    if sip.isdigit():
+        qs = qs.filter(sip_code=int(sip))
     return qs, start, end
+
+
+def cause_breakdown(qs):
+    """Hang-up causes and SIP answers in these calls: two lists of (Code, count, %)."""
+    from core.codes import breakdown, hangup_key
+    causes = breakdown(
+        (hangup_key(r["hangup_cause"] or ("NORMAL_CLEARING" if r["answered"] else ""), r["hangup_cause_q850"]), r["n"])
+        for r in qs.values("hangup_cause", "hangup_cause_q850").annotate(
+            n=Count("pk"), answered=Count("pk", filter=Q(billsec__gt=0))))
+    sips = breakdown((f"sip:{s}", n) for s, n in qs.exclude(sip_code__isnull=True).values_list("sip_code")
+                     .annotate(n=Count("pk")).values_list("sip_code", "n"))
+    return causes, sips
+
+
+def _without(request, *keys):
+    g = request.GET.copy()
+    for k in keys:
+        g.pop(k, None)
+    return type("R", (), {"GET": g, "user": request.user})()
 
 
 @portal_view("voice")
@@ -65,7 +96,9 @@ def cdrs(request):
     totals = qs.aggregate(calls=Count("pk"), connected=Count("pk", filter=Q(billsec__gt=0)),
                           secs=Sum("billable_seconds"), due_in=Sum("due_in"), due_out=Sum("due_out"))
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
+    causes, sips = cause_breakdown(_filtered(_without(request, "cause", "sip"))[0])
     return render(request, "voice/cdrs.html", {
+        "causes": causes, "sips": sips,
         "page": page, "f": request.GET, "totals": totals, "nav": "cdrs", "is_client": is_client,
         "minutes": (totals["secs"] or 0) / 60,
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
@@ -97,8 +130,9 @@ def stats(request):
         r["asr_low"] = enough and r.get("billing_group__asr") is not None and r["asr"] < r["billing_group__asr"]
         r["acd_low"] = (enough and r.get("billing_group__acd") is not None and r["connected"]
                         and (r["acd"] or 0) < r["billing_group__acd"])
+    causes, sips = cause_breakdown(qs)
     return render(request, "voice/stats.html", {
-        "rows": rows, "by": by, "nav": "voicestats",
+        "rows": rows, "by": by, "nav": "voicestats", "causes": causes, "sips": sips, "f": request.GET,
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}"})
 
 

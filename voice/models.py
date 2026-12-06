@@ -26,6 +26,8 @@ class Call(TenantOwned):
     hangup_cause_q850 = models.PositiveSmallIntegerField(null=True, blank=True)
     proto_specific_cause = models.CharField(max_length=40, blank=True)
     sip_hangup_disposition = models.CharField(max_length=40, blank=True)
+    sip_code = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True,
+                                                help_text="Final SIP response on the call, e.g. 486 or 503")
     mos_in = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
     # routing
     number = models.ForeignKey("inventory.Number", null=True, blank=True, on_delete=models.SET_NULL)

@@ -66,7 +66,8 @@ NAV = [
     ("Voice", [("cdrs", "Call records", "/voice/cdrs/", "phone", ("voice", "client")),
                ("voicestats", "Voice stats", "/voice/stats/", "stat", ("voice", "money"))]),
     ("Help", [("assistant", "Ask for help", "/help/", "chat", "all"),
-              ("assistant_inbox", "Support inbox", "/help/inbox/", "bell", "team")]),
+              ("assistant_inbox", "Support inbox", "/help/inbox/", "bell", "team"),
+              ("codes", "Status codes", "/codes/", "doc", "all")]),
     ("Portal", [("team", "Logins", "/team/", "acc", "owner"),
                 ("portal_settings", "Settings", "/settings/", "set", "owner"),
                 ("alerts", "Alerts", "/settings/alerts/", "bell", "owner")]),
@@ -113,7 +114,7 @@ def nav(request):
     ai_on = bool(tenant and tenant.assistant_enabled)
     for title, items in (PLATFORM_NAV if user.is_superuser else NAV):
         if title == "Help" and not user.is_superuser and not ai_on:
-            continue
+            items = [i for i in items if i[0] == "codes"]  # the code list doesn't need AI help
         visible = [{"key": k, "label": lbl, "url": url,
                     "icon": mark_safe(f'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" '
                                       f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONS[ic]}</svg>')}

@@ -354,6 +354,10 @@ class OutboundMessage(TenantOwned):
 
     status = models.CharField(max_length=11, choices=STATUSES, default=QUEUED, db_index=True)
     reason = models.CharField(max_length=200, blank=True, help_text="Why we refused or rejected it")
+    answer_code = models.CharField(max_length=24, blank=True, db_index=True,
+                                   help_text="What we answered the customer (submit_sm_resp status), e.g. smpp:0x0B")
+    vendor_code = models.CharField(max_length=24, blank=True, db_index=True,
+                                   help_text="The last vendor's answer to our submit_sm, e.g. smpp:0x58 or net:noresp")
     block_rule = models.ForeignKey("sms.BlockRule", null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="wholesale_hits")
     vendor = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -384,6 +388,8 @@ class OutboundMessage(TenantOwned):
     dlr_attempts = models.PositiveSmallIntegerField(default=0)
     dlr_last_attempt = models.DateTimeField(null=True, blank=True)
     dlr_error = models.CharField(max_length=200, blank=True)
+    dlr_code = models.CharField(max_length=24, blank=True,
+                                help_text="The customer's answer when we passed the receipt on, e.g. http:200")
 
     class Meta:
         ordering = ["-created_at"]

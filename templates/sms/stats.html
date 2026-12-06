@@ -21,4 +21,5 @@
 <td>{{ r.currency }}</td><td class="num mono">{{ r.count|intcomma }}</td><td class="num mono">{{ r.due_in|money }}</td><td class="num mono">{{ r.due_out|money }}</td><td class="num mono">{{ r.margin|money }}</td><td class="num mono">{{ r.pct|floatformat:1 }}</td></tr>
 {% empty %}{% empty_row 10 "stats" %}{% endfor %}
 </tbody></table></div>
+<div style="margin-top:16px">{% include "partials/code_breakdown.html" with rows=codes title="Client answer codes" intro="What clients' systems answered when we passed their SMS on: the HTTP status from their web endpoint, or the SMPP status in their deliver_sm_resp." noun="messages" count_label="Messages" link="/sms/records/" param="code" empty="No delivery attempts in this period." %}</div>
 {% endblock %}
