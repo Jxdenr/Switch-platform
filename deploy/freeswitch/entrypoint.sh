@@ -76,6 +76,11 @@ mkdir -p /var/log/freeswitch/json_cdr && chown -R freeswitch:freeswitch /var/log
 ) &
 
 echo "Voice switch: SIP on $SIP_IP:$SIP_PORT (tells others $PUBLIC_IP), audio ports $RTP_START-$RTP_END, asks $SWITCH_WEB"
-# -c: run in the foreground with the log on the console, which is what `docker compose logs` shows.
-exec freeswitch -nonat -c -u freeswitch -g freeswitch \
+# Print the switch's log, so `docker compose logs freeswitch` shows it (FreeSWITCH writes it as its
+# own user, which can't write to Docker's output directly).
+touch /var/log/freeswitch/freeswitch.log && chown freeswitch:freeswitch /var/log/freeswitch/freeswitch.log
+tail -n 0 -F /var/log/freeswitch/freeswitch.log 2>/dev/null &
+
+# -nf: stay in the foreground. -nc: no interactive console (use fs_cli instead).
+exec freeswitch -nonat -nf -nc -u freeswitch -g freeswitch \
   -conf $CONF -log /var/log/freeswitch -db /var/lib/freeswitch/db -run /run/freeswitch

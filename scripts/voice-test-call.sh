@@ -19,7 +19,13 @@ for i in $(seq 1 60); do
      && fs "sofia status profile testclient" 2>/dev/null | grep -q RUNNING; then echo " ready"; ok=1; break; fi
   echo -n "."; sleep 2
 done
-[[ -n "${ok:-}" ]] || { echo; echo "The voice switch isn't up (or its pretend client is off). Check: docker compose logs --tail 80 freeswitch"; exit 1; }
+if [[ -z "${ok:-}" ]]; then
+  echo; echo "The voice switch isn't up (or its pretend client is off). What it says:"
+  docker compose ps freeswitch || true
+  docker compose exec -T freeswitch fs_cli -x "sofia status" || true
+  docker compose exec -T freeswitch sh -c 'grep -E "\[(ERR|CRIT|WARNING)\]" /var/log/freeswitch/freeswitch.log | tail -40' || true
+  exit 1
+fi
 
 sip_ip=$(fs "global_getvar sip_ip"); sip_port=$(fs "global_getvar sip_port"); client_port=$(fs "global_getvar test_client_port")
 docker compose exec -T web python manage.py voice_test_setup --client-port "$client_port"

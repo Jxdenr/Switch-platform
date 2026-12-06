@@ -131,9 +131,6 @@ services:
       VOICE_CALLS_PER_SECOND: ${VOICE_CALLS_PER_SECOND:-}
       VOICE_TEST_CLIENT: ${VOICE_TEST_CLIENT:-}
       VOICE_TEST_CLIENT_PORT: ${VOICE_TEST_CLIENT_PORT:-}
-    # -c keeps FreeSWITCH in the foreground with its log on the console; it wants a terminal.
-    tty: true
-    stdin_open: true
     volumes:
       # Call records the web app couldn't take at the time, kept for re-sending (never lost).
       - voicecdrs:/var/log/freeswitch
