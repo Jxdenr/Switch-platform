@@ -21,7 +21,8 @@ from tests.base import make_login, make_portal
 
 # The only URLs that answer without a login. Each checks its own token or API key.
 PUBLIC = {"health", "health_status", "login", "login_code", "password_reset", "set_password",
-          "ingest_jasmin", "api_inbound", "ingest_freeswitch", "wholesale_send", "voice_route", "voice_hangup"}
+          "ingest_jasmin", "api_inbound", "ingest_freeswitch", "wholesale_send", "voice_route", "voice_hangup",
+          "voice_dialplan"}
 
 
 def all_patterns(resolver=None, prefix=""):
@@ -93,6 +94,8 @@ class LoginRequiredEverywhere(Base):
         self.assertEqual(self.client.post("/api/wholesale/send/", {"key": "nope"}).status_code, 403)
         self.assertEqual(self.client.get("/api/voice/route/?token=wrong&uuid=1&to=1").status_code, 403)
         self.assertEqual(self.client.post("/api/voice/hangup/?token=wrong&uuid=1").status_code, 403)
+        self.assertEqual(self.client.post("/api/voice/dialplan/?token=wrong", {"Hunt-Context": "public"}).status_code,
+                         403)
 
 
 class Isolation(Base):

@@ -8,10 +8,13 @@ where to send it. This is where the billing group's and the account's voice sett
   group's numbers counts as that number, e.g. 442079460000 also takes 4420794600001.
 * Restrict overlapping calls / Max concurrent calls (billing group): refuse a call that would
   break them. Off unless set.
-* Termination IPs (client): where we send the call, tried in their order (1 first).
+* Termination IPs (client): where we send the call, tried in their order (1 first). An address may
+  carry a port (203.0.113.20:5080); anything that isn't a plain address or host name is skipped.
+  Test and local copies only send calls to this machine and private addresses (core/environment.py).
 
 Every one of these is optional: with nothing set, any call to a live, allocated number is taken.
 """
+import re
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -19,6 +22,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from core.environment import outbound_allowed
 from core.iplock import ip_allowed
 from core.tenancy import use_tenant
 from crm.models import OriginationIp, TerminationIp
@@ -46,6 +50,21 @@ class Decision:
         if self.allow:
             d.update(number=self.number, client=self.client, targets=self.targets, bridge=self.bridge)
         return d
+
+
+# A termination address: an IP or host name with an optional :port, or [IPv6]:port. Nothing else may
+# reach the switch's bridge string, where `|`, `,` or `{` would change what it does.
+TARGET_RE = re.compile(r"^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$")
+
+
+def usable_targets(addresses):
+    """Termination addresses safe to dial, in order. On a test copy, only ones it may reach."""
+    out = []
+    for a in addresses:
+        a = (a or "").strip()
+        if TARGET_RE.match(a) and outbound_allowed(a):
+            out.append(a)
+    return out
 
 
 def find_number(dialled):
@@ -99,10 +118,14 @@ def authorise(*, uuid, to, caller="", from_ip=""):
                                                                     ends_at__isnull=True).first())
         if not alloc:
             return _reject("Number isn't allocated to a client for calls", 404)
-        targets = list(TerminationIp.objects.filter(account_id=alloc.client_id).order_by("priority", "pk")
-                       .values_list("ip", flat=True))
-        if not targets:
+        configured = list(TerminationIp.objects.filter(account_id=alloc.client_id).order_by("priority", "pk")
+                          .values_list("ip", flat=True))
+        if not configured:
             return _reject(f"{alloc.client} has no termination IP to send calls to", 480)
+        targets = usable_targets(configured)
+        if not targets:
+            return _reject(f"None of {alloc.client}'s termination IPs can be used here "
+                           "(not a valid address, or a TEST copy can't reach it)", 480)
         with transaction.atomic():
             # Lock the group so two calls at once can't both squeeze under the limit.
             g = BillingGroup.objects.select_for_update().get(pk=g.pk)

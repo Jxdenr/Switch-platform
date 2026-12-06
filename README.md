@@ -94,8 +94,11 @@ number), countries, currencies, payment terms and networks.
 
 ## Voice call setup
 
-There's no voice switch in `docker-compose.yml` yet. When FreeSWITCH is added, have its dialplan ask
-us about each new call before bridging it, and tell us when it hangs up:
+The voice switch is FreeSWITCH (`freeswitch` in `docker-compose.yml`, built from `deploy/freeswitch/`).
+For every new call it asks `POST /api/voice/dialplan/` (mod_xml_curl) and gets back either a bridge to
+the client's termination IPs or a refusal with a SIP code; when the call ends it posts the CDR to
+`/ingest/freeswitch/`. The rules live in `voice/routing.py`. The same decision is available as JSON
+for other switches:
 
 ```
 GET /api/voice/route/?token=INGEST_TOKEN&uuid=${uuid}&to=${destination_number}&from=${caller_id_number}&ip=${sip_network_ip}
@@ -104,7 +107,7 @@ GET /api/voice/route/?token=INGEST_TOKEN&uuid=${uuid}&to=${destination_number}&f
 POST /api/voice/hangup/?token=INGEST_TOKEN&uuid=${uuid}     (optional: the CDR arriving does the same)
 ```
 
-Bridge to `bridge` when allowed; otherwise answer with `sip_code`. Rules live in `voice/routing.py`.
+Ports, test copy, testing and what a real carrier needs: [docs/voice-switch.md](docs/voice-switch.md).
 
 ## Status
 
@@ -114,7 +117,8 @@ Bridge to `bridge` when allowed; otherwise answer with `sip_code`. Rules live in
 | Bind-down alerts (email + webhook, debounce, flapping guard), connection history with reasons, platform process monitoring, `/health/status/` | Done, tested; **needs an SMTP account in .env for emails** |
 | SMPP users, SMSCs, HTTP endpoints, prefixes, notifications | Done. Notification URLs get JSON events (bind up/down, limit reached, low balance); supplier prefixes check numbers as they're added |
 | Optional limits (all off unless set): wholesale Prepaid / credit limit, daily and monthly message and spend caps, blocked destination countries; IP locks with ranges on binds, API keys and web logins | Done, tested |
-| Voice call setup (`/api/voice/route/`): origination IP lock, A/B-number match, partial match, overlapping and max concurrent calls, termination IPs in order; ACD/ASR targets flagged in Voice stats | Done, tested; **no voice switch is running yet, so nothing calls it until FreeSWITCH is set up** |
+| Voice call setup (`/api/voice/route/`): origination IP lock, A/B-number match, partial match, overlapping and max concurrent calls, termination IPs in order; ACD/ASR targets flagged in Voice stats | Done, tested |
+| Voice switch (FreeSWITCH): takes calls on SIP 5060, routes them by number, bridges to clients, posts CDRs; real SIP test call on every PR ([docs/voice-switch.md](docs/voice-switch.md)) | Done, tested with pretend carrier and client; **not yet tried with a real carrier** |
 | Billing groups with 3 payment-term rate slots | Done |
 | Add numbers by range, pasted list or CSV | Done |
 | Allocate / unallocate / move / block / delete, incl. "all matching" | Done, with confirm step |

@@ -108,7 +108,8 @@ def from_freeswitch_json(cdr: dict):
     mos = v.get("rtp_audio_in_mos")
     # The final SIP answer: sip_term_status is set when the far side ended it with a SIP response;
     # otherwise read it from "sip:503" in the protocol-specific causes (this leg, then the bridged one).
-    sip = i(v.get("sip_term_status"))
+    # switch_sip_code: the code our own call setup refused the call with (voice/dialplan.py).
+    sip = i(v.get("switch_sip_code")) or i(v.get("sip_term_status"))
     if sip is None:
         from core.codes import sip_from_cause
         sip = (sip_from_cause(v.get("proto_specific_hangup_cause"))

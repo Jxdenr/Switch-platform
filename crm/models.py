@@ -271,12 +271,24 @@ class OriginationIp(TenantOwned):
         return f"{self.title} {self.ip}"
 
 
+def validate_sip_target(value):
+    """An IP or host name, with an optional :port. The voice switch dials exactly this."""
+    from django.core.exceptions import ValidationError
+
+    from voice.routing import TARGET_RE
+    v = (value or "").strip()
+    port = v.rsplit(":", 1)[1] if ":" in v and not v.endswith("]") else ""
+    if not TARGET_RE.match(v) or (port and not 0 < int(port) < 65536):
+        raise ValidationError("Enter an IP address or host name, with :port only if it isn't 5060, "
+                              "e.g. 203.0.113.20 or 203.0.113.20:5080. No sip: or spaces.")
+
+
 class TerminationIp(TenantOwned):
     """Voice: IPs we send calls to, in fail-over order."""
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="termination_ips")
     title = models.CharField(max_length=80)
-    ip = models.CharField(max_length=120)
+    ip = models.CharField(max_length=120, validators=[validate_sip_target])
     priority = models.PositiveSmallIntegerField(default=1)
 
     class Meta:

@@ -70,7 +70,7 @@ SECTIONS = [
             s("Every line should say \"Up\" or \"running\" in the STATUS column. \"Restarting\" or "
               "\"Exited\" means that part keeps crashing: read its log (next step)."),
             s("Read the last 100 lines a part wrote. Swap smpp for the name in the SERVICE column "
-              "(web, worker, smpp, router, statements, bindstatus, jasmin, db).",
+              "(web, worker, smpp, router, statements, bindstatus, jasmin, freeswitch, db).",
               "docker compose logs --tail=100 smpp"),
             s("To watch a log live while you test something, use -f. Press Ctrl and C together to stop.",
               "docker compose logs -f --tail=20 smpp"),
@@ -78,7 +78,8 @@ SECTIONS = [
         "note": "What each part does: web = the portal. worker = passes inbound SMS to clients' websites. "
                 "smpp = port 2775, where suppliers and clients bind to us. router = our binds out to "
                 "outbound vendors. bindstatus = updates carrier bind status every minute. statements = "
-                "monthly invoice emails. jasmin = holds our binds out to carriers' SMSCs. db = the "
+                "monthly invoice emails. jasmin = holds our binds out to carriers' SMSCs. freeswitch = the "
+                "voice switch (calls on SIP port 5060). db = the "
                 "database. redis and rabbitmq = Jasmin's helpers.",
     },
     {
@@ -281,6 +282,33 @@ SECTIONS = [
             s("Start everything again.", "docker compose up -d"),
             s("Sign in and check the data looks right, and the master admin Overview is green."),
         ],
+    },
+    {
+        "id": "calls",
+        "title": "Calls aren't getting through",
+        "when": "A carrier says calls to our numbers fail, a client says calls stopped, or Call records is empty.",
+        "steps": [
+            s("Open Call records in the portal and filter on the number. Each call shows the SIP code we "
+              "answered with and the hang-up cause, with its meaning on hover."),
+            s("No record at all: the call never reached us. Ask the carrier to check they send to our IP "
+              "15.235.120.18 on port 5060, and check the voice switch is running (next step)."),
+            s("Check the voice switch is up. Its line should say Up (healthy).", "docker compose ps freeswitch"),
+            s("See whether it's listening. The line for \"external\" should say RUNNING.",
+              "docker compose exec freeswitch fs_cli -x \"sofia status\""),
+            s("How many calls are up right now.", "docker compose exec freeswitch fs_cli -x \"show calls count\""),
+            s("Read what it did with the latest calls (refused ones say why).",
+              "docker compose logs --tail=100 freeswitch"),
+            s("403: the call came from an IP that isn't on the supplier's Origination IPs, or the number "
+              "or range is blocked. 404: not one of our numbers, or not allocated to a client for calls. "
+              "480: the client has no termination IP. 486 or 503: a busy or full-range limit you set on "
+              "the billing group. Fix the setting in the portal; the next call uses it straight away."),
+            s("Calls connect but there's no sound, or sound one way: the audio ports (16384 to 32767, UDP) "
+              "are blocked. Check the server firewall allows them from the carrier's and client's IPs."),
+            s("If the switch is stuck, restart it. Calls in progress are cut off; new calls work again "
+              "within a few seconds.", "docker compose restart freeswitch"),
+        ],
+        "note": "Call records the portal couldn't take at the time are kept by the switch and sent again "
+                "(they're in its voicecdrs volume), so a portal restart doesn't lose billing.",
     },
     {
         "id": "email",

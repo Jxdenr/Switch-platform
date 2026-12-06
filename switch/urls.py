@@ -103,4 +103,5 @@ urlpatterns = [
     path("ingest/freeswitch/", voice.ingest_freeswitch, name="ingest_freeswitch"),
     path("api/voice/route/", voice.route_call, name="voice_route"),
     path("api/voice/hangup/", voice.call_ended, name="voice_hangup"),
+    path("api/voice/dialplan/", voice.freeswitch_dialplan, name="voice_dialplan"),
 ] + ([path("admin/", admin.site.urls)] if settings.DJANGO_ADMIN_ENABLED else [])

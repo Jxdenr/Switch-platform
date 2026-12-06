@@ -61,3 +61,29 @@ jobs:
           -e SECRET_KEY=ci-only-0123456789abcdefghijklmnopqrstuvwxyz
           -e INGEST_TOKEN=ci-only-token-0123456789abcdef
           switch-ci python manage.py check --deploy --fail-level ERROR
+
+  voice:
+    name: Voice switch makes a real test call
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test-copy settings
+        run: >-
+          sed -e 's/^SECRET_KEY=.*/SECRET_KEY=ci-only-0123456789abcdefghijklmnopqrstuvwxyz/'
+          -e 's/^INGEST_TOKEN=.*/INGEST_TOKEN=ci-only-token-0123456789abcdef/'
+          -e 's/CHANGE-test-db-password/ci-db-password/g'
+          deploy/staging.env.example > .env
+      - name: Start the database, the app and the voice switch, as on the test server
+        run: docker compose up -d --build db web freeswitch
+      - name: Wait for the app
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:8001/health/ && exit 0; sleep 3
+          done
+          docker compose logs --no-color --tail 100 web; exit 1
+      - name: Real SIP calls through the switch (answered and billed; unknown number refused with 404)
+        run: ./scripts/voice-test-call.sh
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200 web freeswitch

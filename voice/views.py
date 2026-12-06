@@ -185,6 +185,19 @@ def route_call(request):
 @machine_endpoint
 @csrf_exempt
 @require_POST
+def freeswitch_dialplan(request):
+    """FreeSWITCH (mod_xml_curl) asks here at the start of every call. Same rules as route_call,
+    answered as a FreeSWITCH dialplan: bridge to the client, or refuse with a SIP code. See
+    voice/dialplan.py and deploy/freeswitch/."""
+    from .dialplan import answer
+    if not _token_ok(request):
+        return HttpResponseForbidden("bad token")
+    return HttpResponse(answer(request.POST), content_type="text/xml")
+
+
+@machine_endpoint
+@csrf_exempt
+@require_POST
 def call_ended(request):
     """The voice switch tells us a call hung up (?token=...&uuid=...), so it stops counting
     towards max concurrent calls. The CDR arriving does the same."""
