@@ -278,8 +278,9 @@ PANEL_TEXT.update({
     "origination-ip": {
         "labels": {"title": "Name", "ip": "IP address", "ip_type": "Match calls by"},
         "help": {"title": "Your own label, e.g. \"Acme SBC 1\".",
-                 "ip": "An address their calls come to us from, e.g. 203.0.113.10. Once a supplier has any, "
-                       "calls from other addresses are refused. None = calls from any address.",
+                 "ip": "An address their calls come to us from, e.g. 203.0.113.10. They send calls to our "
+                       "server's IP on SIP port 5060. Once a supplier has any, calls from other addresses "
+                       "are refused (SIP 403). None = calls from any address.",
                  "ip_type": "How we find which of our numbers a call from this address is for: by the number "
                             "dialled (usual), or by the caller's number for routes where our numbers show as "
                             "the caller."},
@@ -288,7 +289,8 @@ PANEL_TEXT.update({
     "termination-ip": {
         "labels": {"title": "Name", "ip": "IP address or host", "priority": "Order"},
         "help": {"title": "Your own label, e.g. \"Acme SBC 1\".",
-                 "ip": "Where we send their calls, e.g. 203.0.113.20 or sip.example.com.",
+                 "ip": "Where we send their calls, e.g. 203.0.113.20 or sip.example.com. Add :port if it isn't "
+                       "5060, e.g. 203.0.113.20:5080. They must accept calls from our server's IP.",
                  "priority": "1 is tried first, then 2 if it fails, and so on."},
     },
     "contact": {

@@ -107,6 +107,38 @@ services:
     depends_on: [db]
     restart: unless-stopped
 
+  freeswitch:
+    # The voice switch. Suppliers send calls to this server's IP on SIP port 5060; for each call it
+    # asks the web app where it goes, passes it to the client, and posts the call record back.
+    # Host network: SIP and the audio (RTP) ports are used straight on the server's IP, without
+    # Docker copying thousands of ports. Firewall them to carriers' IPs. See docs/voice-switch.md.
+    build: deploy/freeswitch
+    network_mode: host
+    environment:
+      # Blank values use the defaults in deploy/freeswitch/entrypoint.sh, which differ for a
+      # test copy (APP_ENV other than production): 127.0.0.1 only, its own ports, pretend client on.
+      APP_ENV: ${APP_ENV:-production}
+      INGEST_TOKEN: ${INGEST_TOKEN}
+      WEB_PORT: ${WEB_PORT:-8000}
+      VOICE_SIP_IP: ${VOICE_SIP_IP:-}
+      VOICE_SIP_PORT: ${VOICE_SIP_PORT:-}
+      VOICE_PUBLIC_IP: ${VOICE_PUBLIC_IP:-}
+      VOICE_RTP_START: ${VOICE_RTP_START:-}
+      VOICE_RTP_END: ${VOICE_RTP_END:-}
+      VOICE_ESL_PORT: ${VOICE_ESL_PORT:-}
+      VOICE_CODECS: ${VOICE_CODECS:-}
+      VOICE_MAX_CALLS: ${VOICE_MAX_CALLS:-}
+      VOICE_CALLS_PER_SECOND: ${VOICE_CALLS_PER_SECOND:-}
+      VOICE_TEST_CLIENT: ${VOICE_TEST_CLIENT:-}
+      VOICE_TEST_CLIENT_PORT: ${VOICE_TEST_CLIENT_PORT:-}
+    volumes:
+      # Call records the web app couldn't take at the time, kept for re-sending (never lost).
+      - voicecdrs:/var/log/freeswitch
+    logging:
+      options: {max-size: "20m", max-file: "5"}
+    depends_on: [web]
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -127,6 +159,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  voicecdrs:
   captures:
   pgdata:
   jasminstore:

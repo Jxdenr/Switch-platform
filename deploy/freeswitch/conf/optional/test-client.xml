@@ -1,0 +1,20 @@
+<include>
+  <!-- Test and local copies only (VOICE_TEST_CLIENT=1). A second SIP address on 127.0.0.1 that
+       plays two parts in scripts/voice-test-call.sh: the supplier sending us a call, and the
+       client answering it. Never reachable from outside the server. -->
+  <profile name="testclient">
+    <settings>
+      <param name="context" value="testclient"/>
+      <param name="dialplan" value="XML"/>
+      <param name="sip-ip" value="127.0.0.1"/>
+      <param name="rtp-ip" value="127.0.0.1"/>
+      <param name="sip-port" value="$${test_client_port}"/>
+      <param name="auth-calls" value="false"/>
+      <param name="disable-register" value="true"/>
+      <param name="inbound-codec-prefs" value="$${codecs}"/>
+      <param name="outbound-codec-prefs" value="$${codecs}"/>
+      <param name="rtp-timer-name" value="soft"/>
+      <param name="manage-presence" value="false"/>
+    </settings>
+  </profile>
+</include>

@@ -26,6 +26,11 @@ OUTBOUND_ALLOW_HOSTS = [h.strip() for h in os.environ.get("OUTBOUND_ALLOW_HOSTS"
 EMAIL_REDIRECT_TO = os.environ.get("EMAIL_REDIRECT_TO", "").strip()
 
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+# The voice switch runs on the server itself and asks the app at http://127.0.0.1:<WEB_PORT>.
+# The web port is only published on 127.0.0.1, so this name can't arrive from outside.
+for _h in ("127.0.0.1", "localhost"):
+    if _h not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_h)
 CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o]
 
 INSTALLED_APPS = [

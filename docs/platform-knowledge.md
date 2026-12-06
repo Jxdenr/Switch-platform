@@ -60,6 +60,9 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - Rates are copied onto the message when it arrives. Changing rates later never changes past records.
 
 ## Voice calls
+- Our voice switch takes calls from suppliers on our server's IP, SIP port 5060 (UDP), by IP (no registration or password). It asks the portal about each call and sends it to the client's termination IPs in order (1 first, then 2 if 1 fails). Audio goes through us on UDP 16384-32767. Codecs: G.711 A-law, G.711 µ-law, G.722.
+- Why a call is refused (the SIP code the supplier sees): 404 = not our number, or not allocated to a client for calls; 403 = came from an IP not on the supplier's Origination IPs, or number/range blocked, or SMS-only range; 480 = client has no termination IP; 486 = "Restrict overlapping calls" and the number is already on a call; 503 = range at its max concurrent calls, or our switch couldn't get an answer from the portal.
+- Calls connect but no audio, or audio one way: usually a firewall on the audio ports, theirs or ours.
 - FreeSWITCH sends a call record (CDR) for every call when it ends. Every call is recorded, routed or not.
 - A call is routed to the client holding the number's active voice allocation. Blocked numbers and SMS-only groups give no client and no payout.
 - Billable seconds use the group's increments: "60/60" charges the first 60 seconds in full, then each further 60. Unanswered calls bill 0. Minimum and maximum duration apply after (the allocation's own values override the group's).

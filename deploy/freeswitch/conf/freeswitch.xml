@@ -1,0 +1,170 @@
+<?xml version="1.0"?>
+<!--
+  The voice switch's whole configuration. Values in $${...} come from vars.xml, which
+  entrypoint.sh writes from the .env at start-up. See docs/voice-switch.md.
+
+  Call flow: a supplier sends a call (SIP INVITE) to our "external" profile. FreeSWITCH asks the
+  web app (mod_xml_curl -> /api/voice/dialplan/) what to do with it. The app answers with either
+  "bridge to the client's termination IPs, in order" or "refuse with SIP code N". When the call
+  ends, mod_json_cdr posts its record to /ingest/freeswitch/, which bills it and shows it in
+  Call records. If the app doesn't answer, the static dialplan below refuses the call with 503.
+-->
+<document type="freeswitch/xml">
+  <X-PRE-PROCESS cmd="include" data="vars.xml"/>
+
+  <section name="configuration" description="Settings">
+    <configuration name="switch.conf" description="Core">
+      <settings>
+        <param name="colorize-console" value="false"/>
+        <param name="loglevel" value="$${log_level}"/>
+        <param name="max-sessions" value="$${max_sessions}"/>
+        <param name="sessions-per-second" value="$${sessions_per_second}"/>
+        <param name="rtp-start-port" value="$${rtp_start}"/>
+        <param name="rtp-end-port" value="$${rtp_end}"/>
+        <param name="dump-cores" value="no"/>
+        <param name="max-db-handles" value="50"/>
+      </settings>
+    </configuration>
+
+    <configuration name="modules.conf" description="Modules">
+      <modules>
+        <load module="mod_logfile"/>
+        <load module="mod_event_socket"/>
+        <load module="mod_xml_curl"/>
+        <load module="mod_json_cdr"/>
+        <load module="mod_sofia"/>
+        <load module="mod_commands"/>
+        <load module="mod_dptools"/>
+        <load module="mod_dialplan_xml"/>
+      </modules>
+    </configuration>
+
+    <!-- The log. entrypoint.sh prints it, so `docker compose logs freeswitch` shows it. -->
+    <configuration name="logfile.conf" description="Log file">
+      <settings>
+        <param name="rotate-on-hup" value="true"/>
+      </settings>
+      <profiles>
+        <profile name="default">
+          <settings>
+            <param name="logfile" value="/var/log/freeswitch/freeswitch.log"/>
+            <param name="rollover" value="20971520"/>
+            <param name="maximum-rotate" value="5"/>
+          </settings>
+          <mappings>
+            <map name="all" value="debug,info,notice,warning,err,crit,alert"/>
+          </mappings>
+        </profile>
+      </profiles>
+    </configuration>
+
+    <!-- fs_cli, for the runbook and the health check. Only reachable from the server itself. -->
+    <configuration name="event_socket.conf" description="Control socket">
+      <settings>
+        <param name="listen-ip" value="127.0.0.1"/>
+        <param name="listen-port" value="$${esl_port}"/>
+        <param name="password" value="$${esl_password}"/>
+        <param name="apply-inbound-acl" value="loopback.auto"/>
+      </settings>
+    </configuration>
+
+    <!-- For every new call, ask the web app where it goes. -->
+    <configuration name="xml_curl.conf" description="Call setup from the web app">
+      <bindings>
+        <binding name="dialplan">
+          <param name="gateway-url" value="$${switch_web}/api/voice/dialplan/?token=$${ingest_token}" bindings="dialplan"/>
+          <param name="timeout" value="4"/>
+          <param name="disable-100-continue" value="true"/>
+        </binding>
+      </bindings>
+    </configuration>
+
+    <!-- When a call ends, post its record to the web app. Only the leg that came in from the
+         supplier (the one we bill); the leg to the client is described inside it. CDRs the app
+         couldn't take are kept in /var/log/freeswitch/json_cdr for re-sending. -->
+    <configuration name="json_cdr.conf" description="Call records to the web app">
+      <settings>
+        <param name="log-b-leg" value="false"/>
+        <param name="prefix-a-leg" value="false"/>
+        <param name="encode-values" value="false"/>
+        <param name="encode" value="false"/>
+        <!-- mod_json_cdr adds "?uuid=<call id>" to the end of this address itself, so the address
+             ends in "&fs=": the token stays a clean value and the call id lands in "fs". -->
+        <param name="url" value="$${switch_web}/ingest/freeswitch/?token=$${ingest_token}&amp;fs="/>
+        <param name="timeout" value="10"/>
+        <param name="retries" value="3"/>
+        <param name="delay" value="5"/>
+        <param name="disable-100-continue" value="true"/>
+        <param name="log-dir" value=""/>
+        <param name="err-log-dir" value="/var/log/freeswitch"/>
+      </settings>
+    </configuration>
+
+    <configuration name="sofia.conf" description="SIP">
+      <global_settings>
+        <param name="log-level" value="0"/>
+        <param name="debug-presence" value="0"/>
+      </global_settings>
+      <profiles>
+        <!-- The one public SIP address: suppliers send calls here, and calls to clients leave from here. -->
+        <profile name="external">
+          <settings>
+            <param name="context" value="public"/>
+            <param name="dialplan" value="XML"/>
+            <param name="sip-ip" value="$${sip_ip}"/>
+            <param name="rtp-ip" value="$${sip_ip}"/>
+            <param name="ext-sip-ip" value="$${public_ip}"/>
+            <param name="ext-rtp-ip" value="$${public_ip}"/>
+            <param name="sip-port" value="$${sip_port}"/>
+            <!-- No registrations or passwords: carriers send trunk calls by IP. Who may send is
+                 checked per call by the app (supplier origination IPs). -->
+            <param name="auth-calls" value="false"/>
+            <param name="disable-register" value="true"/>
+            <param name="accept-blind-reg" value="false"/>
+            <param name="accept-blind-auth" value="false"/>
+            <param name="manage-presence" value="false"/>
+            <param name="inbound-codec-prefs" value="$${codecs}"/>
+            <param name="outbound-codec-prefs" value="$${codecs}"/>
+            <param name="inbound-codec-negotiation" value="generous"/>
+            <param name="inbound-late-negotiation" value="true"/>
+            <param name="dtmf-type" value="rfc2833"/>
+            <param name="rfc2833-pt" value="101"/>
+            <param name="pass-rfc2833" value="true"/>
+            <param name="rtp-timer-name" value="soft"/>
+            <param name="hold-music" value="silence"/>
+            <param name="user-agent-string" value="Switch"/>
+            <param name="sip-trace" value="no"/>
+            <param name="log-auth-failures" value="false"/>
+            <param name="enable-100rel" value="false"/>
+            <param name="nonce-ttl" value="60"/>
+          </settings>
+        </profile>
+        <X-PRE-PROCESS cmd="include" data="test-client.xml"/>
+      </profiles>
+    </configuration>
+  </section>
+
+  <section name="dialplan" description="Call routing">
+    <!-- Only used when the web app didn't answer the call setup question in time. -->
+    <context name="public">
+      <extension name="app-did-not-answer">
+        <condition field="destination_number" expression="^.*$">
+          <action application="log" data="ERR Call setup: the web app didn't answer for ${destination_number}, refusing the call"/>
+          <action application="set" data="switch_sip_code=503"/>
+          <action application="respond" data="503"/>
+        </condition>
+      </extension>
+    </context>
+    <!-- The pretend client (test and local copies only): answer, talk for 3 seconds, hang up. -->
+    <context name="testclient">
+      <extension name="answer-like-a-client">
+        <condition field="destination_number" expression="^.*$">
+          <action application="set" data="process_cdr=false"/>
+          <action application="answer"/>
+          <action application="sleep" data="3000"/>
+          <action application="hangup"/>
+        </condition>
+      </extension>
+    </context>
+  </section>
+</document>

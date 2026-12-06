@@ -1,0 +1,92 @@
+"""The voice switch's call setup, in FreeSWITCH's own language.
+
+For every new call FreeSWITCH (mod_xml_curl) posts the call's details to /api/voice/dialplan/ and
+expects a small XML "dialplan" back. We run the same rules as /api/voice/route/ (voice/routing.py)
+and answer with one of:
+
+* bridge: send the call to the client's termination IPs, one after another if one fails;
+* respond: refuse the call with a real SIP code (404, 403, 486, 503 ...).
+
+Anything that isn't a call setup question gets FreeSWITCH's "not found", and its own static
+dialplan takes over (which refuses the call with 503). See deploy/freeswitch/conf/freeswitch.xml.
+"""
+import logging
+from xml.sax.saxutils import quoteattr
+
+from core.codes import SIP
+
+from .routing import authorise
+
+logger = logging.getLogger(__name__)
+
+NOT_FOUND = ('<document type="freeswitch/xml"><section name="result">'
+             '<result status="not found"/></section></document>')
+
+# Seconds we let a client's side ring before trying their next termination IP.
+RING_TIMEOUT = 60
+
+
+def call_details(post):
+    """The call setup question, from the fields FreeSWITCH posts (Hunt-* are the call as it is
+    now; Caller-* the same at the start)."""
+    def first(*keys):
+        for k in keys:
+            if post.get(k):
+                return post[k].strip()
+        return ""
+    return dict(
+        context=first("Hunt-Context", "Caller-Context"),
+        uuid=first("Unique-ID", "Channel-Call-UUID", "variable_uuid")[:64],
+        to=first("Hunt-Destination-Number", "Caller-Destination-Number", "variable_destination_number"),
+        caller=first("Hunt-Caller-ID-Number", "Caller-Caller-ID-Number", "variable_caller_id_number"),
+        from_ip=first("Hunt-Network-Addr", "Caller-Network-Addr", "variable_sip_network_ip"),
+    )
+
+
+def _safe(text, limit=200):
+    """Text we put in the switch's dialplan. FreeSWITCH expands ${...} there, and ${api(...)} would
+    run a command, so the characters that could start one never get through. The dialled number and
+    caller come from whoever sends us the call, and names from portal users."""
+    return "".join(ch for ch in str(text) if ch not in "${}\n\r")[:limit]
+
+
+def _actions(*pairs):
+    return "".join(f"<action application={quoteattr(app)} data={quoteattr(str(data))}/>" for app, data in pairs)
+
+
+def document(context, actions):
+    return ('<document type="freeswitch/xml"><section name="dialplan">'
+            f'<context name={quoteattr(context)}><extension name="switch-route">'
+            f'<condition field="destination_number" expression="^.*$">{actions}</condition>'
+            '</extension></context></section></document>')
+
+
+def answer(post):
+    """XML for one call setup request."""
+    if post.get("section", "dialplan") != "dialplan":
+        return NOT_FOUND
+    q = call_details(post)
+    if q["context"] != "public" or not q["uuid"] or not q["to"]:
+        return NOT_FOUND
+    d = authorise(uuid=q["uuid"], to=q["to"], caller=q["caller"], from_ip=q["from_ip"])
+    if not d.allow:
+        phrase = SIP.get(d.sip_code, ("",))[0]
+        logger.info("Call %s to %s from %s refused: %s %s (%s)", q["uuid"], q["to"], q["from_ip"], d.sip_code,
+                    phrase, d.reason)
+        return document("public", _actions(
+            ("log", _safe(f"NOTICE Refused {q['to']} from {q['from_ip']}: {d.sip_code} {phrase}: {d.reason}")),
+            # Kept in the call record, so Call records shows the code even though no SIP answer came back.
+            ("set", f"switch_sip_code={d.sip_code}"),
+            ("set", f"switch_refused={_safe(d.reason)}"),
+            ("respond", f"{d.sip_code} {phrase}".strip()),
+        ))
+    return document("public", _actions(
+        ("set", f"switch_route_number={d.number}"),
+        ("set", "hangup_after_bridge=true"),
+        ("set", f"call_timeout={RING_TIMEOUT}"),
+        ("set", "inherit_codec=true"),
+        # Hang up a call whose audio has stopped for 5 minutes (30 if on hold): no billing a dead line.
+        ("set", "media_timeout=300000"),
+        ("set", "media_hold_timeout=1800000"),
+        ("bridge", d.bridge),
+    ))
