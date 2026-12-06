@@ -11,4 +11,4 @@ COPY entrypoint.sh /usr/local/bin/switch-fs
 RUN chmod +x /usr/local/bin/switch-fs && chown -R freeswitch:freeswitch /etc/switch-fs
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/switch-fs"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-  CMD fs_cli -x "sofia status profile external" | grep -q RUNNING || exit 1
+  CMD fs_cli -x "sofia status" | grep -qE "external.*RUNNING" || exit 1

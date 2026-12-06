@@ -129,8 +129,6 @@
             <param name="rfc2833-pt" value="101"/>
             <param name="pass-rfc2833" value="true"/>
             <param name="rtp-timer-name" value="soft"/>
-            <param name="rtp-timeout-sec" value="300"/>
-            <param name="rtp-hold-timeout-sec" value="1800"/>
             <param name="hold-music" value="silence"/>
             <param name="user-agent-string" value="Switch"/>
             <param name="sip-trace" value="no"/>

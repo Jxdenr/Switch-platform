@@ -15,8 +15,8 @@ fs() { docker compose exec -T freeswitch fs_cli -x "$1" | tr -d '\r'; }
 
 echo -n "Waiting for the voice switch"
 for i in $(seq 1 60); do
-  if fs "sofia status profile external" 2>/dev/null | grep -q RUNNING \
-     && fs "sofia status profile testclient" 2>/dev/null | grep -q RUNNING; then echo " ready"; ok=1; break; fi
+  st=$(fs "sofia status" 2>/dev/null || true)
+  if grep -qE "external.*RUNNING" <<<"$st" && grep -qE "testclient.*RUNNING" <<<"$st"; then echo " ready"; ok=1; break; fi
   echo -n "."; sleep 2
 done
 if [[ -z "${ok:-}" ]]; then

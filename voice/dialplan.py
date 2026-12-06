@@ -85,5 +85,8 @@ def answer(post):
         ("set", "hangup_after_bridge=true"),
         ("set", f"call_timeout={RING_TIMEOUT}"),
         ("set", "inherit_codec=true"),
+        # Hang up a call whose audio has stopped for 5 minutes (30 if on hold): no billing a dead line.
+        ("set", "media_timeout=300000"),
+        ("set", "media_hold_timeout=1800000"),
         ("bridge", d.bridge),
     ))
