@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% load guide humanize %}
+{% block title %}Import data{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Import data</h1><div class="sub">Bring a company's whole setup in from another platform: suppliers and clients, logins, connections, billing groups, numbers and prices.</div></div>
+<div><a class="btn" href="/import/guide/">Step-by-step guide</a> <a class="btn primary" href="/import/template.xlsx">Download the Excel template</a></div></div>
+{% page_help "import_start" %}
+<div class="card">
+<h2>How it works</h2>
+<ol class="stack" style="margin:0;padding-left:20px">
+<li><b>Export</b> your data from the old platform, or fill in our template. Your own export files work as they are: we match columns like “Company”, “System ID” or “MSISDN” to ours.</li>
+<li><b>Upload</b> below. We check every row and show you what would be added and anything wrong. Nothing is saved yet.</li>
+<li><b>Import</b> when the check looks right. Then switch each connection on as its other side gets ready.</li>
+</ol>
+<p class="muted small" style="margin-bottom:0">The template has a sheet for each of these: {% for k in kinds %}{{ k.sheet }}{% if not forloop.last %}, {% endif %}{% endfor %}. Fill only the ones you need.</p>
+</div>
+<form method="post" enctype="multipart/form-data" class="card stack">{% csrf_token %}
+<h2 style="margin:0">Upload a file</h2>
+{% include "partials/form_field.html" with field=form.file %}
+<fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:13px;margin-bottom:6px">{{ form.existing.label }}</legend>
+{% for r in form.existing %}<label style="display:flex;gap:8px;align-items:center;margin:2px 0">{{ r.tag }} {{ r.choice_label }}</label>{% endfor %}
+<span class="help">{{ form.existing.help_text }}</span></fieldset>
+<fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:13px;margin-bottom:6px">{{ form.connections.label }}</legend>
+{% for r in form.connections %}<label style="display:flex;gap:8px;align-items:center;margin:2px 0">{{ r.tag }} {{ r.choice_label }}</label>{% endfor %}
+<span class="help">{{ form.connections.help_text }}</span></fieldset>
+<div><button class="btn primary">Upload and check</button></div>
+</form>
+{% if recent %}<div class="card"><h2>Earlier imports</h2><div class="tablewrap"><table><thead><tr><th>Uploaded</th><th>File</th><th>Status</th><th>Result</th><th>By</th><th></th></tr></thead><tbody>
+{% for b in recent %}<tr><td class="mono">{{ b.created_at|date:"d M H:i" }}</td><td>{{ b.filename }}</td><td>{% if b.status == "imported" %}Imported {{ b.imported_at|date:"d M H:i" }}{% else %}Checked, not imported{% endif %}</td>
+<td>{{ b.report.good|default:0|intcomma }} rows ready{% if b.report.problem_total %}, {{ b.report.problem_total|intcomma }} with problems{% endif %}</td><td>{{ b.created_by.email|default:"-" }}</td><td class="rowacts"><a href="/import/{{ b.pk }}/">Open</a></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+{% endblock %}

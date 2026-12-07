@@ -9,6 +9,7 @@ from core import views as core
 from captures import views as cap
 from crm import views as crm
 from emails import views as emails
+from imports import views as imp
 from inventory import views as inv
 from monitor import views as mon
 from sms import views as sms
@@ -42,6 +43,12 @@ urlpatterns = [
     path("settings/", team.portal_settings, name="portal_settings"),
     path("platform/email/", emails.email_page, name="platform_email"),
     path("settings/alerts/", mon.alert_settings, name="alert_settings"),
+    path("import/", imp.start, name="import_start"),
+    path("import/guide/", imp.guide, name="import_guide"),
+    path("import/template.xlsx", imp.template_xlsx, name="import_template"),
+    path("import/template/<slug:kind>.csv", imp.template_csv, name="import_template_csv"),
+    path("import/<int:pk>/", imp.check, name="import_check"),
+    path("import/<int:pk>/delete/", imp.delete, name="import_delete"),
     path("platform/", plat.overview, name="platform"),
     path("platform/portals/", team.platform, name="platform_portals"),
     path("platform/binds/", plat.binds, name="platform_binds"),
