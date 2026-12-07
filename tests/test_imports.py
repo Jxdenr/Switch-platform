@@ -9,7 +9,7 @@ from django.core.management import call_command
 from django.test import TestCase
 
 from core import tenancy
-from core.models import Profile
+from core.models import Country, Currency, Profile
 from crm.models import Account, Contact, HttpEndpoint, SmppUser, Smsc
 from imports import ai
 from imports.models import ImportBatch
@@ -131,7 +131,8 @@ class ImportTests(PortalMixin, TestCase):
         with tenancy.use_tenant(other):
             o = Account.objects.create(title="Theirs", is_supplier=True)
             SmppUser.objects.create(account=o, title="t", username="taken01", password="x")
-            g = BillingGroup.objects.create(supplier=o, title="G", country_id=1, currency_id=1)
+            g = BillingGroup.objects.create(supplier=o, title="G", country=Country.objects.get(iso2="GB"),
+                                           currency=Currency.objects.get(code="GBP"))
             Number.objects.create(number="447700900999", billing_group=g)
         data = xlsx({
             "Suppliers and clients": [["Company name", "Type"], ["Sup", "Supplier"], ["Bad", "Martian"]],
