@@ -431,3 +431,16 @@ table.traffic tfoot td{font-weight:650;border-top:2px solid var(--line);backgrou
 /* Telecom status codes (core/codes.py): a code and its meaning on hover */
 .codes{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:360px;white-space:normal}
 .codetext{cursor:help;border-bottom:1px dotted currentColor;font-size:12px}
+/* Find anything: matches under the top search box (same surface as the other drop-downs). */
+.search{position:relative}
+.searchpop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;min-width:300px;max-height:min(70vh,520px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 12px 30px rgba(0,0,0,.15)}
+.searchpop[hidden]{display:none}
+.sp-group+.sp-group{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+.sp-head{display:flex;justify-content:space-between;padding:6px 10px 2px;font-size:12px;color:var(--muted);font-weight:500}
+.searchpop a{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:4px 10px;border-radius:6px;color:var(--fg);text-decoration:none;cursor:pointer}
+.searchpop a b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.searchpop a small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.searchpop a:hover{background:var(--surface-2)}
+.searchpop a[aria-selected=true],.searchpop a:focus-visible{background:var(--accent-soft);outline:0}
+.searchpop a.sp-more{color:var(--accent);font-size:13px;min-height:40px}
+.sp-none{padding:12px 10px;color:var(--muted);font-size:13px}

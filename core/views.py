@@ -111,3 +111,18 @@ def status_codes(request):
     return render(request, "core/codes.html", {
         "nav": "codes", "families": families, "q": q, "family": fam, "all_families": codes.FAMILIES,
         "kinds": [(codes.TONE[k], w) for k, w in codes.KIND_WORDS.items()]})
+
+
+@portal_view()
+def search(request):
+    """Find anything: numbers, billing groups, suppliers and clients in this portal.
+    ?format=json feeds the drop-down under the top search box."""
+    from django.http import JsonResponse
+
+    from . import search as s
+    q = request.GET.get("q", "").strip()[:80]
+    if request.GET.get("format") == "json":
+        return JsonResponse({"q": q, "groups": s.find(request.user, q)})
+    groups = s.find(request.user, q, limit=s.PAGE_LIMIT)
+    return render(request, "core/search.html", {"q": q, "groups": groups, "nav": "search",
+                                                "total": sum(g["total"] for g in groups)})

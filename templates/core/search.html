@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Find anything{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Find anything</h1>
+<div class="sub">{% if q %}{{ total }} match{{ total|pluralize:"es" }} for “{{ q }}”{% else %}{% if is_client_user %}Type one of your numbers, or part of it.{% else %}Type a number, billing group, supplier or client.{% endif %}{% endif %}</div></div></div>
+{% page_help %}
+<form class="filters" method="get" role="search">
+  <label>Find<input type="search" name="q" id="s-q" value="{{ q }}" placeholder="{% if is_client_user %}A number{% else %}Number, billing group, supplier or client{% endif %}" autofocus></label>
+  <button class="btn">Search</button>
+</form>
+{% if q %}{% for g in groups %}
+<section class="card" aria-labelledby="sg-{{ g.key }}">
+  <div class="panelhead"><h2 id="sg-{{ g.key }}">{{ g.title }} <span class="muted">{{ g.total }}</span></h2>
+    {% if g.total > g.rows|length %}<a class="btn sm" href="{{ g.all_url }}">See all {{ g.total }}</a>{% endif %}</div>
+  <div class="sub muted">{{ g.why }}</div>
+  <div class="tablewrap"><table><tbody>
+  {% for r in g.rows %}<tr><td><a href="{{ r.url }}"{% if g.key == "numbers" %} class="mono"{% endif %}>{{ r.label }}</a></td><td class="muted">{{ r.sub }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% empty %}
+<div class="card"><div class="empty"><div class="emptystate"><b>Nothing matches “{{ q }}”</b>
+<span>{% if is_client_user %}Only your own numbers can be found here. Try fewer digits.{% else %}Try fewer letters or digits. Search looks at numbers, billing group names, networks and countries, and supplier and client names and tags.{% endif %}</span></div></div></div>
+{% endfor %}{% endif %}
+{% endblock %}
