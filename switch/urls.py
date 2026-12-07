@@ -26,6 +26,7 @@ urlpatterns = [
     path("health/status/", mon.health_status, name="health_status"),
     path("help.js", core.help_js, name="help_js"),
     path("codes/", core.status_codes, name="status_codes"),
+    path("search/", core.search, name="search"),
     path("", include("assistant.urls")),
     # Sign in and security
     path("login/", auth.login_view, name="login"),

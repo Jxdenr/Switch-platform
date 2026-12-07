@@ -23,9 +23,10 @@ addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation
   </nav>
   <div class="main">
     <header class="topbar">
-      {% if not user.is_superuser %}<form class="search" action="/numbers/" method="get" role="search">
+      {% if not user.is_superuser %}<form class="search" action="/search/" method="get" role="search">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg>
-        <input type="search" name="q" id="globalsearch" placeholder="Find a number…" aria-label="Find a number" aria-keyshortcuts="Control+K Meta+K"><kbd class="kbd">Ctrl K</kbd>
+        <input type="search" name="q" id="globalsearch" placeholder="{% if is_client_user %}Find one of your numbers…{% else %}Find anything…{% endif %}" aria-label="{% if is_client_user %}Find one of your numbers{% else %}Find a number, billing group, supplier or client{% endif %}" aria-keyshortcuts="Control+K Meta+K" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchpop"><kbd class="kbd">Ctrl K</kbd>
+        <div class="searchpop" id="searchpop" role="listbox" aria-label="Matches" hidden></div>
       </form>{% endif %}
       <span class="envpill{% if app_env_live %} live{% endif %}" data-tip="{% if app_env_live %}This is the live switch. Changes here affect real carriers, customers and invoices straight away.{% else %}This is a test copy. Nothing here reaches real carriers or customers, and emails go to a test inbox.{% endif %}">{{ app_env_label }}</span>
       {% if user.is_superuser %}<a class="binds{% if binds_down %} down{% endif %}" href="/platform/binds/{% if binds_down %}?state=down{% endif %}">{% if binds_down %}<span class="dot" style="background:var(--bad)"></span>{{ binds_down }} bind{{ binds_down|pluralize }} down{% else %}<span class="dot" style="background:var(--ok)"></span>All binds up{% endif %}</a>{% endif %}
@@ -59,6 +60,32 @@ addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation
 <script>
 if(/Mac|iPhone|iPad/.test(navigator.platform)){const k=document.querySelector('.search .kbd');if(k)k.textContent='⌘K'}
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('globalsearch').focus()}});
+/* Find anything: matches drop down under the box as you type; Enter opens the full results page. */
+(function(){const box=document.getElementById('globalsearch'),pop=document.getElementById('searchpop');if(!box||!pop)return;
+ let timer,seq=0,items=[],cur=-1;
+ const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const close=()=>{pop.hidden=true;box.setAttribute('aria-expanded','false');box.removeAttribute('aria-activedescendant');cur=-1};
+ const mark=i=>{items.forEach((a,j)=>a.setAttribute('aria-selected',j===i?'true':'false'));cur=i;
+  if(i>=0){box.setAttribute('aria-activedescendant',items[i].id);items[i].scrollIntoView({block:'nearest'})}else box.removeAttribute('aria-activedescendant')};
+ function show(d){const q=box.value.trim();if(d.q!==q)return;let n=0,h='';
+  d.groups.forEach(g=>{h+='<div class="sp-group" role="group" aria-label="'+esc(g.title)+'"><div class="sp-head">'+esc(g.title)+'<span>'+g.total+'</span></div>';
+   g.rows.forEach(r=>{h+='<a role="option" id="sp-'+(n++)+'" href="'+esc(r.url)+'"><b'+(g.key==='numbers'?' class="mono"':'')+'>'+esc(r.label)+'</b><small>'+esc(r.sub)+'</small></a>'});
+   if(g.total>g.rows.length)h+='<a role="option" id="sp-'+(n++)+'" class="sp-more" href="'+esc(g.all_url)+'">See all '+g.total+' '+esc(g.title.toLowerCase())+'</a>';
+   h+='</div>'});
+  h+=n&&d.groups.length>1?'<a role="option" id="sp-'+(n++)+'" class="sp-more" href="/search/?q='+encodeURIComponent(q)+'">Show every match for “'+esc(q)+'”</a>'
+      :n?'':'<div class="sp-none">Nothing matches “'+esc(q)+'”. Try fewer letters or digits.</div>';
+  pop.innerHTML=h;items=[...pop.querySelectorAll('a')];cur=-1;pop.hidden=false;box.setAttribute('aria-expanded','true')}
+ box.addEventListener('input',()=>{clearTimeout(timer);const q=box.value.trim();if(q.length<2){close();return}
+  timer=setTimeout(()=>{const my=++seq;fetch('/search/?format=json&q='+encodeURIComponent(q),{headers:{Accept:'application/json'}})
+   .then(r=>r.ok?r.json():null).then(d=>{if(d&&my===seq)show(d)}).catch(()=>{})},150)});
+ box.addEventListener('keydown',e=>{if(pop.hidden)return;
+  if(e.key==='ArrowDown'){e.preventDefault();mark(Math.min(cur+1,items.length-1))}
+  else if(e.key==='ArrowUp'){e.preventDefault();mark(Math.max(cur-1,-1))}
+  else if(e.key==='Enter'&&cur>=0){e.preventDefault();location.href=items[cur].href}
+  else if(e.key==='Escape'){close()}});
+ box.addEventListener('focus',()=>{if(pop.innerHTML&&box.value.trim().length>=2){pop.hidden=false;box.setAttribute('aria-expanded','true')}});
+ document.addEventListener('click',e=>{if(!e.target.closest('.search'))close()});
+})();
 </script>
 <script>
 /* Tabs, filters and segment switches reload the page: keep the scroll position so switching feels in place. */
