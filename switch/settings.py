@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "emails",
     "monitor",
     "assistant",
+    "imports",
 ]
 
 MIDDLEWARE = [

@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}How to move your data{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/import/">Import data</a> / Guide</div>
+<div class="pagehead"><div><h1>How to move your data</h1><div class="sub">For whoever exports the data from the old platform. About 30 minutes for a typical company.</div></div>
+<div class="noprint"><button type="button" class="btn" onclick="window.print()">Print this guide</button> <a class="btn primary" href="/import/template.xlsx">Download the Excel template</a></div></div>
+{% page_help "import_guide" %}
+<div class="card"><ol class="stack" style="margin:0;padding-left:20px">
+{% for title, text in steps %}<li><b>{{ title }}.</b> {{ text }}</li>{% endfor %}
+</ol></div>
+<div class="card"><h2>Good to know</h2><ul style="margin:0;padding-left:20px">{% for t in tips %}<li>{{ t }}</li>{% endfor %}</ul></div>
+{% for k in kinds %}<div class="card"><h2 style="margin-bottom:2px">{{ k.sheet }}</h2><p class="muted" style="margin-top:0">{{ k.label }}</p>
+<div class="tablewrap"><table><thead><tr><th>Column</th><th>Needed</th><th>What it means</th><th>Example</th></tr></thead><tbody>
+{% for c in k.cols %}<tr><td><b>{{ c.label }}</b></td><td>{% if c.required %}Yes{% else %}Optional{% endif %}</td><td>{{ c.help }}{% if c.choices %} Options: {{ c.choices|join:", " }}.{% endif %}</td><td class="mono">{{ c.example|default:"" }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endfor %}
+<div class="noprint"><a class="btn" href="/import/">Import data</a></div>
+<style>@media print{.nav,.topbar,.pagehelp,.noprint,header{display:none!important}}</style>
+{% endblock %}

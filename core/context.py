@@ -70,7 +70,8 @@ NAV = [
               ("codes", "Status codes", "/codes/", "doc", "all")]),
     ("Portal", [("team", "Logins", "/team/", "acc", "owner"),
                 ("portal_settings", "Settings", "/settings/", "set", "owner"),
-                ("alerts", "Alerts", "/settings/alerts/", "bell", "owner")]),
+                ("alerts", "Alerts", "/settings/alerts/", "bell", "owner"),
+                ("import", "Import data", "/import/", "add", "owner")]),
 ]
 PLATFORM_NAV = [("Platform", [("platform", "Overview", "/platform/", "home", "platform"),
                               ("platform_portals", "Portals", "/platform/portals/", "acc", "platform"),

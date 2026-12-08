@@ -1,0 +1,63 @@
+{% extends "base.html" %}{% load guide humanize %}
+{% block title %}{% if imported %}Imported{% else %}Check{% endif %} {{ batch.filename }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/import/">Import data</a> / {{ batch.filename }}</div>
+<div class="pagehead"><div><h1>{% if imported %}Imported {{ batch.filename }}{% else %}Check {{ batch.filename }}{% endif %}</h1>
+<div class="sub">{% if imported %}Saved {{ batch.imported_at|date:"d M Y H:i" }}.{% else %}Nothing is saved yet. Read the check, fix anything listed, then import.{% endif %}</div></div></div>
+{% if imported %}{% page_help "import_done" %}{% else %}{% page_help "import_check" %}{% endif %}
+{% if batch.ai_note and not imported %}<div class="flash" role="status">{{ batch.ai_note }}</div>{% endif %}
+
+<div class="card"><h2>{% if imported %}What was imported{% else %}What would be imported{% endif %}</h2>
+<div class="tablewrap"><table><thead><tr><th>What</th><th>New</th><th>Updated</th><th>Already there</th><th>Problems</th></tr></thead><tbody>
+{% for k in r.kinds %}<tr><td>{{ k.label }}</td><td>{{ k.new|intcomma }}</td><td>{{ k.updated|intcomma }}</td><td>{{ k.kept|intcomma }}</td><td>{% if k.problems %}<b style="color:var(--bad)">{{ k.problems|intcomma }}</b>{% else %}0{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="empty">No sheet in this file was recognised. Choose what each sheet holds below and press Check again.</td></tr>{% endfor %}
+</tbody></table></div>
+{% for n in r.notes %}<p style="margin:8px 0 0">{{ n }}</p>{% endfor %}
+{% if r.unread %}<p class="muted" style="margin:8px 0 0">Not imported (we couldn't tell what these hold): {{ r.unread|join:", " }}.</p>{% endif %}
+</div>
+
+{% if r.problems %}<div class="card"><h2>Problems{% if r.problem_total > r.problems|length %} (first {{ r.problems|length }} of {{ r.problem_total|intcomma }}){% endif %}</h2>
+<p class="muted" style="margin-top:0">These rows {% if imported %}were{% else %}will be{% endif %} left out. Fix them in your file and upload it again: rows already imported are recognised and not doubled.</p>
+<div class="tablewrap"><table><thead><tr><th>Sheet</th><th>Row</th><th>Problem</th></tr></thead><tbody>
+{% for p in r.problems %}<tr><td>{{ p.sheet }}</td><td class="mono">{{ p.row }}</td><td>{{ p.msg }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+
+{% if imported %}
+{% if r.connections.smpp_logins or r.connections.connections or r.connections.endpoints %}
+<div class="card"><h2>Switching connections over</h2>
+<p class="muted" style="margin-top:0">{% if batch.connections == "off" %}These start switched off. {% endif %}For each one, the other side has to do something before traffic can flow. When they're ready, open the company and switch the connection on.</p>
+<div class="tablewrap"><table><thead><tr><th>Company</th><th>Connection</th><th>What has to happen</th></tr></thead><tbody>
+{% for c in r.connections.smpp_logins %}<tr><td>{{ c.account }}</td><td>{{ c.what }}</td><td>They change their system to connect to this switch (our address, port 2775) with this login.</td></tr>{% endfor %}
+{% for c in r.connections.connections %}<tr><td>{{ c.account }}</td><td>{{ c.what }}</td><td>They allow this switch's IP address to connect, if they only accept known IPs.</td></tr>{% endfor %}
+{% for c in r.connections.endpoints %}<tr><td>{{ c.account }}</td><td>{{ c.what }}</td><td>They allow calls from this switch's IP address, if their web address only accepts known IPs.</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+<div><a class="btn primary" href="/import/">Start another import</a></div>
+{% else %}
+<form method="post">{% csrf_token %}<section class="stack">
+{% for s in sheets %}<div class="card stack">
+<div class="fieldrow"><div class="field"><label for="s{{ s.i }}-kind">Sheet “{{ s.name }}” ({{ s.rows|intcomma }} row{{ s.rows|pluralize }}) holds</label>
+<select name="s{{ s.i }}-kind" id="s{{ s.i }}-kind"><option value="">Nothing to import</option>{% for k in kinds %}<option value="{{ k.key }}"{% if s.kind.key == k.key %} selected{% endif %}>{{ k.sheet }}</option>{% endfor %}</select>
+<span class="help">{% if s.kind %}{% if s.ai %}Matched by AI: check the columns.{% endif %}{% else %}Pick what this sheet holds, then press Check again.{% endif %}</span></div></div>
+{% if s.missing %}<div class="flash error" role="status">Still needed: {{ s.missing|join:", " }}. Pick which of your columns holds {% if s.missing|length > 1 %}them{% else %}it{% endif %}.</div>{% endif %}
+{% if s.kind %}<div class="tablewrap"><table><thead><tr><th>Your column</th><th>Example</th><th>Import it as</th><th>What it means</th></tr></thead><tbody>
+{% for c in s.cols %}<tr><td><b>{{ c.header }}</b></td><td class="mono">{{ c.example|truncatechars:30 }}</td>
+<td><select name="s{{ s.i }}c{{ c.j }}-column" aria-label="Import {{ c.header }} as"><option value="">Don't import</option>{% for col in s.kind.cols %}<option value="{{ col.key }}"{% if c.key == col.key %} selected{% endif %}>{{ col.label }}{% if col.required %} (needed){% endif %}</option>{% endfor %}</select></td>
+<td class="wrap muted small">{{ c.help }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+</div>{% endfor %}
+<div class="card stack">
+<fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:13px;margin-bottom:6px">If something is already in your portal</legend>
+<label style="display:flex;gap:8px;align-items:center;margin:2px 0"><input type="radio" name="existing" value="skip"{% if batch.existing == "skip" %} checked{% endif %}> Leave it as it is</label>
+<label style="display:flex;gap:8px;align-items:center;margin:2px 0"><input type="radio" name="existing" value="update"{% if batch.existing == "update" %} checked{% endif %}> Update it with the file's values</label>
+<span class="help">Something with the same company name, login name, number or price. Nothing is ever deleted.</span></fieldset>
+<fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:13px;margin-bottom:6px">Imported connections start</legend>
+<label style="display:flex;gap:8px;align-items:center;margin:2px 0"><input type="radio" name="connections" value="off"{% if batch.connections == "off" %} checked{% endif %}> Switched off (recommended)</label>
+<label style="display:flex;gap:8px;align-items:center;margin:2px 0"><input type="radio" name="connections" value="file"{% if batch.connections == "file" %} checked{% endif %}> As the file says</label>
+<span class="help">Off: nothing connects, and no bind-down alerts fire, until you switch each connection on.</span></fieldset>
+<div><button class="btn" name="action" value="check">Check again</button>
+<button class="btn primary" name="action" value="import"{% if not r.good %} disabled{% endif %}>Import {{ r.good|intcomma }} rows</button></div>
+<span class="help">Import saves every row without a problem.{% if r.kept %} {{ r.kept|intcomma }} already in your portal {{ r.kept|pluralize:"is,are" }} left as {{ r.kept|pluralize:"it is,they are" }}.{% endif %}</span>
+</div></section></form>
+<form method="post" action="/import/{{ batch.pk }}/delete/">{% csrf_token %}<button class="btn">Delete</button></form>
+{% endif %}
+{% endblock %}
