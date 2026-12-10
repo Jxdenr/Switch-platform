@@ -1,13 +1,15 @@
 """HTTP API for wholesale customers who don't use SMPP.
 
 POST /api/wholesale/send/  (header X-Api-Key, or key=)
-  to, from, text            required
+  to, from, text            required. Send them as a form or as a JSON object
+                            (Content-Type: application/json).
   Text in the standard SMS alphabet (GSM 03.38: letters, digits, @ £ $ € _ é è and so on) goes as
   standard SMS, 160 characters, or 153 per part when longer. Anything else (emoji, Arabic, Chinese...)
   goes as Unicode: 70 characters, or 67 per part.
 Answers {"status": "accepted", "ids": [...]} or {"status": "error", "error": "..."}.
 Receipts are POSTed to the key's DLR callback URL: id, status, err, to, from, done_at, test.
 """
+import json
 import random
 import time
 
@@ -87,6 +89,14 @@ ERRORS = {engine.RINVDSTADR: 400, engine.RINVSRCADR: 400, engine.RSUBMITFAIL: 42
 @require_POST
 def send(request):
     p = request.POST
+    if request.content_type == "application/json":
+        try:
+            body = json.loads(request.body or b"{}")
+        except ValueError:
+            return JsonResponse({"status": "error", "error": "The body isn't valid JSON"}, status=400)
+        if not isinstance(body, dict):
+            return JsonResponse({"status": "error", "error": "Send one JSON object: {\"to\": ..., \"from\": ..., \"text\": ...}"}, status=400)
+        p = {k: v if isinstance(v, str) else str(v) for k, v in body.items() if v is not None}
     key = ApiKey.objects.select_related("account").filter(
         key=request.headers.get("X-Api-Key") or p.get("key", ""), enabled=True).first()
     if not key:

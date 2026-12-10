@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Not part of your login{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>This page isn't part of your login</h1>
+<div class="sub">{% if user.profile.role == "member" %}Your login only opens some areas of this portal. The portal owner can add this one on the Logins page.{% elif is_client_user %}This page is only for the team that runs this portal.{% else %}You don't have access to this page.{% endif %}</div></div></div>
+<div class="card"><p style="margin-top:0">Nothing has changed or been lost. Use the menu on the left to go to the parts you can open, or go back.</p>
+<a class="btn primary" href="/">Go to the dashboard</a> <a class="btn" href="javascript:history.back()">Go back</a></div>
+{% endblock %}

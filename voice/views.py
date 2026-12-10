@@ -106,7 +106,7 @@ def cdrs(request):
         "clients": [] if is_client else Account.objects.filter(is_client=True)})
 
 
-@require("voice", "money")
+@require("money")
 def stats(request):
     qs, start, end = _filtered(request)
     by = request.GET.get("by", "supplier_client")

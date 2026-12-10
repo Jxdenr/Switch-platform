@@ -15,7 +15,24 @@ def page_help(context, key=None):
     if p and not context.get("can_money", True):
         # Team members without Money don't see money figures, so don't explain them either.
         p = {**p, "key": [(k, v) for k, v in p.get("key", []) if k not in MONEY_TERMS]}
+    if p and context.get("see"):
+        p = {**p, "steps": [(t, u) for t, u in p.get("steps", []) if reachable(u, context["see"])]}
     return {"key": key, "p": p}
+
+
+# Which area each page belongs to (first match wins), so help never links a login to a page it can't open.
+AREAS = [("/sms/stats", ("money",)), ("/voice/stats", ("money",)), ("/sms/", ("sms",)), ("/voice/", ("voice",)),
+         ("/numbers/", ("numbers",)), ("/billing-groups/", ("numbers",)), ("/wholesale/", ("wholesale",)),
+         ("/suppliers/", ("customers", "money")), ("/clients/", ("customers", "money")),
+         ("/accounts/new", ("customers",)), ("/accounts/", ("customers", "money")), ("/binds/", ("customers",)),
+         ("/captures/", ("customers",)), ("/statements/", ("money",))]
+
+
+def reachable(url, see):
+    for prefix, areas in AREAS:
+        if url.startswith(prefix):
+            return any(see.get(a) for a in areas)
+    return True
 
 
 MONEY_TERMS = {"Due in", "Due out", "Margin", "Earned", "Rate in", "Rate out", "Balance", "Credit limit",
@@ -32,7 +49,7 @@ def tip(key_or_text):
 @register.inclusion_tag("partials/empty_row.html", takes_context=True)
 def empty_row(context, cols, key, title=None, text=None):
     t, x, cta, url = h.EMPTY.get(key, ("Nothing here yet", "", "", ""))
-    if context.get("is_client_user"):
+    if context.get("is_client_user") or (url and context.get("see") and not reachable(url, context["see"])):
         cta = url = ""
     return {"cols": cols, "title": title or t, "text": text if text is not None else x, "cta": cta, "url": url}
 
@@ -88,3 +105,9 @@ def call_cause(call):
         parts.append(code(f"sip:{call.sip_code}", prefix="SIP "))
     html = " ".join(p for p in parts if p)  # each part is already escaped by format_html
     return mark_safe(f'<span class="codes">{html}</span>') if html else format_html('<span class="pill free">—</span>')
+
+
+@register.filter
+def can_open(url, see):
+    """{% if url|can_open:see %}: whether this login may open that page (see core.context.nav)."""
+    return not see or reachable(str(url), see)

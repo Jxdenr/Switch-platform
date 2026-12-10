@@ -15,7 +15,7 @@ from .security import client_ip, login_ip_ok, needs_2fa
 from .timezones import zone_of
 
 # Paths a signed-in user who still has to set up two-factor may open.
-SETUP_PATHS = ("/account/security/", "/logout/", "/static/")
+SETUP_PATHS = ("/account/security/", "/logout/", "/static/", "/help.js")
 
 
 class TenantMiddleware:

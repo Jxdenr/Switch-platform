@@ -73,7 +73,10 @@ class PaymentTerms(models.Model):
         verbose_name_plural = "payment terms"
 
     def __str__(self):
-        return self.title
+        # Never just "30/45": say what it means wherever it shows up in a dropdown.
+        how = "weekly" if self.cycle == self.WEEKLY else "monthly"
+        days = "day" if self.interval_2 == 1 else "days"
+        return f"{self.title}: invoiced {how}, pay within {self.interval_2} {days}"
 
 
 class TimeOfDay(models.Model):

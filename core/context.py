@@ -48,15 +48,15 @@ ICONS = {
 NAV = [
     ("Overview", [("dashboard", "Dashboard", "/", "home", "all"),
                   ("statements", "Statements", "/statements/", "doc", "client")]),
-    ("Customers", [("suppliers", "Suppliers", "/suppliers/", "acc", "customers"),
-                   ("clients", "Clients", "/clients/", "acc", "customers"),
+    ("Customers", [("suppliers", "Suppliers", "/suppliers/", "acc", "customers|money"),
+                   ("clients", "Clients", "/clients/", "acc", "customers|money"),
                    ("binds", "Bind status", "/binds/", "bind", "customers")]),
     ("Numbers", [("groups", "Billing groups", "/billing-groups/", "grp", "numbers"),
                  ("numbers", "Numbers", "/numbers/", "num", ("numbers", "client")),
                  ("addnumbers", "Add numbers", "/numbers/add/", "add", "numbers")]),
     ("SMS", [("records", "SMS records", "/sms/records/", "msg", ("sms", "client")),
              ("ticker", "Live ticker", "/sms/ticker/", "live", ("sms", "client")),
-             ("stats", "SMS stats", "/sms/stats/", "stat", ("sms", "money")),
+             ("stats", "SMS stats", "/sms/stats/", "stat", "money"),
              ("blocking", "Blocking rules", "/sms/blocking/", "block", "sms")]),
     ("Outbound SMS", [("ws_overview", "Overview", "/wholesale/", "home", "wholesale"),
                    ("ws_messages", "Messages", "/wholesale/messages/", "msg", "wholesale"),
@@ -64,7 +64,7 @@ NAV = [
                    ("ws_routes", "Route plans", "/wholesale/routes/", "grp", "wholesale"),
                    ("ws_networks", "Networks", "/wholesale/networks/", "num", "wholesale")]),
     ("Voice", [("cdrs", "Call records", "/voice/cdrs/", "phone", ("voice", "client")),
-               ("voicestats", "Voice stats", "/voice/stats/", "stat", ("voice", "money"))]),
+               ("voicestats", "Voice stats", "/voice/stats/", "stat", "money")]),
     ("Help", [("assistant", "Ask for help", "/help/", "chat", "all"),
               ("assistant_inbox", "Support inbox", "/help/inbox/", "bell", "team"),
               ("codes", "Status codes", "/codes/", "doc", "all")]),
@@ -97,6 +97,8 @@ def _visible(who, user, is_client):
         return is_owner(user)
     if who == "team":
         return can(user)
+    if isinstance(who, str) and "|" in who:  # any one of these areas is enough
+        return any(can(user, s) for s in who.split("|"))
     parts = who if isinstance(who, tuple) else (who,)
     if "client" in parts and is_client:
         return True
@@ -106,6 +108,7 @@ def _visible(who, user, is_client):
 def nav(request):
     from django.utils.safestring import mark_safe
     from .access import can, client_account
+    from .models import SECTION_KEYS
     user = getattr(request, "user", None)
     if not (user and user.is_authenticated):
         return {"nav_groups": [], "binds_down": 0, "is_client_user": False}
@@ -135,7 +138,9 @@ def nav(request):
         binds_down = binds_down_count()
     brand = tenant.name if tenant else "Switch platform"
     return {"nav_groups": groups, "binds_down": binds_down, "is_client_user": is_client,
-            "show_binds": can(user, "customers"), "can_money": is_client or can(user, "money"),
+            "show_binds": can(user, "customers"),
+            # Which areas this login can open, so pages only link to places it's allowed in.
+            "see": {k: is_client and k in ("numbers", "sms", "voice", "money") or can(user, k) for k in SECTION_KEYS}, "can_money": is_client or can(user, "money"),
             "can_change": not is_client and can(user, edit=True),
             "portal": tenant, "brand": brand, "ai_help": ai_on and not user.is_superuser, "brand_initials": "".join(w[0] for w in brand.split()[:2]).upper(),
             "user_role": ("Platform admin" if user.is_superuser else
