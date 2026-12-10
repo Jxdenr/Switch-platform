@@ -124,12 +124,15 @@ def parse_receipt(esm_class, text_bytes, tlvs):
 def parse_date(s):
     if not s:
         return None
-    for fmt in ("%y%m%d%H%M%S", "%y%m%d%H%M"):
-        try:
-            return datetime.strptime(s, fmt).replace(tzinfo=dt_tz.utc)
-        except ValueError:
-            continue
-    return None
+    # Pick the format by length: strptime accepts one-digit fields, so trying the seconds format on
+    # a 10-digit YYMMDDhhmm date would misread "2612100643" (06:43) as 06:04:03.
+    fmt = {10: "%y%m%d%H%M", 12: "%y%m%d%H%M%S"}.get(len(s))
+    if not fmt:
+        return None
+    try:
+        return datetime.strptime(s, fmt).replace(tzinfo=dt_tz.utc)
+    except ValueError:
+        return None
 
 
 def is_receipt(esm_class, text_bytes, tlvs):

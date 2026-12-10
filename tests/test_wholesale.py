@@ -142,6 +142,15 @@ class ReceiptTests(PortalMixin, TestCase):
         world(self)
         self.m = engine.accept(self.cust_acc, fields()).message
 
+    def test_receipt_dates_keep_the_vendors_minutes(self):
+        from datetime import datetime, timezone as tz
+        self.assertEqual(wpdu.parse_date("2612100643"), datetime(2026, 12, 10, 6, 43, tzinfo=tz.utc))
+        self.assertEqual(wpdu.parse_date("261210064359"), datetime(2026, 12, 10, 6, 43, 59, tzinfo=tz.utc))
+        self.assertIsNone(wpdu.parse_date("26121006"))
+        rec = wpdu.parse_receipt(4, b"id:1 sub:001 dlvrd:001 submit date:2612100643 done date:2612100651 "
+                                    b"stat:DELIVRD err:000 text:x", {})
+        self.assertEqual(rec["done_at"], datetime(2026, 12, 10, 6, 51, tzinfo=tz.utc))
+
     def test_hex_submit_id_matches_decimal_receipt(self):
         engine.vendor_accepted(self.m.pk, self.v1.pk, self.b1.pk, "1F4A", Decimal("0.01"))
         rec = wpdu.parse_receipt(4, b"id:8010 sub:001 dlvrd:001 submit date:2611270400 done date:2611270401 "
