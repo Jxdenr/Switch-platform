@@ -40,7 +40,7 @@ def _rates_for(allocation, number):
     rate_in = gr.rate_in if gr else 0
     rate_out = ar.rate_out if ar else (gr.rate_out if gr else 0)
     terms_label = (terms or (gr.payment_terms if gr else None))
-    return rate_in, rate_out, str(terms_label or "")
+    return rate_in, rate_out, terms_label.title if terms_label else ""  # the short name, e.g. 30/45
 
 
 @transaction.atomic

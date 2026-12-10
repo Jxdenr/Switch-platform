@@ -78,7 +78,8 @@ def _bill(call, number, billsec):
         ar = _pick(list(alloc.rates.all()), terms) if alloc else None
         call.rate_in = gr.rate_in if gr else Decimal(0)
         call.rate_out = (ar.rate_out if ar else (gr.rate_out if gr else Decimal(0))) if call.client else Decimal(0)
-        call.payment_terms = str(terms or (gr.payment_terms if gr else ""))
+        t = terms or (gr.payment_terms if gr else None)
+        call.payment_terms = t.title if t else ""  # the short name, e.g. 30/45
         # The allocation's min/max duration (if set) overrides the billing group's.
         min_d = (alloc.min_duration if alloc and alloc.min_duration is not None else None) or g.min_duration
         max_d = (alloc.max_duration if alloc and alloc.max_duration else None) or g.max_duration
