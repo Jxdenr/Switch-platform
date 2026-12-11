@@ -12,6 +12,8 @@ from datetime import datetime, timezone as dt_tz
 from sms.smpp_server import cstr, decode_text
 
 TLV_RECEIPTED_ID, TLV_MESSAGE_STATE, TLV_NETWORK_ERROR, TLV_PAYLOAD = 0x001E, 0x0427, 0x0423, 0x0424
+# Concatenation without a UDH: the long message's parts carry these TLVs instead (SMPP 3.4 5.3.2.22-24).
+TLV_SAR_REF, TLV_SAR_TOTAL, TLV_SAR_SEQ = 0x020C, 0x020E, 0x020F
 ESM_RECEIPT, ESM_UDHI = 0x04, 0x40
 
 # message_state values (SMPP 3.4 5.2.28) and the stat words in receipt text
@@ -42,14 +44,20 @@ def parse_submit_raw(body):
     pos += 5
     sm = bytes(body[pos:pos + sm_len])
     pos += sm_len
+    sar = {}
     while pos + 4 <= len(body):
         tag, length = struct.unpack(">HH", body[pos:pos + 4])
+        value = bytes(body[pos + 4:pos + 4 + length])
         if tag == TLV_PAYLOAD and not sm:
-            sm = bytes(body[pos + 4:pos + 4 + length])
+            sm = value
+        elif tag in (TLV_SAR_REF, TLV_SAR_TOTAL, TLV_SAR_SEQ) and value:
+            sar[tag] = int.from_bytes(value, "big")
         pos += 4 + length
     ref = num = total = None
     if esm_class & ESM_UDHI and sm:
         ref, num, total = parse_udh(sm)
+    elif len(sar) == 3:
+        ref, num, total = sar[TLV_SAR_REF], sar[TLV_SAR_SEQ], sar[TLV_SAR_TOTAL]
     return dict(source=src, source_ton=src_ton, source_npi=src_npi, destination=dst, dest_ton=dst_ton,
                 esm_class=esm_class, data_coding=coding, payload=sm, registered_delivery=registered,
                 body=decode_text(sm, coding, esm_class), part_ref=ref, part_num=num, part_total=total,
@@ -73,14 +81,22 @@ def parse_udh(sm):
     return None, None, None
 
 
-def submit_sm(source, source_ton, source_npi, destination, esm_class, data_coding, payload, registered=1):
-    """Build a submit_sm body. The message bytes go through unchanged (UDH, coding and all)."""
+def submit_sm(source, source_ton, source_npi, destination, esm_class, data_coding, payload, registered=1, sar=None):
+    """Build a submit_sm body. The message bytes go through unchanged (UDH, coding and all).
+    `sar` is (reference, part number, total parts) for a part the customer sent with sar_ TLVs
+    rather than a UDH: they go on as the same TLVs, or the handset would show separate SMS."""
     head = (b"\0" + bytes([source_ton, source_npi]) + source.encode("latin-1", "replace")[:20] + b"\0"
             + bytes([1, 1]) + destination.encode()[:20] + b"\0"
             + bytes([esm_class & ESM_UDHI, 0, 0]) + b"\0\0" + bytes([registered, 0, data_coding, 0]))
     if len(payload) <= 254:
-        return head + bytes([len(payload)]) + payload
-    return head + b"\0" + struct.pack(">HH", TLV_PAYLOAD, len(payload)) + payload
+        body = head + bytes([len(payload)]) + payload
+    else:
+        body = head + b"\0" + struct.pack(">HH", TLV_PAYLOAD, len(payload)) + payload
+    if sar and not esm_class & ESM_UDHI:
+        ref, num, total = sar
+        body += (struct.pack(">HHH", TLV_SAR_REF, 2, ref & 0xFFFF) + struct.pack(">HHB", TLV_SAR_TOTAL, 1, total & 0xFF)
+                 + struct.pack(">HHB", TLV_SAR_SEQ, 1, num & 0xFF))
+    return body
 
 
 def auto_ton(source):
@@ -108,6 +124,9 @@ def parse_receipt(esm_class, text_bytes, tlvs):
     """A vendor's deliver_sm receipt -> dict(id, stat, err, network_error, done_at, raw).
     The TLVs win over the text when both are present (they are less often mangled)."""
     text = text_bytes.decode("latin-1", "replace") if isinstance(text_bytes, (bytes, bytearray)) else text_bytes
+    # Vendors copy the first bytes of the message into text:, raw: a UDH or UCS-2 text puts NUL bytes
+    # there, which the database refuses, and the whole receipt was lost. Drop them; nothing reads them.
+    text = text.replace("\0", "")
     found = {k: (m.group(1) if (m := rx.search(text)) else "") for k, rx in RX.items()}
     msg_id = tlvs.get(TLV_RECEIPTED_ID, b"").rstrip(b"\0").decode("latin-1") or found["id"]
     stat = normal_stat(found["stat"])
