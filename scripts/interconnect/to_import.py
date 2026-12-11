@@ -166,6 +166,8 @@ def convert(fields, vendor=False, outbound=False):
               system_type=g("smsc_system_type"), max_messages_per_second=g("smsc_tps") if vendor else "")
         if not vendor:
             o.hand(f"{acc} > SMS > SMSC", "Max TPS they allow", g("smsc_tps"))
+        for i, ip in enumerate([x.strip() for x in re.split(r"[,\s]+", g("voice_ips")) if x.strip()], 1):
+            o.hand(f"{acc} > Voice > Origination IP > Add", f"Call IP {i}", ip)
     else:
         ips = g("recv_ips")
         user, pw = g("client_system_id"), g("client_password")
@@ -186,6 +188,11 @@ def convert(fields, vendor=False, outbound=False):
             o.problems.append("No IP addresses given, so the login accepts connections from anywhere. Ask for their IPs.")
         if outbound:
             o.hand(f"{acc} > Wholesale > SMPP {user}", "Max messages per second", g("send_tps"))
+        port = g("term_port")
+        for i, host in enumerate([g("term_ip1"), g("term_ip2")], 1):
+            if host:
+                target = f"{host}:{port}" if port and port != "5060" and ":" not in host else host
+                o.hand(f"{acc} > Voice > Termination IP > Add", f"Order {i}", target)
     return o
 
 

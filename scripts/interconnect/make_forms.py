@@ -184,6 +184,9 @@ class Builder:
         c = self.c
         for f, w in zip(r.fields, widths):
             top = self.y
+            if f.key.startswith("_"):  # spacer
+                x += w + GAP
+                continue
             if f.kind == "check":
                 self.c.acroForm.checkbox(name=f.key, tooltip=f.label[:250], x=x, y=top - 14, size=13,
                                          buttonStyle="check", borderColor=ACCENT, fillColor=white,

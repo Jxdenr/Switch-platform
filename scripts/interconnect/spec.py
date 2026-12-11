@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 
 OUR_IP = "15.235.120.18"
 SMPP_PORT = "2775"
+SIP_PORT = "5060 (UDP)"
+RTP_PORTS = "UDP 16384-32767"
 OUR_LOGIN = ("Konek123", "Konek12*")  # the login we ask each supplier to make for us (SMPP: password max 8)
 BIND = ["Transceiver", "Transmitter + receiver"]
 
@@ -62,22 +64,24 @@ def contact(prefix, who):
 
 
 def our_details(kind, us):
-    """us: company, billing and noc as (name, email, phone). One contact block when they're the same person."""
-    def person(t, role):
-        t = tuple(t) + ("", "", "")
-        return [(f"{role}", t[0] or "-"), ("Email", t[1] or "-"), ("Phone", t[2] or "-"), ("", "")]
-    billing, noc = tuple(us.get("billing", ())), tuple(us.get("noc", ()))
-    pairs = [("Company", us.get("company") or "-"), ("", "")]
-    if billing == noc:
-        pairs += person(billing, "Contact (billing and NOC)")
+    """us: company, billing and noc as (name, email, phone). Pairs fill two columns, row by row."""
+    billing = tuple(us.get("billing", ())) + ("", "", "")
+    noc = tuple(us.get("noc", ())) + ("", "", "")
+    pairs = [("Company", us.get("company") or "-")]
+    if billing[:3] == noc[:3]:
+        pairs += [("Contact (billing and NOC)", billing[0] or "-"), ("Email", billing[1] or "-"),
+                  ("Phone", billing[2] or "-")]
     else:
-        pairs += person(billing, "Billing contact") + person(noc, "Technical contact (NOC)")
+        pairs += [("", ""), ("Billing contact", billing[0] or "-"), ("Technical contact (NOC)", noc[0] or "-"),
+                  ("Billing email", billing[1] or "-"), ("NOC email", noc[1] or "-"),
+                  ("Billing phone", billing[2] or "-"), ("NOC phone", noc[2] or "-")]
     if kind == "supplier":
-        pairs += [("Our IP (please allow)", OUR_IP), ("Our port", SMPP_PORT),
+        pairs += [("SMPP IP (please allow)", OUR_IP), ("SMPP port", SMPP_PORT),
                   ("System ID", OUR_LOGIN[0]), ("Password", OUR_LOGIN[1])]
     else:
-        pairs += [("Host / IP", OUR_IP), ("Port", SMPP_PORT), ("Bind type", "Transceiver"), ("", ""),
-                  ("System ID", "You choose, below"), ("Password", "You choose, below")]
+        pairs += [("SMPP IP", OUR_IP), ("SMPP port", SMPP_PORT),
+                  ("Bind type", "Transceiver"), ("System ID / password", "You choose, below")]
+    pairs += [("SIP IP", OUR_IP), ("SIP port", SIP_PORT), ("Media (RTP)", RTP_PORTS)]
     return [Section("Our details"), Ours(pairs), Section("Your details")]
 
 
@@ -98,7 +102,10 @@ SUPPLIER = [
          F("smsc_password", "Password", "Max 8 characters.", default=OUR_LOGIN[1], width=.5, password=True)]),
     Row([F("smsc_system_type", "System type", "Only if you need one.", width=.5),
          F("smsc_bind", "Bind type", "", "choice", BIND, BIND[0], width=.5)]),
-    Row([F("notes", "Notes", "Optional.", "long")]),
+    Section("SIP bind (you send calls to us)", small=True),
+    Row([F("voice_ips", "Your SIP IPs", "The IPs your calls come from, separated by commas. Leave blank if "
+           "no voice.")]),
+    Row([F("notes", "Notes", "Optional.")]),
 ]
 
 CLIENT = [
@@ -106,9 +113,13 @@ CLIENT = [
     Section("SMPP bind (you connect to our server above)", small=True),
     Row([F("client_system_id", "System ID you'd like", "Letters and numbers, max 15.", width=.5),
          F("client_password", "Password you'd like", "Max 8 characters.", width=.5, password=True)]),
-    Row([F("recv_ips", "Your IP addresses", "The IPs you'll connect from, separated by commas.", "long")]),
-    Row([F("send_tps", "Max TPS", "Optional.", width=.3),
-         F("notes", "Notes", "Optional.", width=.7)]),
+    Row([F("recv_ips", "Your IP addresses", "The IPs you'll connect from, separated by commas.", width=.7),
+         F("send_tps", "Max TPS", "Optional.", width=.3)]),
+    Section("SIP bind (we send calls to you)", small=True),
+    Row([F("term_ip1", "Your SIP IP / host", "Where we send calls. Leave blank if no voice.", width=.4),
+         F("term_port", "Port", "Usually 5060.", width=.2),
+         F("term_ip2", "Backup IP / host", "Optional. Tried if the first fails.", width=.4)]),
+    Row([F("notes", "Notes", "Optional.")]),
 ]
 
 FORMS = {"supplier": ("Supplier interconnect form", SUPPLIER),

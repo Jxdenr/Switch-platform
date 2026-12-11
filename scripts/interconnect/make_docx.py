@@ -102,6 +102,8 @@ def ours(doc, pairs):
     half = PAGE_W / 2
     t = grid(doc, [half, half])
     for i in range(0, len(pairs), 2):
+        if not any(label for label, _ in pairs[i:i + 2]):
+            continue
         row = t.add_row()
         set_widths(row, [half, half])
         for c, pair in zip(row.cells, pairs[i:i + 2] + [("", "")]):
@@ -136,6 +138,8 @@ def field_row(doc, fields):
         if i % 2:
             continue
         f = fields[i // 2]
+        if f.key.startswith("_"):  # spacer
+            continue
         para(c, f.label + (" *" if f.required else ""), bold=True, size=9.5, before=4)
         if f.help:
             para(c, f.help, size=8, color=MUTED, first=False)
@@ -159,7 +163,7 @@ def build(path, key, title, items, us):
 
     banner(doc, title, us.get("company"))
     heading(doc, "Our details")
-    ours(doc, [x for x in spec.our_details(key, us)[1].pairs if x[0]])
+    ours(doc, spec.our_details(key, us)[1].pairs)
     heading(doc, "Your details")
     for it in items:
         if isinstance(it, spec.Section):
