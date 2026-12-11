@@ -98,9 +98,11 @@ class PortalTimeZone(PortalMixin, TestCase):
         self.assertContains(r, "Europe/London")
         self.client.post("/settings/", {"name": self.tenant.name, "company_name": "X Ltd", "company_details": "",
                                         "billing_email": "", "default_currency": "GBP", "vat_rate": "20",
-                                        "time_zone": "America/Toronto", "colourway": "harbour"})
+                                        "time_zone": "America/Toronto", "keep_records_months": "6",
+                                        "colourway": "harbour"})
         self.tenant.refresh_from_db()
         self.assertEqual((self.tenant.vat_rate, self.tenant.time_zone), (Decimal("20"), "America/Toronto"))
+        self.assertEqual(self.tenant.keep_records_months, 6)
         r = self.client.get("/")  # pages now run in the portal's zone
         self.assertEqual(str(timezone.get_current_timezone()), "UTC")  # reset after the request
 

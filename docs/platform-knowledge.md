@@ -147,3 +147,14 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - Calls: hang-up cause as a Q.850 number (e.g. 17 USER_BUSY, 34 NORMAL_CIRCUIT_CONGESTION) and the final SIP response (e.g. 486 Busy Here, 503 Service Unavailable), from the voice switch's CDR. Filterable on Call records; counted on Voice stats.
 - Binds: refused SMPP logins record the bind_resp code we answered (0x0E wrong password, 0x0F unknown username, 0x0D bind failed / IP not allowed); a vendor refusing our login records theirs.
 - Kinds: temporary codes (throttled, 503, phone off, timeouts) may work on retry or another route; permanent ones (number doesn't exist, wrong password, 404) won't until the cause is fixed. Use the explain_code look-up for any code.
+
+## Old records are cleared automatically
+
+- Each portal chooses how long single SMS and call records are kept: Portal settings, "Keep detailed records for" (3, 6, 12 months, 2 or 3 years, or Forever). The default is 12 months.
+- "12 months" means this month so far plus the 12 full months before it. Older months are cleared once a day, a whole month at a time, in the portal's time zone.
+- Before a month is cleared its totals per account (messages, calls, minutes, amounts) are saved for good. The owner downloads them from Portal settings, "Download totals for cleared months".
+- Invoices and statements already made keep their totals. Opening one for a cleared month shows the saved totals without the day-by-day lines.
+- Balances are not affected: an Outbound SMS customer's balance is stored on the customer, not recounted from messages.
+- Outbound messages still queued or waiting for a receipt are never cleared.
+- Clearing cannot be undone from the portal. Within the backup window (14 nights on the server, 90 off it) a platform admin can recover records from a backup.
+- By hand: `manage.py clear_old_records --dry-run` says what would be cleared and changes nothing.

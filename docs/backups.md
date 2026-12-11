@@ -5,7 +5,7 @@ The `backup` service (docker-compose.yml, `scripts/backup.sh`) saves the whole d
 | What | Where | Kept |
 |---|---|---|
 | Nightly backup | the server's `~/backups/production-nightly-YYYYMMDD-HHMM.sql.gz` | 14 days (`BACKUP_KEEP_DAYS`) |
-| Off-server copy | your storage (`BACKUP_REMOTE`) | 60 days (`BACKUP_REMOTE_KEEP_DAYS`) |
+| Off-server copy | your storage (`BACKUP_REMOTE`) | 90 days (`BACKUP_REMOTE_KEEP_DAYS`) |
 | Before each redeploy | `~/backups/production-predeploy-*.sql.gz` (scripts/deploy.sh) | until you delete them |
 
 Every night at `BACKUP_HOUR` (UTC, default 3) it saves the database, checks the file is complete,

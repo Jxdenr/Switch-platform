@@ -322,7 +322,7 @@ What to do when something on the switch goes wrong, in plain English. The same t
    scp switch:~/backups/FILE_NAME.sql.gz ~/Desktop/
    ```
 
-> A backup contains every portal's customers, traffic and logins. Store copies somewhere private and never email them. Nightly backups are kept 14 days on the server, and 60 days off it once off-server storage is set up (docs/backups.md).
+> A backup contains every portal's customers, traffic and logins. Store copies somewhere private and never email them. Nightly backups are kept 14 days on the server, and 90 days off it once off-server storage is set up (docs/backups.md).
 
 ## Restore a backup
 

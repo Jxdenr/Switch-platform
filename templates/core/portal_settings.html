@@ -4,4 +4,8 @@
 <div class="pagehead"><div><h1>Portal settings</h1><div class="sub">Your company details appear on every statement and invoice this portal sends, so your clients see your business and your bank details, not anyone else's.</div></div></div>
 <form class="card stack" method="post" style="max-width:640px">{% csrf_token %}{% include "partials/form.html" %}
 <div><button class="btn primary">Save</button></div></form>
+{% if request.tenant.records_cleared_before %}<div class="card stack" style="max-width:640px;margin-top:16px">
+<h2>Cleared months</h2>
+<p class="sub">Single SMS and call records from before {{ request.tenant.records_cleared_before|date:"F Y" }} have been cleared, as set in "Keep detailed records for" above. Each of those months' totals per account are kept for good, and so are your invoices and statements.</p>
+<div><a class="btn" href="{% url 'cleared_totals' %}" title="A spreadsheet of every cleared month: messages, calls, minutes and amounts per account.">Download totals for cleared months</a></div></div>{% endif %}
 {% endblock %}
