@@ -1088,6 +1088,11 @@ OPTIONS = {
         "credit_mode": {"off": "Default. Their balance is tracked, but traffic never stops for money.",
                         "prepaid": "We refuse messages once their balance would go below 0.",
                         "limit": "We refuse messages once they would owe more than the credit limit."},
+        "no_answer_retries": {"0": "Default. No second vendor, so no risk of a duplicate. The customer gets an "
+                                   "UNKNOWN receipt and can send again if they want.",
+                              "1": "Send it once more through the next vendor in the plan. Fewer lost messages, "
+                                   "but the phone may get it twice if the first vendor did send it.",
+                              "2": "Up to two more vendors. Best for codes that must arrive; most duplicate risk."},
         "charge_on": {"accepted": "Charge as soon as a vendor takes the message.",
                       "delivered": "Charge only for messages the network confirms as delivered."},
         "role": {"member": "Sees only the areas you tick.", "client": "Sees only one client account's own data.",
