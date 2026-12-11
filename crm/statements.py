@@ -2,7 +2,8 @@
 
 Supplier side: traffic the supplier sent to our numbers. They pay us (Due In) -> Invoice.
 Client side:   traffic we passed to the client. We pay them (Due Out) -> Statement.
-Both cover SMS and voice. Amounts come from the rates copied onto each SMS and call when it
+Both cover SMS and voice. A wholesale (Outbound SMS) customer is also on the supplier side: they pay us
+for the messages they sent through us, at the price held on each message (`charged`). Amounts come from the rates copied onto each SMS and call when it
 arrived, so a document for a past month never changes when rates are edited later.
 """
 import calendar
@@ -14,7 +15,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, F, Q, Sum
+from django.db.models import CharField, Count, F, Q, Sum, Value
 from django.db.models.functions import TruncDate, TruncMonth
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -126,17 +127,32 @@ def _calls(account, side, start, end):
 
 SMS_KEYS = {"month": TruncMonth("received_at"), "day": TruncDate("received_at"), "group": F("billing_group__title"),
             "country": F("billing_group__country__name"), "number": F("destination")}
+OUT_KEYS = {"month": TruncMonth("created_at"), "day": TruncDate("created_at"),
+            "group": Value("Outbound SMS", output_field=CharField()),
+            "country": F("country__name"), "number": F("destination")}
 CALL_KEYS = {"month": TruncMonth("start_stamp"), "day": TruncDate("start_stamp"), "group": F("billing_group__title"),
              "country": F("billing_group__country__name"), "number": F("number_called")}
 
 
+def _outbound(account, side, start, end):
+    """Wholesale messages the customer is billed for: live traffic with a charge on it. Refused,
+    refunded (e.g. undelivered on "only when delivered" terms) and test-bind messages carry no charge."""
+    if side != SUPPLIER:
+        return None
+    from wholesale.models import OutboundMessage
+    return OutboundMessage.objects.filter(customer=account, created_at__range=(start, end), test=False,
+                                          charged__gt=0)
+
+
 def volumes(account, side, start, end, channel="all", by="month"):
-    """Rows of {key, sms, sms_amount, calls, connected, minutes, voice_amount, total, currency}."""
+    """Rows of {key, sms, sms_amount, out_sms, out_amount, calls, connected, minutes, voice_amount, total,
+    currency}. out_* is wholesale Outbound SMS the account sent through us (supplier side only)."""
     rows = {}
 
     def row(key, cur):
-        return rows.setdefault((key, cur), {"key": key, "currency": cur, "sms": 0, "sms_amount": ZERO, "calls": 0,
-                                            "connected": 0, "secs": 0, "voice_amount": ZERO})
+        return rows.setdefault((key, cur), {"key": key, "currency": cur, "sms": 0, "sms_amount": ZERO, "out_sms": 0,
+                                            "out_amount": ZERO, "calls": 0, "connected": 0, "secs": 0,
+                                            "voice_amount": ZERO})
 
     if channel in ("all", "sms"):
         qs, amount = _sms(account, side, start, end)
@@ -144,6 +160,14 @@ def volumes(account, side, start, end, channel="all", by="month"):
             x = row(r["k"], r["currency"])
             x["sms"] += r["n"]
             x["sms_amount"] += r["amt"] or ZERO
+        out = _outbound(account, side, start, end)
+        if out is not None:
+            from wholesale.models import wholesale_currency
+            cur = wholesale_currency(account.tenant_id)
+            for r in out.order_by().annotate(k=OUT_KEYS[by]).values("k").annotate(n=Count("pk"), amt=Sum("charged")):
+                x = row(r["k"], cur)
+                x["out_sms"] += r["n"]
+                x["out_amount"] += r["amt"] or ZERO
     if channel in ("all", "voice"):
         qs, amount = _calls(account, side, start, end)
         for r in qs.annotate(k=CALL_KEYS[by]).values("k", "currency").annotate(
@@ -158,14 +182,14 @@ def volumes(account, side, start, end, channel="all", by="month"):
         if isinstance(x["key"], datetime):
             x["key"] = timezone.localtime(x["key"]).date() if timezone.is_aware(x["key"]) else x["key"].date()
         x["minutes"] = Decimal(x["secs"]) / 60
-        x["total"] = x["sms_amount"] + x["voice_amount"]
+        x["total"] = x["sms_amount"] + x["out_amount"] + x["voice_amount"]
         out.append(x)
     out.sort(key=lambda x: (str(x["key"] or ""), x["currency"]))
     return out
 
 
 def totals(rows):
-    t = {"sms": 0, "sms_amount": ZERO, "calls": 0, "connected": 0, "minutes": ZERO, "voice_amount": ZERO,
+    t = {"sms": 0, "sms_amount": ZERO, "out_sms": 0, "out_amount": ZERO, "calls": 0, "connected": 0, "minutes": ZERO, "voice_amount": ZERO,
          "total": ZERO}
     for r in rows:
         for k in t:
@@ -177,17 +201,25 @@ def totals(rows):
 def rows_csv(rows, by_label):
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow([by_label, "Currency", "SMS", "SMS amount", "Calls", "Connected", "Billable minutes",
-                "Voice amount", "Total"])
+    out = any(r["out_sms"] for r in rows)
+    w.writerow([by_label, "Currency", "SMS", "SMS amount"] + (["Outbound SMS", "Outbound SMS amount"] if out else [])
+               + ["Calls", "Connected", "Billable minutes", "Voice amount", "Total"])
     for r in rows:
-        w.writerow([r["key"] if r["key"] is not None else "(none)", r["currency"], r["sms"], f'{r["sms_amount"]:.5f}',
+        w.writerow([r["key"] if r["key"] is not None else "(none)", r["currency"], r["sms"], f'{r["sms_amount"]:.5f}']
+                   + ([r["out_sms"], f'{r["out_amount"]:.5f}'] if out else []) + [
                     r["calls"], r["connected"], f'{r["minutes"]:.2f}', f'{r["voice_amount"]:.5f}',
                     f'{r["total"]:.5f}'])
     return buf.getvalue()
 
 
+def is_wholesale_customer(account):
+    from wholesale.models import Customer
+    return Customer.objects.filter(account=account).exists()
+
+
 def sides(account):
-    return [s for s, ok in ((SUPPLIER, account.is_supplier), (CLIENT, account.is_client)) if ok]
+    supplier = account.is_supplier or is_wholesale_customer(account)
+    return [s for s, ok in ((SUPPLIER, supplier), (CLIENT, account.is_client)) if ok]
 
 
 def kind_for(side):
@@ -244,6 +276,7 @@ def create_document(account, kind, first, last=None):
     ctx = document_context(account, kind, first, last, None)
     t = ctx["t"]
     values = dict(period_end=last, currency=ctx["currency"][:3], sms_count=t["sms"], sms_amount=t["sms_amount"],
+                  out_sms_count=t["out_sms"], out_sms_amount=t["out_amount"],
                   calls=t["calls"], minutes=t["minutes"].quantize(Decimal("0.01")),
                   voice_amount=t["voice_amount"], total=t["total"].quantize(Decimal("0.01")),
                   vat_rate=ctx["vat_rate"], vat_amount=ctx["vat_amount"], due_date=ctx["due_date"])

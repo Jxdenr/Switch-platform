@@ -65,7 +65,7 @@ class Command(BaseCommand):
                 start, end = st.aware_range(first, last)
                 for side in st.sides(acc):
                     t = st.totals(st.volumes(acc, side, start, end))
-                    if not t["sms"] and not t["calls"]:
+                    if not t["sms"] and not t["out_sms"] and not t["calls"]:
                         continue  # no traffic, nothing to send
                     doc = st.create_document(acc, st.kind_for(side), first, last)
                     if doc.sent_at and not o.get("resend"):

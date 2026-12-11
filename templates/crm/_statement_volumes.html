@@ -1,6 +1,6 @@
 {% load switch humanize %}<form class="filters" method="get"><input type="hidden" name="tab" value="statement">
   {% if sides|length > 1 %}<label>View<select name="side" onchange="this.form.submit()">
-    <option value="supplier" {% if side == "supplier" %}selected{% endif %}>As supplier (traffic from them)</option>
+    <option value="supplier" {% if side == "supplier" %}selected{% endif %}>As supplier (traffic from them, they pay you)</option>
     <option value="client" {% if side == "client" %}selected{% endif %}>As client (traffic to them)</option></select></label>
   {% else %}<input type="hidden" name="side" value="{{ side }}">{% endif %}
   <label>Date range<input type="text" name="date_range" value="{{ date_range }}" style="min-width:250px"></label>
@@ -13,20 +13,22 @@
 </form>
 <div class="kpis">
   {% if channel != "voice" %}<div class="kpi"><b>SMS</b><span>{{ t.sms|intcomma }}</span></div>
-  <div class="kpi"><b>SMS {{ sms_amount_label|lower }}</b><span>{{ t.sms_amount|money }}</span></div>{% endif %}
+  <div class="kpi"><b>SMS {{ sms_amount_label|lower }}</b><span>{{ t.sms_amount|money }}</span></div>
+  {% if t.out_sms %}<div class="kpi" title="Wholesale messages this account sent through you, at the price charged on each"><b>Outbound SMS</b><span>{{ t.out_sms|intcomma }}</span></div>
+  <div class="kpi" title="What those messages were charged. Refused, refunded and test messages aren't included."><b>Outbound {{ sms_amount_label|lower }}</b><span>{{ t.out_amount|money }}</span></div>{% endif %}{% endif %}
   {% if channel != "sms" %}<div class="kpi"><b>Calls</b><span>{{ t.calls|intcomma }}</span></div>
   <div class="kpi"><b>Minutes</b><span>{{ t.minutes|floatformat:0|intcomma }}</span></div>
   <div class="kpi"><b>Voice {{ sms_amount_label|lower }}</b><span>{{ t.voice_amount|money }}</span></div>{% endif %}
   <div class="kpi"><b>Total {{ sms_amount_label|lower }}</b><span>{{ t.total|money }} {{ t.currencies|join:", " }}</span></div>
 </div>
 <div class="tablewrap"><table><thead><tr><th>{{ by_label }}</th><th>Currency</th>
-{% if channel != "voice" %}<th class="num">SMS</th><th class="num">SMS amount</th>{% endif %}
+{% if channel != "voice" %}<th class="num">SMS</th><th class="num">SMS amount</th>{% if t.out_sms %}<th class="num">Outbound SMS</th><th class="num">Outbound amount</th>{% endif %}{% endif %}
 {% if channel != "sms" %}<th class="num">Calls</th><th class="num">Connected</th><th class="num">Minutes</th><th class="num">Voice amount</th>{% endif %}
 <th class="num">Total</th></tr></thead><tbody>
 {% for r in rows %}<tr><td class="mono">{% if by == "number" %}{{ r.key|e164 }}{% elif by == "month" %}{{ r.key|date:"M Y" }}{% elif by == "day" %}{{ r.key|date:"Y-m-d D" }}{% else %}{{ r.key|default:"(none)" }}{% endif %}</td><td>{{ r.currency }}</td>
-{% if channel != "voice" %}<td class="num mono">{{ r.sms|intcomma }}</td><td class="num mono">{{ r.sms_amount|money }}</td>{% endif %}
+{% if channel != "voice" %}<td class="num mono">{{ r.sms|intcomma }}</td><td class="num mono">{{ r.sms_amount|money }}</td>{% if t.out_sms %}<td class="num mono">{{ r.out_sms|intcomma }}</td><td class="num mono">{{ r.out_amount|money }}</td>{% endif %}{% endif %}
 {% if channel != "sms" %}<td class="num mono">{{ r.calls|intcomma }}</td><td class="num mono">{{ r.connected|intcomma }}</td><td class="num mono">{{ r.minutes|floatformat:1 }}</td><td class="num mono">{{ r.voice_amount|money }}</td>{% endif %}
 <td class="num mono"><b>{{ r.total|money }}</b></td></tr>
-{% empty %}<tr><td colspan="9" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></div>
+{% empty %}<tr><td colspan="11" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></div>
 {% if not client_view and see.sms or not client_view and see.voice %}<p class="muted">Full message and call detail for this period: {% if see.sms %}<a href="/sms/records/?{{ side }}={{ acc.pk }}&amp;date_range={{ date_range|urlencode }}">SMS records</a>{% endif %}{% if see.sms and see.voice %} · {% endif %}{% if see.voice %}<a href="/voice/cdrs/?{{ side }}={{ acc.pk }}&amp;date_range={{ date_range|urlencode }}">Call records</a>{% endif %} (both export to CSV).</p>{% endif %}
 
