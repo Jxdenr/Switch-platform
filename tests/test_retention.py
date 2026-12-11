@@ -51,9 +51,15 @@ class Retention(PortalMixin, TestCase):
                            vendor=self.sup, status=Out.DELIVERED, charged=Decimal("0.05"), buy_rate=Decimal("0.02"))
         stuck = Out.objects.create(created_at=noon(self.old), customer=self.cli, source="x",
                                    destination="447700900002", status=Out.SUBMITTED)
-        self.assertEqual(retention.clear_portal(self.tenant, dry_run=True), 12)
+        from wholesale.models import Reply
+        Reply.objects.create(received_at=noon(self.old), source="447700900001", destination="x", payload=b"hi",
+                             state=Reply.SENT, customer=self.cli)
+        Reply.objects.create(received_at=noon(self.this_month), source="447700900001", destination="x",
+                             payload=b"hi", state=Reply.SENT, customer=self.cli)
+        self.assertEqual(retention.clear_portal(self.tenant, dry_run=True), 13)
         self.assertEqual(Message.objects.count(), 16)  # a dry run changes nothing
-        self.assertEqual(retention.clear_portal(self.tenant), 12)
+        self.assertEqual(retention.clear_portal(self.tenant), 13)
+        self.assertEqual(Reply.objects.count(), 1)
         self.assertEqual(Message.objects.count(), 6)   # the kept months are untouched
         self.assertEqual(Call.objects.count(), 0)
         self.assertEqual(list(Out.objects.all()), [stuck])  # still waiting for its receipt: never cleared

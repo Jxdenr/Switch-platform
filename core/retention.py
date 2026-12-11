@@ -55,8 +55,10 @@ def _start(tenant, d: date):
 def _sources():
     from sms.models import Message
     from voice.models import Call
-    from wholesale.models import OutboundMessage as Out
+    from wholesale.models import OutboundMessage as Out, Reply
     return [(Message, "received_at", Q()), (Call, "start_stamp", Q()),
+            # Handset replies carry no charge, so they need no totals. They go before the messages they answer.
+            (Reply, "received_at", ~Q(state__in=[Reply.PENDING, Reply.SENDING, Reply.FAILED])),
             # Something still queued or waiting for its receipt is live work, however old.
             (Out, "created_at", ~Q(status__in=[Out.QUEUED, Out.SUBMITTED]))]
 
