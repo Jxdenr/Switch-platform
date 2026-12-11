@@ -65,14 +65,9 @@ class Builder:
             c.drawString(M, H - 46, self.title)
             c.setFont("Helvetica", 10)
             who = f"{self.company}: " if self.company else ""
-            c.drawString(M, H - 66, who + "the details we need to connect with you. It takes about 10 minutes.")
-            c.drawString(M, H - 80, "Fill it in on screen. No account or special software needed.")
+            c.drawString(M, H - 66, who + "what we need to set up your bind. Takes 2 minutes.")
+            c.drawString(M, H - 80, "Fill it in on screen, save it and email it back.")
             self.y = H - 112
-            self.note("Fields marked * are needed. Everything else is optional or already filled with the usual "
-                      "setting: leave those as they are unless yours is different. Hover over any box for help. When you're "
-                      "done, save the form (Preview: File > Save. Chrome or Edge: the download button. Adobe Reader: "
-                      "File > Save) and email it back with any files it asks for.",
-                      "How to fill this in")
         else:
             c.setFillColor(MUTED)
             c.setFont("Helvetica", 8)

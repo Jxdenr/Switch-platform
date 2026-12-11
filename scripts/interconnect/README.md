@@ -1,32 +1,23 @@
 # Interconnect forms
 
-Two fillable PDFs to email to a new supplier or client. They fill them in with whatever they have
-(Adobe Reader, Mac Preview, Chrome, Edge), with no account, and email them back. Every field maps
-to something the portal stores, every box has a one-line explanation (also shown on hover), and
-usual settings are filled in already.
+One-page fillable PDFs to email to a new supplier or client: company name, billing and technical
+contacts, and the SMPP bind details. They fill them in with Adobe Reader, Mac Preview, Chrome or
+Edge (no account needed) and email them back.
 
-| File | For |
-|---|---|
-| `supplier-interconnect-form.pdf` | Suppliers: give us numbers and send us their SMS/calls, and/or deliver our outbound SMS (vendors) |
-| `client-interconnect-form.pdf` | Clients: receive SMS/calls on our numbers, and/or send us outbound SMS (wholesale customers) |
+- `supplier-interconnect-form.pdf`: their SMPP server we connect to (IP/host, port, System ID,
+  password, system type, bind type, max TPS). They must allow our IP 15.235.120.18.
+- `client-interconnect-form.pdf`: the IPs they connect to us from, and their max TPS. We send
+  them a System ID and password.
 
-## Make the forms
+Make them:
 
     python3 scripts/interconnect/make_forms.py OUT_DIR --company "Our Company Ltd"
 
-Edit `spec.py` to change a question. Countries and currencies come from `seed_lookups.py`, so the
-forms always list exactly what the switch knows. Our IP and ports are at the top of `spec.py`.
+Load a returned form:
 
-## Load a returned form
+    python3 scripts/interconnect/to_import.py returned.pdf [--vendor] [--outbound]
 
-    python3 scripts/interconnect/to_import.py returned.pdf
-
-This writes `returned-import.xlsx` for **Portal > Import data**:
-
-- **Check first**: anything missing or wrong in the form (no company name, password over 8 characters...).
-- The usual import sheets (company, SMPP logins, connections we make, web addresses, billing groups).
-  SMPP logins we give them get a made-up user name and an 8-character password.
-- **Set up by hand**: what the import can't take yet (voice IPs, bank details, second contact, SMPP
-  number types, API keys, alerts URL), with where to enter each one, plus the login details to send them.
-
-Their number list and price list come as separate files: upload those to Import data as they are.
+`--vendor` means the supplier's bind carries our outbound SMS (the default is SMS for our numbers).
+`--outbound` means the client sends us SMS (the default is receiving SMS on our numbers). This
+writes `returned-import.xlsx` for **Portal > Import data**, with a "Check first" sheet for problems
+and a "Set up by hand" sheet (technical contact, TPS, and the login to send a client).
