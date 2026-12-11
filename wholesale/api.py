@@ -81,7 +81,8 @@ def part_text(coding, payload):
     return body.decode("utf-16-be", "replace") if coding == 8 else gsm7.decode(body)
 
 
-ERRORS = {engine.RINVDSTADR: 400, engine.RINVSRCADR: 400, engine.RSUBMITFAIL: 422}
+ERRORS = {engine.RINVDSTADR: 400, engine.RINVSRCADR: 400, engine.RSUBMITFAIL: 422,
+          engine.RTHROTTLED: 429}  # daily / monthly caps, as SMPP answers ESME_RTHROTTLED
 
 
 @machine_endpoint

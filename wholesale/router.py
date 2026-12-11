@@ -376,8 +376,11 @@ class Router:
             ton = b.src_ton
         if b.src_npi is not None:
             npi = b.src_npi
+        sar = None
+        if msg.part_ref is not None and msg.part_num and msg.part_total and not msg.esm_class & wpdu.ESM_UDHI:
+            sar = (msg.part_ref, msg.part_num, msg.part_total)  # the customer used sar_ TLVs: keep them
         body = wpdu.submit_sm(msg.source, ton, npi, msg.destination, msg.esm_class, msg.data_coding,
-                              bytes(msg.payload), registered=1)
+                              bytes(msg.payload), registered=1, sar=sar)
         try:
             status, resp = await link.submit(body)
             if status == 0:
