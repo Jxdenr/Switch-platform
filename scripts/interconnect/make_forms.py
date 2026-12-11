@@ -44,6 +44,28 @@ def wrap(text, font, size, width):
 
 
 class Builder:
+    def ours(self, o):
+        """Our side as plain "Label: value" lines, two columns, filled row by row."""
+        rows = (len(o.pairs) + 1) // 2
+        h = rows * 16 + 16
+        self.need(h)
+        c = self.c
+        c.setFillColor(NOTE_BG)
+        c.roundRect(M, self.y - h, W - 2 * M, h, 4, stroke=0, fill=1)
+        colw = (W - 2 * M - 24) / 2
+        for i, (label, value) in enumerate(o.pairs):
+            if not label:
+                continue
+            x = M + 12 + (i % 2) * (colw + 12)
+            y = self.y - 18 - (i // 2) * 16
+            c.setFillColor(MUTED)
+            c.setFont("Helvetica", 9)
+            c.drawString(x, y, label + ":")
+            c.setFillColor(INK)
+            c.setFont("Helvetica-Bold", 9.5)
+            c.drawString(x + stringWidth(label + ": ", "Helvetica", 9) + 2, y, value)
+        self.y -= h + 6
+
     def __init__(self, path, title, company):
         self.c = canvas.Canvas(str(path), pagesize=A4)
         self.c.setTitle(title)
@@ -84,6 +106,14 @@ class Builder:
 
     # ---------- blocks ----------
     def section(self, s):
+        if s.small:
+            self.need(70)
+            self.y -= 6
+            self.c.setFillColor(ACCENT)
+            self.c.setFont("Helvetica-Bold", 10)
+            self.c.drawString(M, self.y - 10, s.title)
+            self.y -= 18
+            return
         intro = wrap(s.intro, "Helvetica", 9, W - 2 * M) if s.intro else []
         self.need(34 + 12 * len(intro) + 60)   # keep a heading with its first field
         self.y -= 14
@@ -154,6 +184,9 @@ class Builder:
         c = self.c
         for f, w in zip(r.fields, widths):
             top = self.y
+            if f.key.startswith("_"):  # spacer
+                x += w + GAP
+                continue
             if f.kind == "check":
                 self.c.acroForm.checkbox(name=f.key, tooltip=f.label[:250], x=x, y=top - 14, size=13,
                                          buttonStyle="check", borderColor=ACCENT, fillColor=white,
@@ -213,6 +246,8 @@ class Builder:
         for it in items:
             if isinstance(it, spec.Section):
                 self.section(it)
+            elif isinstance(it, spec.Ours):
+                self.ours(it)
             elif isinstance(it, spec.Note):
                 self.note(it.text, it.title)
             elif isinstance(it, spec.Row):
@@ -226,16 +261,19 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("out", type=pathlib.Path)
     p.add_argument("--company", default="", help="Our company name, shown at the top of each form.")
+    p.add_argument("--billing", default="", help='Our billing contact: "Name|email|phone".')
+    p.add_argument("--noc", default="", help='Our technical contact: "Name|email|phone".')
     a = p.parse_args(argv)
-    return build_all(a.out, a.company)
+    return build_all(a.out, a.company, tuple(a.billing.split("|")), tuple(a.noc.split("|")))
 
 
-def build_all(out, company=""):
+def build_all(out, company="", billing=(), noc=()):
     out.mkdir(parents=True, exist_ok=True)
     paths = []
     for key, (title, items) in spec.FORMS.items():
         paths.append(out / f"{key}-interconnect-form.pdf")
-        Builder(paths[-1], title, company).build(items)
+        us = {"company": company, "billing": billing, "noc": noc}
+        Builder(paths[-1], title, company).build(spec.our_details(key, us) + items)
     return paths
 
 
