@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 OUR_IP = "15.235.120.18"
 SMPP_PORT = "2775"
+OUR_LOGIN = ("Konek123", "Konek12*")  # the login we ask each supplier to make for us (SMPP: password max 8)
 BIND = ["Transceiver", "Transmitter + receiver"]
 
 
@@ -68,10 +69,11 @@ def our_details(kind, us):
              ("Billing contact", person(us.get("billing", ()))),
              ("Technical contact (NOC)", person(us.get("noc", ())))]
     if kind == "supplier":
-        pairs += [("Our IP (please allow)", OUR_IP)]
+        pairs += [("Our IP (please allow)", OUR_IP),
+                  ("Please create this login for us", f"System ID {OUR_LOGIN[0]}  /  password {OUR_LOGIN[1]}")]
     else:
         pairs += [("Host / IP", OUR_IP), ("Port", SMPP_PORT), ("Bind type", "Transceiver"),
-                  ("System ID and password", "We send these to you")]
+                  ("System ID and password", "You choose them below")]
     return [Section("Our details"), Ours(pairs), Section("Your details")]
 
 
@@ -87,8 +89,9 @@ SUPPLIER = [
     Row([F("smsc_host", "IP / host", "", width=.5),
          F("smsc_port", "Port", "Your SMPP port.", width=.2),
          F("smsc_tps", "Max TPS", "", width=.3)]),
-    Row([F("smsc_system_id", "System ID", "", width=.5),
-         F("smsc_password", "Password", "Max 8 characters.", width=.5, password=True)]),
+    Row([F("smsc_system_id", "System ID", "Change only if you made a different one.", default=OUR_LOGIN[0],
+           width=.5),
+         F("smsc_password", "Password", "Max 8 characters.", default=OUR_LOGIN[1], width=.5, password=True)]),
     Row([F("smsc_system_type", "System type", "Only if you need one.", width=.5),
          F("smsc_bind", "Bind type", "", "choice", BIND, BIND[0], width=.5)]),
     Row([F("notes", "Notes", "Optional.", "long")]),
@@ -97,6 +100,8 @@ SUPPLIER = [
 CLIENT = [
     *START,
     Section("SMPP bind (you connect to our server above)", small=True),
+    Row([F("client_system_id", "System ID you'd like", "Letters and numbers, max 15.", width=.5),
+         F("client_password", "Password you'd like", "Max 8 characters.", width=.5, password=True)]),
     Row([F("recv_ips", "Your IP addresses", "The IPs you'll connect from, separated by commas.", "long")]),
     Row([F("send_tps", "Max TPS", "Optional.", width=.3),
          F("notes", "Notes", "Optional.", width=.7)]),

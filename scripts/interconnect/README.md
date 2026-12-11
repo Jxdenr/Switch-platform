@@ -11,7 +11,7 @@ Edge (no account needed) and email them back.
 
 Make them:
 
-    python3 scripts/interconnect/make_forms.py OUT_DIR --company "Our Company Ltd"
+    python3 scripts/interconnect/make_forms.py OUT_DIR --company Konektatel --billing "Name|email|phone" --noc "Name|email|phone"
 
 Load a returned form:
 

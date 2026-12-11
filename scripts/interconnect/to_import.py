@@ -168,7 +168,15 @@ def convert(fields, vendor=False, outbound=False):
             o.hand(f"{acc} > SMS > SMSC", "Max TPS they allow", g("smsc_tps"))
     else:
         ips = g("recv_ips")
-        user, pw = login_name(company, "tx" if outbound else "rx"), new_password()
+        user, pw = g("client_system_id"), g("client_password")
+        if len(user) > 15:
+            o.problems.append(f"The System ID they chose, “{user}”, is over 15 characters. Pick a shorter one.")
+        if len(pw) > 8:
+            o.problems.append("The password they chose is over 8 characters (SMPP's limit). Pick a shorter one.")
+        if not user:
+            user = login_name(company, "tx" if outbound else "rx")
+        if not pw:
+            pw = new_password()
         o.add("SMPP logins to us", company=company, login_name=user, password=pw,
               what_it_s_for="Outbound SMS customer" if outbound else "Receives SMS from us",
               name=f"{company} SMPP"[:80], allowed_ips=ips)

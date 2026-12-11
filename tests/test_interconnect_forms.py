@@ -15,6 +15,7 @@ from wholesale.models import Vendor, VendorBind
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts/interconnect"))
 import make_forms  # noqa: E402
+import spec  # noqa: E402
 import to_import  # noqa: E402
 
 
@@ -42,7 +43,8 @@ SUPPLIER = {
     "smsc_host": "198.51.100.8", "smsc_port": "2776", "smsc_system_id": "vend1", "smsc_password": "vpw12345",
     "smsc_tps": "50",
 }
-CLIENT = {"company_name": "Acme Messaging", "billing_email": "accounts@acme.example", "recv_ips": "203.0.113.30"}
+CLIENT = {"company_name": "Acme Messaging", "billing_email": "accounts@acme.example", "recv_ips": "203.0.113.30",
+          "client_system_id": "acme01", "client_password": "acmepw1"}
 
 
 class InterconnectFormTests(PortalMixin, TestCase):
@@ -98,9 +100,21 @@ class InterconnectFormTests(PortalMixin, TestCase):
         acme = Account.objects.get(title="Acme Messaging")
         self.assertTrue(acme.is_client)
         su = SmppUser.objects.get(account=acme)
-        self.assertEqual((su.role, su.ip, len(su.password)), (SmppUser.CLIENT, "203.0.113.30", 8))
+        self.assertEqual((su.role, su.ip, su.username, su.password),
+                         (SmppUser.CLIENT, "203.0.113.30", "acme01", "acmepw1"), "the login they chose")
         sent = [v for w, _, v in o.by_hand if w == "Send to them"]
         self.assertTrue(any(su.username in v and su.password in v for v in sent), "their login is ready to send")
+
+    def test_supplier_login_is_preset(self):
+        f = to_import.read_fields(self.dir / "supplier-interconnect-form.pdf")
+        self.assertEqual((f["smsc_system_id"], f["smsc_password"]), spec.OUR_LOGIN)
+        self.assertLessEqual(len(spec.OUR_LOGIN[1]), 8)
+
+    def test_client_with_no_choice_gets_a_made_up_login(self):
+        o = to_import.convert(to_import.read_fields(fill(self.dir / "client-interconnect-form.pdf", {
+            "company_name": "Shop Co", "billing_email": "a@shop.example", "recv_ips": "203.0.113.9"})))
+        row = o.rows["SMPP logins to us"][0]
+        self.assertEqual((row[1], len(row[2])), ("shopcorx", 8))
 
     def test_problems_are_flagged_not_guessed(self):
         o = to_import.convert(to_import.read_fields(fill(self.dir / "supplier-interconnect-form.pdf", {
