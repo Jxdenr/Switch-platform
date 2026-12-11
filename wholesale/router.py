@@ -290,6 +290,11 @@ def failed(msg_pk, vendor_id, bind_id, error, retry_same=False, code=""):
 
 
 @sync_to_async
+def silent(msg_pk, vendor_id, bind_id, error, code, buy):
+    engine.vendor_silent(msg_pk, vendor_id, bind_id, error, code, buy)
+
+
+@sync_to_async
 def sweep():
     return engine.expire_unanswered()
 
@@ -401,10 +406,10 @@ class Router:
                 await failed(msg.pk, b.account_id, b.pk, f"Vendor refused {explain(smpp_key(status)).label}",
                              status in RETRY_SAME, smpp_key(status))
         except (asyncio.TimeoutError, ConnectionError) as e:
-            # No answer: the vendor may or may not have it. Failing over risks a duplicate, but
-            # holding it risks losing it; for OTP traffic a duplicate is the lesser harm.
-            await failed(msg.pk, b.account_id, b.pk, f"No answer from vendor ({type(e).__name__})", code=(
-                "net:noresp" if isinstance(e, asyncio.TimeoutError) else "net:disconnect"))
+            # No answer: the vendor may or may not have it. The customer chooses between failing over
+            # (risks a duplicate) and an honest UNKNOWN receipt (risks a lost message).
+            await silent(msg.pk, b.account_id, b.pk, f"No answer from vendor ({type(e).__name__})",
+                         "net:noresp" if isinstance(e, asyncio.TimeoutError) else "net:disconnect", cand.buy_rate)
         except Exception as e:
             logger.exception("Sending %s to %s failed", msg.message_id, b)
             await failed(msg.pk, b.account_id, b.pk, str(e)[:100])

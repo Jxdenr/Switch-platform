@@ -373,6 +373,33 @@ def vendor_failed(msg_id, vendor_id, bind_id, error, retry_same=False, code=""):
         msg.save(update_fields=["tried", "next_attempt_at", "vendor_code"])
 
 
+SILENT = ("net:noresp", "net:disconnect")
+
+
+def vendor_silent(msg_id, vendor_id, bind_id, error, code, buy_rate):
+    """The vendor never answered our submit_sm (timeout or the link dropped), so it may or may not have the
+    message. The customer's "If a vendor doesn't answer" setting decides: try up to N more vendors, or stop
+    here and give them an honest UNKNOWN receipt rather than risk the phone getting it twice."""
+    with transaction.atomic():
+        msg = M.objects.select_for_update().get(pk=msg_id)
+        customer = Customer.objects.filter(account_id=msg.customer_id).first()
+        silent_before = sum(1 for t in msg.tried if t.get("code") in SILENT)
+        if not (customer and silent_before < customer.no_answer_retries):
+            msg.tried = msg.tried + [{"vendor": vendor_id, "bind": bind_id, "error": error[:120], "code": code,
+                                      "at": timezone.now().isoformat(timespec="seconds"), "retry": False}]
+            msg.vendor_code = code
+            msg.vendor_id, msg.vendor_bind_id, msg.buy_rate = vendor_id, bind_id, buy_rate
+            msg.status, msg.stat, msg.err, msg.no_receipt = M.UNKNOWN, "UNKNOWN", "", True
+            msg.reason = "The vendor didn't answer, so it may or may not have sent it. Not resent (customer setting)."
+            msg.submitted_at = msg.done_at = timezone.now()
+            msg.next_attempt_at = None
+            settle(msg)
+            _queue_dlr(msg)
+            msg.save()
+            return msg
+    return vendor_failed(msg_id, vendor_id, bind_id, error, code=code)
+
+
 def reject(msg: M, reason, stat="REJECTD"):
     """We accepted it but could not get it to any vendor. The receipt says exactly that."""
     msg.status, msg.reason, msg.stat, msg.err = M.REJECTED, reason[:200], stat, ""

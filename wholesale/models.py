@@ -124,6 +124,13 @@ class Customer(TenantOwned):
     credit_limit = models.DecimalField(
         max_digits=14, decimal_places=2, default=0,
         help_text="Credit limit only: how much they may owe before traffic stops.")
+    NO_ANSWER_CHOICES = [(0, "Don't resend: give the customer an UNKNOWN receipt"),
+                         (1, "Try 1 more vendor"), (2, "Try up to 2 more vendors")]
+    no_answer_retries = models.PositiveSmallIntegerField(
+        "If a vendor doesn't answer", choices=NO_ANSWER_CHOICES, default=0,
+        help_text="When a vendor never answers a message, it may still have delivered it, so resending can mean "
+                  "the phone gets it twice. Don't resend: the customer gets an UNKNOWN receipt and can decide. "
+                  "Try more vendors: fewer lost messages, but sometimes a duplicate.")
     allow_loss = models.BooleanField("Allow routing at a loss", default=False,
                                      help_text="Off: a vendor is only used if it costs less than this customer's rate.")
     allowed_senders = models.CharField(

@@ -279,8 +279,8 @@ class CustomerForm(forms.ModelForm):
         model = Customer
         fields = ["enabled", "route_plan", "charge_on", "credit_mode", "credit_limit", "low_balance_alert",
                   "daily_limit", "monthly_limit", "daily_spend_cap", "monthly_spend_cap", "duplicate_minutes",
-                  "delivery_alert_pct", "allow_loss", "allowed_senders", "blocked_countries"]
-        widgets = {"charge_on": forms.RadioSelect, "credit_mode": forms.RadioSelect,
+                  "delivery_alert_pct", "no_answer_retries", "allow_loss", "allowed_senders", "blocked_countries"]
+        widgets = {"charge_on": forms.RadioSelect, "credit_mode": forms.RadioSelect, "no_answer_retries": forms.RadioSelect,
                    "blocked_countries": forms.SelectMultiple(attrs={"size": 6})}
         help_texts = {"enabled": "Untick to stop this customer sending. Messages are refused until you tick it again.",
                       "charge_on": "When the customer pays for a message.",
@@ -293,16 +293,19 @@ class CustomerForm(forms.ModelForm):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.fields["route_plan"].empty_label = "No plan: every vendor with a rate, cheapest first"
+        self.fields["no_answer_retries"].required = False  # not sent = keep the safe default (don't resend)
 
     def clean(self):
         d = super().clean()
+        if d.get("no_answer_retries") in (None, ""):
+            d["no_answer_retries"] = self.instance.no_answer_retries if self.instance.pk else 0
         if d.get("credit_mode") == Customer.CREDIT_LIMIT and not d.get("credit_limit"):
             self.add_error("credit_limit", "Enter how much they may owe, or choose Prepaid or Off.")
         return d
 
 
 CUSTOMER_SECTIONS = [
-    ("Routing and billing", ["enabled", "route_plan", "charge_on", "allow_loss"]),
+    ("Routing and billing", ["enabled", "route_plan", "charge_on", "no_answer_retries", "allow_loss"]),
     ("Credit (optional)", ["credit_mode", "credit_limit", "low_balance_alert"]),
     ("Limits (optional, all off unless filled in)", ["daily_limit", "monthly_limit", "daily_spend_cap",
                                                      "monthly_spend_cap", "duplicate_minutes", "allowed_senders",
