@@ -2,8 +2,9 @@
 
 Please find your {{ kind_label|lower }} {{ number }} for {{ period_label }} from {{ company_name }}.
 
-Inbound SMS: {{ t.sms }} messages, {{ t.sms_amount|money }} {{ currency }}
-{% if t.calls %}Inbound voice: {{ t.calls }} calls, {{ t.minutes|floatformat:0 }} minutes, {{ t.voice_amount|money }} {{ currency }}
+{% if t.sms or not t.out_sms %}Inbound SMS: {{ t.sms }} messages, {{ t.sms_amount|money }} {{ currency }}
+{% endif %}{% if t.out_sms %}Outbound SMS: {{ t.out_sms }} messages, {{ t.out_amount|money }} {{ currency }}
+{% endif %}{% if t.calls %}Inbound voice: {{ t.calls }} calls, {{ t.minutes|floatformat:0 }} minutes, {{ t.voice_amount|money }} {{ currency }}
 {% endif %}{% if vat_rate %}Subtotal: {{ t.total|money }} {{ currency }}
 VAT at {{ vat_rate|floatformat:"-2" }}%: {{ vat_amount|money }} {{ currency }}
 {% endif %}Total {% if kind == "invoice" %}due to us{% else %}payable to you{% endif %}: {{ total_due|money }} {{ currency }}{% if due_date %}

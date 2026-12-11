@@ -318,6 +318,9 @@ class Document(TenantOwned):
     currency = models.CharField(max_length=3, blank=True)
     sms_count = models.PositiveIntegerField(default=0)
     sms_amount = models.DecimalField(max_digits=14, decimal_places=5, default=0)
+    out_sms_count = models.PositiveIntegerField("Outbound SMS", default=0,
+                                                help_text="Wholesale messages the account sent through us")
+    out_sms_amount = models.DecimalField(max_digits=14, decimal_places=5, default=0)
     calls = models.PositiveIntegerField(default=0)
     minutes = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     voice_amount = models.DecimalField(max_digits=14, decimal_places=5, default=0)

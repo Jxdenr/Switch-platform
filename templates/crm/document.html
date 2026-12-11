@@ -27,7 +27,8 @@ th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7280} .
 
 <h2>Summary</h2>
 <table><thead><tr><th>Service</th><th class="num">Volume</th><th class="num">Amount ({{ currency }})</th></tr></thead><tbody>
-<tr><td>Inbound SMS</td><td class="num">{{ t.sms|intcomma }} messages</td><td class="num">{{ t.sms_amount|money }}</td></tr>
+{% if t.sms or not t.out_sms %}<tr><td>Inbound SMS</td><td class="num">{{ t.sms|intcomma }} messages</td><td class="num">{{ t.sms_amount|money }}</td></tr>{% endif %}
+{% if t.out_sms %}<tr><td>Outbound SMS</td><td class="num">{{ t.out_sms|intcomma }} messages</td><td class="num">{{ t.out_amount|money }}</td></tr>{% endif %}
 {% if t.calls %}<tr><td>Inbound voice</td><td class="num">{{ t.calls|intcomma }} calls · {{ t.minutes|floatformat:0|intcomma }} min</td><td class="num">{{ t.voice_amount|money }}</td></tr>{% endif %}
 {% if vat_rate %}<tr><td>Subtotal</td><td></td><td class="num">{{ t.total|money }}</td></tr>
 <tr><td>VAT at {{ vat_rate|floatformat:"-2" }}%</td><td></td><td class="num">{{ vat_amount|money }}</td></tr>{% endif %}
@@ -37,12 +38,12 @@ th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7280} .
 
 {% if by_group|length > 1 %}<h2>By billing group</h2>
 <table><thead><tr><th>Billing group</th><th class="num">SMS</th><th class="num">Calls</th><th class="num">Minutes</th><th class="num">Amount</th></tr></thead><tbody>
-{% for r in by_group %}<tr><td>{{ r.key|default:"(none)" }}</td><td class="num">{{ r.sms|intcomma }}</td><td class="num">{{ r.calls|intcomma }}</td><td class="num">{{ r.minutes|floatformat:0 }}</td><td class="num">{{ r.total|money }}</td></tr>{% endfor %}
+{% for r in by_group %}<tr><td>{{ r.key|default:"(none)" }}</td><td class="num">{{ r.sms|add:r.out_sms|intcomma }}</td><td class="num">{{ r.calls|intcomma }}</td><td class="num">{{ r.minutes|floatformat:0 }}</td><td class="num">{{ r.total|money }}</td></tr>{% endfor %}
 </tbody></table>{% endif %}
 
 <h2>By day <span class="muted" style="font-weight:400;font-size:12px">(days in {{ billing_zone }})</span></h2>
-<table><thead><tr><th>Day</th><th class="num">SMS</th><th class="num">SMS amount</th><th class="num">Calls</th><th class="num">Minutes</th><th class="num">Voice amount</th><th class="num">Total</th></tr></thead><tbody>
-{% for r in daily %}<tr><td>{{ r.key|date:"D j M" }}</td><td class="num">{{ r.sms|intcomma }}</td><td class="num">{{ r.sms_amount|money }}</td><td class="num">{{ r.calls|intcomma }}</td><td class="num">{{ r.minutes|floatformat:0 }}</td><td class="num">{{ r.voice_amount|money }}</td><td class="num">{{ r.total|money }}</td></tr>
-{% empty %}<tr><td colspan="7" class="muted">No traffic in this period.</td></tr>{% endfor %}
+<table><thead><tr><th>Day</th><th class="num">SMS</th><th class="num">SMS amount</th>{% if t.out_sms %}<th class="num">Outbound SMS</th><th class="num">Outbound amount</th>{% endif %}<th class="num">Calls</th><th class="num">Minutes</th><th class="num">Voice amount</th><th class="num">Total</th></tr></thead><tbody>
+{% for r in daily %}<tr><td>{{ r.key|date:"D j M" }}</td><td class="num">{{ r.sms|intcomma }}</td><td class="num">{{ r.sms_amount|money }}</td>{% if t.out_sms %}<td class="num">{{ r.out_sms|intcomma }}</td><td class="num">{{ r.out_amount|money }}</td>{% endif %}<td class="num">{{ r.calls|intcomma }}</td><td class="num">{{ r.minutes|floatformat:0 }}</td><td class="num">{{ r.voice_amount|money }}</td><td class="num">{{ r.total|money }}</td></tr>
+{% empty %}<tr><td colspan="9" class="muted">No traffic in this period.</td></tr>{% endfor %}
 </tbody></table>
 </div></body></html>
