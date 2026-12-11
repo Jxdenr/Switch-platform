@@ -5,7 +5,7 @@
 <div class="pagehead"><div><h1>{{ acc }}</h1><div class="sub">Outbound SMS{% if cust %} customer{% endif %}{% if cust and vend %} and{% endif %}{% if vend %} vendor{% endif %} · all amounts in {{ currency }}</div></div>
 <div class="actions">{% if cust %}<a class="btn" href="/wholesale/messages/?customer={{ acc.pk }}">Messages sent</a>{% endif %}{% if vend %}<a class="btn" href="/wholesale/messages/?vendor={{ acc.pk }}">Messages carried</a>{% endif %}</div></div>
 {% page_help "ws_account" %}
-<nav class="tabs"><a href="/accounts/{{ acc.pk }}/">SMS connections</a><a href="/accounts/{{ acc.pk }}/?tab=voice">Voice</a><a class="on" href="">Outbound SMS</a><a href="/accounts/{{ acc.pk }}/?tab=details">Contacts &amp; details</a><a href="/accounts/{{ acc.pk }}/?tab=statement">Statement</a></nav>
+<nav class="tabs"><a href="/accounts/{{ acc.pk }}/">SMS connections</a><a href="/accounts/{{ acc.pk }}/?tab=voice">Voice</a><a class="on" href="">Outbound SMS</a><a href="/accounts/{{ acc.pk }}/?tab=details">Contacts &amp; details</a>{% if can_money %}<a href="/accounts/{{ acc.pk }}/?tab=statement">Statement</a>{% endif %}</nav>
 
 {% if not cust or not vend %}<div class="card" style="margin-bottom:16px"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">{% csrf_token %}
 {% if not cust %}<button class="btn primary" name="action" value="enable_customer">Make wholesale customer</button><span class="muted small">They connect to us and send messages. Starts prepaid with balance 0.</span>{% endif %}

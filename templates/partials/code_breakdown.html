@@ -1,5 +1,5 @@
 {% load guide humanize %}<section class="card"><div class="panelhead"><h2>{{ title }}</h2></div>
 <p class="muted small">{{ intro }} Hover a code for what it means. Pick one to see those {{ noun }}.</p>
 <div class="tablewrap"><table><thead><tr><th>Code</th><th>Meaning</th><th class="num">{{ count_label }}</th><th class="num">Share</th></tr></thead><tbody>
-{% for c, n, p in rows %}<tr><td><a href="{{ link }}?date_range={{ date_range|urlencode }}&amp;{{ param }}={{ c.key|urlencode }}">{% code c.key %}</a></td><td class="wrap small">{{ c.meaning }}</td><td class="num mono">{{ n|intcomma }}</td><td class="num mono">{{ p }}%</td></tr>
+{% for c, n, p in rows %}<tr><td>{% if link|can_open:see %}<a href="{{ link }}?date_range={{ date_range|urlencode }}&amp;{{ param }}={{ c.key|urlencode }}">{% code c.key %}</a>{% else %}{% code c.key %}{% endif %}</td><td class="wrap small">{{ c.meaning }}</td><td class="num mono">{{ n|intcomma }}</td><td class="num mono">{{ p }}%</td></tr>
 {% empty %}<tr><td colspan="4" class="muted small">{{ empty }}</td></tr>{% endfor %}</tbody></table></div></section>

@@ -267,6 +267,10 @@ class CustomerForm(forms.ModelForm):
                       "blocked_countries": "Optional. Messages to these countries are refused. Hold Ctrl (Cmd on "
                                            "a Mac) to pick more than one. Leave empty to allow every country."}
 
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.fields["route_plan"].empty_label = "No plan: every vendor with a rate, cheapest first"
+
     def clean(self):
         d = super().clean()
         if d.get("credit_mode") == Customer.CREDIT_LIMIT and not d.get("credit_limit"):

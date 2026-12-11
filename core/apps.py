@@ -8,6 +8,22 @@ class CoreConfig(AppConfig):
     def ready(self):
         from . import signals  # noqa: F401
         _help_on_every_widget()
+        _no_dashes_in_dropdowns()
+
+
+def _no_dashes_in_dropdowns():
+    """Django's empty dropdown choice is "---------". Say "Choose..." instead, everywhere, unless a form
+    already names its empty choice (e.g. "All countries")."""
+    from django.db.models import fields
+    from django.forms import models as form_models
+
+    fields.BLANK_CHOICE_DASH[:] = [("", "Choose...")]
+    original = form_models.ModelChoiceField.__init__
+
+    def __init__(self, queryset, *, empty_label="---------", **kw):
+        original(self, queryset, empty_label="Choose..." if empty_label == "---------" else empty_label, **kw)
+
+    form_models.ModelChoiceField.__init__ = __init__
 
 
 def _help_on_every_widget():

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pagehead"><div><h1>{% if kind == "supplier" %}Suppliers{% else %}Clients{% endif %}</h1>
 <div class="sub">{{ accounts|length }} {% if kind == "supplier" %}supplier{% else %}client{% endif %}{{ accounts|length|pluralize }}{% if kind == "supplier" %} · they send traffic to our numbers and pay us{% else %} · we pass traffic to them and pay them{% endif %}</div></div>
-<div class="actions"><a class="btn primary" href="/accounts/new/?kind={{ kind }}">+ New {{ kind }}</a></div></div>
+<div class="actions">{% if see.customers and can_change %}<a class="btn primary" href="/accounts/new/?kind={{ kind }}">+ New {{ kind }}</a>{% endif %}</div></div>
 {% page_help %}
 <form class="filters" method="get">
   <label>Search<input type="text" name="q" id="f-q" value="{{ q }}" placeholder="Name or tag"></label>

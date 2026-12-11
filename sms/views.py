@@ -157,7 +157,7 @@ def ticker(request):
     return render(request, "sms/ticker.html", {"nav": "ticker"})
 
 
-@require("sms", "money")
+@require("money")
 def stats(request):
     qs, start, end = _filtered(request)
     by = request.GET.get("by", "supplier_client")

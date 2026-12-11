@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core.access import can, client_account, portal_view, require
+from core.access import can, client_account, portal_view, require, require_any
 from core.models import log
 from core.smpp import PASSWORD_MAX, SYSTEM_TYPE_MAX, USERNAME_MAX
 from sms.views import _date_range
@@ -372,7 +372,7 @@ def panel_form(kind):
     return type(f"{model.__name__}PanelForm", (*mixins, base), attrs)
 
 
-@require("customers")
+@require_any("customers", "money")
 def account_list(request, kind=None):
     if kind not in ("supplier", "client"):
         k = request.GET.get("kind")
@@ -413,10 +413,12 @@ def account_edit(request, pk=None):
         "list_label": obj.list_label if obj else ("Clients" if kind == "client" else "Suppliers")})
 
 
-@require("customers")
+@require_any("customers", "money")
 def account_detail(request, pk):
     acc = get_object_or_404(m.Account, pk=pk)
     tab = request.GET.get("tab", "connections")
+    if not can(request.user, "customers"):
+        tab = "statement"  # finance-only logins see the money side of an account, not its binds
     if tab == "wholesale":
         return redirect("ws_account", acc.pk)
     panels = []
@@ -434,7 +436,6 @@ def account_detail(request, pk):
                           .select_related("number__billing_group__country")[:200],
            "users": acc.profile_set.select_related("user"),
            "show_manager": acc.account_manager_id and portal_team().count() > 1}
-    from core.access import can
     if tab == "statement" and not can(request.user, "money"):
         raise PermissionDenied
     if tab == "statement":

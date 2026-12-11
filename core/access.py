@@ -93,6 +93,18 @@ def require(section=None, *also):
     return deco
 
 
+def require_any(*any_of):
+    """The portal's own team, with access to at least one of these sections. POST needs edit rights."""
+    def deco(view):
+        @wraps(view)
+        def wrapper(request, *a, **kw):
+            edit = request.method == "POST"
+            resp = _guard(request, lambda u: any(can(u, s, edit) for s in any_of))
+            return resp or view(request, *a, **kw)
+        return wrapper
+    return deco
+
+
 def portal_view(section=None, client_ok=True):
     """Pages the portal's clients can also open (they see only their own account's data).
     Team members need `section`. Clients can't POST to these."""
