@@ -313,7 +313,10 @@ PAGES = {
          ("Best delivery rate", "Vendor with the best real delivered % on that country in the last 24 hours first."),
          ("Split by percentage", GLOSSARY["share"]),
          ("Skip vendors under %", "Leaves out vendors delivering below this, once they've sent 50+ messages there."),
-         ("Failover", "If a vendor refuses a message, the next one in the plan is tried automatically.")]),
+         ("Failover", "If a vendor refuses a message or is down, the next one in the plan is tried automatically."),
+         ("Busy vendor", "If the first vendor is up but at its messages-per-second limit, a message waits up to 5 "
+                         "seconds for it before moving to the next vendor, so busy moments don't spill onto a "
+                         "dearer route.")]),
     "ws_networks": _p(
         "Networks",
         "Which number prefixes belong to which mobile network. Lets you price and route per network.",
