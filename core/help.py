@@ -287,6 +287,19 @@ PAGES = {
                    "it refused us. Hover any code for what it means."),
          ("Receipt", "Whether we've passed the receipt back to the customer."),
          ("Test, not sent", GLOSSARY["test"])]),
+    "ws_replies": _p(
+        "Replies",
+        "Texts that people sent back to a customer's message (two-way SMS). The vendor passes them to us and we "
+        "pass each one to the customer whose message that phone last got from the same sender in the last 7 days.",
+        [("From", "The phone that replied."),
+         ("To", "The sender ID or number the phone replied to."),
+         ("Customer", "Who we passed it to: SMPP customers get it on their bind, HTTP customers at their key's "
+                      "Replies URL."),
+         ("Passed on", "The customer confirmed they got it. The code under it is their answer."),
+         ("Retrying", "The customer wasn't bound or didn't confirm. We try again, waiting longer each time."),
+         ("No customer found", "No live message went to that phone from that sender recently, so nobody gets it."),
+         ("Customer has no Replies URL", "An HTTP customer with no Replies URL on their key. Add one on the "
+                                         "customer's Outbound SMS tab to start passing replies on.")]),
     "ws_quality": _p(
         "Vendor quality",
         "How well each vendor delivers, from their real receipts. Use it to pick vendors and spot bad routes.",
@@ -378,6 +391,8 @@ EMPTY = {
                    "Open the account of a company with network connections, choose the Outbound SMS tab and press "
                    "“Make vendor”.", "Choose an account", "/suppliers/"),
     "ws_messages": ("No messages in this range", "Try a wider date range, or send a test from a test bind.", "", ""),
+    "ws_replies": ("No replies in this range", "Replies appear when people text back to a customer's message and "
+                   "the vendor passes them on. Not every route carries replies: ask the vendor.", "", ""),
     "ws_quality": ("No vendor traffic yet", "Quality appears here once vendors have carried live messages.",
                    "Messages", "/wholesale/messages/"),
     "ws_plans": ("No route plans yet",
@@ -733,6 +748,12 @@ TERMS = {
     "sms_records": {"Status": _SMS_STATUS},
     "sms_ticker": {"Status": _SMS_STATUS},
     "ws_messages": {"Status": _WS_STATUS, "Date": "When the customer sent it."},
+    "ws_replies": {"Date": "When the vendor passed the reply to us.", "From": "The phone that replied.",
+                   "To": "The sender ID or number the phone replied to.",
+                   "Customer": "Who we passed it to, and how (SMPP bind or HTTP Replies URL).",
+                   "Vendor": "The vendor that passed it to us.",
+                   "Status": "Passed on, retrying, or why it couldn't go to anyone.",
+                   "Text": "The reply. Cleared after the same number of days as message text."},
     "status_codes": {"Code": "The code as it appears on records. Hover it for what it means."},
     "ws_overview": {"Status": "Whether this customer can send now."},
     "ws_account": {"Status": "Whether this connection is live.", "Messages": "Failed messages with this code.",

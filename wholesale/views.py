@@ -17,7 +17,8 @@ from core.access import portal_view, require
 from core.models import Country, log
 from crm.models import Account, SmppUser
 from sms.views import _date_range
-from .models import (ApiKey, BuyRate, Customer, LedgerEntry, Network, NetworkPrefix, OutboundMessage as M, RouteEntry,
+from .models import (ApiKey, BuyRate, Customer, LedgerEntry, Network, NetworkPrefix, OutboundMessage as M, Reply,
+                     RouteEntry,
                      RoutePlan, SellRate, SmppTestSettings, Vendor, VendorBind, wholesale_currency)
 from core.codes import explain
 from .quality import by_country, pct, refusal_reasons, top_failures, vendor_quality
@@ -117,6 +118,28 @@ def message_list(request):
         "customers": Account.objects.filter(wholesale_customer__isnull=False),
         "vendors": Account.objects.filter(wholesale_vendor__isnull=False), "statuses": M.STATUSES, "f": f,
         "codes": codes})
+
+
+@require("wholesale")
+def reply_list(request):
+    """Replies handsets sent back on wholesale routes, and which customer each went to."""
+    f = request.GET
+    start, end = _date_range(f)
+    qs = Reply.objects.filter(received_at__range=(start, end)).select_related("customer", "vendor", "original")
+    if f.get("customer"):
+        qs = qs.filter(customer_id=f["customer"])
+    if f.get("vendor"):
+        qs = qs.filter(vendor_id=f["vendor"])
+    if f.get("state") in dict(Reply.STATES):
+        qs = qs.filter(state=f["state"])
+    if f.get("source"):
+        qs = qs.filter(source__contains=f["source"].lstrip("+"))
+    page = Paginator(qs, 100).get_page(f.get("page"))
+    return render(request, "wholesale/replies.html", {
+        "nav": "ws_replies", "page": page, "n": qs.count(), "f": f, "states": Reply.STATES,
+        "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
+        "customers": Account.objects.filter(wholesale_customer__isnull=False),
+        "vendors": Account.objects.filter(wholesale_vendor__isnull=False)})
 
 
 def code_q(key):

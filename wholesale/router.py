@@ -144,8 +144,8 @@ class Link:
                 receipt = wpdu.parse_receipt(esm, sm, tlvs)
                 if not await store_receipt(self.bind.account_id, self.bind.pk, receipt):
                     asyncio.get_running_loop().create_task(self.retry_receipt(receipt))
-            else:
-                logger.info("Ignoring non-receipt deliver_sm from vendor %s", self.bind)
+            else:  # a handset's reply (two-way SMS): pass it to the customer it belongs to
+                await store_reply(self.bind.account_id, self.bind.pk, wpdu.parse_mo(body))
         except Exception:
             logger.exception("Bad deliver_sm from vendor %s", self.bind)
         # Always acknowledge, or the vendor resends the same receipt forever.
@@ -233,6 +233,11 @@ def _explain(error):
 @sync_to_async
 def store_receipt(vendor_id, bind_id, receipt):
     return engine.vendor_receipt(vendor_id, bind_id, receipt)
+
+
+@sync_to_async
+def store_reply(vendor_id, bind_id, fields):
+    return engine.vendor_reply(vendor_id, bind_id, fields)
 
 
 @sync_to_async
