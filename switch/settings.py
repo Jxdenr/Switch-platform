@@ -215,6 +215,9 @@ WHOLESALE_DLR_TIMEOUT_HOURS = int(os.environ.get("WHOLESALE_DLR_TIMEOUT_HOURS", 
 # A queued message no vendor could take within this many seconds is rejected (and refunded).
 WHOLESALE_QUEUE_TIMEOUT = int(os.environ.get("WHOLESALE_QUEUE_TIMEOUT", "600"))
 WHOLESALE_MAX_VENDOR_ATTEMPTS = int(os.environ.get("WHOLESALE_MAX_VENDOR_ATTEMPTS", "4"))
+# When the first-choice vendor is up but at its speed limit (TPS) or window, a message waits this many
+# seconds for it before moving to the next vendor in the plan (which usually costs more). 0 = move at once.
+WHOLESALE_BUSY_WAIT_SECONDS = int(os.environ.get("WHOLESALE_BUSY_WAIT_SECONDS", "5"))
 WHOLESALE_DLR_MAX_ATTEMPTS = int(os.environ.get("WHOLESALE_DLR_MAX_ATTEMPTS", "8"))
 # A handset's reply goes to the customer whose message it got within this many days.
 WHOLESALE_REPLY_DAYS = int(os.environ.get("WHOLESALE_REPLY_DAYS", "7"))
