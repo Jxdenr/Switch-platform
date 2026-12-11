@@ -62,12 +62,16 @@ def contact(prefix, who):
 
 
 def our_details(kind, us):
-    """us: company, billing and noc as (name, email, phone)."""
-    def person(t):
-        return " | ".join(x for x in t if x) or "-"
-    pairs = [("Company", us.get("company") or "-"), ("", ""),
-             ("Billing contact", person(us.get("billing", ()))),
-             ("Technical contact (NOC)", person(us.get("noc", ())))]
+    """us: company, billing and noc as (name, email, phone). One contact block when they're the same person."""
+    def person(t, role):
+        t = tuple(t) + ("", "", "")
+        return [(f"{role}", t[0] or "-"), ("Email", t[1] or "-"), ("Phone", t[2] or "-"), ("", "")]
+    billing, noc = tuple(us.get("billing", ())), tuple(us.get("noc", ()))
+    pairs = [("Company", us.get("company") or "-"), ("", "")]
+    if billing == noc:
+        pairs += person(billing, "Contact (billing and NOC)")
+    else:
+        pairs += person(billing, "Billing contact") + person(noc, "Technical contact (NOC)")
     if kind == "supplier":
         pairs += [("Our IP (please allow)", OUR_IP), ("", ""),
                   ("System ID", OUR_LOGIN[0]), ("Password", OUR_LOGIN[1])]
