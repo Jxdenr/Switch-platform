@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("core", "0009_keep_records"),
-        ("crm", "0010_merge_billing_time_zone_termination_ip"),
+        ("crm", "0011_document_outbound_sms"),
     ]
 
     operations = [

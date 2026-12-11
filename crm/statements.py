@@ -246,7 +246,8 @@ def document_context(account, kind, first, last, doc=None):
     if was_cleared:
         daily, by_group = [], []
         if doc:
-            t = {"sms": doc.sms_count, "sms_amount": doc.sms_amount, "calls": doc.calls, "connected": doc.calls,
+            t = {"sms": doc.sms_count, "sms_amount": doc.sms_amount, "out_sms": doc.out_sms_count,
+                 "out_amount": doc.out_sms_amount, "calls": doc.calls, "connected": doc.calls,
                  "minutes": doc.minutes, "voice_amount": doc.voice_amount, "total": doc.total,
                  "currencies": [doc.currency] if doc.currency else []}
     number = doc.number if doc else doc_number(account, kind, first, last)

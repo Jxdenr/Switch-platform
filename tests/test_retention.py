@@ -90,6 +90,7 @@ class Retention(PortalMixin, TestCase):
         r = self.client.get(f"/accounts/{self.sup.pk}/documents/invoice/{self.old:%Y-%m}/")
         self.assertContains(r, "have been cleared")
         self.assertEqual(r.context["t"]["sms"], 10)
+        self.assertEqual(r.context["t"]["out_sms"], 0)  # the frozen totals carry every line a document shows
         r = self.client.get("/settings/")
         self.assertContains(r, "Download totals for cleared months")
         csv = self.client.get("/settings/cleared-months.csv").content.decode()
