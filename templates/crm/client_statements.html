@@ -1,15 +1,16 @@
 {% extends "base.html" %}{% load guide switch humanize %}
 {% block title %}Statements{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>Statements</h1><div class="sub">What {{ acc }} has earned for traffic delivered to you, and your statements.</div></div></div>
+<div class="pagehead"><div><h1>{% if doc_kind == "invoice" %}Invoices{% else %}Statements{% endif %}</h1><div class="sub">{% if doc_kind == "invoice" %}What {{ acc }} owes for traffic you sent us, and your invoices.{% else %}What {{ acc }} has earned for traffic delivered to you, and your statements.{% endif %}</div></div></div>
+{% if sides|length > 1 %}<nav class="tabs">{% for s in sides %}<a href="?side={{ s }}" class="{% if s == side %}on{% endif %}">{% if s == "supplier" %}Invoices (what you owe){% else %}Statements (what you earned){% endif %}</a>{% endfor %}</nav>{% endif %}
 {% page_help "statements" %}
-<section class="card"><div class="panelhead"><h2>{% if weekly %}Weekly{% else %}Monthly{% endif %} statements</h2></div>
+<section class="card"><div class="panelhead"><h2>{% if weekly %}Weekly{% else %}Monthly{% endif %} {% if doc_kind == "invoice" %}invoices{% else %}statements{% endif %}</h2></div>
 <p class="muted" style="margin-top:0">{% if acc.auto_statements and recipients %}Emailed {% if weekly %}every Monday for the week before{% else %}at the start of each month{% endif %} to {{ recipients|join:", " }}.{% else %}Not emailed automatically. Get in touch with us to turn this on.{% endif %}</p>
 <div class="tablewrap"><table><thead><tr><th>Period</th><th>Number</th><th class="num">Total</th><th></th></tr></thead><tbody>
 {% for key, label, x in period_rows %}<tr><td>{{ label }}</td>
 {% if x %}<td class="mono">{{ x.number }}</td><td class="num mono">{{ x.total_due|money }} {{ x.currency }}</td>{% else %}<td class="muted">Not issued yet</td><td></td>{% endif %}
-<td style="text-align:right;white-space:nowrap"><a class="btn sm" href="/accounts/{{ acc.pk }}/documents/statement/{{ key }}/">View / print</a>
-<a class="btn sm" href="/accounts/{{ acc.pk }}/documents/statement/{{ key }}/?export=csv">CSV</a></td></tr>
+<td style="text-align:right;white-space:nowrap"><a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ key }}/">View / print</a>
+<a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ key }}/?export=csv">CSV</a></td></tr>
 {% endfor %}</tbody></table></div></section>
 <section class="card"><div class="panelhead"><h2>Volumes</h2></div>
 {% include "crm/_statement_volumes.html" %}

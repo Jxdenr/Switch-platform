@@ -182,6 +182,10 @@ class Profile(models.Model):
     totp_last_step = models.BigIntegerField(default=0)  # stops a code being used twice
     invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="+")
+    # Record of agreeing to the Terms and Conditions (core/terms.py): which version, when, from where.
+    terms_version = models.CharField(max_length=20, blank=True)
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
+    terms_ip = models.GenericIPAddressField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.user} ({self.role})"

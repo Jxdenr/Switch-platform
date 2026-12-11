@@ -287,6 +287,30 @@ PAGES = {
                    "it refused us. Hover any code for what it means."),
          ("Receipt", "Whether we've passed the receipt back to the customer."),
          ("Test, not sent", GLOSSARY["test"])]),
+    "my_sent": _p(
+        "Sent SMS",
+        "Every message you sent us, over HTTP or SMPP, with where it is now and every code the network gave back.",
+        [("Message ID", "The ID we gave you when you sent it. Receipts and replies quote it."),
+         ("Status", "Delivered, Undelivered, Expired, Refused and so on. The codes under it are the receipt state "
+                    "(stat), the receipt error (err), the network's error if any, and our answer when we refused it. "
+                    "Hover any code for what it means."),
+         ("Charged", "What this message (or part) cost you."),
+         ("Test, not sent", "Sent with a test key or login: it never reached a phone and the receipt is simulated.")],
+        [("Sending setup", "/my/setup/"), ("Replies", "/my/replies/"), ("Status codes", "/codes/")]),
+    "my_replies": _p(
+        "Replies",
+        "Texts people sent back to your messages. We pass each one to you on your SMPP bind or at your API key's "
+        "Replies URL.",
+        [("Reply to", "The message of yours that this phone answered."),
+         ("Passed to you", "Yes once your system confirmed it. Retrying means your bind or URL didn't answer yet.")],
+        [("Sent SMS", "/my/sent/")]),
+    "my_setup": _p(
+        "Sending setup",
+        "Your balance and prices, and the API keys and SMPP logins you send with.",
+        [("Balance", "Money on your account. Each message you send is taken off it."),
+         ("API key", "Your password for the HTTP API. Keep it secret."),
+         ("System ID", "Your SMPP username.")],
+        [("Sent SMS", "/my/sent/")]),
     "ws_replies": _p(
         "Replies",
         "Texts that people sent back to a customer's message (two-way SMS). The vendor passes them to us and we "
@@ -394,6 +418,10 @@ EMPTY = {
                    "Open the account of a company with network connections, choose the Outbound SMS tab and press "
                    "“Make vendor”.", "Choose an account", "/suppliers/"),
     "ws_messages": ("No messages in this range", "Try a wider date range, or send a test from a test bind.", "", ""),
+    "my_sent": ("No messages in this range", "Try a wider date range. Messages you send over HTTP or SMPP show "
+                "here within a second.", "", ""),
+    "my_replies": ("No replies in this range", "Replies show here when people text back to your messages and the "
+                   "route carries replies.", "", ""),
     "ws_replies": ("No replies in this range", "Replies appear when people text back to a customer's message and "
                    "the vendor passes them on. Not every route carries replies: ask the vendor.", "", ""),
     "ws_quality": ("No vendor traffic yet", "Quality appears here once vendors have carried live messages.",
@@ -751,6 +779,17 @@ TERMS = {
     "sms_records": {"Status": _SMS_STATUS},
     "sms_ticker": {"Status": _SMS_STATUS},
     "ws_messages": {"Status": _WS_STATUS, "Date": "When the customer sent it."},
+    "my_sent": {"Date": "When we accepted it from you.", "From": "The sender ID or number you sent from.",
+                "To": "The phone you sent to.", "Country / network": "Where the number belongs.",
+                "Status": "Where the message is now, with the codes from our answer and the delivery receipt.",
+                "Text": "What you sent. Long messages show each part."},
+    "my_replies": {"Date": "When the reply reached us.", "From": "The phone that replied.",
+                   "To": "The sender ID or number they replied to.", "Text": "The reply."},
+    "my_setup": {"Key name": "Your label for this key.", "Mode": "Live sends to phones. Test never does.",
+                 "Name": "Your label for this login.", "Port": "Our SMPP port.", "Password": "Your SMPP password.",
+                 "Now": "Whether you're bound to us right now.", "Country": "Where the number is.",
+                 "Date": "When it happened.", "Note": "What it was for.",
+                 "Amount": "Added (top-up) or taken off (adjustment)."},
     "ws_replies": {"Date": "When the vendor passed the reply to us.", "From": "The phone that replied.",
                    "To": "The sender ID or number the phone replied to.",
                    "Customer": "Who we passed it to, and how (SMPP bind or HTTP Replies URL).",

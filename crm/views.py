@@ -456,7 +456,9 @@ def client_statements(request):
     acc = client_account(request.user)
     if not acc:
         return redirect("client_list")
-    ctx = statement_context(request, acc)
+    # A client sees what it earned (statements) and, if it sends SMS through us, what it owes (invoices).
+    mine = [s for s, ok in ((st.SUPPLIER, st.is_wholesale_customer(acc)), (st.CLIENT, acc.is_client)) if ok]
+    ctx = statement_context(request, acc, mine or [st.CLIENT])
     ctx["breakdowns"] = [b for b in st.BREAKDOWNS if b[0] != "group"]  # billing groups are internal
     if ctx["by"] == "group":
         ctx["by"] = "day"
@@ -466,13 +468,14 @@ def client_statements(request):
         resp = HttpResponse(st.rows_csv(ctx["rows"], ctx["by_label"]), content_type="text/csv")
         resp["Content-Disposition"] = f'attachment; filename="Statement {ctx["start"]:%Y%m%d}-{ctx["end"]:%Y%m%d}.csv"'
         return resp
-    ctx.update({"acc": acc, "nav": "statements", "client_view": True, "sms_amount_label": "Earned"})
+    ctx.update({"acc": acc, "nav": "statements", "client_view": True,
+                "sms_amount_label": "Earned" if ctx["side"] == st.CLIENT else "You owe"})
     return render(request, "crm/client_statements.html", ctx)
 
 
-def statement_context(request, acc):
+def statement_context(request, acc, sides=None):
     f = request.GET
-    sides = st.sides(acc) or [st.SUPPLIER]
+    sides = sides or st.sides(acc) or [st.SUPPLIER]
     side = f.get("side") if f.get("side") in sides else sides[0]
     if f.get("date_range"):
         start, end = _date_range(f)
@@ -498,8 +501,8 @@ def document_view(request, pk, kind, period):
     if kind not in dict(m.Document.KINDS):
         raise Http404
     own = client_account(request.user)
-    if own and (own.pk != acc.pk or kind != m.Document.STATEMENT):
-        raise PermissionDenied  # a client sees only its own statements
+    if own and (own.pk != acc.pk or kind == m.Document.INVOICE and not st.is_wholesale_customer(acc)):
+        raise PermissionDenied  # a client sees only its own statements, and its invoices for SMS it sent us
     try:
         first, last = st.period_bounds(period)
     except ValueError:

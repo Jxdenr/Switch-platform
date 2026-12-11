@@ -100,6 +100,8 @@ class FlowTests(PortalMixin, TestCase):
         services.allocate(Number.objects.filter(number="447700900101"), other, self.terms)
         u = User.objects.create_user("portal", password="pass-12345678")
         u.profile.role, u.profile.account = "client", self.cust
+        from core.terms import VERSION
+        u.profile.terms_version = VERSION
         u.profile.save()
         self.client.force_login(u)
         r = self.client.get("/numbers/")
@@ -230,6 +232,8 @@ class VoiceTests(PortalMixin, TestCase):
         # client portal: B sees only its own calls and no supplier rates
         u = User.objects.create_user("b-user", password="pass-12345678")
         u.profile.role, u.profile.account = "client", self.b
+        from core.terms import VERSION
+        u.profile.terms_version = VERSION
         u.profile.save()
         self.client.force_login(u)
         r = self.client.get("/voice/cdrs/")

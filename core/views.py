@@ -15,6 +15,8 @@ from voice.models import Call
 def dashboard(request):
     from . import dashboard as d
     acc = client_account(request.user)
+    if acc and not acc.is_client and hasattr(acc, "wholesale_customer"):
+        return redirect("my_setup")  # only sends SMS out: nothing inbound to show here
     period = request.GET.get("period") if request.GET.get("period") in dict(d.PERIODS) else "7d"
     channel = request.GET.get("channel") if request.GET.get("channel") in dict(d.CHANNELS) else "all"
     start, end, (pstart, pend) = d.period_bounds(period)

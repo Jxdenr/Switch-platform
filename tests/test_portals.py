@@ -20,7 +20,7 @@ from sms.models import Message
 from tests.base import make_login, make_portal
 
 # The only URLs that answer without a login. Each checks its own token or API key.
-PUBLIC = {"health", "health_status", "login", "login_code", "password_reset", "set_password",
+PUBLIC = {"terms", "health", "health_status", "login", "login_code", "password_reset", "set_password",
           "ingest_jasmin", "api_inbound", "ingest_freeswitch", "wholesale_send", "voice_route", "voice_hangup",
           "voice_dialplan"}
 
@@ -344,6 +344,10 @@ class Platform(Base):
         self.assertEqual(r.status_code, 302)
         r = self.client.post("/login/", {"username": "cat@charlie.example.com", "password": "horse battery staple 9"})
         self.assertRedirects(r, "/", fetch_redirect_response=False)
+        # First sign-in: agree to the Terms before anything else.
+        self.assertRedirects(self.client.get("/suppliers/"), "/terms/?next=/suppliers/", fetch_redirect_response=False)
+        self.assertRedirects(self.client.post("/terms/", {"agree": "1", "next": "/suppliers/"}), "/suppliers/",
+                             fetch_redirect_response=False)
         r = self.client.get("/suppliers/")
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, "Alpha")  # a fresh, empty portal

@@ -64,6 +64,9 @@ NAV = [
                    ("ws_quality", "Vendor quality", "/wholesale/quality/", "stat", "wholesale"),
                    ("ws_routes", "Route plans", "/wholesale/routes/", "grp", "wholesale"),
                    ("ws_networks", "Networks", "/wholesale/networks/", "num", "wholesale")]),
+    ("Sending", [("my_sent", "Sent SMS", "/my/sent/", "msg", "sender"),
+                 ("my_replies", "Replies", "/my/replies/", "chat", "sender"),
+                 ("my_setup", "Sending setup", "/my/setup/", "set", "sender")]),
     ("Voice", [("cdrs", "Call records", "/voice/cdrs/", "phone", ("voice", "client")),
                ("voicestats", "Voice stats", "/voice/stats/", "stat", "money")]),
     ("Help", [("assistant", "Ask for help", "/help/", "chat", "all"),
@@ -84,7 +87,7 @@ PLATFORM_NAV = [("Platform", [("platform", "Overview", "/platform/", "home", "pl
                 ("Help", [("platform_runbook", "Runbook", "/platform/runbook/", "doc", "platform")])]
 
 
-def _visible(who, user, is_client):
+def _visible(who, user, is_client, is_sender=False):
     from .access import can, is_owner
     if who == "platform":
         return user.is_superuser
@@ -94,6 +97,8 @@ def _visible(who, user, is_client):
         return True
     if who == "client":
         return is_client
+    if who == "sender":  # a client login whose account sends SMS out through this portal
+        return is_sender
     if who == "owner":
         return is_owner(user)
     if who == "team":
@@ -114,6 +119,7 @@ def nav(request):
     if not (user and user.is_authenticated):
         return {"nav_groups": [], "binds_down": 0, "is_client_user": False}
     is_client = bool(client_account(user))
+    is_sender = is_client and hasattr(client_account(user), "wholesale_customer")
     groups = []
     tenant = getattr(request, "tenant", None)
     ai_on = bool(tenant and tenant.assistant_enabled)
@@ -123,8 +129,11 @@ def nav(request):
         visible = [{"key": k, "label": lbl, "url": url,
                     "icon": mark_safe(f'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" '
                                       f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONS[ic]}</svg>')}
-                   for k, lbl, url, ic, who in items if _visible(who, user, is_client)
+                   for k, lbl, url, ic, who in items if _visible(who, user, is_client, is_sender)
                    and (k != "addnumbers" or can(user, "numbers", edit=True))]
+        if is_sender and not client_account(user).is_client:
+            # Sends SMS out only: the inbound pages (numbers, SMS to their numbers, calls) would always be empty.
+            visible = [i for i in visible if i["key"] not in ("numbers", "records", "ticker", "cdrs")]
         if visible:
             groups.append({"title": title, "items": visible})
     binds_down = 0
@@ -138,7 +147,7 @@ def nav(request):
         from .monitor import binds_down_count
         binds_down = binds_down_count()
     brand = tenant.name if tenant else "Switch platform"
-    return {"nav_groups": groups, "binds_down": binds_down, "is_client_user": is_client,
+    return {"nav_groups": groups, "binds_down": binds_down, "is_client_user": is_client, "is_sender": is_sender,
             "show_binds": can(user, "customers"),
             # Which areas this login can open, so pages only link to places it's allowed in.
             "see": {k: is_client and k in ("numbers", "sms", "voice", "money") or can(user, k) for k in SECTION_KEYS}, "can_money": is_client or can(user, "money"),

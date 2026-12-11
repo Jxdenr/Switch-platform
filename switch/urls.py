@@ -6,6 +6,7 @@ from core import auth_views as auth
 from core import platform_views as plat
 from core import team_views as team
 from core import views as core
+from core import terms
 from captures import views as cap
 from crm import views as crm
 from emails import views as emails
@@ -16,6 +17,7 @@ from sms import views as sms
 from voice import views as voice
 from wholesale import api as wapi
 from wholesale import views as ws
+from wholesale import sender_views as sender
 
 # Django admin's own login would skip lockout and two-factor: use ours.
 admin.site.login = lambda request, extra_context=None: auth.login_view(request)
@@ -27,6 +29,7 @@ urlpatterns = [
     path("health/status/", mon.health_status, name="health_status"),
     path("help.js", core.help_js, name="help_js"),
     path("codes/", core.status_codes, name="status_codes"),
+    path("terms/", terms.terms, name="terms"),
     path("search/", core.search, name="search"),
     path("", include("assistant.urls")),
     # Sign in and security
@@ -99,6 +102,9 @@ urlpatterns = [
     path("api/sms/inbound/", sms.api_inbound, name="api_inbound"),
     # Wholesale
     path("api/wholesale/send/", wapi.send, name="wholesale_send"),
+    path("my/sent/", sender.sent, name="my_sent"),
+    path("my/replies/", sender.replies, name="my_replies"),
+    path("my/setup/", sender.setup, name="my_setup"),
     path("wholesale/", ws.overview, name="ws_overview"),
     path("wholesale/messages/", ws.message_list, name="ws_messages"),
     path("wholesale/replies/", ws.reply_list, name="ws_replies"),

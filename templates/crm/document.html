@@ -14,7 +14,7 @@ th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7280} .
 .bar a,.bar button{font:inherit;padding:7px 14px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#111827;text-decoration:none;cursor:pointer}
 @media print{body{background:#fff}.doc{border:none;margin:0;padding:0}.bar{display:none}}
 </style></head><body>
-{% if not email %}<div class="bar"><a href="/accounts/{{ acc.pk }}/?tab=statement">← Back to {{ acc }}</a><button onclick="window.print()">Print / save as PDF</button><a href="?export=csv">Daily CSV</a></div>{% endif %}
+{% if not email %}<div class="bar"><a href="{% if is_client_user %}/statements/{% if kind == "invoice" %}?side=supplier{% endif %}{% else %}/accounts/{{ acc.pk }}/?tab=statement{% endif %}">← Back to {{ acc }}</a><button onclick="window.print()">Print / save as PDF</button><a href="?export=csv">Daily CSV</a></div>{% endif %}
 <div class="doc">
 <div class="top"><div><h1>{{ kind_label }}</h1><div class="muted">{{ number }}</div></div>
 <div style="text-align:right"><b>{{ company_name }}</b><div class="pre muted">{{ company_details }}</div></div></div>
