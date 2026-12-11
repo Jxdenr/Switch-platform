@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0008_invoice_terms_vat_time_zone"),
+        ("core", "0009_keep_records"),
     ]
 
     operations = [
