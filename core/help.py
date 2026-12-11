@@ -1003,6 +1003,12 @@ OPTIONS = {
                        "2": "Alert after 2 minutes down.", "3": "Alert after 3 minutes down (suggested).",
                        "5": "Alert after 5 minutes down.", "10": "Alert after 10 minutes down.",
                        "15": "Alert after 15 minutes down.", "30": "Alert after 30 minutes down. Only long outages."},
+        "keep_records_months": {
+            "3": "Single SMS and call records are cleared once they are more than 3 full months old.",
+            "6": "Cleared once they are more than 6 full months old.",
+            "12": "Cleared once they are more than 12 full months old (suggested: long enough for billing disputes).",
+            "24": "Cleared once they are more than 2 years old.", "36": "Cleared once they are more than 3 years old.",
+            "0": "Never cleared. The portal slows down and backups grow as records pile up."},
         "routing": {"sms": "Numbers that take SMS.", "voice": "Numbers that take calls."},
         "routing_type": {"sms": "The numbers in this range only take SMS.", "voice": "They only take calls.",
                          "both": "They take SMS and calls. You can set a rate for each."},

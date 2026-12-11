@@ -174,6 +174,23 @@ class TenantQuerySet(models.QuerySet):
     _update.queryset_only = False
 
 
+    # delete() on a table nothing else points at skips the SELECT and runs a DeleteQuery directly,
+    # which also compiles without the hook above. Without this, .filter(pk=...).delete() could
+    # remove another portal's record.
+    def delete(self):
+        self.query = self.query.scoped()
+        return super().delete()
+
+    delete.alters_data = True
+    delete.queryset_only = True
+
+    def _raw_delete(self, using):
+        self.query = self.query.scoped()
+        return super()._raw_delete(using)
+
+    _raw_delete.alters_data = True
+
+
 class TenantManager(models.Manager.from_queryset(TenantQuerySet)):
     pass
 

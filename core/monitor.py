@@ -42,7 +42,8 @@ SERVICES = [
      timedelta(minutes=5)),
     ("backups", "Nightly backups", "Saves the whole database every night, copies it off the server when that's set up, "
                                    "and once a week checks a backup really restores.", timedelta(hours=26)),
-    ("statements", "Statements sender", "Checks every hour and emails monthly invoices and statements.",
+    ("statements", "Statements sender", "Checks every hour and emails monthly invoices and statements. Once a day it also clears "
+     "SMS and call records older than each portal keeps them.",
      timedelta(hours=2, minutes=10)),
 ]
 SERVICE_NAMES = [s[0] for s in SERVICES]

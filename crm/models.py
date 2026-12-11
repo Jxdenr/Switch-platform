@@ -350,3 +350,30 @@ class Document(TenantOwned):
         if self.period_start.day == 1 and (self.period_end - self.period_start).days >= 27:
             return f"{self.period_start:%B %Y}"
         return f"{self.period_start.day} {self.period_start:%b} to {self.period_end.day} {self.period_end:%b %Y}"
+
+
+class RecordTotal(TenantOwned):
+    """One month's totals for one account, written just before that month's single SMS and call
+    records are cleared (core.retention). This is what is left of a cleared month, so it is never
+    changed or deleted afterwards."""
+
+    SMS_IN, VOICE, SMS_OUT = "sms_in", "voice", "sms_out"
+    TRAFFIC = [(SMS_IN, "SMS to numbers"), (VOICE, "Voice calls"), (SMS_OUT, "Outbound SMS")]
+    ROLES = [("supplier", "Supplier"), ("client", "Client"), ("customer", "Customer"), ("vendor", "Vendor")]
+
+    month = models.DateField(db_index=True)
+    traffic = models.CharField(max_length=7, choices=TRAFFIC)
+    role = models.CharField(max_length=8, choices=ROLES)
+    account = models.ForeignKey(Account, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    account_name = models.CharField(max_length=120, blank=True)  # kept even if the account is deleted later
+    currency = models.CharField(max_length=3, blank=True)
+    count = models.PositiveIntegerField(default=0)
+    completed = models.PositiveIntegerField(default=0)  # delivered messages / connected calls
+    minutes = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    amount = models.DecimalField(max_digits=16, decimal_places=5, default=0)
+
+    class Meta:
+        ordering = ["-month", "traffic", "role", "account_name"]
+
+    def __str__(self):
+        return f"{self.month:%Y-%m} {self.get_traffic_display()} {self.account_name}"

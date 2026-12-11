@@ -259,7 +259,7 @@ SECTIONS = [
               "scp switch:~/backups/FILE_NAME.sql.gz ~/Desktop/"),
         ],
         "note": "A backup contains every portal's customers, traffic and logins. Store copies somewhere "
-                "private and never email them. Nightly backups are kept 14 days on the server, and 60 days "
+                "private and never email them. Nightly backups are kept 14 days on the server, and 90 days "
                 "off it once off-server storage is set up (docs/backups.md).",
     },
     {

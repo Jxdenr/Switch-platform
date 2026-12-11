@@ -187,7 +187,7 @@ class PortalSettingsForm(forms.ModelForm):
     class Meta:
         model = Tenant
         fields = ["name", "company_name", "company_details", "billing_email", "default_currency", "vat_rate",
-                  "time_zone", "colourway"]
+                  "time_zone", "keep_records_months", "colourway"]
         labels = {"name": "Portal name", "company_name": "Company legal name",
                   "company_details": "Company details for statements and invoices",
                   "billing_email": "Billing reply-to email", "colourway": "Colour scheme",
@@ -203,6 +203,9 @@ class PortalSettingsForm(forms.ModelForm):
                                   "Set an account's own rate on the account (More options).",
                       "time_zone": "Where your days and months start and end: dashboards, records, statements "
                                    "and invoices all use it.",
+                      "keep_records_months": "How long each single SMS and call record stays here. Older ones are "
+                                             "cleared automatically, a whole month at a time. Invoices, "
+                                             "statements and each month's totals are kept for good.",
                       "colourway": "The portal's colours. Each person can change their own view."}
         widgets = {"company_details": forms.Textarea(attrs={"rows": 6, "placeholder": (
             "Address\nCompany number, VAT number\nBank: name, account name, sort code, account number, IBAN, SWIFT")}),
@@ -221,6 +224,16 @@ class PortalSettingsForm(forms.ModelForm):
         from core.timezones import choices as tz_choices
         f = self.fields["time_zone"]
         self.fields["time_zone"] = forms.ChoiceField(choices=tz_choices(), label="Time zone", help_text=f.help_text)
+
+
+@owner_required
+def cleared_totals(request):
+    """CSV of the monthly totals kept for months whose single records were cleared."""
+    from django.http import HttpResponse
+    from core import retention
+    resp = HttpResponse(retention.totals_csv(request.tenant), content_type="text/csv")
+    resp["Content-Disposition"] = 'attachment; filename="Cleared months totals.csv"'
+    return resp
 
 
 @owner_required
