@@ -26,6 +26,7 @@ th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7280} .
 {% if due_date %}<tr><td class="muted">Due by</td><td><b>{{ due_date|date:"j M Y" }}</b></td></tr>{% endif %}</table></div>
 
 <h2>Summary</h2>
+{% if cleared and not email %}<p class="muted">The single SMS and call records for this period have been cleared (Portal settings, "Keep detailed records for"). {% if doc %}These are the totals saved when this document was made.{% else %}No document was made for this period at the time, so its totals are in Portal settings, "Download totals for cleared months".{% endif %}</p>{% endif %}
 <table><thead><tr><th>Service</th><th class="num">Volume</th><th class="num">Amount ({{ currency }})</th></tr></thead><tbody>
 <tr><td>Inbound SMS</td><td class="num">{{ t.sms|intcomma }} messages</td><td class="num">{{ t.sms_amount|money }}</td></tr>
 {% if t.calls %}<tr><td>Inbound voice</td><td class="num">{{ t.calls|intcomma }} calls · {{ t.minutes|floatformat:0|intcomma }} min</td><td class="num">{{ t.voice_amount|money }}</td></tr>{% endif %}

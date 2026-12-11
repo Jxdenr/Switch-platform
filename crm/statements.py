@@ -19,6 +19,7 @@ from django.db.models.functions import TruncDate, TruncMonth
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from core import retention
 from core.timezones import billing_time, billing_zone, zone_label
 from emails import sender
 from emails.models import EmailLog
@@ -207,6 +208,15 @@ def document_context(account, kind, first, last, doc=None):
         by_group = volumes(account, side, start, end, by="group")
         today = timezone.localdate()
     t = totals(daily)
+    # The single records behind an old period may have been cleared (core.retention). The document's
+    # own frozen totals are then the record, so show those instead of an empty month.
+    was_cleared = retention.cleared(account.tenant, first)
+    if was_cleared:
+        daily, by_group = [], []
+        if doc:
+            t = {"sms": doc.sms_count, "sms_amount": doc.sms_amount, "calls": doc.calls, "connected": doc.calls,
+                 "minutes": doc.minutes, "voice_amount": doc.voice_amount, "total": doc.total,
+                 "currencies": [doc.currency] if doc.currency else []}
     number = doc.number if doc else doc_number(account, kind, first, last)
     rate = doc.vat_rate if doc else vat_rate(account, kind)
     vat = doc.vat_amount if doc else (t["total"] * rate / 100).quantize(Decimal("0.01"))
@@ -214,6 +224,7 @@ def document_context(account, kind, first, last, doc=None):
             "due_date": doc.due_date if doc else due_date(account, kind, last),
             "period_label": _label(first, last),
             "acc": account, "kind": kind, "kind_label": dict(Document.KINDS)[kind], "number": number,
+            "cleared": was_cleared,
             "first": first, "last": last, "daily": daily, "by_group": by_group, "t": t, "doc": doc,
             "currency": (t["currencies"][0] if len(t["currencies"]) == 1 else ", ".join(t["currencies"]))
             or (account.currency.code if account.currency else ""),
@@ -241,6 +252,8 @@ def create_document(account, kind, first, last=None):
     if last is None:
         first, last = month_bounds(first)
     doc = Document.objects.filter(account=account, kind=kind, period_start=first).first()
+    if doc and retention.cleared(account.tenant, first):
+        return doc  # its records are gone: recounting would wipe the totals it holds
     ctx = document_context(account, kind, first, last, None)
     t = ctx["t"]
     values = dict(period_end=last, currency=ctx["currency"][:3], sms_count=t["sms"], sms_amount=t["sms_amount"],

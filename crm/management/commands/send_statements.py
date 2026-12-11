@@ -44,8 +44,23 @@ class Command(BaseCommand):
                 self.run_once({**o, "month": None}, scheduled=True)  # safe to repeat: sent ones are skipped
             except Exception:
                 logging.getLogger("crm.statements").exception("Sending statements failed; trying again in an hour")
+            self.clear_old_records()
             monitor.beat("statements", force=True)
             time.sleep(3600)
+
+    _cleared_on = None
+
+    def clear_old_records(self):
+        """Once a day: clear SMS and call records older than each portal keeps them (core.retention)."""
+        today = timezone.now().date()
+        if self._cleared_on == today:
+            return
+        try:
+            from core import retention
+            retention.clear_all()
+            self._cleared_on = today
+        except Exception:
+            logging.getLogger("core.retention").exception("Clearing old records failed; trying again in an hour")
 
     def run_once(self, o, scheduled=False):
         accounts = Account.objects.filter(active=True).select_related("tenant", "payment_terms")

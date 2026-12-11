@@ -91,6 +91,10 @@ class TimeOfDay(models.Model):
         return self.title
 
 
+KEEP_RECORDS = [(3, "3 months"), (6, "6 months"), (12, "12 months"), (24, "2 years"), (36, "3 years"),
+                (0, "Forever (never cleared)")]
+
+
 class Tenant(models.Model):
     """One portal: a separate business on this switch, with its own suppliers, clients, numbers,
     traffic and logins. Every business record points at exactly one portal (see core.tenancy)."""
@@ -113,6 +117,12 @@ class Tenant(models.Model):
         max_length=40, default="Europe/London",
         help_text="Where days and months start and end for this portal: dashboards, records, statements "
                   "and invoices.")
+    keep_records_months = models.PositiveSmallIntegerField(
+        "Keep detailed records for", default=12, choices=KEEP_RECORDS,
+        help_text="How long each single SMS and call record stays in this portal. Older ones are cleared "
+                  "automatically, a whole month at a time. Invoices, statements and each month's totals are "
+                  "kept for good.")
+    records_cleared_before = models.DateField(null=True, blank=True, editable=False)  # set by core.retention
     assistant_enabled = models.BooleanField(
         "AI help", default=False,
         help_text="Shows the Ask for help button: an AI that reads this portal's live data and answers support "
