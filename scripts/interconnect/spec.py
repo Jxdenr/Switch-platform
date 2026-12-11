@@ -63,7 +63,7 @@ SUPPLIER = [
     *START,
     Section("SMPP bind", f"We connect to your server. Please allow our IP {OUR_IP}."),
     Row([F("smsc_host", "IP / host", "", width=.5),
-         F("smsc_port", "Port", "", default="2775", width=.2),
+         F("smsc_port", "Port", "Your SMPP port.", width=.2),
          F("smsc_tps", "Max TPS", "", width=.3)]),
     Row([F("smsc_system_id", "System ID", "", width=.5),
          F("smsc_password", "Password", "Max 8 characters.", width=.5, password=True)]),

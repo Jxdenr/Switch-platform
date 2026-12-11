@@ -149,6 +149,8 @@ def convert(fields, vendor=False, outbound=False):
         uid, pw = g("smsc_system_id"), g("smsc_password")
         if not host:
             o.problems.append("Their server IP / host is empty.")
+        if not g("smsc_port"):
+            o.problems.append("Their SMPP port is empty.")
         if not uid:
             o.problems.append("The System ID they made for us is empty.")
         elif len(uid) > 15:
@@ -157,7 +159,7 @@ def convert(fields, vendor=False, outbound=False):
             o.problems.append("No password in the form. Add it before importing, or the row is refused.")
         elif len(pw) > 8:
             o.problems.append("Password is over 8 characters (SMPP's limit). Ask them for a shorter one.")
-        o.add("Connections we make", company=company, host___ip=host, port=g("smsc_port") or "2775",
+        o.add("Connections we make", company=company, host___ip=host, port=g("smsc_port"),
               login_name=uid, password=pw, used_for="Outbound SMS (vendor)" if vendor else "Numbers (they send us SMS)",
               name=f"{company} {name}"[:80],
               connection_type="Transmitter + receiver" if g("smsc_bind").startswith("Transmitter") else "Transceiver",

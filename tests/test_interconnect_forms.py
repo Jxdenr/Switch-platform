@@ -105,6 +105,7 @@ class InterconnectFormTests(PortalMixin, TestCase):
     def test_problems_are_flagged_not_guessed(self):
         o = to_import.convert(to_import.read_fields(fill(self.dir / "supplier-interconnect-form.pdf", {
             "smsc_host": "198.51.100.8", "smsc_system_id": "x", "smsc_password": "muchtoolong"})))
+        self.assertIn("SMPP port is empty", " ".join(o.problems))
         text = " ".join(o.problems)
         self.assertIn("Company name is empty", text)
         self.assertIn("over 8 characters", text)
