@@ -100,6 +100,7 @@ urlpatterns = [
     path("api/wholesale/send/", wapi.send, name="wholesale_send"),
     path("wholesale/", ws.overview, name="ws_overview"),
     path("wholesale/messages/", ws.message_list, name="ws_messages"),
+    path("wholesale/replies/", ws.reply_list, name="ws_replies"),
     path("wholesale/quality/", ws.quality, name="ws_quality"),
     path("wholesale/routes/", ws.routes, name="ws_routes"),
     path("wholesale/networks/", ws.networks, name="ws_networks"),

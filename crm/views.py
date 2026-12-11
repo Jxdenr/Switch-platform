@@ -117,7 +117,7 @@ PANELS = {
                       "src_ton", "dst_ton", "enabled"], "SMSC (we bind to carrier)", "sms"),
     "http-endpoint": (m.HttpEndpoint, ["title", "url", "method", "to_param", "from_param", "message_param",
                                        "uuid_param", "enabled"], "HTTP endpoint (we push SMS to client)", "sms"),
-    "wholesale-key": (WKey, ["title", "key", "ip", "dlr_url", "tps", "test_mode", "test_delivered_pct",
+    "wholesale-key": (WKey, ["title", "key", "ip", "dlr_url", "reply_url", "tps", "test_mode", "test_delivered_pct",
                              "test_price", "enabled"], "Wholesale HTTP key (customer sends traffic over HTTP)",
                       "wholesale"),
     "vendor-bind": (VBind, ["title", "host", "port", "username", "password", "system_type", "bind_mode", "tps",
@@ -222,11 +222,13 @@ PANEL_TEXT = {
     },
     "wholesale-key": {
         "labels": {"title": "Name", "key": "API key", "ip": "Allowed IP addresses",
-                   "dlr_url": "Delivery receipt URL"},
+                   "dlr_url": "Delivery receipt URL", "reply_url": "Replies URL"},
         "help": {"title": "Your own label, e.g. \"Acme HTTP\".",
                  "key": "Made for you. Give it to the customer: they send it with every message.",
                  "ip": _IP,
                  "dlr_url": "Optional. Where we send delivery receipts. Leave blank if they don't want them.",
+                 "reply_url": "Optional. Where we send texts people reply to their messages with (two-way SMS). "
+                              "We POST from, to, text, received_at and reply_to_id. Blank = replies aren't passed on.",
                  "tps": "The most messages per second they may send. Extra messages are refused.",
                  "test_mode": "Tick for a test login: nothing is sent to any network.",
                  "test_delivered_pct": "Test logins only: the share of simulated receipts that say delivered.",

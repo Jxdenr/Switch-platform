@@ -20,8 +20,8 @@ from inventory.services import normalise
 from core.codes import from_exception, smpp_key
 from sms.models import BlockRule
 from . import pdu
-from .models import BuyRate, Customer, Network, NetworkPrefix, OutboundMessage as M, RouteEntry, SellRate, Vendor, \
-    VendorBind
+from .models import BuyRate, Customer, Network, NetworkPrefix, OutboundMessage as M, Reply, RouteEntry, SellRate, \
+    Vendor, VendorBind
 
 logger = logging.getLogger("wholesale")
 
@@ -452,6 +452,7 @@ def expire_unanswered(now=None):
     # Content is personal data: keep the text only as long as needed, keep the metadata.
     keep = now - timedelta(days=settings.WHOLESALE_BODY_RETENTION_DAYS)
     M.objects.filter(created_at__lt=keep).exclude(body="").update(body="", payload=b"")
+    Reply.objects.filter(received_at__lt=keep).exclude(body="").update(body="", payload=b"")
     qcut = now - timedelta(seconds=settings.WHOLESALE_QUEUE_TIMEOUT)
     for msg in M.objects.filter(status=M.QUEUED, test=False, created_at__lt=qcut)[:1000]:
         reject(msg, "No vendor could take it in time", stat="UNDELIV")
@@ -536,5 +537,96 @@ def push_http_dlrs(limit=200):
             m.dlr_code = "net:blocked" if not outbound_allowed(m.api_key.dlr_url) else from_exception(e)
         m.dlr_state, m.dlr_error = (M.DLR_SENT, "") if ok else (M.DLR_FAILED, err[:200])
         m.save(update_fields=["dlr_state", "dlr_error", "dlr_attempts", "dlr_last_attempt", "dlr_code"])
+        done += 1
+    return done
+
+
+# ---------- replies from handsets (two-way SMS) ----------
+
+def match_reply(vendor_id, handset, to):
+    """The customer's message this reply answers: the newest live message to this handset from the same
+    sender ID or number, within WHOLESALE_REPLY_DAYS. If the vendor changed the address (some put their
+    own long number in), fall back to the newest message this vendor carried to the handset."""
+    since = timezone.now() - timedelta(days=settings.WHOLESALE_REPLY_DAYS)
+    qs = M.objects.filter(destination=normalise(handset), created_at__gte=since, test=False,
+                          vendor__isnull=False).order_by("-created_at")
+    to_digits = normalise(to)
+    same = Q(source__iexact=to.strip())
+    if to_digits:
+        same |= Q(source=to_digits) | Q(source="+" + to_digits) | Q(source="00" + to_digits)
+    return (qs.filter(same).first()
+            or qs.filter(vendor_id=vendor_id).first())
+
+
+def vendor_reply(vendor_id, bind_id, fields):
+    """Store a handset's reply and queue it for the customer it belongs to."""
+    msg = match_reply(vendor_id, fields["source"], fields["destination"])
+    r = Reply(received_at=timezone.now(), vendor_id=vendor_id, vendor_bind_id=bind_id, source=fields["source"],
+              destination=fields["destination"], esm_class=fields["esm_class"], data_coding=fields["data_coding"],
+              payload=fields["payload"], body=fields["body"])
+    if not msg:
+        r.state, r.error = Reply.NO_MATCH, "No message to this handset in the last " \
+                                           f"{settings.WHOLESALE_REPLY_DAYS} days"
+    else:
+        r.customer_id, r.original, r.api_key_id = msg.customer_id, msg, msg.api_key_id
+        if msg.api_key_id and not (msg.api_key and msg.api_key.reply_url):
+            r.state, r.error = Reply.NO_URL, "Their HTTP key has no Replies URL"
+    r.save()
+    return r
+
+
+def _due(qs, now):
+    qs = (qs.filter(attempts__lt=settings.WHOLESALE_DLR_MAX_ATTEMPTS)
+          .filter(Q(state=Reply.PENDING) | Q(state=Reply.FAILED) |
+                  Q(state=Reply.SENDING, last_attempt__lt=now - timedelta(seconds=60))))
+    for r in qs.order_by("received_at"):
+        if r.state == Reply.FAILED and (r.last_attempt or now) + timedelta(seconds=30 * 2 ** r.attempts) > now:
+            continue
+        yield r
+
+
+def due_replies(account_id, limit=50):
+    """Replies ready to go out to a customer over SMPP (picked by the SMPP server)."""
+    now = timezone.now()
+    out = []
+    for r in _due(Reply.objects.filter(customer_id=account_id, api_key__isnull=True), now):
+        r.state, r.attempts, r.last_attempt = Reply.SENDING, r.attempts + 1, now
+        r.save(update_fields=["state", "attempts", "last_attempt"])
+        out.append(r)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def reply_result(reply_pk, ok, error="", code=""):
+    Reply.objects.filter(pk=reply_pk).update(state=Reply.SENT if ok else Reply.FAILED, error=error[:200], code=code)
+
+
+def push_http_replies(limit=200):
+    """POST replies to customers' Replies URLs. Called by the forward_pending worker."""
+    import requests
+    now = timezone.now()
+    done = 0
+    qs = Reply.objects.filter(api_key__isnull=False).select_related("api_key", "original")
+    for r in _due(qs, now):
+        if done >= limit:
+            break
+        url = r.api_key.reply_url
+        data = {"from": r.source, "to": r.destination, "text": r.body, "data_coding": r.data_coding,
+                "received_at": r.received_at.isoformat(), "reply_to_id": r.original.message_id if r.original else ""}
+        r.attempts, r.last_attempt = r.attempts + 1, now
+        try:
+            if not url:
+                raise requests.RequestException("Their HTTP key has no Replies URL")
+            if not outbound_allowed(url):
+                raise requests.RequestException(blocked_reason(url))
+            resp = requests.post(url, data=data, timeout=settings.FORWARD_TIMEOUT)
+            ok, err = 200 <= resp.status_code < 300, f"HTTP {resp.status_code}"
+            r.code = f"http:{resp.status_code}"
+        except requests.RequestException as e:
+            ok, err = False, f"{type(e).__name__}: {e}"
+            r.code = "net:blocked" if url and not outbound_allowed(url) else from_exception(e)
+        r.state, r.error = (Reply.SENT, "") if ok else (Reply.FAILED, err[:200])
+        r.save(update_fields=["state", "error", "attempts", "last_attempt", "code"])
         done += 1
     return done

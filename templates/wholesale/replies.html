@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% load guide switch humanize %}
+{% block title %}Replies{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Replies</h1><div class="sub">{{ n|intcomma }} repl{{ n|pluralize:"y,ies" }} from phones in this range</div></div>
+<div class="actions"><a class="btn" href="/wholesale/messages/" title="The messages customers sent">Outbound messages</a></div></div>
+{% page_help "ws_replies" %}
+<form class="filters" method="get">
+  <label>Date range<input type="text" name="date_range" value="{{ date_range }}" size="34" class="mono"></label>
+  <label title="Only replies passed to this customer">Customer<select name="customer"><option value="">All</option>{% for a in customers %}<option value="{{ a.pk }}" {% if f.customer == a.pk|stringformat:"s" %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
+  <label title="Only replies this vendor passed to us">Vendor<select name="vendor"><option value="">All</option>{% for a in vendors %}<option value="{{ a.pk }}" {% if f.vendor == a.pk|stringformat:"s" %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
+  <label title="Passed on, retrying, or why it couldn't go to anyone">Status<select name="state"><option value="">All</option>{% for k, l in states %}<option value="{{ k }}" {% if f.state == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label title="Part of the phone number that replied">From<input type="text" name="source" value="{{ f.source|default:'' }}" size="14"></label>
+  <button class="btn primary">Show</button>
+</form>
+<div class="tablewrap"><table><thead><tr><th>Date</th><th>From</th><th>To</th><th>Customer</th><th>Vendor</th><th>Status</th><th>Text</th></tr></thead><tbody>
+{% for r in page %}<tr><td class="mono muted">{{ r.received_at|date:"d M H:i:s" }}</td>
+<td class="mono">{{ r.source|e164 }}</td><td>{{ r.destination }}</td>
+<td>{% if r.customer %}{{ r.customer }} <span class="muted small">{{ r.via }}</span>{% if r.original %}<div class="muted small" title="Our ID of the message this answers">reply to {{ r.original.message_id|truncatechars:14 }}</div>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+<td>{{ r.vendor|default:"—" }}</td>
+<td>{% if r.state == "sent" %}<span class="pill ok">Passed on</span>{% elif r.state == "pending" or r.state == "sending" %}<span class="pill free">{{ r.get_state_display }}</span>{% elif r.state == "failed" %}<span class="pill warn" title="{{ r.error }}">Retrying</span>{% else %}<span class="pill bad" title="{{ r.error }}">{{ r.get_state_display }}</span>{% endif %}
+{% if r.code %}<div class="codes" style="margin-top:3px">{% code r.code "text" %}</div>{% endif %}</td>
+<td class="muted small">{{ r.body|truncatechars:60 }}</td></tr>
+{% empty %}{% empty_row 7 "ws_replies" %}{% endfor %}</tbody></table></div>
+{% include "partials/pager.html" %}
+{% endblock %}
