@@ -54,14 +54,33 @@ def pdu(command_id, status, seq, body=b""):
     return struct.pack(">IIII", 16 + len(body), command_id, status, seq) + body
 
 
+def alphabet(data_coding):
+    """"gsm", "ucs2" or "8bit" for a data_coding value. 0x00-0x0F are SMPP's own values; above that
+    the GSM 03.38 coding groups apply, e.g. 0x18 is UCS-2 shown as a flash message, 0xF0 GSM class 0."""
+    dc = data_coding or 0
+    if dc < 0x10:
+        return {0: "gsm", 8: "ucs2"}.get(dc, "8bit")
+    if dc < 0x80:  # general data coding groups: bits 3-2 give the alphabet
+        return ("gsm", "8bit", "ucs2", "8bit")[(dc >> 2) & 3]
+    if 0xE0 <= dc <= 0xEF:
+        return "ucs2"
+    if dc >= 0xF0:
+        return "8bit" if dc & 0x04 else "gsm"
+    return "gsm"
+
+
 def decode_text(raw, data_coding, esm_class):
     if esm_class & 0x40 and raw:  # strip user data header (concatenated SMS)
         raw = raw[raw[0] + 1:]
-    if data_coding == 8:
-        return raw.decode("utf-16-be", "replace")
-    if data_coding == 0:
-        return gsm7.decode_default(raw)  # standard SMS alphabet, or ASCII from senders who use that
-    return raw.decode("latin-1")  # 1 (ASCII), 3 (Latin-1) and anything else 8-bit
+    kind = alphabet(data_coding)
+    if kind == "ucs2":
+        text = raw.decode("utf-16-be", "replace")
+    elif kind == "gsm":
+        text = gsm7.decode_default(raw)  # standard SMS alphabet, or ASCII from senders who use that
+    else:
+        text = raw.decode("latin-1")  # 1 (ASCII), 3 (Latin-1) and anything else 8-bit
+    # The database can't store NUL; binary or mislabelled messages used to fail with 0x08.
+    return text.replace("\0", "")
 
 
 def encode_text(text):
