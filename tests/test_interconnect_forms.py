@@ -105,6 +105,30 @@ class InterconnectFormTests(PortalMixin, TestCase):
         sent = [v for w, _, v in o.by_hand if w == "Send to them"]
         self.assertTrue(any(su.username in v and su.password in v for v in sent), "their login is ready to send")
 
+    def test_word_forms_round_trip(self):
+        import make_docx
+        from docx import Document
+        paths = make_docx.build_all(self.dir, "Konekta Tel Ltd", ("Jaden", "j@k.example", "+44"), ("Jaden", "j@k.example", "+44"))
+        sup = Document(str(paths[0]))
+        rows = {r.cells[0].text.split("\n")[0].rstrip(" *"): r.cells[1] for t in sup.tables for r in t.rows}
+        rows["Company name"].paragraphs[0].add_run("Big Carrier plc")
+        rows["IP / host"].paragraphs[0].add_run("198.51.100.8")
+        rows["Port"].paragraphs[0].add_run("2776")
+        sup.tables[2].rows[1].cells[1].paragraphs[0].add_run("billing@big.example")  # billing contact email
+        sup.save(str(paths[0]))
+        f = make_docx.read_docx(paths[0])
+        self.assertEqual((f["company_name"], f["smsc_host"], f["smsc_port"], f["smsc_system_id"], f["smsc_bind"]),
+                         ("Big Carrier plc", "198.51.100.8", "2776", "Konek123", "Transceiver"))
+        self.assertEqual(f["billing_email"], "billing@big.example")
+        o = to_import.convert(f)
+        self.assertEqual(o.problems, [])
+        out = self.dir / "w.xlsx"
+        o.save(out)
+        self.upload(out)
+        self.assertEqual(Smsc.objects.get(account__title="Big Carrier plc").port, 2776)
+        cl = make_docx.read_docx(paths[1])
+        self.assertIn("recv_ips", cl)
+
     def test_supplier_login_is_preset(self):
         f = to_import.read_fields(self.dir / "supplier-interconnect-form.pdf")
         self.assertEqual((f["smsc_system_id"], f["smsc_password"]), spec.OUR_LOGIN)

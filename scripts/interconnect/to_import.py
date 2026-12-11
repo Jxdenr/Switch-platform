@@ -1,6 +1,6 @@
 """Turn a filled-in interconnect form (PDF) into a workbook for Portal > Import data.
 
-    python3 scripts/interconnect/to_import.py FILLED.pdf [OUT.xlsx] [--vendor] [--outbound]
+    python3 scripts/interconnect/to_import.py FILLED.docx|FILLED.pdf [OUT.xlsx] [--vendor] [--outbound]
 
 --vendor: a supplier's bind is for our outbound SMS. --outbound: a client sends us SMS to deliver.
 
@@ -197,7 +197,12 @@ def main(argv=None):
     argv = [a for a in argv if not a.startswith("--")]
     src = pathlib.Path(argv[0])
     dst = pathlib.Path(argv[1]) if len(argv) > 1 else src.with_name(src.stem + "-import.xlsx")
-    o = convert(read_fields(src), vendor="--vendor" in flags, outbound="--outbound" in flags)
+    if src.suffix.lower() == ".docx":
+        from make_docx import read_docx
+        fields = read_docx(src)
+    else:
+        fields = read_fields(src)
+    o = convert(fields, vendor="--vendor" in flags, outbound="--outbound" in flags)
     o.save(dst)
     for p in o.problems:
         print("CHECK:", p)
