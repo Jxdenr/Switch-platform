@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% load guide switch humanize %}
+{% block title %}Sending setup{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Sending setup</h1><div class="sub">Your balance, prices and the details you need to send SMS through us.</div></div>
+<div class="actions"><a class="btn primary" href="/my/sent/">Sent SMS</a></div></div>
+{% page_help "my_setup" %}
+<div class="kpis">
+  <div class="kpi"><b>Balance {% tip "Money on your account in "|add:currency|add:". Messages you send are taken off it; top-ups are added." %}</b><span>{{ cust.balance|money }} {{ currency }}</span></div>
+  {% if cust.credit_mode == "limit" %}<div class="kpi"><b>Credit limit {% tip "How far below zero your balance may go before we stop accepting messages." %}</b><span>{{ cust.credit_limit|money }}</span></div>{% endif %}
+  <div class="kpi"><b>Sent today {% tip "Messages we accepted from you since midnight." %}</b><span>{{ sent_today|intcomma }}{% if cust.daily_limit %} <small class="muted">of {{ cust.daily_limit|intcomma }}</small>{% endif %}</span></div>
+  <div class="kpi"><b>Last 30 days {% tip "Live messages (not test) in the last 30 days, and the share delivered of those with a final status." %}</b><span>{{ t30.n|intcomma }}{% if t30.delivered_pct is not None %} <small class="muted">{{ t30.delivered_pct }}% delivered</small>{% endif %}</span></div>
+</div>
+{% if not cust.enabled %}<div class="flash error">Sending is paused on your account. Contact us to turn it back on.</div>{% endif %}
+{% if cust.credit_mode == "prepaid" and cust.balance <= 0 %}<div class="flash error">Your balance is used up, so new messages are refused. Contact us to top up.</div>{% endif %}
+
+<section class="card"><div class="panelhead"><h2>Send over HTTP</h2></div>
+<p class="muted" style="margin-top:0">Post each message to the address below with your API key. You get our message ID back straight away; the delivery receipt is posted to your receipt URL when the phone network answers.</p>
+<div class="tablewrap"><table><thead><tr><th>Key name</th><th>API key {% tip "Send it in the X-Api-Key header. Keep it secret: anyone with it can send on your account." %}</th><th>Allowed IPs {% tip "The key only works from these addresses. Blank = any." %}</th><th>Receipt URL {% tip "Where we post each delivery receipt (id, status, err, to, from, done_at)." %}</th><th class="num">Per second {% tip "The most messages per second this key may send. Faster requests get HTTP 429." %}</th><th>Mode</th></tr></thead><tbody>
+{% for k in keys %}<tr><td>{{ k.title }}</td>
+<td class="mono"><details><summary>Show key</summary>{{ k.key }}</details></td><td class="mono small">{{ k.ip|default:"Any" }}</td><td class="small">{{ k.dlr_url|default:"Not set" }}</td><td class="num">{{ k.tps }}</td>
+<td>{% if not k.enabled %}<span class="pill bad">Off</span>{% elif k.test_mode %}<span class="pill free" title="Nothing is sent to phones. Receipts are simulated.">Test</span>{% else %}<span class="pill ok">Live</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="empty">No API key yet. Ask us for one if you want to send over HTTP.</td></tr>{% endfor %}</tbody></table></div>
+<details class="fold" style="margin-top:12px"><summary><b>Example request</b></summary>
+<pre class="mono small" style="white-space:pre-wrap">curl -X POST {{ send_url }} \
+  -H "X-Api-Key: {{ example_key }}" \
+  -H "Content-Type: application/json" \
+  -d '{"to": "447700900123", "from": "MyBrand", "text": "Your code is 1234"}'
+
+Answer: {"status": "accepted", "ids": ["..."]}   (one ID per part for long messages)
+Errors: {"status": "error", "error": "..."} with HTTP 400 (bad number or sender), 402 (no credit),
+        403 (wrong key or IP), 429 (too fast) or 422 (refused, the reason says why).</pre>
+<p class="muted small">"to" in international format without + or 00. Text in the standard SMS alphabet goes as 160 characters per message (153 per part when longer); emoji or other scripts go as Unicode, 70 (67 per part).</p></details>
+</section>
+
+<section class="card"><div class="panelhead"><h2>Send over SMPP</h2></div>
+<p class="muted" style="margin-top:0">Bind to us as a transceiver (or transmitter plus receiver) with these details. Delivery receipts come back on the same bind as deliver_sm.</p>
+<div class="tablewrap"><table><thead><tr><th>Name</th><th>Host {% tip "Our server address to connect to." %}</th><th>Port</th><th>System ID {% tip "Your SMPP username." %}</th><th>Password</th><th>Allowed IPs</th><th class="num">Per second</th><th>Now</th></tr></thead><tbody>
+{% for u in smpp_users %}<tr><td>{{ u.title }}</td><td class="mono">{{ smpp_host }}</td><td class="mono">{{ smpp_port }}</td><td class="mono">{{ u.username }}</td>
+<td class="mono"><details><summary>Show</summary>{{ u.password }}</details></td><td class="mono small">{{ u.ip|default:"Any" }}</td>
+<td class="num">{{ u.wholesale.tps|default:"—" }}</td>
+<td>{% if not u.enabled %}<span class="pill bad">Off</span>{% elif u.bound %}<span class="pill ok">Connected</span>{% else %}<span class="pill free">Not connected</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="8" class="empty">No SMPP login yet. Ask us for one if you want to send over SMPP.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<section class="card"><div class="panelhead"><h2>Your prices</h2></div>
+<div class="tablewrap"><table><thead><tr><th>Country</th><th>Network {% tip "Blank = every network in that country." %}</th><th class="num">Price per message ({{ currency }})</th></tr></thead><tbody>
+{% for r in rates %}<tr><td>{{ r.country }}</td><td>{{ r.network|default:"All networks" }}</td><td class="num mono">{{ r.rate|floatformat:"-5" }}</td></tr>
+{% empty %}<tr><td colspan="3" class="empty">No prices set yet. Contact us before sending.</td></tr>{% endfor %}</tbody></table></div>
+<p class="muted small">{% if cust.charge_on == "delivered" %}You pay only for messages the network confirms as delivered (DELIVRD).{% else %}You pay for each message part once it is accepted for delivery.{% endif %}</p>
+</section>
+
+{% if cust.daily_limit or cust.monthly_limit or cust.daily_spend_cap or cust.monthly_spend_cap or cust.allowed_senders %}
+<section class="card"><div class="panelhead"><h2>Limits on your account</h2></div><ul class="checklist">
+{% if cust.daily_limit %}<li>Up to {{ cust.daily_limit|intcomma }} messages a day</li>{% endif %}
+{% if cust.monthly_limit %}<li>Up to {{ cust.monthly_limit|intcomma }} messages a month</li>{% endif %}
+{% if cust.daily_spend_cap %}<li>Up to {{ cust.daily_spend_cap|money }} {{ currency }} spend a day</li>{% endif %}
+{% if cust.monthly_spend_cap %}<li>Up to {{ cust.monthly_spend_cap|money }} {{ currency }} spend a month</li>{% endif %}
+{% if cust.allowed_senders %}<li>Sender IDs you may use: {{ cust.allowed_senders }}</li>{% endif %}
+</ul></section>{% endif %}
+
+<section class="card"><div class="panelhead"><h2>Top-ups and adjustments</h2></div>
+<div class="tablewrap"><table><thead><tr><th>Date</th><th class="num">Amount ({{ currency }})</th><th>Note</th></tr></thead><tbody>
+{% for e in ledger %}<tr><td class="mono muted">{{ e.at|date:"d M Y H:i" }}</td><td class="num mono">{{ e.amount|money }}</td><td>{{ e.note }}</td></tr>
+{% empty %}<tr><td colspan="3" class="empty">No top-ups yet.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

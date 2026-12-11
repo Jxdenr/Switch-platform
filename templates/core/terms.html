@@ -1,0 +1,12 @@
+{% include "core/_auth_head.html" with auth_title="Terms and Conditions" %}
+<body>{% include "partials/env_banner.html" %}<div class="login"><div class="card terms-card" style="width:min(760px,100%)">
+<h1 style="margin:0;font-size:20px">Terms and Conditions</h1>
+<div class="muted small">Version {{ version }}</div>
+<div class="terms-text" style="max-height:min(60vh,560px);overflow:auto;padding-right:6px;font-size:14px;line-height:1.55">{% include "core/terms_text.html" %}</div>
+{% if must %}<form method="post" action="/terms/" style="display:flex;flex-direction:column;gap:12px">{% csrf_token %}
+<input type="hidden" name="next" value="{{ next }}">
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="agree" value="1" style="margin-top:3px"> <span>I have read and agree to the Terms and Conditions, for myself and for the company I use this service for.</span></label>
+<div style="display:flex;gap:8px"><button class="btn primary">Continue</button><a class="btn" href="/logout/">Log out</a></div>
+</form>{% else %}<a class="btn" href="/">Back</a>{% endif %}
+</div></div></body></html>

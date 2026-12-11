@@ -17,6 +17,8 @@ def make_login(username, tenant, role="owner", password="pass-12345678", **profi
     if role == Profile.ROLE_MEMBER:
         profile.setdefault("sections", SECTION_KEYS)
         profile.setdefault("can_edit", True)
+    from core.terms import VERSION
+    profile.setdefault("terms_version", VERSION)  # already agreed to the Terms (tests/test_terms.py checks the step)
     Profile.objects.filter(user=u).update(tenant=tenant, role=role, **profile)
     u.refresh_from_db()
     return u

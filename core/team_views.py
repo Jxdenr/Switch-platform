@@ -50,7 +50,9 @@ class LoginForm(PersonForm):
     can_edit = forms.BooleanField(label="Can make changes (otherwise view only)", required=False,
                                   help_text="Team members only. Untick and they can look but not change anything.")
     account = forms.ModelChoiceField(label="Client account", queryset=None, required=False,
-                                     help_text="Client logins only: the account whose data they see.")
+                                     help_text="Client logins only: the account whose data they see. Clients see "
+                                               "the SMS sent to their numbers; Outbound SMS customers also see every "
+                                               "SMS they sent, receipts, replies, balance and connection details.")
     allowed_ips = forms.CharField(
         label="Only allow sign-in from these IPs", required=False, max_length=500,
         help_text="Optional. This login only works from these IP addresses, separated by commas. A range like "
@@ -65,7 +67,9 @@ class LoginForm(PersonForm):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         from crm.models import Account
-        self.fields["account"].queryset = Account.objects.filter(is_client=True)  # this portal only
+        # This portal only: clients we pass SMS to, and Outbound SMS customers who send through us.
+        self.fields["account"].queryset = Account.objects.filter(
+            Q(is_client=True) | Q(wholesale_customer__isnull=False)).distinct()
 
     def clean(self):
         d = super().clean()

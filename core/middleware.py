@@ -16,6 +16,7 @@ from .timezones import zone_of
 
 # Paths a signed-in user who still has to set up two-factor may open.
 SETUP_PATHS = ("/account/security/", "/logout/", "/static/", "/help.js")
+TERMS_PATHS = ("/terms/", "/logout/", "/static/", "/help.js")
 
 
 class TenantMiddleware:
@@ -93,3 +94,18 @@ class TwoFactorSetupMiddleware:
 def _has_2fa(user):
     p = getattr(user, "profile", None)
     return bool(p and p.totp_enabled)
+
+
+class TermsMiddleware:
+    """Portal logins agree to the current Terms and Conditions once (and again when they change) before
+    using the portal. Platform admins and machine endpoints (API, ingest) are not affected."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from .terms import needs_terms
+        if needs_terms(request.user) and not request.path.startswith(TERMS_PATHS) \
+                and not request.path.startswith(("/api/", "/ingest/", "/health/")):
+            return redirect(f"/terms/?next={request.get_full_path()}")
+        return self.get_response(request)

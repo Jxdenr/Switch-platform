@@ -1,5 +1,6 @@
 """Fixes from the customer walkthrough: number upload mistakes, the simpler billing group form,
 bad query parameters, the currency-aware dashboard and the client portal statements."""
+from core.terms import VERSION as TERMS_VERSION
 from datetime import timedelta
 from decimal import Decimal
 
@@ -131,7 +132,8 @@ class ClientPortalTests(Base):
         super().setUp()
         self.other = Account.objects.create(title="Other", is_client=True)
         u = User.objects.create_user("c", password="pass-12345678")
-        Profile.objects.update_or_create(user=u, defaults={"role": Profile.ROLE_CLIENT, "account": self.cust})
+        Profile.objects.update_or_create(user=u, defaults={"role": Profile.ROLE_CLIENT, "account": self.cust,
+                                                          "terms_version": TERMS_VERSION})
         self.client.force_login(u)
 
     def test_client_sees_own_statements_only(self):
@@ -295,7 +297,8 @@ class ClientExportTests(Base):
         rival = A.objects.create(title="Rival", is_client=True)
         services.allocate(n, rival, self.terms, channels=["voice"])
         u = User.objects.create_user("c2", password="pass-12345678")
-        Profile.objects.update_or_create(user=u, defaults={"role": Profile.ROLE_CLIENT, "account": self.cust})
+        Profile.objects.update_or_create(user=u, defaults={"role": Profile.ROLE_CLIENT, "account": self.cust,
+                                                          "terms_version": TERMS_VERSION})
         self.client.force_login(u)
         body = b"".join(self.client.get("/numbers/?export=csv").streaming_content).decode()
         self.assertNotIn("Rival", body)

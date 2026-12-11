@@ -66,6 +66,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "core.middleware.TenantMiddleware",
     "core.middleware.TwoFactorSetupMiddleware",
+    "core.middleware.TermsMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -201,6 +202,8 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "billing@example.com")
 ALERT_FROM_EMAIL = os.environ.get("ALERT_FROM_EMAIL", DEFAULT_FROM_EMAIL)
 # The portal's public address, used for links in alert emails, e.g. https://switch.example.com
 SITE_URL = os.environ.get("SITE_URL", "")
+# The company named in the Terms and Conditions (/terms/).
+TERMS_COMPANY = os.environ.get("TERMS_COMPANY", "the operator of this platform")
 
 # Built-in SMPP server: suppliers bind to send us SMS, clients bind to receive theirs.
 SMPP_SERVER_HOST = os.environ.get("SMPP_SERVER_HOST", "0.0.0.0")
