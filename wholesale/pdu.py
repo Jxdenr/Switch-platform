@@ -180,6 +180,41 @@ def parse_deliver(body):
     return esm_class, sm, tlvs
 
 
+def parse_mo(body):
+    """A vendor's deliver_sm that isn't a receipt (a handset's reply) -> dict of its fields."""
+    pos = 0
+    _st, pos = cstr(body, pos)
+    src, pos = cstr(body, pos + 2)
+    dst, pos = cstr(body, pos + 2)
+    esm_class = body[pos]
+    _sched, pos = cstr(body, pos + 3)
+    _valid, pos = cstr(body, pos)
+    coding, sm_len = body[pos + 2], body[pos + 4]
+    pos += 5
+    sm = bytes(body[pos:pos + sm_len])
+    pos += sm_len
+    while pos + 4 <= len(body):
+        tag, length = struct.unpack(">HH", body[pos:pos + 4])
+        if tag == TLV_PAYLOAD and not sm:
+            sm = bytes(body[pos + 4:pos + 4 + length])
+        pos += 4 + length
+    return dict(source=src, destination=dst, esm_class=esm_class, data_coding=coding, payload=sm,
+                body=decode_text(sm, coding, esm_class))
+
+
+def build_mo(source, destination, esm_class, data_coding, payload):
+    """deliver_sm body carrying a handset's reply to a customer: FROM the handset TO the sender ID or
+    number they replied to. The bytes go through unchanged (a UDH stays, with esm_class 0x40)."""
+    s_ton, s_npi = auto_ton(source)
+    d_ton, d_npi = auto_ton(destination)
+    head = (b"\0" + bytes([s_ton, s_npi]) + source.encode("latin-1", "replace")[:20] + b"\0"
+            + bytes([d_ton, d_npi]) + destination.encode("latin-1", "replace")[:20] + b"\0"
+            + bytes([esm_class & ESM_UDHI, 0, 0]) + b"\0\0" + bytes([0, 0, data_coding, 0]))
+    if len(payload) <= 254:
+        return head + bytes([len(payload)]) + payload
+    return head + b"\0" + struct.pack(">HH", TLV_PAYLOAD, len(payload)) + payload
+
+
 def receipt_text(message_id, stat, err, submit_at, done_at, body=""):
     dlvrd = "001" if stat == "DELIVRD" else "000"
     sd = submit_at.strftime("%y%m%d%H%M") if submit_at else "0000000000"

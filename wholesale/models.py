@@ -258,6 +258,8 @@ class ApiKey(TestSettings):
     ip = models.CharField(max_length=200, blank=True, help_text="Allowed source IPs or ranges, comma separated. Blank = any.", validators=[validate_ip_list])
     dlr_url = models.URLField("DLR callback URL", max_length=400, blank=True,
                               help_text="We POST each delivery receipt here. Blank = no receipts.")
+    reply_url = models.URLField("Replies URL", max_length=400, blank=True,
+                                help_text="We POST replies from handsets here. Blank = replies aren't passed on.")
     enabled = models.BooleanField(default=True)
     last_used = models.DateTimeField(null=True, blank=True, editable=False)
 
@@ -416,6 +418,49 @@ class OutboundMessage(TenantOwned):
         if mode == 1:
             return True
         return mode == 2 and self.status != self.DELIVERED
+
+
+class Reply(TenantOwned):
+    """A message a handset sent back (MO) that a vendor passed to us on a wholesale route. It goes to
+    the customer whose message that handset last got from the same sender ID or number, the way it came
+    in: over their SMPP bind as a deliver_sm, or POSTed to their HTTP key's Replies URL. The message
+    bytes go on unchanged (coding, UDH and all)."""
+
+    PENDING, SENDING, SENT, FAILED, NO_MATCH, NO_URL = "pending", "sending", "sent", "failed", "no_match", "no_url"
+    STATES = [(PENDING, "To send"), (SENDING, "Sending"), (SENT, "Passed on"), (FAILED, "Retrying"),
+              (NO_MATCH, "No customer found"), (NO_URL, "Customer has no Replies URL")]
+
+    received_at = models.DateTimeField(db_index=True)
+    vendor = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    vendor_bind = models.ForeignKey(VendorBind, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    source = models.CharField(max_length=21, help_text="The handset that replied")
+    destination = models.CharField(max_length=21, help_text="The sender ID or number the reply was sent to")
+    esm_class = models.PositiveSmallIntegerField(default=0)
+    data_coding = models.PositiveSmallIntegerField(default=0)
+    payload = models.BinaryField(help_text="short_message exactly as the vendor sent it (passed on unchanged)")
+    body = models.TextField(blank=True, help_text="Decoded text, for display")
+    customer = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="wholesale_replies")
+    original = models.ForeignKey(OutboundMessage, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                 help_text="The customer's message this is a reply to")
+    api_key = models.ForeignKey(ApiKey, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    state = models.CharField(max_length=8, choices=STATES, default=PENDING, db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_attempt = models.DateTimeField(null=True, blank=True)
+    error = models.CharField(max_length=200, blank=True)
+    code = models.CharField(max_length=24, blank=True, help_text="The customer's answer when we passed it on")
+
+    class Meta:
+        ordering = ["-received_at"]
+        verbose_name_plural = "replies"
+        indexes = [models.Index(fields=["customer", "state"])]
+
+    def __str__(self):
+        return f"{self.source} -> {self.destination}"
+
+    @property
+    def via(self):
+        return "HTTP" if self.api_key_id else "SMPP"
 
 
 def wholesale_currency(tenant=None):

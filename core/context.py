@@ -60,6 +60,7 @@ NAV = [
              ("blocking", "Blocking rules", "/sms/blocking/", "block", "sms")]),
     ("Outbound SMS", [("ws_overview", "Overview", "/wholesale/", "home", "wholesale"),
                    ("ws_messages", "Messages", "/wholesale/messages/", "msg", "wholesale"),
+                   ("ws_replies", "Replies", "/wholesale/replies/", "msg", "wholesale"),
                    ("ws_quality", "Vendor quality", "/wholesale/quality/", "stat", "wholesale"),
                    ("ws_routes", "Route plans", "/wholesale/routes/", "grp", "wholesale"),
                    ("ws_networks", "Networks", "/wholesale/networks/", "num", "wholesale")]),

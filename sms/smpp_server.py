@@ -235,6 +235,21 @@ def wholesale_dlr_result(msg_pk, ok, error="", code=""):
 
 @sync_to_async
 @_retry
+def wholesale_replies(account_id):
+    from wholesale import engine, pdu as wpdu
+    return [(r.pk, wpdu.build_mo(r.source, r.destination, r.esm_class, r.data_coding, bytes(r.payload)))
+            for r in engine.due_replies(account_id)]
+
+
+@sync_to_async
+@_retry
+def wholesale_reply_result(reply_pk, ok, error="", code=""):
+    from wholesale import engine
+    engine.reply_result(reply_pk, ok, error, code)
+
+
+@sync_to_async
+@_retry
 def due_for(user_id, exclude):
     from .models import Message
     now = timezone.now()
@@ -270,6 +285,7 @@ class Session:
         self.user, self.mode, self.seq = None, None, 0
         self.inflight = {}  # seq -> (message id, sent at)
         self.dlr_inflight = {}  # seq -> (wholesale message pk, sent at)
+        self.reply_inflight = {}  # seq -> (wholesale reply pk, sent at)
         self.tps = 0
         self.ip = (writer.get_extra_info("peername") or ("?",))[0]
 
@@ -319,6 +335,11 @@ class Session:
             mid, _ = self.dlr_inflight.pop(seq)
             await wholesale_dlr_result(mid, status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
                                        smpp_key(status))
+            return True
+        if cmd == DELIVER_SM | RESP and seq in self.reply_inflight:
+            rid, _ = self.reply_inflight.pop(seq)
+            await wholesale_reply_result(rid, status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
+                                         smpp_key(status))
             return True
         if cmd == DELIVER_SM | RESP:
             msg = self.inflight.pop(seq, None)
@@ -415,10 +436,18 @@ class Session:
             if now - sent > DELIVERY_TIMEOUT:
                 self.dlr_inflight.pop(s)
                 await wholesale_dlr_result(mid, False, "No deliver_sm_resp from customer", "net:noresp")
+        for s, (rid, sent) in list(self.reply_inflight.items()):
+            if now - sent > DELIVERY_TIMEOUT:
+                self.reply_inflight.pop(s)
+                await wholesale_reply_result(rid, False, "No deliver_sm_resp from customer", "net:noresp")
         if self.user and self.user.role == self.user.WHOLESALE and self.can_receive:
             for mid, body in await wholesale_dlrs(self.user.account_id):
                 seq = self.next_seq()
                 self.dlr_inflight[seq] = (mid, now)
+                await self.send(pdu(DELIVER_SM, ROK, seq, body))
+            for rid, body in await wholesale_replies(self.user.account_id):
+                seq = self.next_seq()
+                self.reply_inflight[seq] = (rid, now)
                 await self.send(pdu(DELIVER_SM, ROK, seq, body))
             return
         if not (self.user and self.user.role == self.user.CLIENT and self.can_receive):
@@ -436,6 +465,9 @@ class Session:
         for mid, _ in self.dlr_inflight.values():
             await wholesale_dlr_result(mid, False, "Customer disconnected before confirming", "net:disconnect")
         self.dlr_inflight.clear()
+        for rid, _ in self.reply_inflight.values():
+            await wholesale_reply_result(rid, False, "Customer disconnected before confirming", "net:disconnect")
+        self.reply_inflight.clear()
         if self.user and not any(s.user and s.user.pk == self.user.pk for s in self.server.sessions):
             await set_bound(self.user.pk, False, getattr(self, "close_reason", "") or "Connection closed.", self.ip)
         try:

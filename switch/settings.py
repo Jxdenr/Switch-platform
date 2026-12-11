@@ -216,6 +216,8 @@ WHOLESALE_DLR_TIMEOUT_HOURS = int(os.environ.get("WHOLESALE_DLR_TIMEOUT_HOURS", 
 WHOLESALE_QUEUE_TIMEOUT = int(os.environ.get("WHOLESALE_QUEUE_TIMEOUT", "600"))
 WHOLESALE_MAX_VENDOR_ATTEMPTS = int(os.environ.get("WHOLESALE_MAX_VENDOR_ATTEMPTS", "4"))
 WHOLESALE_DLR_MAX_ATTEMPTS = int(os.environ.get("WHOLESALE_DLR_MAX_ATTEMPTS", "8"))
+# A handset's reply goes to the customer whose message it got within this many days.
+WHOLESALE_REPLY_DAYS = int(os.environ.get("WHOLESALE_REPLY_DAYS", "7"))
 # Message text is personal data: wholesale message text is cleared after this many days (metadata stays).
 WHOLESALE_BODY_RETENTION_DAYS = int(os.environ.get("WHOLESALE_BODY_RETENTION_DAYS", "30"))
 
