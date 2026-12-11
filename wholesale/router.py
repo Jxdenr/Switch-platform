@@ -15,6 +15,7 @@ import re
 import struct
 
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from django.utils import timezone
 
 from core.codes import explain, smpp_key
@@ -366,11 +367,16 @@ class Router:
             if not cands:
                 await give_up(msg.pk, "No route left: every vendor refused it or none is available")
                 continue
+            waited = (timezone.now() - msg.created_at).total_seconds()
             for c in cands:
                 link = self.link_for(c.vendor_id)
                 if link:
                     self.inflight.add(msg.pk)
                     asyncio.get_running_loop().create_task(self.send(link, msg, c))
+                    break
+                if self.vendor_up(c.vendor_id) and waited < settings.WHOLESALE_BUSY_WAIT_SECONDS:
+                    # The better vendor is up but at its speed limit or window: wait a moment for it
+                    # rather than spilling onto a dearer or worse vendor. A vendor that is down is skipped.
                     break
             # Nobody has capacity right now: it stays queued until the queue timeout.
 
