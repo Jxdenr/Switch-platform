@@ -73,7 +73,7 @@ def our_details(kind, us):
     else:
         pairs += person(billing, "Billing contact") + person(noc, "Technical contact (NOC)")
     if kind == "supplier":
-        pairs += [("Our IP (please allow)", OUR_IP), ("", ""),
+        pairs += [("Our IP (please allow)", OUR_IP), ("Our port", SMPP_PORT),
                   ("System ID", OUR_LOGIN[0]), ("Password", OUR_LOGIN[1])]
     else:
         pairs += [("Host / IP", OUR_IP), ("Port", SMPP_PORT), ("Bind type", "Transceiver"), ("", ""),
