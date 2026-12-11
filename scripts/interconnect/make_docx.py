@@ -20,8 +20,9 @@ from docx.shared import Cm, Pt, RGBColor
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import spec  # noqa: E402
 
-ACCENT, MUTED, LABEL_BG = RGBColor(0x1F, 0x4E, 0x79), RGBColor(0x5B, 0x66, 0x75), "EEF3F8"
-CONTACT_COLS = ("Name", "Email", "Phone / WhatsApp")
+ACCENT, MUTED, INK = RGBColor(0x1F, 0x4E, 0x79), RGBColor(0x5B, 0x66, 0x75), RGBColor(0x16, 0x20, 0x2C)
+NAVY, NOTE_BG, BOX_BG, LINE = "1F4E79", "EEF3F8", "FBFCFE", "B8C2CF"
+PAGE_W = 17.0  # cm between margins
 
 
 def shade(cell, fill):
@@ -33,57 +34,117 @@ def shade(cell, fill):
     pr.append(s)
 
 
-def write(cell, text, bold=False, size=10, color=None, help_text=""):
-    p = cell.paragraphs[0]
-    p.paragraph_format.space_after = Pt(0)
-    r = p.add_run(text)
-    r.bold, r.font.size = bold, Pt(size)
-    if color:
-        r.font.color.rgb = color
-    if help_text:
-        h = cell.add_paragraph()
-        h.paragraph_format.space_after = Pt(0)
-        hr = h.add_run(help_text)
-        hr.font.size, hr.font.color.rgb = Pt(8), MUTED
+def borders(cell, color=None, size=6):
+    """color None = no borders."""
+    pr = cell._tc.get_or_add_tcPr()
+    b = OxmlElement("w:tcBorders")
+    for side in ("top", "left", "bottom", "right"):
+        e = OxmlElement(f"w:{side}")
+        e.set(qn("w:val"), "single" if color else "nil")
+        if color:
+            e.set(qn("w:sz"), str(size))
+            e.set(qn("w:color"), color)
+        b.append(e)
+    pr.append(b)
 
 
-def heading(doc, text, size=12):
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(10), Pt(4)
-    p.paragraph_format.keep_with_next = True
-    r = p.add_run(text)
-    r.bold, r.font.size, r.font.color.rgb = True, Pt(size), ACCENT
+def para(cell_or_doc, text="", bold=False, size=10, color=INK, after=0, before=0, first=True):
+    p = cell_or_doc.paragraphs[0] if first and hasattr(cell_or_doc, "_tc") else cell_or_doc.add_paragraph()
+    p.paragraph_format.space_after, p.paragraph_format.space_before = Pt(after), Pt(before)
+    if text:
+        r = p.add_run(text)
+        r.bold, r.font.size, r.font.color.rgb = bold, Pt(size), color
+    return p
 
 
-def table(doc, ncols, widths):
-    t = doc.add_table(rows=0, cols=ncols)
-    t.style = "Table Grid"
-    t.alignment = WD_TABLE_ALIGNMENT.LEFT
+def grid(doc, widths):
+    t = doc.add_table(rows=0, cols=len(widths))
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
     t.autofit = False
     for i, w in enumerate(widths):
         t.columns[i].width = Cm(w)
     return t
 
 
-def fields_of(items):
-    """Your-details items grouped: ('contact', prefix, title) or ('fields', title, [F...])."""
-    groups, cur = [], None
-    for it in items:
-        if isinstance(it, spec.Section):
-            cur = None
-            if it.title in ("Billing contact", "Technical contact (NOC)"):
-                groups.append(("contact", "billing" if it.title.startswith("Billing") else "noc", it.title))
-            else:
-                cur = ("fields", it.title, [])
-                groups.append(cur)
-        elif isinstance(it, spec.Row):
-            if groups and groups[-1][0] == "contact":
-                continue  # contact rows are drawn as one 3-column table
-            if cur is None:
-                cur = ("fields", "", [])
-                groups.append(cur)
-            cur[2].extend(it.fields)
-    return groups
+def set_widths(row, widths):
+    for c, w in zip(row.cells, widths):
+        c.width = Cm(w)
+
+
+def heading(doc, text, small=False):
+    p = para(doc, text, bold=True, size=10.5 if small else 13, color=ACCENT,
+             before=8 if small else 12, after=3)
+    p.paragraph_format.keep_with_next = True
+    if not small:  # a thin rule under big headings, like the PDF
+        pPr = p._p.get_or_add_pPr()
+        bdr = OxmlElement("w:pBdr")
+        bot = OxmlElement("w:bottom")
+        for k, v in (("w:val", "single"), ("w:sz", "6"), ("w:space", "1"), ("w:color", NAVY)):
+            bot.set(qn(k), v)
+        bdr.append(bot)
+        pPr.append(bdr)
+
+
+def banner(doc, title, company):
+    t = grid(doc, [PAGE_W])
+    c = t.add_row().cells[0]
+    shade(c, NAVY)
+    borders(c, None)
+    para(c, title, bold=True, size=20, color=RGBColor(0xFF, 0xFF, 0xFF), before=6, after=2)
+    para(c, (f"{company}: " if company else "") + "what we need to set up your bind. Takes 2 minutes.",
+         size=10, color=RGBColor(0xFF, 0xFF, 0xFF), first=False)
+    para(c, "Type into the boxes under Your details, save, and email this document back.",
+         size=10, color=RGBColor(0xFF, 0xFF, 0xFF), after=8, first=False)
+
+
+def ours(doc, pairs):
+    """Shaded box, two columns of 'Label: value' lines, like the PDF."""
+    half = PAGE_W / 2
+    t = grid(doc, [half, half])
+    for i in range(0, len(pairs), 2):
+        row = t.add_row()
+        set_widths(row, [half, half])
+        for c, pair in zip(row.cells, pairs[i:i + 2] + [("", "")]):
+            shade(c, NOTE_BG)
+            borders(c, None)
+            p = para(c, before=2, after=2)
+            if pair[0]:
+                r = p.add_run(pair[0] + ":  ")
+                r.font.size, r.font.color.rgb = Pt(9.5), MUTED
+                r = p.add_run(pair[1])
+                r.bold, r.font.size, r.font.color.rgb = True, Pt(10), INK
+
+
+def field_row(doc, fields):
+    """Labels and help above, then light boxes to type in, side by side."""
+    gap = 0.3
+    usable = PAGE_W - gap * (len(fields) - 1)
+    total = sum(f.width for f in fields)
+    widths = []
+    for i, f in enumerate(fields):
+        widths.append(usable * f.width / total)
+        if i < len(fields) - 1:
+            widths.append(gap)
+    t = grid(doc, widths)
+    labels, boxes = t.add_row(), t.add_row()
+    set_widths(labels, widths)
+    set_widths(boxes, widths)
+    boxes.height = Cm(1.5 if any(f.kind == "long" for f in fields) else 0.75)
+    for i, c in enumerate(labels.cells):
+        borders(c, None)
+        borders(boxes.cells[i], None)
+        if i % 2:
+            continue
+        f = fields[i // 2]
+        para(c, f.label + (" *" if f.required else ""), bold=True, size=9.5, before=4)
+        if f.help:
+            para(c, f.help, size=8, color=MUTED, first=False)
+        box = boxes.cells[i]
+        borders(box, LINE)
+        shade(box, BOX_BG)
+        para(box, f.default, size=10, before=2)
+        if f.kind == "choice":
+            para(box, "Options: " + ", ".join(f.options), size=7.5, color=MUTED, first=False)
 
 
 def build(path, key, title, items, us):
@@ -91,86 +152,41 @@ def build(path, key, title, items, us):
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Cm(21), Cm(29.7)
     sec.left_margin = sec.right_margin = Cm(2)
-    sec.top_margin = sec.bottom_margin = Cm(1.6)
+    sec.top_margin, sec.bottom_margin = Cm(1.2), Cm(1.2)
     style = doc.styles["Normal"]
-    style.font.name, style.font.size = "Calibri", Pt(10)
+    style.font.name, style.font.size = "Arial", Pt(10)
+    style.paragraph_format.space_after = Pt(0)
 
-    p = doc.add_paragraph()
-    r = p.add_run(title)
-    r.bold, r.font.size, r.font.color.rgb = True, Pt(18), ACCENT
-    p.paragraph_format.space_after = Pt(2)
-    p = doc.add_paragraph()
-    r = p.add_run(f"{us.get('company') or ''}: what we need to set up your bind. Please type your details into "
-                  "the empty boxes and email this document back.")
-    r.font.size, r.font.color.rgb = Pt(9.5), MUTED
-
+    banner(doc, title, us.get("company"))
     heading(doc, "Our details")
-    t = table(doc, 2, (5, 12))
-    pairs = [x for x in spec.our_details(key, us)[1].pairs if x[0]]
-    for label, value in pairs:
-        row = t.add_row().cells
-        write(row[0], label, color=MUTED)
-        write(row[1], value, bold=True)
-        shade(row[0], LABEL_BG)
-
+    ours(doc, [x for x in spec.our_details(key, us)[1].pairs if x[0]])
     heading(doc, "Your details")
-    for kind, a, b in fields_of(items):
-        if kind == "contact":
-            heading(doc, b, 10.5)
-            t = table(doc, 3, (5, 6.5, 5.5))
-            head = t.add_row().cells
-            for c, label in zip(head, CONTACT_COLS):
-                write(c, label, color=MUTED)
-                shade(c, LABEL_BG)
-            blank = t.add_row()
-            blank.height = Cm(0.8)
-            for c in blank.cells:
-                write(c, "")
-        else:
-            if a:
-                heading(doc, a, 10.5)
-            t = table(doc, 2, (5, 12))
-            for f in b:
-                tr = t.add_row()
-                tr.height = Cm(1.6 if f.kind == "long" else 0.8)
-                row = tr.cells
-                write(row[0], f.label + (" *" if f.required else ""), help_text=f.help)
-                shade(row[0], LABEL_BG)
-                write(row[1], f.default if f.kind != "choice" else (f.default or ""))
-                if f.kind == "choice":
-                    write(row[1], "", help_text="Options: " + ", ".join(f.options))
+    for it in items:
+        if isinstance(it, spec.Section):
+            heading(doc, it.title, small=it.small)
+        elif isinstance(it, spec.Row):
+            field_row(doc, it.fields)
     doc.save(path)
 
 
 def read_docx(path):
-    """A returned Word form -> {field key: value}, the same keys the PDF form uses."""
-    key = None
+    """A returned Word form -> {field key: value}, the same keys the PDF form uses.
+    Tables after the banner and Our details box are the field rows, in the spec's order."""
     doc = Document(str(path))
-    text = " ".join(p.text for p in doc.paragraphs[:2])
-    for k, (title, items) in spec.FORMS.items():
-        if title in text:
-            key, form_items = k, items
-    if not key:
+    title = doc.tables[0].rows[0].cells[0].text if doc.tables else ""
+    form = next(((k, items) for k, (t, items) in spec.FORMS.items() if title.startswith(t)), None)
+    if not form:
         return {}
-    by_label = {}
-    for kind, a, b in fields_of(form_items):
-        if kind == "fields":
-            for f in b:
-                by_label[f.label] = f.key
-    out, contacts = {}, iter(["billing", "noc"])
-    for t in doc.tables[1:]:
-        rows = [[c.text.strip() for c in r.cells] for r in t.rows]
-        if rows and tuple(x.split("\n")[0] for x in rows[0]) == CONTACT_COLS:
-            prefix = next(contacts, None)
-            vals = rows[1] if len(rows) > 1 else ["", "", ""]
-            for k, v in zip(("name", "email", "phone"), vals):
-                out[f"{prefix}_{k}"] = v
+    rows = [it for it in form[1] if isinstance(it, spec.Row)]
+    out = {}
+    for row, t in zip(rows, doc.tables[2:]):
+        if len(t.rows) < 2:
             continue
-        for r in rows:
-            label = r[0].split("\n")[0].rstrip(" *")
-            if label in by_label:
-                v = r[1].split("\n")[0].strip() if len(r) > 1 else ""
-                out[by_label[label]] = "" if v.startswith("Options:") else v
+        cells = t.rows[1].cells
+        for i, f in enumerate(row.fields):
+            if 2 * i < len(cells):
+                v = cells[2 * i].text.split("\n")[0].strip()
+                out[f.key] = "" if v.startswith("Options:") else v
     return out
 
 

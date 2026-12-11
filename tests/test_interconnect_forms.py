@@ -110,11 +110,14 @@ class InterconnectFormTests(PortalMixin, TestCase):
         from docx import Document
         paths = make_docx.build_all(self.dir, "Konekta Tel Ltd", ("Jaden", "j@k.example", "+44"), ("Jaden", "j@k.example", "+44"))
         sup = Document(str(paths[0]))
-        rows = {r.cells[0].text.split("\n")[0].rstrip(" *"): r.cells[1] for t in sup.tables for r in t.rows}
-        rows["Company name"].paragraphs[0].add_run("Big Carrier plc")
-        rows["IP / host"].paragraphs[0].add_run("198.51.100.8")
-        rows["Port"].paragraphs[0].add_run("2776")
-        sup.tables[2].rows[1].cells[1].paragraphs[0].add_run("billing@big.example")  # billing contact email
+        tables = sup.tables[2:]  # banner, our details, then one table per row of fields
+
+        def type_in(table, col, text):
+            table.rows[1].cells[2 * col].paragraphs[0].add_run(text)
+        type_in(tables[0], 0, "Big Carrier plc")
+        type_in(tables[1], 1, "billing@big.example")  # billing contact email
+        type_in(tables[3], 0, "198.51.100.8")
+        type_in(tables[3], 1, "2776")
         sup.save(str(paths[0]))
         f = make_docx.read_docx(paths[0])
         self.assertEqual((f["company_name"], f["smsc_host"], f["smsc_port"], f["smsc_system_id"], f["smsc_bind"]),
