@@ -65,15 +65,15 @@ def our_details(kind, us):
     """us: company, billing and noc as (name, email, phone)."""
     def person(t):
         return " | ".join(x for x in t if x) or "-"
-    pairs = [("Company", us.get("company") or "-"),
+    pairs = [("Company", us.get("company") or "-"), ("", ""),
              ("Billing contact", person(us.get("billing", ()))),
              ("Technical contact (NOC)", person(us.get("noc", ())))]
     if kind == "supplier":
-        pairs += [("Our IP (please allow)", OUR_IP),
-                  ("Please create this login for us", f"System ID {OUR_LOGIN[0]}  /  password {OUR_LOGIN[1]}")]
+        pairs += [("Our IP (please allow)", OUR_IP), ("", ""),
+                  ("System ID", OUR_LOGIN[0]), ("Password", OUR_LOGIN[1])]
     else:
-        pairs += [("Host / IP", OUR_IP), ("Port", SMPP_PORT), ("Bind type", "Transceiver"),
-                  ("System ID and password", "You choose them below")]
+        pairs += [("Host / IP", OUR_IP), ("Port", SMPP_PORT), ("Bind type", "Transceiver"), ("", ""),
+                  ("System ID", "You choose, below"), ("Password", "You choose, below")]
     return [Section("Our details"), Ours(pairs), Section("Your details")]
 
 

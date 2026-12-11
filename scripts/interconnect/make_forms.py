@@ -45,23 +45,25 @@ def wrap(text, font, size, width):
 
 class Builder:
     def ours(self, o):
-        n = len(o.pairs)
-        rows = (n + 1) // 2
-        h = rows * 30 + 10
+        """Our side as plain "Label: value" lines, two columns, filled row by row."""
+        rows = (len(o.pairs) + 1) // 2
+        h = rows * 16 + 16
         self.need(h)
         c = self.c
         c.setFillColor(NOTE_BG)
         c.roundRect(M, self.y - h, W - 2 * M, h, 4, stroke=0, fill=1)
         colw = (W - 2 * M - 24) / 2
         for i, (label, value) in enumerate(o.pairs):
+            if not label:
+                continue
             x = M + 12 + (i % 2) * (colw + 12)
-            y = self.y - 16 - (i // 2) * 30
+            y = self.y - 18 - (i // 2) * 16
             c.setFillColor(MUTED)
-            c.setFont("Helvetica", 7.5)
-            c.drawString(x, y, label)
+            c.setFont("Helvetica", 9)
+            c.drawString(x, y, label + ":")
             c.setFillColor(INK)
             c.setFont("Helvetica-Bold", 9.5)
-            c.drawString(x, y - 12, value)
+            c.drawString(x + stringWidth(label + ": ", "Helvetica", 9) + 2, y, value)
         self.y -= h + 6
 
     def __init__(self, path, title, company):
