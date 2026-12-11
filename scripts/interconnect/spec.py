@@ -25,12 +25,19 @@ class F:
 class Section:
     title: str
     intro: str = ""
+    small: bool = False
 
 
 @dataclass
 class Note:
     text: str
     title: str = ""
+
+
+@dataclass
+class Ours:
+    """Our side, filled in already: (label, value) pairs shown as a grid."""
+    pairs: list
 
 
 @dataclass
@@ -47,10 +54,25 @@ class Table:
 
 
 def contact(prefix, who):
-    return [Section(who),
+    return [Section(who, small=True),
             Row([F(f"{prefix}_name", "Name", "Who to talk to.", width=1 / 3),
                  F(f"{prefix}_email", "Email", "", width=1 / 3),
                  F(f"{prefix}_phone", "Phone / WhatsApp", "With country code.", width=1 / 3)])]
+
+
+def our_details(kind, us):
+    """us: company, billing and noc as (name, email, phone)."""
+    def person(t):
+        return " | ".join(x for x in t if x) or "-"
+    pairs = [("Company", us.get("company") or "-"),
+             ("Billing contact", person(us.get("billing", ()))),
+             ("Technical contact (NOC)", person(us.get("noc", ())))]
+    if kind == "supplier":
+        pairs += [("Our IP (please allow)", OUR_IP)]
+    else:
+        pairs += [("Host / IP", OUR_IP), ("Port", SMPP_PORT), ("Bind type", "Transceiver"),
+                  ("System ID and password", "We send these to you")]
+    return [Section("Our details"), Ours(pairs), Section("Your details")]
 
 
 START = [
@@ -61,7 +83,7 @@ START = [
 
 SUPPLIER = [
     *START,
-    Section("SMPP bind", f"We connect to your server. Please allow our IP {OUR_IP}."),
+    Section("SMPP bind (your server, which we connect to)", small=True),
     Row([F("smsc_host", "IP / host", "", width=.5),
          F("smsc_port", "Port", "Your SMPP port.", width=.2),
          F("smsc_tps", "Max TPS", "", width=.3)]),
@@ -74,8 +96,7 @@ SUPPLIER = [
 
 CLIENT = [
     *START,
-    Section("SMPP bind", f"You connect to us: {OUR_IP}, port {SMPP_PORT}, transceiver. We'll send you "
-            "your System ID and password."),
+    Section("SMPP bind (you connect to our server above)", small=True),
     Row([F("recv_ips", "Your IP addresses", "The IPs you'll connect from, separated by commas.", "long")]),
     Row([F("send_tps", "Max TPS", "Optional.", width=.3),
          F("notes", "Notes", "Optional.", width=.7)]),
