@@ -225,14 +225,19 @@ PAGES = {
     "records": _p(
         "SMS records",
         "Every inbound SMS. Filter by date, supplier, client or number. Export to CSV.",
-        [("Status", "Delivered: passed to the client. Failed: the client's endpoint refused it (we retry). "
-                    "Blocked: stopped by a rule. Unrouted: the number has no client."),
+        [("Status", "The real code for where the SMS ended up. Once we tried the client, it's their answer "
+                    "(e.g. 200 OK, 503 Service Unavailable, 0x00 ESME_ROK). Before that, or if the number has no "
+                    "client, it's what we answered the supplier: 0x00 ESME_ROK accepted, 0x0B ESME_RINVDSTADR "
+                    "number not ours, or 200 / 404 on an HTTP bind. Hover it for the meaning and our reason."),
+         ("Our answer to supplier", "The code we sent back to the supplier when the SMS arrived (submit_sm_resp, "
+                                    "or the HTTP status on an HTTP bind). Turn it on with Columns."),
          ("Client's answer", "The real code the client's system sent back: an HTTP status (e.g. 503 Service "
                              "Unavailable) or an SMPP status (e.g. 0x58 ESME_RTHROTTLED). Hover it for what it means."),
          ("Columns", "Pick which columns to show with the Columns button.")],
         [("Blocking rules", "/sms/blocking/"), ("Live ticker", "/sms/ticker/"), ("Status codes", "/codes/")],
         client=_p("SMS records", "Every SMS to your numbers. Filter by date or number, export to CSV.",
-                  [("Status", "Delivered: reached your endpoint. Failed: your endpoint refused it and we're retrying."),
+                  [("Status", "The real code for the SMS: your system's answer once we tried it, e.g. 200 OK. "
+                              "Hover it for what it means."),
                    ("Client's answer", "The real code your system sent back, e.g. 200 OK or 503 Service Unavailable. "
                                        "Hover it for what it means.")])),
     "ticker": _p("Live ticker", "SMS as they arrive, newest at the top. Updates every 3 seconds.",
@@ -685,6 +690,7 @@ TERMS = {
         "Caller ID": "The number the call came from (A-number).", "Number called": "Our number that was called (B-number).",
         "Hangup cause": "Why the call ended (Q.850 cause) and the final SIP answer. Hover a code for what it means.",
         "Client's answer": "The real code the client's system sent back (HTTP or SMPP status). Hover it for what it means.",
+        "Our answer to supplier": "The code we sent back to the supplier when the SMS arrived. Hover it for what it means.",
         "Meaning": "What the code means, in plain English.",
         "Standard name": "The code's name in the standard it comes from.",
         "MOS": "Call audio quality, 1 (bad) to 5 (excellent). 4 and above is good.",
