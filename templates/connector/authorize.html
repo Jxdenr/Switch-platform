@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Allow Claude?{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Connect Claude to {{ request.tenant.name }}?</h1><div class="sub">{{ client.name|default:"An app" }} wants to use this portal as you.</div></div></div>
+<form class="card stack" method="post" style="max-width:640px">{% csrf_token %}
+{% for k, v in params.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<div><b>Signed in as</b><p style="margin:4px 0 0">{{ request.user.get_full_name|default:request.user.email }}, {{ who }}.</p></div>
+<div><b>What it can do</b><p style="margin:4px 0 0">Look up anything this login can see, and prepare changes. A change only happens after you say yes to it in your Claude chat, and it's logged as "via Claude connector" with your name.</p></div>
+<div><b>Where you'll be sent back</b><p style="margin:4px 0 0"><code>{{ host }}</code>{% if loopback %}: a program on your own computer (Claude Code). Only allow this if you just started it yourself.{% endif %}</p></div>
+<p class="muted small" style="margin:0">You can disconnect it at any time under Help, Claude connector.</p>
+<div class="row-actions"><button class="btn primary" name="action" value="allow" title="Let this Claude use the portal with your login's rights.">Allow</button>
+<button class="btn" name="action" value="deny" title="Don't connect. Nothing is shared.">Cancel</button></div>
+</form>
+{% endblock %}

@@ -130,6 +130,10 @@ class Tenant(models.Model):
     assistant_daily_limit = models.PositiveIntegerField(
         "AI help chats per day", default=100,
         help_text="New AI chats this portal can start each day, so a stuck script can't run up a bill.")
+    claude_connector = models.BooleanField(
+        "Claude connector", default=True,
+        help_text="Lets people in this portal connect their own Claude to it (Help, Claude connector). Each "
+                  "login only gets its own rights, and every change needs a yes first.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
