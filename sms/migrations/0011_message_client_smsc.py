@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("crm", "0013_clientsmsc"),
-        ("sms", "0009_backfill_client_code"),
+        ("sms", "0010_supplier_code"),
     ]
 
     operations = [
