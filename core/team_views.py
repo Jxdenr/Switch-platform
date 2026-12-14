@@ -244,8 +244,10 @@ def cleared_totals(request):
 def portal_settings(request):
     form = PortalSettingsForm(request.POST or None, instance=request.tenant)
     if request.method == "POST" and form.is_valid():
+        from .audit import form_changes
+        changes = form_changes(form)
         form.save()
-        log(request.user, "portal.settings", request.tenant)
+        log(request.user, "portal.settings", request.tenant, changes=changes)
         messages.success(request, "Saved. New statements and invoices use these details.")
         return redirect("portal_settings")
     return render(request, "core/portal_settings.html", {"form": form, "nav": "portal_settings"})

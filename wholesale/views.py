@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from core.access import portal_view, require
+from core.audit import form_changes
 from core.models import Country, log
 from crm.models import Account, SmppUser
 from sms.views import _date_range
@@ -201,12 +202,22 @@ class EntryForm(forms.ModelForm):
         self.fields["vendor"].empty_label = "Choose a vendor"
 
 
+def _entry_words(e):
+    return {"Vendor": str(e.vendor), "Country": str(e.country or "All countries"),
+            "Network": str(e.network or "All networks"), "Priority": str(e.priority),
+            "Share": f"{e.share}%" if e.share else "(none)"}
+
+
 @require("wholesale")
 def routes(request):
     plan_form = PlanForm(request.POST if request.POST.get("form") == "plan" else None)
     if request.method == "POST":
         if request.POST.get("delete_entry"):
-            RouteEntry.objects.filter(pk=request.POST["delete_entry"]).delete()
+            e = RouteEntry.objects.filter(pk=request.POST["delete_entry"]).select_related(
+                "plan", "vendor", "country", "network").first()
+            if e:
+                log(request.user, "wholesale.route.delete", e.plan, removed=_entry_words(e))
+                e.delete()
             return redirect(request.get_full_path())
         if request.POST.get("form") == "plan" and plan_form.is_valid():
             p = plan_form.save()
@@ -220,6 +231,7 @@ def routes(request):
                 e = ef.save(commit=False)
                 e.plan = plan
                 e.save()
+                log(request.user, "wholesale.route.add", plan, added=_entry_words(e))
                 messages.success(request, f"Added {e.vendor} to {plan}.")
             else:
                 messages.error(request, "Choose a vendor.")
@@ -350,8 +362,9 @@ def account(request, pk):
         elif action == "customer" and cust:
             form = CustomerForm(request.POST, instance=cust)
             if form.is_valid():
+                changes = form_changes(form)
                 form.save()
-                log(request.user, "wholesale.customer.save", acc)
+                log(request.user, "wholesale.customer.save", acc, changes=changes)
                 messages.success(request, "Saved customer settings.")
             else:
                 for name, errs in form.errors.items():
@@ -361,7 +374,9 @@ def account(request, pk):
         elif action == "vendor" and vend:
             form = VendorForm(request.POST, instance=vend)
             if form.is_valid():
+                changes = form_changes(form)
                 form.save()
+                log(request.user, "wholesale.vendor.save", acc, changes=changes)
                 messages.success(request, "Saved vendor settings.")
         elif action == "topup" and cust:
             form = TopUpForm(request.POST)
