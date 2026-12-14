@@ -217,6 +217,34 @@ class HttpUser(TenantOwned):
         return ip_allowed(self.ip, ip)
 
 
+class ClientSmsc(TenantOwned):
+    """WE bind to a client's own SMPP server and send them the SMS for their numbers (submit_sm).
+
+    For clients whose platform expects suppliers to connect to it, instead of binding to us.
+    When a client has one switched on, their SMS go this way rather than over their bind to us.
+    The built-in SMPP server process keeps the connection (see sms/client_push.py), not Jasmin."""
+
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="client_smscs")
+    title = models.CharField(max_length=80)
+    host = models.CharField(max_length=120)
+    port = models.PositiveIntegerField(default=2775)
+    username = models.CharField(max_length=16, validators=USERNAME_LIMIT)
+    password = models.CharField(max_length=9, validators=PASSWORD_LIMIT)
+    system_type = models.CharField(max_length=13, blank=True, validators=SYSTEM_TYPE_LIMIT)
+    transceiver = models.BooleanField(default=True)
+    tps = models.PositiveSmallIntegerField(default=10)
+    enabled = models.BooleanField(default=True)
+    bound = models.BooleanField(default=False, editable=False)
+    last_status_at = models.DateTimeField(null=True, blank=True, editable=False)
+    last_error = models.CharField(max_length=300, blank=True, editable=False)
+
+    class Meta:
+        verbose_name = "client SMSC"
+
+    def __str__(self):
+        return f"{self.title} ({self.host}:{self.port})"
+
+
 class HttpEndpoint(TenantOwned):
     """'SMS HTTP': where we push inbound SMS for a client."""
 

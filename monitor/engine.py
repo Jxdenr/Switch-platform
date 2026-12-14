@@ -24,7 +24,7 @@ STEADY_FOR = timedelta(minutes=30)
 
 
 def _sources():
-    from crm.models import SmppUser, Smsc
+    from crm.models import ClientSmsc, SmppUser, Smsc
     from wholesale.models import VendorBind
     # bind kind -> (service that reports it, model, how to describe one)
     return {
@@ -33,6 +33,8 @@ def _sources():
         "smsc": ("bindstatus", Smsc, lambda o: f"{o.account} · {o.title} ({o.ip}:{o.port}), our bind to their SMSC"),
         "vendor_bind": ("router", VendorBind,
                         lambda o: f"{o.account} · {o.title} ({o.host}:{o.port}), our bind to this vendor"),
+        "client_smsc": ("smpp", ClientSmsc,
+                        lambda o: f"{o.account} · {o.title} ({o.host}:{o.port}), our bind to this client's server"),
     }
 
 
@@ -43,11 +45,13 @@ def components(now=None):
     from core.monitor import SERVICES
     now = now or timezone.now()
     beats = {b.name: b.last_beat for b in ServiceBeat.objects.all()}
-    src = {proc: model for _, (proc, model, _) in _sources().items()}
+    src = {}
+    for _, (proc, model, _) in _sources().items():
+        src.setdefault(proc, []).append(model)
     out = []
     for name, label, _, limit in SERVICES:
         # unscoped: a platform-level yes/no across portals (the platform page has no portal open)
-        expected = name in beats or (name in src and src[name].unscoped.filter(enabled=True).exists())
+        expected = name in beats or any(m.unscoped.filter(enabled=True).exists() for m in src.get(name, []))
         if expected:
             at = beats.get(name)
             out.append((name, label, bool(at and now - at <= limit), at))

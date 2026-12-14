@@ -5,7 +5,8 @@
 * Clients bind (receiver or transceiver) and receive the SMS for their allocated numbers as
   deliver_sm. Delivery is retried with the same back-off as HTTP forwarding.
 
-Binds where WE connect out to a carrier's SMSC still go through Jasmin (see sync_jasmin).
+Binds where WE connect out to a carrier's SMSC still go through Jasmin (see sync_jasmin). Binds we
+make to a client's own server, to hand them their SMS, run in this process (see client_push.py).
 Run with `manage.py smpp_server`. Bind status shown in the app is kept up to date from here.
 
 * Wholesale customers bind (any mode) and send traffic to be routed to vendors. Their submit_sm
@@ -477,8 +478,10 @@ class Session:
 
 
 class SmppServer:
-    def __init__(self, host="0.0.0.0", port=2775, poll=1.0):
+    def __init__(self, host="0.0.0.0", port=2775, poll=1.0, push_clients=False):
+        """push_clients: also keep the binds we make to clients' own servers (sms/client_push.py)."""
         self.host, self.port, self.poll = host, port, poll
+        self.push_clients, self.push = push_clients, None
         self.sessions = set()
         self.buckets = {}
         self.server = None
@@ -487,10 +490,16 @@ class SmppServer:
         self.server = await asyncio.start_server(self._accept, self.host, self.port)
         self.port = self.server.sockets[0].getsockname()[1]
         self.task = asyncio.get_running_loop().create_task(self._deliver_loop())
+        if self.push_clients:
+            from .client_push import PushManager
+            self.push = PushManager()
+            self.push.start()
         logger.info("SMPP server listening on %s:%s", self.host, self.port)
 
     async def stop(self):
         self.task.cancel()
+        if self.push:
+            await self.push.stop()
         self.server.close()
         for s in list(self.sessions):
             s.writer.close()

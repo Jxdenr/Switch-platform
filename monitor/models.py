@@ -108,8 +108,9 @@ class BindEvent(TenantOwned):
     """Connection history: every time a bind connects or drops, and every refused SMPP login,
     with the reason. Kept for 90 days. Answers "why did my bind drop at 3 AM?"."""
 
-    SMPP_USER, SMSC, VENDOR_BIND = "smpp_user", "smsc", "vendor_bind"
-    KINDS = [(SMPP_USER, "SMPP login to us"), (SMSC, "Our bind to their SMSC"), (VENDOR_BIND, "Our bind to a vendor")]
+    SMPP_USER, SMSC, VENDOR_BIND, CLIENT_SMSC = "smpp_user", "smsc", "vendor_bind", "client_smsc"
+    KINDS = [(SMPP_USER, "SMPP login to us"), (SMSC, "Our bind to their SMSC"), (VENDOR_BIND, "Our bind to a vendor"),
+             (CLIENT_SMSC, "Our bind to a client's server")]
     UP, DOWN, REFUSED = "up", "down", "refused"
     EVENTS = [(UP, "Connected"), (DOWN, "Dropped"), (REFUSED, "Login refused")]
 

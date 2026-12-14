@@ -88,9 +88,12 @@ def _route(msg, number, dest, body):
             allocation = None  # voice-only numbers don't route SMS
         if allocation and not number.blocked:
             msg.client = allocation.client
-            # Deliver over HTTP if the client has an endpoint, otherwise over their SMPP bind.
+            # Deliver over HTTP if the client has an endpoint, then over a bind we make to their
+            # server if they have one, otherwise over their SMPP bind to us.
             msg.http_endpoint = allocation.client.http_endpoints.filter(enabled=True).first()
             if not msg.http_endpoint:
+                msg.client_smsc = allocation.client.client_smscs.filter(enabled=True).first()
+            if not msg.http_endpoint and not msg.client_smsc:
                 msg.client_bind = allocation.client.smpp_users.filter(enabled=True, role=SmppUser.CLIENT).first()
 
     rule = BlockRule.blocks(msg.source, dest, msg.client, msg.supplier, msg.billing_group, msg.received_at, body)
@@ -103,7 +106,7 @@ def _route(msg, number, dest, body):
         msg.status = Message.NO_ROUTE
         msg.last_error = "Number not found" if not number else "Number not allocated"
         msg.rate_out = 0
-    elif not msg.http_endpoint and not msg.client_bind:
+    elif not msg.http_endpoint and not msg.client_bind and not msg.client_smsc:
         msg.status = Message.FAILED
         msg.last_error = "Client has no enabled HTTP endpoint or SMPP bind"
         msg.client_code = "net:nobind"

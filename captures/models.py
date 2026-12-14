@@ -12,6 +12,7 @@ KINDS = {
     "smpp-user": ("SMPP user (they bind to us)", "in", "customers"),
     "smsc": ("SMSC (we bind to the carrier)", "out", "customers"),
     "vendor-bind": ("Vendor bind (we bind to the vendor)", "out", "wholesale"),
+    "client-smsc": ("Client SMSC (we bind to the client)", "out", "customers"),
 }
 
 

@@ -115,6 +115,8 @@ PANELS = {
                   "sms"),
     "smsc": (m.Smsc, ["title", "ip", "port", "username", "password", "system_type", "transceiver",
                       "src_ton", "dst_ton", "enabled"], "SMSC (we bind to carrier)", "sms"),
+    "client-smsc": (m.ClientSmsc, ["title", "host", "port", "username", "password", "system_type", "transceiver", "tps",
+                                   "enabled"], "Client SMSC (we bind to the client's server and send them SMS)", "sms"),
     "http-endpoint": (m.HttpEndpoint, ["title", "url", "method", "to_param", "from_param", "message_param",
                                        "uuid_param", "enabled"], "HTTP endpoint (we push SMS to client)", "sms"),
     "wholesale-key": (WKey, ["title", "key", "ip", "dlr_url", "reply_url", "tps", "test_mode", "test_delivered_pct",
@@ -136,13 +138,14 @@ PANELS = {
                              "currency"], "Bank account", "details"),
 }
 SECRET_FIELDS = {"password"}
-SMPP_LOGIN_PANELS = {"smpp-user", "smsc", "vendor-bind"}
+SMPP_LOGIN_PANELS = {"smpp-user", "smsc", "vendor-bind", "client-smsc"}
 # How each panel looks on the account page: short title, one-line note, direction.
 # "in" = they connect to us, "out" = we connect to them, "set" = a setting, "" = plain.
 PANEL_LOOK = {
     "smpp-user": ("SMPP user", "They bind to our server", "in"),
     "http-user": ("HTTP user", "They send us SMS over HTTP", "in"),
     "smsc": ("SMSC", "We bind to their server", "out"),
+    "client-smsc": ("Client SMSC", "We bind to the client's server and send them their SMS", "out"),
     "http-endpoint": ("HTTP endpoint", "We push SMS to the client's URL", "out"),
     "prefix": ("Supplier prefix", "", "set"),
     "notification": ("Notification URL", "", "set"),
@@ -205,6 +208,25 @@ PANEL_TEXT = {
                  "enabled": "Untick to disconnect from them without deleting the settings."},
         "advanced": ["src_ton", "dst_ton"],
         "ton": ["src_ton", "dst_ton"],
+    },
+    "client-smsc": {
+        "labels": {"title": "Name", "host": "Their server address", "port": "Port",
+                   "username": "Username (System ID)", "system_type": "System type",
+                   "transceiver": "Send and receive on one connection (transceiver)",
+                   "tps": "Messages per second", "enabled": "Enabled"},
+        "help": {"title": "Your own label, e.g. \"Acme server\".",
+                 "host": "The IP address or host name of the client's SMPP server. Use this only for clients "
+                         "whose platform wants us to bind to them: their SMS then go this way, not over "
+                         "their bind to us.",
+                 "port": "Usually 2775. Use the port they gave you.",
+                 "username": "The username they gave you for their server. SMPP allows 15 characters at most.",
+                 "password": _PW_THEIRS,
+                 "system_type": _SYSTYPE,
+                 "transceiver": "Leave ticked. Untick only if they say they need a send-only (transmitter) connection.",
+                 "tps": "The most messages per second we send them. Use the figure they gave you.",
+                 "enabled": "Untick to disconnect from them without deleting the settings. Their SMS then go "
+                            "over their own bind to us again."},
+        "advanced": ["system_type", "transceiver"],
     },
     "http-endpoint": {
         "labels": {"title": "Name", "url": "Their web address (URL)", "method": "Send as",
@@ -579,5 +601,6 @@ def bind_status(request):
         "http_users": m.HttpUser.objects.select_related("account"),
         "http_endpoints": m.HttpEndpoint.objects.select_related("account"),
         "smscs": m.Smsc.objects.select_related("account"), "nav": "binds",
+        "client_smscs": m.ClientSmsc.objects.select_related("account"),
         "can_capture": can(request.user, "customers", edit=True),
         "history": BindEvent.objects.select_related("account")[:100]})
