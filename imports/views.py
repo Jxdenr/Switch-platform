@@ -15,8 +15,8 @@ from .models import ImportBatch
 class UploadForm(forms.Form):
     file = forms.FileField(
         label="Your file",
-        help_text="Excel (.xlsx) or CSV, up to 15 MB. Our template, or your old platform's own exports: "
-                  "we match the columns for you.")
+        help_text="Excel (.xlsx or old .xls) or CSV, up to 15 MB. Our template, or your old platform's own exports "
+                  "and rate sheets: title lines above the column names are fine, and we match the columns for you.")
     existing = forms.ChoiceField(
         label="If something is already in your portal",
         choices=[(ImportBatch.SKIP, "Leave it as it is"), (ImportBatch.UPDATE, "Update it with the file's values")],
@@ -134,7 +134,7 @@ def check(request, pk):
                          "help": kind.col(key).help if kind and key else ""})
         missing = [c.label for c in kind.cols if c.required and c.key not in (s.get("mapping") or [])] if kind else []
         sheets.append({"i": i, "name": s["name"], "kind": kind, "cols": cols, "rows": len(s.get("rows", [])),
-                       "ai": s.get("ai"), "missing": missing})
+                       "ai": s.get("ai"), "missing": missing, "skipped": s.get("skipped_above") or []})
     return render(request, "imports/check.html", {
         "batch": batch, "r": batch.report, "sheets": sheets, "kinds": K.KINDS, "nav": "import",
         "imported": batch.status == ImportBatch.IMPORTED})

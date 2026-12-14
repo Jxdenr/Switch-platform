@@ -38,6 +38,7 @@
 <div class="fieldrow"><div class="field"><label for="s{{ s.i }}-kind">Sheet “{{ s.name }}” ({{ s.rows|intcomma }} row{{ s.rows|pluralize }}) holds</label>
 <select name="s{{ s.i }}-kind" id="s{{ s.i }}-kind"><option value="">Nothing to import</option>{% for k in kinds %}<option value="{{ k.key }}"{% if s.kind.key == k.key %} selected{% endif %}>{{ k.sheet }}</option>{% endfor %}</select>
 <span class="help">{% if s.kind %}{% if s.ai %}Matched by AI: check the columns.{% endif %}{% else %}Pick what this sheet holds, then press Check again.{% endif %}</span></div></div>
+{% if s.skipped %}<p class="muted small" style="margin:0" title="Lines at the top of the sheet, above the row we read as the column names. They are not imported.">Read the column names from below {{ s.skipped|length }} title line{{ s.skipped|pluralize }} (not imported): “{{ s.skipped|join:"”, “" }}”</p>{% endif %}
 {% if s.missing %}<div class="flash error" role="status">Still needed: {{ s.missing|join:", " }}. Pick which of your columns holds {% if s.missing|length > 1 %}them{% else %}it{% endif %}.</div>{% endif %}
 {% if s.kind %}<div class="tablewrap"><table><thead><tr><th>Your column</th><th>Example</th><th>Import it as</th><th>What it means</th></tr></thead><tbody>
 {% for c in s.cols %}<tr><td><b>{{ c.header }}</b></td><td class="mono">{{ c.example|truncatechars:30 }}</td>
