@@ -123,7 +123,13 @@ def record(source, message, detail="", level="error", tenant=None):
     except RuntimeError:
         write()
     else:  # inside an asyncio service: the ORM can't run on the event loop thread
-        threading.Thread(target=write, daemon=True).start()
+        def write_and_close():
+            try:
+                write()
+            finally:
+                from django.db import connection
+                connection.close()  # this short-lived thread's own connection: don't leave it open
+        threading.Thread(target=write_and_close, daemon=True).start()
 
 
 # --- Server and services ----------------------------------------------------------------------

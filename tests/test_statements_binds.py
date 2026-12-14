@@ -180,6 +180,12 @@ class SmppServerTests(PortalMixin, TransactionTestCase):
             c.disconnect()
             self.assertEqual(e.exception.args[1], 0x0D)  # ESME_RBINDFAIL
             self.assertTrue(self.server.locked_out("127.0.0.1"))
+            from core.models import SystemEvent
+            for _ in range(30):  # written from a short-lived thread; also lets it finish before teardown
+                if SystemEvent.objects.filter(message__startswith="Stopped answering binds").exists():
+                    break
+                _time.sleep(0.1)
+            self.assertTrue(SystemEvent.objects.filter(message__startswith="Stopped answering binds").exists())
             self.server.locked["127.0.0.1"] = 0  # time passes
             c = self._client()
             c.bind_transceiver(system_id="supin", password="pw1")
