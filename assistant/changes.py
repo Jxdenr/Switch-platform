@@ -30,6 +30,7 @@ class FieldChange:
     """Change one or two fields on one record, with undo."""
     undoable = True
     client_ok = False
+    connector_only = False  # only offered through the Claude connector, where the person confirms it
 
     def __init__(self, name, section, title, model_for, fields, describe, clean=None, client_ok=False,
                  bind_types=None):
@@ -272,6 +273,98 @@ class RetryMessages:
 KINDS[RetryMessages.name] = RetryMessages()
 
 
+# --- Editing a connection's details (Claude connector only) -------------------------------------
+
+# bind_type: {field name the tool takes: model field}. Passwords are never shown back, only "changed".
+EDITABLE = {
+    "smpp_user": {"title": "title", "username": "username", "password": "password", "allowed_ips": "ip",
+                  "system_type": "system_type"},
+    "smsc": {"title": "title", "host": "ip", "port": "port", "username": "username", "password": "password",
+             "system_type": "system_type", "transceiver": "transceiver"},
+    "client_smsc": {"title": "title", "host": "host", "port": "port", "username": "username",
+                    "password": "password", "system_type": "system_type", "transceiver": "transceiver",
+                    "max_per_second": "tps"},
+    "vendor_bind": {"title": "title", "host": "host", "port": "port", "username": "username",
+                    "password": "password", "system_type": "system_type", "max_per_second": "tps"},
+    "http_user": {"title": "title", "allowed_ips": "ip"},
+    "http_endpoint": {"title": "title", "url": "url", "method": "method", "to_param": "to_param",
+                      "from_param": "from_param", "message_param": "message_param"},
+}
+SECRET = {"password"}
+
+
+def _shown(field, v):
+    if field in SECRET:
+        return "(hidden)" if v else "(none)"
+    return _show(v)
+
+
+class ConnectionEdit(FieldChange):
+    """Fix a connection's details: a wrong System ID, password, host, port, IP lock, speed or name."""
+    connector_only = True
+
+    def __init__(self):
+        super().__init__("edit_connection", "customers", "Fix a connection's details", _binds, [], None,
+                         client_ok=False, bind_types=True)
+
+    def _fields(self, obj):
+        from .tools import _bind_models
+        t = next(k for k, spec in _bind_models().items() if isinstance(obj, spec[0]))
+        return EDITABLE[t]
+
+    def snapshot(self, obj):
+        return {f: _plain(getattr(obj, f)) for f in self._fields(obj).values()}
+
+    def new_values(self, obj, params):
+        allowed = self._fields(obj)
+        wanted = params.get("set") or {}
+        if not isinstance(wanted, dict) or not wanted:
+            raise ToolError(f"set: give the fields to change, from: {', '.join(allowed)}.")
+        out = {}
+        for name, v in wanted.items():
+            field = allowed.get(name)
+            if not field:
+                raise ToolError(f"“{name}” can't be changed on this kind of connection. Allowed: {', '.join(allowed)}.")
+            if field == "ip":
+                from core.iplock import validate_ip_list
+                v = ", ".join(x.strip() for x in str(v or "").split(",") if x.strip())
+                try:
+                    validate_ip_list(v)
+                except ValidationError as e:
+                    raise ToolError(" ".join(e.messages))
+            elif field in ("port", "tps"):
+                try:
+                    v = int(v)
+                except (TypeError, ValueError):
+                    raise ToolError(f"{name} must be a whole number.")
+            elif field == "transceiver":
+                if not isinstance(v, bool):
+                    raise ToolError("transceiver must be true or false.")
+            else:
+                v = str(v if v is not None else "").strip()
+            out[field] = v
+        if out.get("username") and type(obj).__name__ == "SmppUser":
+            from crm.models import SmppUser
+            if SmppUser.unscoped.filter(username=out["username"]).exclude(pk=obj.pk).exists():
+                raise ToolError(f"Login name “{out['username']}” is already used on this switch. Login names "
+                                "are unique across the whole switch: pick another.")
+        return out
+
+    def describe(self, obj, before, after):
+        names = {v: k for k, v in self._fields(obj).items()}
+        parts = [f"{names[f].replace('_', ' ')} {_shown(f, before.get(f))} → {_shown(f, v)}"
+                 for f, v in after.items()]
+        name = obj.title or getattr(obj, "username", "") or getattr(obj, "url", "")
+        return f"On {name} ({obj.account}): " + "; ".join(parts)
+
+    def apply(self, obj, after):
+        super().apply(obj, after)
+        return "Saved; the switch picks it up within a minute."
+
+
+KINDS["edit_connection"] = ConnectionEdit()
+
+
 def kind_for(name):
     k = KINDS.get(name)
     if not k:
@@ -279,7 +372,9 @@ def kind_for(name):
     return k
 
 
-def may_request(ctx, kind, params):
+def may_request(ctx, kind, params, via="assistant"):
+    if getattr(kind, "connector_only", False) and via != "connector":
+        return False
     if ctx.is_client:
         return kind.client_ok
     return is_team(ctx.user)
@@ -293,7 +388,8 @@ def may_approve(user, change):
 # --- The tool the model sees ------------------------------------------------------------------
 
 def propose_tool(ctx):
-    names = [n for n, k in KINDS.items() if (k.client_ok if ctx.is_client else True)]
+    names = [n for n, k in KINDS.items() if (k.client_ok if ctx.is_client else True)
+             and not getattr(k, "connector_only", False)]
     if not names:
         return None
     return {
@@ -379,7 +475,7 @@ def _coerce(obj, values):
     return out
 
 
-def approve(change, user):
+def approve(change, user, via="assistant"):
     """Apply an approved change. Returns (ok, message)."""
     from core.models import log
 
@@ -409,8 +505,9 @@ def approve(change, user):
             _finish(change, ChangeRequest.FAILED, user, str(e))
             return False, f"It couldn't be applied: {e}"
         _finish(change, ChangeRequest.APPLIED, user, result)
-    log(user, f"assistant.{change.kind}", change.summary, via="assistant", change=change.pk,
-        approved_by=user.email, requested_by=change.requested_by.email)
+    log(user, f"{via}.{change.kind}", change.summary, via=via, change=change.pk,
+        approved_by=user.email, requested_by=change.requested_by.email,
+        **({"source": change.params["source"]} if change.params.get("source") else {}))
     return True, f"Done: {change.summary}. {result}"
 
 

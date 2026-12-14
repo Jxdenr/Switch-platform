@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "monitor",
     "assistant",
     "imports",
+    "connector",
 ]
 
 MIDDLEWARE = [

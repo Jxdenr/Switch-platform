@@ -15,7 +15,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 
 from core.models import Country, Currency, NumberType, PaymentTerms, TimeOfDay, portal_default_currency
-from crm.models import Account, Address, Contact, HttpEndpoint, SmppUser, Smsc
+from crm.models import Account, Address, ClientSmsc, Contact, HttpEndpoint, SmppUser, Smsc
 from inventory import services as num_services
 from inventory.models import BillingGroup, BillingGroupRate, Number
 from wholesale.models import BuyRate, Network, SellRate, VendorBind
@@ -380,7 +380,9 @@ SMPP_LOGINS = Kind(
 # ---------- 3. Connections we make (we bind to them) ----------
 
 USES = {"Numbers (they send us SMS)": ["smsc", "numbers", "inbound", "supplier", "receive"],
-        "Outbound SMS (vendor)": ["vendor", "outbound", "route", "termination", "send", "wholesale", "a2p"]}
+        "Outbound SMS (vendor)": ["vendor", "outbound", "route", "termination", "send", "wholesale", "a2p"],
+        "Client SMSC (we send them their SMS)": ["client smsc", "client", "clientsmsc", "push to client",
+                                                 "deliver to client", "client server"]}
 
 
 def apply_connection(ctx, r):
@@ -394,7 +396,9 @@ def apply_connection(ctx, r):
     use = pick(r.get("use"), USES, "Used for", default="Numbers (they send us SMS)")
     port = whole(r.get("port"), "Port", 2775)
     title = str(r.get("title") or "").strip() or f"{acc} {host}:{port}"[:80]
-    model = Smsc if use.startswith("Numbers") else VendorBind
+    model = Smsc if use.startswith("Numbers") else ClientSmsc if use.startswith("Client") else VendorBind
+    if model is ClientSmsc and not acc.is_client:
+        raise RowError(f"“{acc}” isn't marked as a client. Set its Type to Client or Both.")
     obj = model.objects.filter(account=acc, title__iexact=title).first()
     if obj and not ctx.update:
         return "kept", obj
@@ -403,6 +407,10 @@ def apply_connection(ctx, r):
     if model is Smsc:
         obj.ip = host
         obj.transceiver = pick(r.get("bind_mode"), BIND_MODES, "Connection type", "Transceiver") == "Transceiver"
+    elif model is ClientSmsc:
+        obj.host = host
+        obj.transceiver = pick(r.get("bind_mode"), BIND_MODES, "Connection type", "Transceiver") == "Transceiver"
+        obj.tps = whole(r.get("tps"), "Max messages per second", obj.tps or 10)
     else:
         obj.host = host
         obj.bind_mode = (VendorBind.TRX if pick(r.get("bind_mode"), BIND_MODES, "Connection type", "Transceiver")
@@ -444,8 +452,9 @@ CONNECTIONS = Kind(
          ("system id", "systemid", "system_id", "user", "login", "user name", "smpp username"), "ourlogin"),
      Col("password", "Password", "The password they gave you. 8 characters at most.", True,
          ("pass", "pwd", "smpp password", "secret"), "p4ssw0rd"),
-     Col("use", "Used for", "Numbers (they send SMS to your numbers over it) or Outbound SMS (vendor: you "
-         "send your customers' SMS over it). Blank = Numbers.", False,
+     Col("use", "Used for", "Numbers (they send SMS to your numbers over it), Outbound SMS (vendor: you "
+         "send your customers' SMS over it) or Client SMSC (a client's own server: you send them the SMS for "
+         "their numbers over it). Blank = Numbers.", False,
          ("type", "purpose", "direction", "connection type", "role"), "Numbers (they send us SMS)", tuple(USES)),
      Col("title", "Name", "Optional. A short name for the connection. Blank = company and host.", False,
          ("label", "description", "bind name", "connection name", "smsc name"), "Big Carrier UK"),
@@ -454,7 +463,7 @@ CONNECTIONS = Kind(
          "Transceiver", tuple(BIND_MODES)),
      Col("system_type", "System type", "Optional. Leave blank unless they gave you one.", False,
          ("systemtype",), ""),
-     Col("tps", "Max messages per second", "Optional, outbound SMS vendors only. Blank = 10.", False,
+     Col("tps", "Max messages per second", "Optional, outbound SMS vendors and client SMSCs only. Blank = 10.", False,
          ("tps", "throughput", "speed", "rate limit", "mps"), "10"),
      Col("enabled", "On", "Optional. Yes or No. Only used if you choose to keep each connection's on/off "
          "setting from the file.", False, ("enabled", "active", "status"), "Yes")],

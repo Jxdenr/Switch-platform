@@ -9,6 +9,7 @@ from django.contrib import messages
 from django.contrib.auth import logout
 from django.shortcuts import redirect
 from django.utils import timezone
+from urllib.parse import quote
 
 from . import tenancy
 from .security import client_ip, login_ip_ok, needs_2fa
@@ -107,5 +108,5 @@ class TermsMiddleware:
         from .terms import needs_terms
         if needs_terms(request.user) and not request.path.startswith(TERMS_PATHS) \
                 and not request.path.startswith(("/api/", "/ingest/", "/health/")):
-            return redirect(f"/terms/?next={request.get_full_path()}")
+            return redirect(f"/terms/?next={quote(request.get_full_path(), safe='/')}")
         return self.get_response(request)

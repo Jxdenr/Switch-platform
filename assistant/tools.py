@@ -76,11 +76,12 @@ def _hours(v, default=24, most=24 * 30):
 # --- Connections (binds) ----------------------------------------------------------------------
 
 def _bind_models():
-    from crm.models import HttpEndpoint, HttpUser, SmppUser, Smsc
+    from crm.models import ClientSmsc, HttpEndpoint, HttpUser, SmppUser, Smsc
     from wholesale.models import VendorBind
     # type: (model, section, clients may see their own, has a live connection flag)
     return {"smpp_user": (SmppUser, "customers", True, True),
             "smsc": (Smsc, "customers", False, True),
+            "client_smsc": (ClientSmsc, "customers", True, True),
             "vendor_bind": (VendorBind, "wholesale", False, True),
             "http_user": (HttpUser, "customers", True, False),
             "http_endpoint": (HttpEndpoint, "customers", True, False)}
@@ -107,6 +108,9 @@ def _bind_row(bind_type, b):
         row.update(username=b.username, role=b.get_role_display(), allowed_ips=b.ip or "any")
     elif bind_type == "smsc":
         row.update(host=f"{b.ip}:{b.port}", username=b.username, transceiver=b.transceiver)
+    elif bind_type == "client_smsc":
+        row.update(host=f"{b.host}:{b.port}", username=b.username, transceiver=b.transceiver,
+                   max_per_second=b.tps, last_error=b.last_error or None)
     elif bind_type == "vendor_bind":
         row.update(host=f"{b.host}:{b.port}", username=b.username, mode=b.get_bind_mode_display(),
                    max_per_second=b.tps, last_error=b.last_error or None)
@@ -141,7 +145,7 @@ def bind_history(ctx, bind_type, bind_id, hours=72):
     b = qs.filter(pk=bind_id).first()
     if not b:
         raise ToolError("No such connection in what this login can see.")
-    if bind_type not in ("smpp_user", "smsc", "vendor_bind"):
+    if bind_type not in ("smpp_user", "smsc", "client_smsc", "vendor_bind"):
         return {"bind": _bind_row(bind_type, b), "events": [],
                 "note": "HTTP connections have no connect/drop history; see their last use or the SMS records."}
     since = ctx.now - timedelta(hours=_hours(hours, 72, 24 * 90))
@@ -458,8 +462,10 @@ def _obj(props, required=()):
 
 NUM = {"type": "string", "description": "A phone number, with or without + and country code."}
 HOURS = {"type": "integer", "description": "How far back to look, in hours (default 24, max 720)."}
-BIND_TYPE = {"type": "string", "enum": ["smpp_user", "smsc", "vendor_bind", "http_user", "http_endpoint"],
+BIND_TYPE = {"type": "string", "enum": ["smpp_user", "smsc", "client_smsc", "vendor_bind", "http_user",
+                                        "http_endpoint"],
              "description": "smpp_user = they bind to us; smsc = we bind to a carrier for inbound SMS; "
+                            "client_smsc = we bind to a client's own SMPP server to send them their SMS; "
                             "vendor_bind = we bind to an outbound vendor; http_user = a supplier posts SMS to us; "
                             "http_endpoint = we post SMS to a client."}
 

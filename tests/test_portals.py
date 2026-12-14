@@ -22,7 +22,11 @@ from tests.base import make_login, make_portal
 # The only URLs that answer without a login. Each checks its own token or API key.
 PUBLIC = {"terms", "health", "health_status", "login", "login_code", "password_reset", "set_password",
           "ingest_jasmin", "api_inbound", "ingest_freeswitch", "wholesale_send", "voice_route", "voice_hangup",
-          "voice_dialplan"}
+          "voice_dialplan",
+          # Claude connector: /mcp checks its own bearer token; OAuth discovery, registration and tokens are
+          # public by design (the Allow page itself needs a portal sign-in).
+          "mcp", "mcp_slash", "oauth_protected_resource", "oauth_authorization_server", "oauth_register",
+          "oauth_token", "oauth_revoke"}
 
 
 def all_patterns(resolver=None, prefix=""):
@@ -93,6 +97,8 @@ class LoginRequiredEverywhere(Base):
         self.assertEqual(self.client.post("/ingest/freeswitch/?token=wrong").status_code, 403)
         self.assertEqual(self.client.post("/api/wholesale/send/", {"key": "nope"}).status_code, 403)
         self.assertEqual(self.client.get("/api/voice/route/?token=wrong&uuid=1&to=1").status_code, 403)
+        self.assertEqual(self.client.post("/mcp", "{}", content_type="application/json",
+                                          HTTP_AUTHORIZATION="Bearer nope").status_code, 401)
         self.assertEqual(self.client.post("/api/voice/hangup/?token=wrong&uuid=1").status_code, 403)
         self.assertEqual(self.client.post("/api/voice/dialplan/?token=wrong", {"Hunt-Context": "public"}).status_code,
                          403)

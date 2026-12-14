@@ -396,6 +396,13 @@ PAGES = {
         "Chat",
         "One AI help conversation, exactly as the person saw it.",
         [("Mark as handled", "Takes it off the open list in the Support inbox.")]),
+    "claude_connector": _p(
+        "Claude connector",
+        "Lets each login use their own Claude with this portal. Claude works with that login's rights only, "
+        "and every change needs a yes in the chat first.",
+        [("Connected Claudes", "Claude apps signed in to this portal. Disconnect signs one out for good."),
+         ("Done via Claude connector", "Every change made through Claude, who confirmed it, and who asked for it."),
+         ("Asked by", "Where the request came from, when Claude was told (e.g. an email from a supplier).")]),
     "assistant_change": _p(
         "Proposed fix",
         "A change AI help suggested. It only happens if someone allowed to change that area approves it.",
@@ -576,6 +583,16 @@ _ALERT_TERMS = {
 }
 
 TERMS = {
+    "claude_connector": {
+        "Login": "The portal login that connected Claude. Claude only gets that login's rights.",
+        "App": "The app that connected, as it named itself (normally Claude).",
+        "Access": "Read only, or the login's own rights (changes still need a yes in the chat).",
+        "Connected": "When the login pressed Allow.",
+        "Last used": "The last time that Claude looked something up or made a change.",
+        "When": "When it happened, in this portal's time zone.",
+        "What": "What was done.",
+        "Asked by": "Where the request came from, when Claude was told (for example an email from a supplier).",
+    },
     "*": {
         # Bind captures
         "Ready": "The capture finished. Open it to read the result and download the file.",
