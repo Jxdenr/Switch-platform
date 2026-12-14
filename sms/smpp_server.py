@@ -74,7 +74,9 @@ def decode_text(raw, data_coding, esm_class):
     if esm_class & 0x40 and raw:  # strip user data header (concatenated SMS)
         raw = raw[raw[0] + 1:]
     kind = alphabet(data_coding)
-    if kind == "ucs2":
+    if kind == "ucs2" and mislabelled_utf8(raw):
+        text = raw.decode("utf-8")
+    elif kind == "ucs2":
         text = raw.decode("utf-16-be", "replace")
     elif kind == "gsm":
         text = gsm7.decode_default(raw)  # standard SMS alphabet, or ASCII from senders who use that
@@ -82,6 +84,34 @@ def decode_text(raw, data_coding, esm_class):
         text = raw.decode("latin-1")  # 1 (ASCII), 3 (Latin-1) and anything else 8-bit
     # The database can't store NUL; binary or mislabelled messages used to fail with 0x08.
     return text.replace("\0", "")
+
+
+def mislabelled_utf8(raw):
+    """Some senders mark UTF-8 text as data_coding 8 (UCS-2). Read as UCS-2 it turns into Chinese-looking
+    characters and replacement marks, e.g. Arabic UTF-8 (D8 xx D9 xx) lands on UTF-16 surrogates.
+    Real UCS-2 text almost never is valid UTF-8 with non-ASCII characters and no control bytes: Latin
+    text in UCS-2 is full of 0x00 bytes, and other scripts break UTF-8's strict byte patterns."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    if any(ord(c) < 0x20 and c not in "\r\n\t" for c in text):
+        return False  # Latin text in real UCS-2 has 0x00 bytes
+    if len(raw) % 2:
+        return True  # UCS-2 is two bytes per character, so an odd length can't be UCS-2
+    if all(ord(c) < 0x80 for c in text):
+        # Plain ASCII bytes. Short ones can be real Chinese/Japanese in UCS-2 (e.g. 4E2D); a longer
+        # run of ordinary words with spaces is English or similar sent with the wrong label.
+        return len(raw) >= 12 and " " in text
+    try:
+        ucs2 = raw.decode("utf-16-be")
+    except UnicodeDecodeError:
+        return True  # unpaired surrogates: not valid UCS-2/UTF-16
+    # Both readings are valid: trust UTF-8 only if every character is a letter, digit, space or
+    # ordinary punctuation, which mislabelled text is and random UCS-2 bytes read as UTF-8 aren't.
+    import unicodedata
+    ok = sum(unicodedata.category(c)[0] in "LMNPZS" or c in "\r\n\t" for c in text)
+    return ok == len(text) and not all(unicodedata.category(c)[0] in "L" for c in ucs2)
 
 
 def encode_text(text):
@@ -193,8 +223,11 @@ def set_bound(user_id, bound, reason="", ip=""):
 
 @sync_to_async
 def store_submit(username, fields):
+    """Returns (command_status for submit_sm_resp, our message id or "")."""
     from .routing import receive
-    return str(receive(smpp_username=username, **fields).uuid)
+    msg = receive(smpp_username=username, channel="smpp", **fields)
+    status = int(msg.supplier_code.partition(":")[2], 16)
+    return status, (str(msg.uuid) if status == ROK else "")
 
 
 @sync_to_async
@@ -419,12 +452,12 @@ class Session:
             await self.send(pdu(SUBMIT_SM | RESP, RSUBMITFAIL, seq, b"\0"))
             return True
         try:
-            msg_id = await store_submit(self.user.username, parse_submit(body))
+            status, msg_id = await store_submit(self.user.username, parse_submit(body))
         except Exception:
             logger.exception("submit_sm from %s failed", self.user.username)
             await self.send(pdu(SUBMIT_SM | RESP, RSYSERR, seq, b"\0"))
             return True
-        await self.send(pdu(SUBMIT_SM | RESP, ROK, seq, msg_id.encode() + b"\0"))
+        await self.send(pdu(SUBMIT_SM | RESP, status, seq, msg_id.encode() + b"\0"))
         return True
 
     async def deliver_pending(self):

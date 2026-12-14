@@ -19,6 +19,12 @@ from .models import BlockRule, Message
 
 logger = logging.getLogger(__name__)
 
+# What we answer a supplier, per way in. Our own SMPP server and the HTTP bind can refuse an SMS for a
+# number that isn't ours; Jasmin (binds where we connect out to the supplier) has already answered
+# deliver_sm_resp 0x00 before we see the message, so there we can only record that.
+ACCEPTED = {"smpp": "smpp:0x00", "jasmin": "smpp:0x00", "http": "http:200"}
+NOT_OURS = {"smpp": "smpp:0x0B", "jasmin": "smpp:0x00", "http": "http:404"}  # 0x0B = ESME_RINVDSTADR
+
 
 def _rates_for(allocation, number):
     """Pick the rate row: allocation terms if set, else the first slot."""
@@ -46,7 +52,10 @@ def _rates_for(allocation, number):
 @transaction.atomic
 def receive(*, source, destination, body, origin_connector="", smpp_username="", received_at=None,
             source_ton=None, source_npi=None, dest_ton=None, dest_npi=None, registered_delivery=False,
-            http_user: HttpUser | None = None):
+            http_user: HttpUser | None = None, channel=""):
+    """Store and route one inbound SMS. `channel` is how it reached us ("smpp" = our SMPP server,
+    "jasmin", "http"); it decides msg.supplier_code, the code the caller must answer the supplier with."""
+    channel = channel or ("http" if http_user else "smpp")
     dest = normalise(destination)
     msg = Message(received_at=received_at or timezone.now(), source=source[:32], destination=dest,
                   body=body, source_ton=source_ton, source_npi=source_npi, dest_ton=dest_ton,
@@ -69,9 +78,11 @@ def receive(*, source, destination, body, origin_connector="", smpp_username="",
     if tenant_id is None:
         # Arrived on no bind we know, for no number we know. Nobody to show it to: log and drop.
         logger.warning("Dropped SMS from unknown bind %r to unknown number %s", smpp_username or origin_connector, dest)
+        msg.supplier_code = NOT_OURS[channel]
         return msg
     with use_tenant(tenant_id):
         msg.tenant_id = tenant_id
+        msg.supplier_code = ACCEPTED[channel] if number else NOT_OURS[channel]
         return _route(msg, number, dest, body)
 
 

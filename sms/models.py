@@ -44,6 +44,9 @@ class Message(TenantOwned):
     client_code = models.CharField(max_length=24, blank=True, db_index=True,
                                    help_text="The client's answer on the last delivery try, e.g. http:503 or "
                                              "smpp:0x58 (see core/codes.py)")
+    supplier_code = models.CharField(max_length=24, blank=True, db_index=True,
+                                     help_text="What we answered the supplier when it arrived, e.g. smpp:0x00 "
+                                               "(accepted) or smpp:0x0B (number not ours). See core/codes.py")
     block_rule = models.ForeignKey("BlockRule", null=True, blank=True, on_delete=models.SET_NULL, related_name="hits")
     # Rates are copied in when the message arrives so later rate changes never rewrite history.
     currency = models.CharField(max_length=3, blank=True)
@@ -57,6 +60,14 @@ class Message(TenantOwned):
 
     def __str__(self):
         return f"{self.source} -> {self.destination}"
+
+    @property
+    def status_code(self):
+        """The real code that best describes where this SMS ended up: the client's answer once we tried
+        to deliver it, otherwise what we told the supplier."""
+        if self.status in (self.FORWARDED, self.FAILED) and self.client_code:
+            return self.client_code
+        return self.supplier_code
 
     @property
     def received_via(self):
