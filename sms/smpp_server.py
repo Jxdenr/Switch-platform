@@ -21,6 +21,7 @@ import asyncio
 import logging
 import string
 import struct
+from time import monotonic as _monotonic
 from datetime import timedelta
 
 from asgiref.sync import sync_to_async
@@ -401,6 +402,11 @@ class Session:
         if self.user:
             await self.send(pdu(cmd | RESP, RALYBND, seq))
             return True
+        if self.server.locked_out(self.ip):
+            # Too many failed binds from this address: answer without even checking, so nobody can keep
+            # guessing passwords. Lifts by itself (see BIND_LOCKOUT).
+            await self.send(pdu(cmd | RESP, RBINDFAIL, seq))
+            return False
         user, err = await authenticate(system_id, password, self.ip)
         if user and user.role == user.CLIENT and cmd == BIND_TX:
             # a client that can't receive is no use
@@ -408,6 +414,12 @@ class Session:
                                       "or transceiver to get their SMS.", self.ip, RBINDFAIL)
             user, err = None, RBINDFAIL
         if not user:
+            if self.server.failed_bind(self.ip):
+                from core import monitor
+                monitor.record("smpp", f"Stopped answering binds from {self.ip} for {BIND_LOCKOUT[2] // 60} minutes: "
+                                       f"{BIND_LOCKOUT[0]} failed binds in {BIND_LOCKOUT[1] // 60} minutes "
+                                       f"(last tried {system_id!r}). Someone may be guessing passwords, or a "
+                                       "customer has the wrong one.", level="warning")
             logger.warning("Bind refused for %r from %s (0x%02X)", system_id, self.ip, err)
             from core import monitor
             monitor.record("smpp", f"Bind refused for {system_id!r} from {self.ip}: "
@@ -415,6 +427,7 @@ class Session:
             await self.send(pdu(cmd | RESP, err, seq))
             return False
         self.user, self.mode = user, cmd
+        self.server.failures.pop(self.ip, None)
         if user.role == user.WHOLESALE:
             self.tps = await wholesale_settings(user.pk)
         self.server.sessions.add(self)
@@ -510,6 +523,11 @@ class Session:
             pass
 
 
+# (failed binds, within seconds, then refuse that IP for seconds). Port 2775 is open to the internet until
+# it is limited to known IPs, and SMPP passwords are at most 8 characters, so guessing must be slowed.
+BIND_LOCKOUT = (10, 600, 900)
+
+
 class SmppServer:
     def __init__(self, host="0.0.0.0", port=2775, poll=1.0, push_clients=False):
         """push_clients: also keep the binds we make to clients' own servers (sms/client_push.py)."""
@@ -517,7 +535,30 @@ class SmppServer:
         self.push_clients, self.push = push_clients, None
         self.sessions = set()
         self.buckets = {}
+        self.failures = {}  # ip -> [times of failed binds]
+        self.locked = {}    # ip -> monotonic time the lockout ends
         self.server = None
+
+    def locked_out(self, ip):
+        until = self.locked.get(ip)
+        if until and until > _monotonic():
+            return True
+        self.locked.pop(ip, None)
+        return False
+
+    def failed_bind(self, ip):
+        """Note a failed bind. True if this one locks the address out."""
+        limit, window, block = BIND_LOCKOUT
+        now = _monotonic()
+        times = [t for t in self.failures.get(ip, []) if t > now - window] + [now]
+        self.failures[ip] = times
+        if len(self.failures) > 10000:  # a flood from many addresses: keep memory bounded
+            self.failures = {ip: times}
+        if len(times) >= limit:
+            self.locked[ip] = now + block
+            self.failures.pop(ip, None)
+            return True
+        return False
 
     async def start(self):
         self.server = await asyncio.start_server(self._accept, self.host, self.port)
