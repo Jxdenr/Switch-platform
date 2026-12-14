@@ -25,7 +25,7 @@ AREAS = [("/sms/stats", ("money",)), ("/voice/stats", ("money",)), ("/sms/", ("s
          ("/numbers/", ("numbers",)), ("/billing-groups/", ("numbers",)), ("/wholesale/", ("wholesale",)),
          ("/suppliers/", ("customers", "money")), ("/clients/", ("customers", "money")),
          ("/accounts/new", ("customers",)), ("/accounts/", ("customers", "money")), ("/binds/", ("customers",)),
-         ("/captures/", ("customers",)), ("/statements/", ("money",))]
+         ("/captures/", ("customers",)), ("/statements/", ("money",)), ("/billing/", ("money",))]
 
 
 def reachable(url, see):

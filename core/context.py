@@ -47,7 +47,8 @@ ICONS = {
 # "owner" (portal owners), or a tuple "section+client" written as ("sms", "client").
 NAV = [
     ("Overview", [("dashboard", "Dashboard", "/", "home", "all"),
-                  ("statements", "Statements", "/statements/", "doc", "client")]),
+                  ("statements", "Statements", "/statements/", "doc", "client"),
+                  ("documents", "Invoices", "/billing/documents/", "doc", "money")]),
     ("Customers", [("suppliers", "Suppliers", "/suppliers/", "acc", "customers|money"),
                    ("clients", "Clients", "/clients/", "acc", "customers|money"),
                    ("binds", "Bind status", "/binds/", "bind", "customers")]),

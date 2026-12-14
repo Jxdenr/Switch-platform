@@ -10,6 +10,7 @@ from core import terms
 from core import activity_views
 from captures import views as cap
 from crm import views as crm
+from crm import billing_views as billing
 from emails import views as emails
 from imports import views as imp
 from inventory import views as inv
@@ -86,6 +87,7 @@ urlpatterns = [
     path("captures/<int:pk>/download/", cap.download, name="capture_download"),
     path("captures/<int:pk>/delete/", cap.delete, name="capture_delete"),
     path("statements/", crm.client_statements, name="client_statements"),
+    path("billing/documents/", billing.documents, name="documents"),
     # Numbers
     path("billing-groups/", inv.group_list, name="group_list"),
     path("billing-groups/new/", inv.group_edit, name="group_new"),

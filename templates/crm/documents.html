@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% load guide switch %}
+{% block title %}Invoices and statements{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Invoices and statements</h1><div class="sub">Every invoice (money owed to you) and statement (money you owe a client) in one list. Mark each one paid when the money moves, so you can see what is still open and what is late.</div></div></div>
+{% page_help "documents" %}
+<div class="statrow">
+  <div class="stat accent"><b title="Sent invoices not yet marked paid, per currency.">Owed to you</b><span class="v">{% for c, v in owed_to_us %}{{ v|money }} <i class="cur">{{ c }}</i>{% if not forloop.last %}<br>{% endif %}{% empty %}0{% endfor %}</span><small>Sent invoices not marked paid</small></div>
+  <div class="stat"><b title="Part of Owed to you whose due date has passed.">Overdue</b><span class="v{% if overdue %} warn{% endif %}">{% for c, v in overdue %}{{ v|money }} <i class="cur">{{ c }}</i>{% if not forloop.last %}<br>{% endif %}{% empty %}0{% endfor %}</span><small>Past their due date</small></div>
+  <div class="stat"><b title="Sent statements not yet marked paid out, per currency.">You owe clients</b><span class="v">{% for c, v in we_owe %}{{ v|money }} <i class="cur">{{ c }}</i>{% if not forloop.last %}<br>{% endif %}{% empty %}0{% endfor %}</span><small>Sent statements not marked paid out</small></div>
+</div>
+<form class="filters" method="get">
+  <label title="Not paid yet, only late ones, paid ones, or everything.">Show<select name="status" id="d-status">{% for k, l in statuses %}<option value="{{ k }}" {% if k == f.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label title="Invoices: you are owed. Statements: you owe the client.">Kind<select name="kind" id="d-kind"><option value="">Invoices and statements</option>{% for k, l in kinds %}<option value="{{ k }}" {% if k == f.kind %}selected{% endif %}>{{ l }}s</option>{% endfor %}</select></label>
+  <label title="Only one company.">Company<select name="account" id="d-account"><option value="">Every company</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if f.account == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.title }}</option>{% endfor %}</select></label>
+  <button class="btn">Show</button>
+</form>
+<div class="tablewrap"><table><thead><tr><th>Company</th><th title="Invoice: they pay you. Statement: you pay them.">Document</th><th>Period</th><th class="num" title="Including VAT, if any.">Amount</th><th title="From the account's payment terms.">Due</th><th title="Draft: not emailed yet. Due: sent, not paid. Overdue: past its due date. Paid: marked paid.">Status</th><th></th></tr></thead><tbody>
+{% for r in rows %}{% with d=r.d %}<tr>
+<td><a href="/accounts/{{ d.account_id }}/?tab=statement">{{ d.account.title }}</a></td>
+<td><a class="mono" href="/accounts/{{ d.account_id }}/documents/{{ d.kind }}/{{ r.key }}/">{{ d.number }}</a><div class="muted small">{{ d.get_kind_display }}</div></td>
+<td class="muted">{{ d.period_label }}</td>
+<td class="num mono">{{ d.total_due|money }} <i class="cur muted small">{{ d.currency }}</i></td>
+<td class="mono">{{ d.due_date|date:"j M Y"|default:"–" }}</td>
+<td>{% if r.status == "paid" %}<span class="pill ok" title="{{ d.paid_note }}">{% if d.kind == "statement" %}Paid out{% else %}Paid{% endif %} {{ d.paid_on|date:"j M" }}</span>{% elif r.status == "overdue" %}<span class="pill bad">Overdue {{ r.late_days }} day{{ r.late_days|pluralize }}</span>{% elif r.status == "due" %}<span class="pill warn">Due</span>{% else %}<span class="pill free" title="Not emailed yet. Open it on the company's Statement tab to send it.">Draft</span>{% endif %}</td>
+<td style="text-align:right;white-space:nowrap">{% if r.status == "paid" %}
+  <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="doc" value="{{ d.pk }}"><input type="hidden" name="action" value="unpaid"><button class="btn sm" title="Undo: mark it as not paid.">Not paid</button></form>
+{% elif r.status == "draft" %}<a class="btn sm" href="/accounts/{{ d.account_id }}/?tab=statement" title="Drafts are emailed from the company's Statement tab. Mark it paid once it's sent.">Send it</a>
+{% else %}
+  <form method="post" style="display:inline-flex;gap:4px">{% csrf_token %}<input type="hidden" name="doc" value="{{ d.pk }}"><input type="hidden" name="action" value="paid">
+  <input type="date" name="paid_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" aria-label="Date the money moved" title="Date the money moved." style="width:9.5em">
+  <input name="paid_note" placeholder="Bank ref (optional)" aria-label="Bank reference" title="Optional, e.g. a bank reference." style="width:9em">
+  <button class="btn sm primary" title="Record that the money has moved.">{% if d.kind == "statement" %}Paid out{% else %}Paid{% endif %}</button></form>
+{% endif %}</td></tr>{% endwith %}
+{% empty %}<tr><td colspan="7" class="empty">{% if f.status == "open" %}Nothing is waiting to be paid.{% else %}No invoices or statements for this filter.{% endif %} They are made at the end of each billing period.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if page.has_other_pages %}<div class="toolbar">{% if page.has_previous %}<a class="btn sm" href="?status={{ f.status }}&amp;kind={{ f.kind }}&amp;account={{ f.account }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}<span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="btn sm" href="?status={{ f.status }}&amp;kind={{ f.kind }}&amp;account={{ f.account }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}</div>{% endif %}
+{% endblock %}
