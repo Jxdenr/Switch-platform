@@ -274,14 +274,15 @@ def add_numbers(request):
                 skipped = services.rejected_lines(text) if d["mode"] == "list" else []
             if not nums:
                 raise ValueError("No phone numbers found. Numbers need 6 to 15 digits, with the country code.")
-            foreign = [n for n in nums if dial and not n.startswith(dial)]
-            if foreign and not d["other_country"]:
+            bad = services.number_mismatches(group, nums)
+            if bad.other_country and not d["other_country"]:
+                foreign = bad.other_country
                 raise ValueError(f"{len(foreign):,} of these don't start with +{dial} ({group.country.name}), "
                                  f"for example +{foreign[0]}. Check the billing group, or tick “Allow numbers "
                                  "from another country”.")
-            prefixes = list(group.supplier.prefixes.values_list("prefix", flat=True))
-            outside = [n for n in nums if prefixes and not n.startswith(tuple(prefixes))]
-            if outside and not d["outside_prefix"]:
+            if bad.outside_prefixes and not d["outside_prefix"]:
+                outside = bad.outside_prefixes
+                prefixes = list(group.supplier.prefixes.values_list("prefix", flat=True))
                 raise ValueError(f"{len(outside):,} of these don't start with {group.supplier}'s number prefixes "
                                  f"({', '.join(prefixes)}), for example +{outside[0]}. Check the billing group, "
                                  "or tick “Allow numbers outside the supplier's prefixes”.")
@@ -289,9 +290,14 @@ def add_numbers(request):
             form.add_error(None, str(e))
         else:
             res = services.add_numbers(d["billing_group"], nums, user=request.user)
-            msg = f"Added {len(res.created):,} numbers to {d['billing_group'].title}."
+            n = len(res.created)
+            msg = f"Added {n:,} number{'' if n == 1 else 's'} to {d['billing_group'].title}."
             if res.duplicates:
                 msg += f" Skipped {len(res.duplicates):,} that already exist."
+            if res.taken:
+                msg += (f" Skipped {len(res.taken):,} already held by another company on this switch "
+                        f"(e.g. +{res.taken[0]}). A number can only be in one portal; ask the platform admin "
+                        "if it should move to you.")
             if skipped:
                 msg += f" Ignored {len(skipped)} line{'s' if len(skipped) > 1 else ''} with no valid number " \
                        f"(e.g. “{skipped[0]}”)."
