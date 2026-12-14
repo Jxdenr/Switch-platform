@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.access import can, client_account, portal_view, require, require_any
+from core.audit import form_changes, is_secret, plain
 from core.models import log
 from core.smpp import PASSWORD_MAX, SYSTEM_TYPE_MAX, USERNAME_MAX
 from sms.views import _date_range
@@ -427,8 +428,9 @@ def account_edit(request, pk=None):
     initial = {"is_supplier": kind == "supplier", "is_client": kind == "client"} if not obj else None
     form = AccountForm(request.POST or None, instance=obj, initial=initial)
     if request.method == "POST" and form.is_valid():
+        changes = form_changes(form)
         acc = form.save()
-        log(request.user, "account.save", acc)
+        log(request.user, "account.add" if not obj else "account.save", acc, changes=changes)
         messages.success(request, f"Saved {acc}.")
         return redirect("account_detail", acc.pk)
     return render(request, "crm/account_form.html", {
@@ -570,10 +572,13 @@ def panel_edit(request, pk, kind, item=None):
     Form = panel_form(kind)
     form = Form(request.POST or None, instance=obj)
     if request.method == "POST" and form.is_valid():
+        changes = form_changes(form)
         o = form.save(commit=False)
         o.account = acc
         o.save()
-        log(request.user, f"{kind}.save", f"{acc} / {o}")
+        if hasattr(form, "save_m2m"):
+            form.save_m2m()
+        log(request.user, f"{kind}.{'save' if obj else 'add'}", f"{acc} / {o}", changes=changes)
         messages.success(request, f"Saved {label.split(' (')[0].lower()} “{o}”.")
         return redirect(f"/accounts/{acc.pk}/?tab={group}")
     return render(request, "crm/panel_form.html", {"form": form, "acc": acc, "label": label, "obj": obj,
@@ -588,7 +593,9 @@ def panel_delete(request, pk, kind, item):
     acc = get_object_or_404(m.Account, pk=pk)
     model, _, label, group = PANELS[kind]
     obj = get_object_or_404(model, pk=item, account=acc)
-    log(request.user, f"{kind}.delete", f"{acc} / {obj}")
+    form = panel_form(kind)(instance=obj)
+    was = {str(f.label or n): plain(f, form.initial.get(n)) for n, f in form.fields.items() if not is_secret(n)}
+    log(request.user, f"{kind}.delete", f"{acc} / {obj}", removed=was)
     obj.delete()
     messages.success(request, f"Deleted {label.split(' (')[0].lower()}.")
     return redirect(f"/accounts/{acc.pk}/?tab={group}")

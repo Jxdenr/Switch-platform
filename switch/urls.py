@@ -7,6 +7,7 @@ from core import platform_views as plat
 from core import team_views as team
 from core import views as core
 from core import terms
+from core import activity_views
 from captures import views as cap
 from crm import views as crm
 from emails import views as emails
@@ -46,6 +47,7 @@ urlpatterns = [
     path("team/<int:pk>/", team.team_edit, name="team_edit"),
     path("team/<int:pk>/action/", team.team_action, name="team_action"),
     path("settings/", team.portal_settings, name="portal_settings"),
+    path("settings/activity/", activity_views.activity, name="activity"),
     path("settings/cleared-months.csv", team.cleared_totals, name="cleared_totals"),
     path("platform/email/", emails.email_page, name="platform_email"),
     path("settings/alerts/", mon.alert_settings, name="alert_settings"),
