@@ -164,6 +164,28 @@ class SmppServerTests(PortalMixin, TransactionTestCase):
             c.bind_transceiver(system_id="supin", password="nope")
         c.disconnect()
 
+    def test_repeated_wrong_passwords_lock_the_address_out_for_a_while(self):
+        from unittest import mock
+
+        from sms import smpp_server
+        with mock.patch.object(smpp_server, "BIND_LOCKOUT", (3, 600, 900)):
+            for _ in range(3):
+                c = self._client()
+                with self.assertRaises(smpplib.exceptions.PDUError):
+                    c.bind_transceiver(system_id="supin", password="nope")
+                c.disconnect()
+            c = self._client()
+            with self.assertRaises(smpplib.exceptions.PDUError) as e:
+                c.bind_transceiver(system_id="supin", password="pw1")  # right password, but locked out
+            c.disconnect()
+            self.assertEqual(e.exception.args[1], 0x0D)  # ESME_RBINDFAIL
+            self.assertTrue(self.server.locked_out("127.0.0.1"))
+            self.server.locked["127.0.0.1"] = 0  # time passes
+            c = self._client()
+            c.bind_transceiver(system_id="supin", password="pw1")
+            c.unbind()
+            c.disconnect()
+
     def test_supplier_submit_is_routed_and_client_receives_it(self):
         received = []
         cli = self._client()
