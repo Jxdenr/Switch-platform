@@ -126,7 +126,7 @@ def _report(ctx, batch):
         if k.key in ctx.counts:
             c = ctx.counts[k.key]
             kinds.append({"key": k.key, "label": k.sheet, **c})
-    notes = []
+    notes = list(ctx.notes)
     if ctx.allocated:
         notes.append(f"{ctx.allocated:,} numbers given to clients.")
     if ctx.made["customers"]:
