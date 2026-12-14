@@ -106,6 +106,15 @@ PAGES = {
          ("Connection history", "Every connect, drop and refused SMPP login, with the reason, for 90 days."),
          ("Login refused", "Someone tried to bind with one of your SMPP logins and we turned them away: wrong "
                            "password, an IP not on the allowed list, or the login is disabled.")]),
+    "activity": _p(
+        "Activity log",
+        "Who changed what in this portal, and what it was before. Use it to settle a rate question or see why a "
+        "connection stopped working.",
+        [("Changes", "Each field that changed: the old value crossed out, then the new one."),
+         ("Through", "Portal (someone on these pages), API, AI help, Claude connector or Import."),
+         ("Hidden values", "Passwords and keys are never written down, only that they changed."),
+         ("Download CSV", "The same list as a spreadsheet, one line per changed field.")],
+        [("Logins", "/team/"), ("Settings", "/settings/")]),
     "alerts": _p(
         "Alerts",
         "We check every bind once a minute and email you (or post to a webhook) when one drops and when it's back.",

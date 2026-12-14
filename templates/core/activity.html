@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Activity log{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Activity log</h1><div class="sub">Every change made in this portal: who made it, how, and what each field was before and after. Passwords and keys are never shown, only that they changed.</div></div>
+<div class="actions"><a class="btn" href="?{{ qs }}{% if qs %}&amp;{% endif %}format=csv" title="Download everything this filter shows as a spreadsheet (CSV), one line per changed field.">Download CSV</a></div></div>
+{% page_help "activity" %}
+<form class="filters" method="get">
+  <label title="How far back to look.">Period<select name="days" id="a-days">{% for k, l in periods %}<option value="{{ k }}" {% if k == f.days %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label title="Only one part of the portal, e.g. Numbers and rates.">Area<select name="area" id="a-area"><option value="">Every area</option>{% for a in areas %}<option value="{{ a }}" {% if a == f.area %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
+  <label title="Only changes made by this login.">Who<select name="who" id="a-who"><option value="">Everyone</option>{% for p in people %}<option value="{{ p.pk }}" {% if f.who == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.get_full_name|default:p.username }}</option>{% endfor %}</select></label>
+  <label title="Part of a company, connection, billing group or file name.">Item<input name="q" id="a-q" value="{{ f.q }}" placeholder="e.g. MMD"></label>
+  <button class="btn">Show</button>{% if qs and qs != "days=30" %}<a class="btn" href="/settings/activity/">Clear</a>{% endif %}
+</form>
+<div class="tablewrap"><table><thead><tr><th title="Your portal's time zone.">When</th><th title="The login that made the change.">Who</th><th title="Portal pages, the API, AI help, the Claude connector or an import.">Through</th><th title="What was done, and to what.">What</th><th title="Each field that changed: before, then after.">Changes</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="mono muted" style="white-space:nowrap">{{ r.e.at|date:"j M Y H:i" }}</td><td>{{ r.who }}</td><td class="muted">{{ r.via }}</td>
+<td><b>{{ r.what }}</b><div class="muted small">{{ r.e.target }}</div></td>
+<td class="small">{% for k, ba in r.changes %}<div><span class="muted">{{ k }}:</span> <s class="muted">{{ ba.0 }}</s> → {{ ba.1 }}</div>{% endfor %}
+{% for k, v in r.added %}<div><span class="muted">{{ k }}:</span> {{ v }}</div>{% endfor %}
+{% for k, v in r.removed %}<div><span class="muted">{{ k }}:</span> <s>{{ v }}</s></div>{% endfor %}
+{% for k, v in r.extra %}<div class="muted">{{ k|capfirst }}: {{ v }}</div>{% endfor %}
+{% if not r.changes and not r.added and not r.removed and not r.extra %}<span class="muted">–</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="empty">Nothing was changed{% if qs and qs != "days=30" %} for this filter{% else %} in the last 30 days{% endif %}.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if page.has_other_pages %}<div class="toolbar">{% if page.has_previous %}<a class="btn sm" href="?{{ qs }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}<span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="btn sm" href="?{{ qs }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}</div>{% endif %}
+{% endblock %}

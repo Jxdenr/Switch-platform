@@ -194,6 +194,10 @@ def group_edit(request, pk=None):
     rules_form = R.QuickRulesForm(request.POST or None, prefix="rules",
                                   initial={"limit": R.initial_limit(BlockRule.GROUP, group=obj)} if obj else None)
     if request.method == "POST" and form.is_valid() and rates.is_valid() and rules_form.is_valid():
+        from core.audit import form_changes, formset_changes
+        changes = form_changes(form)
+        changes.update(formset_changes(rates, lambda f, i: f"Rate {f.cleaned_data.get('slot') or i} "
+                                                           f"({f.cleaned_data.get('channel') or 'sms'})"))
         g = form.save()
         rates.instance = g
         rates.save()
@@ -201,7 +205,7 @@ def group_edit(request, pk=None):
                                  pk__in=request.POST.getlist("remove_rule")).delete()
         R.save_quick(rules_form, BlockRule.GROUP, group=g, reason="Set on billing group")
         from core.models import log
-        log(request.user, "billing_group.save", g)
+        log(request.user, "billing_group.save" if obj else "billing_group.add", g, changes=changes)
         messages.success(request, f"Saved billing group “{g.title}”.")
         return redirect("group_detail", g.pk)
     voice_fields = [form[n] for n in ("billing_increment_first", "billing_increment_next", "min_duration", "max_duration",

@@ -274,14 +274,11 @@ def _accept(account, fields, smpp_user=None, api_key=None):
     if not customer.sender_allowed(msg.source):
         return refuse(RINVSRCADR, f"Sender ID {msg.source} is not on this customer's allowed list")
     if customer.daily_limit and not is_test:
-        midnight = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
-        sent_today = M.objects.filter(customer=account, created_at__gte=midnight, test=False).exclude(
-            status=M.REFUSED).count()
+        sent_today = usage(account, now, month=False)[0]
         if sent_today >= customer.daily_limit:
             return _limit(refuse(RTHROTTLED, f"Daily cap of {customer.daily_limit} messages reached"), "daily_messages")
     if customer.monthly_limit and not is_test:
-        sent_month = M.objects.filter(customer=account, created_at__gte=_month_start(now), test=False).exclude(
-            status=M.REFUSED).count()
+        sent_month = usage(account, now, month=True)[0]
         if sent_month >= customer.monthly_limit:
             return _limit(refuse(RTHROTTLED, f"Monthly cap of {customer.monthly_limit} messages reached"),
                           "monthly_messages")
@@ -333,7 +330,32 @@ def _accept(account, fields, smpp_user=None, api_key=None):
         msg.answer_code = smpp_key(ROK)
         msg.next_attempt_at = now
         msg.save()
+        if not is_test:
+            count_usage(account.pk, now, messages=1, spend=price or Decimal(0))
     return Result(ROK, msg)
+
+
+# ---------- running totals for the optional caps ----------
+
+def _day(at):
+    return timezone.localtime(at).date()
+
+
+def count_usage(account_id, at, messages=0, spend=Decimal(0)):
+    """Add to the customer's totals for the day `at` falls on (the message's own day, also for a later
+    refund). Called inside the transaction that changes the charge."""
+    from .models import CustomerUsage
+    row, _ = CustomerUsage.objects.get_or_create(customer_id=account_id, day=_day(at))
+    CustomerUsage.objects.filter(pk=row.pk).update(messages=F("messages") + messages, spend=F("spend") + spend)
+
+
+def usage(account, now, month=False):
+    """(messages, spend) for today, or for this month so far."""
+    from .models import CustomerUsage
+    qs = CustomerUsage.objects.filter(customer=account)
+    qs = qs.filter(day__gte=_day(_month_start(now)), day__lte=_day(now)) if month else qs.filter(day=_day(now))
+    t = qs.aggregate(n=Sum("messages"), s=Sum("spend"))
+    return t["n"] or 0, t["s"] or Decimal(0)
 
 
 # ---------- money ----------
@@ -350,12 +372,10 @@ def _month_start(now):
 
 def _spend_cap_hit(c, account, now, price):
     """The customer's optional daily / monthly spend caps, on what they are charged (live traffic)."""
-    midnight = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
-    for cap, since, label in ((c.daily_spend_cap, midnight, "Daily"), (c.monthly_spend_cap, _month_start(now), "Monthly")):
+    for cap, month, label in ((c.daily_spend_cap, False, "Daily"), (c.monthly_spend_cap, True, "Monthly")):
         if cap is None:
             continue
-        spent = M.objects.filter(customer=account, created_at__gte=since, test=False).aggregate(
-            s=Sum("charged"))["s"] or Decimal(0)
+        spent = usage(account, now, month=month)[1]
         if spent + price > cap:
             return f"{label} spend cap of {cap} reached"
     return None
@@ -363,6 +383,8 @@ def _spend_cap_hit(c, account, now, price):
 def refund(msg: M, why=""):
     if msg.charged:
         Customer.objects.filter(account_id=msg.customer_id).update(balance=F("balance") + msg.charged)
+        if not msg.test:
+            count_usage(msg.customer_id, msg.created_at, spend=-msg.charged)
         msg.charged = Decimal(0)
 
 
@@ -373,6 +395,8 @@ def settle(msg: M):
     elif msg.charge_on == Customer.DELIVERED and msg.status == M.DELIVERED and not msg.charged:
         # e.g. a late real DELIVRD after we had marked it UNKNOWN and refunded
         Customer.objects.filter(account_id=msg.customer_id).update(balance=F("balance") - msg.sell_rate)
+        if not msg.test:
+            count_usage(msg.customer_id, msg.created_at, spend=msg.sell_rate)
         msg.charged = msg.sell_rate
 
 

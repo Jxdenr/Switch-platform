@@ -479,3 +479,47 @@ class HelpTests(PortalMixin, TestCase):
         self.assertFalse(setup_steps()[0]["steps"][0][1])
         Account.objects.create(title="Sup", is_supplier=True)
         self.assertTrue(setup_steps()[0]["steps"][0][1])
+
+
+class UsageTotalsTests(PortalMixin, TestCase):
+    """The optional caps read running totals (wholesale.CustomerUsage). They must always equal a recount."""
+
+    def setUp(self):
+        world(self, balance="100")
+
+    def recount(self):
+        from django.db.models import Sum
+        live = M.objects.filter(customer=self.cust_acc, test=False)
+        return live.exclude(status=M.REFUSED).count(), live.aggregate(s=Sum("charged"))["s"] or Decimal(0)
+
+    def test_totals_follow_accepts_refusals_and_refunds(self):
+        now = timezone.now()
+        for _ in range(3):
+            engine.accept(self.cust_acc, fields())
+        engine.accept(self.cust_acc, fields(dest="12"))  # refused: never counted
+        self.assertEqual(engine.usage(self.cust_acc, now), self.recount())
+        self.assertEqual(engine.usage(self.cust_acc, now), (3, Decimal("0.090")))
+        m = M.objects.filter(status=M.QUEUED).first()
+        engine.refund(m)
+        m.save()
+        self.assertEqual(engine.usage(self.cust_acc, now, month=True), self.recount())
+        self.assertEqual(engine.usage(self.cust_acc, now)[1], Decimal("0.060"))
+
+    def test_caps_stop_traffic_at_the_limit(self):
+        self.cust.daily_limit = 2
+        self.cust.save()
+        self.assertEqual(engine.accept(self.cust_acc, fields()).status, engine.ROK)
+        self.assertEqual(engine.accept(self.cust_acc, fields()).status, engine.ROK)
+        self.assertEqual(engine.accept(self.cust_acc, fields()).status, engine.RTHROTTLED)
+        self.cust.daily_limit = None
+        self.cust.monthly_spend_cap = Decimal("0.07")
+        self.cust.save()
+        r = engine.accept(self.cust_acc, fields())
+        self.assertEqual(r.status, engine.RTHROTTLED)
+        self.assertIn("Monthly spend cap", r.reason)
+
+    def test_test_binds_never_count(self):
+        key = ApiKey.objects.create(account=self.cust_acc, title="t", test_mode=True, test_price=Decimal("0.01"))
+        self.assertEqual(engine.accept(self.cust_acc, fields(), api_key=key).status, engine.ROK)
+        engine.accept(self.cust_acc, fields())
+        self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (1, Decimal("0.030")))
