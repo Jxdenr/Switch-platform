@@ -78,7 +78,8 @@ def run(batch, user, commit=False):
                 kind = K.BY_KEY[s["kind"]]
                 mapping = s.get("mapping") or []
                 ctx.counts.setdefault(kind.key, {"new": 0, "updated": 0, "kept": 0, "problems": 0})
-                for i, row in enumerate(s["rows"], start=2):
+                numbers = s.get("row_numbers") or range(2, len(s["rows"]) + 2)
+                for i, row in zip(numbers, s["rows"]):
                     values = {}
                     for j, key in enumerate(mapping):
                         if key and j < len(row) and row[j] != "" and key not in values:
@@ -147,7 +148,7 @@ def import_now(batch, user):
     batch.report = report
     batch.status = batch.IMPORTED
     batch.imported_at = timezone.now()
-    batch.sheets = [{**s, "rows": []} for s in batch.sheets]  # rows can hold passwords: don't keep them
+    batch.sheets = [{**s, "rows": [], "row_numbers": []} for s in batch.sheets]  # rows can hold passwords: don't keep them
     batch.save()
     log(user, "import.run", batch.filename, rows=report["good"], problems=report["problem_total"])
     return report
