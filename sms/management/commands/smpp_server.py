@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from core import monitor
-from crm.models import SmppUser
+from crm.models import ClientSmsc, SmppUser
 from sms.smpp_server import SmppServer
 
 
@@ -23,9 +23,13 @@ class Command(BaseCommand):
             record("smpp_user", u, "down", "Our SMPP server restarted, so every connection to it was closed. "
                                            "They normally reconnect within a minute.")
         SmppUser.objects.update(bound=False)  # nobody is bound until they connect to this process
+        for c in ClientSmsc.objects.filter(bound=True):
+            record("client_smsc", c, "down", "Our SMPP server restarted, so our bind to their server was closed. "
+                                             "It reconnects within a minute.")
+        ClientSmsc.objects.update(bound=False)
 
         async def main():
-            await SmppServer(settings.SMPP_SERVER_HOST, o["port"]).start()
+            await SmppServer(settings.SMPP_SERVER_HOST, o["port"], push_clients=True).start()
             asyncio.get_running_loop().create_task(monitor.beat_forever("smpp"))
             await asyncio.Event().wait()
 

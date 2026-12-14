@@ -28,9 +28,9 @@ def file_path(capture):
 
 
 def bind_model(kind):
-    from crm.models import Smsc, SmppUser
+    from crm.models import ClientSmsc, Smsc, SmppUser
     from wholesale.models import VendorBind
-    return {"smpp-user": SmppUser, "smsc": Smsc, "vendor-bind": VendorBind}[kind]
+    return {"smpp-user": SmppUser, "smsc": Smsc, "vendor-bind": VendorBind, "client-smsc": ClientSmsc}[kind]
 
 
 def bind_for(capture):
@@ -65,10 +65,11 @@ def job_for(capture, bind):
                "exclusive": bool(ips) and not shared & set(ips)}
     else:
         host = _host(bind)
-        from crm.models import Smsc
+        from crm.models import ClientSmsc, Smsc
         from wholesale.models import VendorBind
         same = (Smsc.unscoped.filter(ip__iexact=host, port=bind.port).count()
-                + VendorBind.unscoped.filter(host__iexact=host, port=bind.port).count())
+                + VendorBind.unscoped.filter(host__iexact=host, port=bind.port).count()
+                + ClientSmsc.unscoped.filter(host__iexact=host, port=bind.port).count())
         job = {"side": "out", "port": bind.port, "peer_ips": [], "peer_host": host, "exclusive": same <= 1}
     job.update(id=capture.token.hex, seconds=capture.seconds, system_id=bind.username,
                hide_passwords=capture.hide_passwords, hide_text=capture.hide_text,

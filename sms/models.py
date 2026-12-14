@@ -23,6 +23,9 @@ class Message(TenantOwned):
     client_bind = models.ForeignKey("crm.SmppUser", null=True, blank=True, on_delete=models.SET_NULL,
                                     related_name="delivered_messages",
                                     help_text="Client receives it over SMPP on this bind")
+    client_smsc = models.ForeignKey("crm.ClientSmsc", null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="delivered_messages",
+                                    help_text="We send it to the client's own SMPP server over this bind")
     number = models.ForeignKey("inventory.Number", null=True, blank=True, on_delete=models.SET_NULL)
     billing_group = models.ForeignKey("inventory.BillingGroup", null=True, blank=True, on_delete=models.SET_NULL)
     source = models.CharField(max_length=32, db_index=True)
@@ -74,7 +77,7 @@ class Message(TenantOwned):
 
     @property
     def delivered_via(self):
-        return "HTTP" if self.http_endpoint_id else ("SMPP" if self.client_bind_id else "")
+        return "HTTP" if self.http_endpoint_id else ("SMPP" if (self.client_bind_id or self.client_smsc_id) else "")
 
 
 class BlockRule(TenantOwned):
