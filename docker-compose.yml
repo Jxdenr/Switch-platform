@@ -41,14 +41,14 @@ services:
   worker:
     build: .
     env_file: .env
-    command: python manage.py forward_pending --loop
+    command: sh -c "python manage.py wait_for_migrations && exec python manage.py forward_pending --loop"
     depends_on: [db, web]
     restart: unless-stopped
 
   smpp:
     build: .
     env_file: .env
-    command: python manage.py smpp_server
+    command: sh -c "python manage.py wait_for_migrations && exec python manage.py smpp_server"
     ports:
       - "${SMPP_PUBLIC_PORT:-2775}:2775"   # SMPP server: suppliers and clients bind here (firewall it to their IPs)
     depends_on: [db, web]
@@ -58,7 +58,7 @@ services:
     build: .
     env_file: .env
     # Wholesale: binds out to vendors, sends customers' traffic, takes in receipts. Run one copy only.
-    command: python manage.py wholesale_router
+    command: sh -c "python manage.py wait_for_migrations && exec python manage.py wholesale_router"
     depends_on: [db, web]
     restart: unless-stopped
 
@@ -66,21 +66,21 @@ services:
     build: .
     env_file: .env
     # AI help: answers portal support chats with Claude (needs ANTHROPIC_API_KEY in .env).
-    command: python manage.py run_assistant --loop
+    command: sh -c "python manage.py wait_for_migrations && exec python manage.py run_assistant --loop"
     depends_on: [db, web]
     restart: unless-stopped
 
   statements:
     build: .
     env_file: .env
-    command: python manage.py send_statements --loop
+    command: sh -c "python manage.py wait_for_migrations && exec python manage.py send_statements --loop"
     depends_on: [db, web]
     restart: unless-stopped
 
   bindstatus:
     build: .
     env_file: .env
-    command: sh -c "while true; do python manage.py sync_jasmin --status || true; sleep 60; done"
+    command: sh -c "python manage.py wait_for_migrations; while true; do python manage.py sync_jasmin --status || true; sleep 60; done"
     depends_on: [web, jasmin]
     restart: unless-stopped
 
@@ -88,7 +88,7 @@ services:
     build: .
     env_file: .env
     # Checks every bind and background process once a minute; emails/webhooks owners when one drops.
-    command: python manage.py check_alerts --loop
+    command: sh -c "python manage.py wait_for_migrations && exec python manage.py check_alerts --loop"
     depends_on: [db, web]
     restart: unless-stopped
 
