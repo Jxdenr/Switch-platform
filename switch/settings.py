@@ -210,6 +210,9 @@ TERMS_COMPANY = os.environ.get(
 # Built-in SMPP server: suppliers bind to send us SMS, clients bind to receive theirs.
 SMPP_SERVER_HOST = os.environ.get("SMPP_SERVER_HOST", "0.0.0.0")
 SMPP_SERVER_PORT = int(os.environ.get("SMPP_SERVER_PORT", "2775"))
+# Outbound SMS routing reads each vendor's delivery rate over the last 24 hours. Recounted at most this
+# often per process (seconds); 0 = recount for every message (slow at volume).
+ROUTING_STATS_SECONDS = int(os.environ.get("ROUTING_STATS_SECONDS", "60"))
 
 # Wholesale SMS (customers send us traffic, we route it to vendors). All wholesale rates and
 # balances are in this one currency.

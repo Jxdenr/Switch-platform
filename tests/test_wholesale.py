@@ -122,6 +122,22 @@ class RoutingTests(PortalMixin, TestCase):
                              country=self.uk, vendor=self.v1, status=M.DELIVERED if i < 30 else M.UNDELIVERED)
         self.assertEqual(self.cands(), [self.v2.pk])
 
+    def test_delivery_stats_are_kept_for_a_minute_and_not_read_when_accepting(self):
+        from django.test.utils import CaptureQueriesContext
+        from django.db import connection
+        engine.candidates(self.cust, self.uk, self.ee, Decimal("0.03"))
+        with CaptureQueriesContext(connection) as q:
+            engine.candidates(self.cust, self.uk, self.ee, Decimal("0.03"))
+        self.assertFalse([x for x in q.captured_queries if "COUNT" in x["sql"]], "second ranking reads the kept stats")
+        engine.clear_stats_cache()
+        with CaptureQueriesContext(connection) as q:
+            engine.accept(self.cust_acc, fields())
+        self.assertFalse([x for x in q.captured_queries if "FILTER" in x["sql"]], "accepting never counts delivery")
+        with override_settings(ROUTING_STATS_SECONDS=0), CaptureQueriesContext(connection) as q:
+            engine.candidates(self.cust, self.uk, self.ee, Decimal("0.03"))
+            engine.candidates(self.cust, self.uk, self.ee, Decimal("0.03"))
+        self.assertEqual(len([x for x in q.captured_queries if "FILTER" in x["sql"]]), 2)
+
     def test_failover_then_honest_reject_and_refund(self):
         m = engine.accept(self.cust_acc, fields()).message
         engine.vendor_failed(m.pk, self.v1.pk, self.b1.pk, "Vendor refused 0x45")

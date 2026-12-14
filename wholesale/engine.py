@@ -4,6 +4,7 @@ The SMPP server, the HTTP API and the vendor router all call these functions.
 """
 import logging
 import random
+import time as _time
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
@@ -97,8 +98,35 @@ def rate_for(model, account, country, network):
 
 # ---------- delivery-rate stats used by routing ----------
 
+_stats_cache = {}
+
+
+def clear_stats_cache():
+    _stats_cache.clear()
+
+
 def recent_delivery(vendor_ids, country, hours=24):
-    """{vendor_id: (final messages, delivered %)} on one country, real (non-test) traffic only."""
+    """{vendor_id: (final messages, delivered %)} on one country, real (non-test) traffic only.
+
+    A 24-hour figure doesn't change in a minute, so each answer is kept for ROUTING_STATS_SECONDS
+    (default 60) in this process. Counting it afresh for every message took about 80 ms per message
+    once a vendor had 300,000 messages to that country in the last day."""
+    from core.tenancy import current
+    ttl = settings.ROUTING_STATS_SECONDS
+    key = (current(), getattr(country, "pk", country), tuple(sorted(vendor_ids)), hours)
+    hit = _stats_cache.get(key)
+    now = _time.monotonic()
+    if ttl and hit and hit[0] > now:
+        return hit[1]
+    result = _count_delivery(vendor_ids, country, hours)
+    if ttl:
+        if len(_stats_cache) > 5000:
+            _stats_cache.clear()
+        _stats_cache[key] = (now + ttl, result)
+    return result
+
+
+def _count_delivery(vendor_ids, country, hours):
     since = timezone.now() - timedelta(hours=hours)
     rows = (M.objects.filter(vendor_id__in=vendor_ids, country=country, created_at__gte=since, test=False,
                              status__in=M.FINAL - {M.REJECTED})
@@ -115,8 +143,9 @@ class Candidate:
     share: int | None = None
 
 
-def candidates(customer: Customer, country, network, sell_rate, exclude=(), rng=random):
-    """Vendors that may carry this message, best first."""
+def candidates(customer: Customer, country, network, sell_rate, exclude=(), rng=random, rank=True):
+    """Vendors that may carry this message, best first. rank=False: just which vendors could (used when
+    accepting a message, where only "is there any route?" matters), without reading delivery stats."""
     plan = customer.route_plan
     vendors = {v.account_id for v in Vendor.objects.filter(enabled=True)}
     with_binds = set(VendorBind.objects.filter(enabled=True).values_list("account_id", flat=True))
@@ -143,7 +172,7 @@ def candidates(customer: Customer, country, network, sell_rate, exclude=(), rng=
         if not customer.allow_loss and buy >= sell_rate:
             continue
         out.append(Candidate(vid, buy, prio.get(vid, 1), share=shares.get(vid)))
-    if not out:
+    if not out or not rank:
         return out
     stats = recent_delivery([c.vendor_id for c in out], country)
     for c in out:
@@ -276,7 +305,7 @@ def _accept(account, fields, smpp_user=None, api_key=None):
         if sell is None:
             return refuse(RINVDSTADR, f"No rate for {msg.network or msg.country} on this customer")
         msg.sell_rate = sell
-        if not candidates(customer, msg.country, msg.network, sell):
+        if not candidates(customer, msg.country, msg.network, sell, rank=False):
             return refuse(RSUBMITFAIL, f"No route to {msg.network or msg.country}")
 
     with transaction.atomic():
