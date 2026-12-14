@@ -95,6 +95,21 @@ def code(key, style="pill", prefix=""):
 
 
 @register.simple_tag
+def sms_status(m):
+    """An inbound SMS's status as its real code (the client's answer, or what we told the supplier),
+    with our own outcome and reason added to the hover text."""
+    from core.codes import explain
+    key = m.status_code
+    reason = m.get_status_display() + (f": {m.last_error}" if m.last_error else "")
+    if not key:
+        return format_html('<span class="pill free" tabindex="0" data-tip="{}">—</span>',
+                           f"{reason}. No code was recorded for this message.")
+    c = explain(key)
+    return format_html('<span class="pill {} mono" tabindex="0" data-tip="{}">{}</span>', c.tone,
+                       f"{reason}. {c.tip}", c.label)
+
+
+@register.simple_tag
 def call_cause(call):
     """A call's hang-up cause (Q.850, or the switch's own) and its final SIP answer, each explained."""
     from core.codes import hangup_key

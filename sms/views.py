@@ -18,14 +18,14 @@ from core.access import machine_endpoint, client_account, portal_view, require
 from core.codes import explain
 from core.models import log
 from crm.models import Account, HttpEndpoint, SmppUser, Smsc
-from . import gsm7, routing
+from . import routing
 from .models import BlockRule, Message
 
 COLUMNS = [  # key, label, default on
     ("received_at", "Date", True), ("supplier", "Supplier", True), ("client", "Client", True),
     ("source", "Source", True), ("destination", "Destination", True),
     ("registered_delivery", "Receipt asked for", False), ("status", "Status", True),
-    ("client_code", "Client's answer", True),
+    ("supplier_code", "Our answer to supplier", False), ("client_code", "Client's answer", True),
     ("dest_ton", "Recipient number type", False), ("source_ton", "Sender number type", False),
     ("dest_npi", "Recipient number plan", False), ("source_npi", "Sender number plan", False),
     ("billing_group", "Billing group", False),
@@ -39,7 +39,7 @@ def allowed_columns(user):
     from core.access import can
     hidden = set()
     if client_account(user):
-        hidden |= {"supplier", "rate_in", "billing_group"}
+        hidden |= {"supplier", "rate_in", "billing_group", "supplier_code"}
     elif not can(user, "money"):
         hidden |= {"rate_in", "rate_out"}
     return [c for c in COLUMNS if c[0] not in hidden]
@@ -73,7 +73,7 @@ def _filtered(request):
         qs = qs.filter(client=acc)
     for key, field in [("supplier", "supplier_id"), ("client", "client_id"), ("smpp_bind", "smpp_user_id"),
                        ("smsc", "smsc_id"), ("http_bind", "http_endpoint_id"), ("status", "status"),
-                       ("code", "client_code")]:
+                       ("code", "client_code"), ("supplier_code", "supplier_code")]:
         if f.get(key):
             qs = qs.filter(**{field: f[key]})
     if f.get("source"):
@@ -88,8 +88,10 @@ def _filtered(request):
 def _csv_value(m, k):
     if k in ("supplier", "client", "billing_group"):
         return getattr(m, k) or ""
-    if k == "client_code":
-        return explain(m.client_code).label if m.client_code else ""
+    if k in ("client_code", "supplier_code"):
+        return explain(getattr(m, k)).label if getattr(m, k) else ""
+    if k == "status":
+        return explain(m.status_code).label if m.status_code else m.get_status_display()
     return getattr(m, k)
 
 
@@ -151,6 +153,8 @@ def ticker(request):
         rows = [{"id": m.pk, "at": timezone.localtime(m.received_at).strftime("%H:%M:%S"),
                  "client": str(m.client or "—"), "source": m.source, "destination": m.destination,
                  "body": m.body[:160], "status": m.get_status_display(),
+                 "status_code": explain(m.status_code).label if m.status_code else "",
+                 "status_tip": (f"{m.get_status_display()}. {explain(m.status_code).tip}" if m.status_code else ""),
                  "code": explain(m.client_code).label if m.client_code else "",
                  "code_tip": explain(m.client_code).tip if m.client_code else ""} for m in qs[:50]]
         return JsonResponse({"rows": rows})
@@ -298,12 +302,11 @@ def ingest_jasmin(request):
     body = p.get("content", "")
     if not body and p.get("binary"):
         try:
-            raw = bytes.fromhex(p["binary"])
-            body = raw.decode("utf-16-be") if p.get("coding") == "8" else (
-                gsm7.decode_default(raw) if p.get("coding", "0") == "0" else raw.decode("latin-1"))
+            from .smpp_server import decode_text  # same reading as our own SMPP server, incl. mislabelled UTF-8
+            body = decode_text(bytes.fromhex(p["binary"]), int(p.get("coding") or 0), 0)
         except ValueError:
             body = p["binary"]
-    routing.receive(source=p.get("from", ""), destination=p.get("to", ""), body=body,
+    routing.receive(channel="jasmin", source=p.get("from", ""), destination=p.get("to", ""), body=body,
                     origin_connector=p.get("origin-connector", ""), smpp_username=request.GET.get("smpp_user", ""),
                     source_ton=_int(p.get("source_addr_ton")), source_npi=_int(p.get("source_addr_npi")),
                     dest_ton=_int(p.get("dest_addr_ton")), dest_npi=_int(p.get("dest_addr_npi")))
@@ -341,6 +344,8 @@ def api_inbound(request):
         "message", "text", "content")
     if not to or not text:
         return JsonResponse({"status": "error", "error": "to and message are required"}, status=400)
-    msg = routing.receive(source=frm, destination=to, body=text, http_user=user)
+    msg = routing.receive(source=frm, destination=to, body=text, http_user=user, channel="http")
     type(user).objects.filter(pk=user.pk).update(last_used=msg.received_at)
+    if msg.supplier_code == "http:404":
+        return JsonResponse({"status": "error", "error": "number not on our list", "id": str(msg.uuid)}, status=404)
     return JsonResponse({"status": "ok", "id": str(msg.uuid), "routed": msg.client_id is not None})

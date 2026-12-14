@@ -25,7 +25,8 @@
 <div class="tablewrap"><table><thead><tr>{% for k, l, on in columns %}{% if k in cols %}<th>{{ l }}</th>{% endif %}{% endfor %}{% if not is_client %}<th></th>{% endif %}</tr></thead><tbody>
 {% for m in page %}<tr>{% for k, l, on in columns %}{% if k in cols %}
   {% if k == "received_at" %}<td class="mono">{{ m.received_at|date:"Y-m-d H:i:s" }}</td>
-  {% elif k == "status" %}<td><span class="pill {% if m.status == 'forwarded' %}ok{% elif m.status == 'failed' %}bad{% elif m.status == 'received' %}warn{% else %}free{% endif %}" title="{{ m.last_error }}">{{ m.get_status_display }}</span></td>
+  {% elif k == "status" %}<td>{% sms_status m %}</td>
+  {% elif k == "supplier_code" %}<td>{% code m.supplier_code %}</td>
   {% elif k == "client_code" %}<td>{% code m.client_code %}</td>
   {% elif k == "body" %}<td class="wrap muted">{{ m.body|truncatechars:120 }}</td>
   {% elif k == "destination" %}<td class="mono">{{ m.destination|e164 }}</td>
