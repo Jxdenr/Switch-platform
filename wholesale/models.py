@@ -186,6 +186,22 @@ class Customer(TenantOwned):
         return not allowed or sender.lower() in allowed
 
 
+class CustomerUsage(TenantOwned):
+    """Running totals per customer per day, so the optional daily/monthly message and spend caps are
+    checked by reading one or a few rows instead of counting every message sent this month (which took
+    about 0.4 s per message at 500,000 messages a month). Kept in step by wholesale.engine: a message
+    is counted when accepted; spend follows what the customer is charged, refunds included.
+    Live traffic only (test binds are never counted), refused messages never count."""
+
+    customer = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="+")
+    day = models.DateField()
+    messages = models.PositiveIntegerField(default=0)
+    spend = models.DecimalField(max_digits=16, decimal_places=5, default=0)
+
+    class Meta:
+        unique_together = [("customer", "day")]
+
+
 class LedgerEntry(TenantOwned):
     """Top-ups, payments and manual adjustments to a customer's balance. Per-message charges are
     stored on each message instead."""
