@@ -29,6 +29,8 @@ class PortalMixin:
 
     def _pre_setup(self, *a, **kw):
         super()._pre_setup(*a, **kw)
+        from wholesale.engine import clear_stats_cache
+        clear_stats_cache()  # routing stats are kept for a minute; ids repeat between tests
         self.tenant = make_portal()
         self._tenant_token = tenancy.activate(self.tenant.pk)
 
