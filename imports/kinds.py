@@ -685,6 +685,14 @@ def finish_numbers(ctx):
         if client:
             allocs.setdefault((client.pk, rate, group.pk), (client, rate, group, []))[3].append(n)
     for group, nums in to_add.values():
+        # Same rule as the Numbers page. Import still adds them (the file is the person's decision), but says so.
+        bad = num_services.number_mismatches(group, nums)
+        if bad.other_country:
+            ctx.notes.append(f"Check: {len(bad.other_country):,} numbers in “{group.title}” don't start with "
+                             f"+{group.country.dial_code} ({group.country.name}), e.g. +{bad.other_country[0]}.")
+        if bad.outside_prefixes:
+            ctx.notes.append(f"Check: {len(bad.outside_prefixes):,} numbers in “{group.title}” don't start with "
+                             f"{group.supplier}'s number prefixes, e.g. +{bad.outside_prefixes[0]}.")
         num_services.add_numbers(group, nums, user=ctx.user, via="import")
     for client, rate, group, nums in allocs.values():
         terms_row = group.rates.order_by("slot").first()

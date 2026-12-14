@@ -94,18 +94,42 @@ def range_numbers(start: str, quantity: int) -> list[str]:
 @dataclass
 class AddResult:
     created: list = field(default_factory=list)
-    duplicates: list = field(default_factory=list)
+    duplicates: list = field(default_factory=list)  # already in this portal
+    taken: list = field(default_factory=list)       # held by another portal (never say which)
+
+
+@dataclass
+class Mismatches:
+    other_country: list = field(default_factory=list)     # don't start with the group's dialling code
+    outside_prefixes: list = field(default_factory=list)  # don't start with any of the supplier's prefixes
+
+
+def number_mismatches(group: BillingGroup, numbers: list[str]) -> Mismatches:
+    """Numbers that don't look like they belong in this billing group. The Numbers page refuses them
+    unless the person ticks the matching box; Import adds them and says so. One rule, one place."""
+    dial = group.country.dial_code or ""
+    prefixes = tuple(group.supplier.prefixes.values_list("prefix", flat=True))
+    return Mismatches(
+        other_country=[n for n in numbers if dial and not n.startswith(dial)],
+        outside_prefixes=[n for n in numbers if prefixes and not n.startswith(prefixes)])
 
 
 @transaction.atomic
 def add_numbers(group: BillingGroup, numbers: list[str], user=None, via="ui") -> AddResult:
     res = AddResult()
     existing = set(Number.objects.filter(number__in=numbers).values_list("number", flat=True))
-    new = [Number(number=n, billing_group=group) for n in numbers if n not in existing]
+    # A number is unique across the whole switch (calls and SMS are routed on it alone), so one held by
+    # another portal can't be added here. Without this check the insert hit the unique index and the
+    # page crashed. Platform-level lookup: only the number itself is compared, nothing is shown.
+    taken = set(Number.unscoped.filter(number__in=[n for n in numbers if n not in existing])
+                .values_list("number", flat=True))
+    new = [Number(number=n, billing_group=group) for n in numbers if n not in existing and n not in taken]
     Number.objects.bulk_create(new, batch_size=2000)
     res.created = [n.number for n in new]
     res.duplicates = sorted(existing)
-    log(user, "numbers.add", group, via=via, created=len(res.created), duplicates=len(res.duplicates))
+    res.taken = sorted(taken)
+    log(user, "numbers.add", group, via=via, created=len(res.created), duplicates=len(res.duplicates),
+        taken=len(res.taken))
     return res
 
 
