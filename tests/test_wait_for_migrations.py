@@ -2,7 +2,7 @@
 from io import StringIO
 from unittest import mock
 
-import yaml
+import re
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -29,9 +29,11 @@ class WaitTests(TestCase):
                 call_command("wait_for_migrations", timeout=0, stdout=StringIO())
 
     def test_every_django_service_waits_first(self):
-        with open(settings.BASE_DIR / "docker-compose.yml") as f:
-            services = yaml.safe_load(f)["services"]
-        for name, svc in services.items():
-            cmd = str(svc.get("command", ""))
+        text = (settings.BASE_DIR / "docker-compose.yml").read_text()
+        services = re.split(r"^  (\w[\w-]*):\s*$", text.split("\nvolumes:")[0], flags=re.M)[1:]
+        commands = {name: re.findall(r"^\s+command:(.*)$", body, re.M) for name, body in zip(services[::2], services[1::2])}
+        self.assertIn("smpp", commands)
+        for name, cmds in commands.items():
+            cmd = " ".join(cmds)
             if "manage.py" in cmd and name != "web":
                 self.assertIn("wait_for_migrations", cmd, name)
