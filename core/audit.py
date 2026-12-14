@@ -131,7 +131,8 @@ FULL = {"login": "Signed in", "login.ip_refused": "Sign-in refused: IP not allow
         "wholesale.smpp_settings": "Changed Outbound SMS SMPP settings", "2fa.enable": "Turned on two-step sign-in",
         "2fa.disable": "Turned off two-step sign-in", "terms.accepted": "Agreed to the Terms",
         "sms.export": "Downloaded SMS records", "import.check": "Checked an import file",
-        "import.run": "Imported a file"}
+        "import.run": "Imported a file", "document.paid": "Marked an invoice or statement paid",
+        "document.unpaid": "Marked an invoice or statement not paid"}
 
 
 def area_of(action):

@@ -106,6 +106,16 @@ PAGES = {
          ("Connection history", "Every connect, drop and refused SMPP login, with the reason, for 90 days."),
          ("Login refused", "Someone tried to bind with one of your SMPP logins and we turned them away: wrong "
                            "password, an IP not on the allowed list, or the login is disabled.")]),
+    "documents": _p(
+        "Invoices and statements",
+        "Every invoice and statement this portal has made, so you can see what is still owed and what is late.",
+        [("Invoice", "A company owes you: suppliers for traffic they sent, Outbound SMS customers for messages."),
+         ("Statement", "You owe a client for traffic you passed to them."),
+         ("Due", "Sent, not marked paid, due date not passed yet."),
+         ("Overdue", "Sent, not marked paid, and its due date has passed."),
+         ("Draft", "Made but not emailed yet. Send it from the company's Statement tab."),
+         ("Paid / Paid out", "You recorded the date the money moved. Use Not paid to undo a mistake.")],
+        [("Suppliers", "/suppliers/"), ("Clients", "/clients/")]),
     "activity": _p(
         "Activity log",
         "Who changed what in this portal, and what it was before. Use it to settle a rate question or see why a "

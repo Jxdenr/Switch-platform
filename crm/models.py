@@ -360,6 +360,10 @@ class Document(TenantOwned):
     sent_at = models.DateTimeField(null=True, blank=True)
     sent_to = models.CharField(max_length=300, blank=True)
     last_error = models.CharField(max_length=300, blank=True)
+    paid_on = models.DateField(
+        null=True, blank=True,
+        help_text="When the money arrived (invoice) or was paid out (statement). Set on Invoices and statements.")
+    paid_note = models.CharField(max_length=120, blank=True, help_text="E.g. a bank reference.")
 
     class Meta:
         ordering = ["-period_start", "kind"]

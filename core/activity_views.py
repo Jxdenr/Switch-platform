@@ -18,6 +18,9 @@ VIA = {"ui": "Portal", "api": "API", "assistant": "AI help", "connector": "Claud
        "import": "Import"}
 
 
+EXTRA_WORDS = {"ip": "IP address", "rows": "rows", "problems": "problems", "via": "through"}
+
+
 def _filtered(request):
     qs = ActivityLog.objects.filter(tenant=request.tenant).select_related("user").order_by("-at")
     f = request.GET
@@ -45,7 +48,8 @@ def _rows(entries):
     for e in entries:
         d = e.detail or {}
         changes = d.get("changes") or {}
-        extra = [(k, v) for k, v in d.items() if k not in ("changes", "added", "removed") and v not in (None, "")]
+        extra = [(EXTRA_WORDS.get(k, k.replace("_", " ")), v) for k, v in d.items()
+                 if k not in ("changes", "added", "removed") and v not in (None, "")]
         yield {"e": e, "what": describe(e.action), "area": area_of(e.action),
                "who": (e.user.get_full_name() or e.user.username) if e.user else "System",
                "via": VIA.get(e.via, e.via.capitalize()), "changes": sorted(changes.items()),
