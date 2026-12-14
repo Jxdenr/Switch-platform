@@ -4,6 +4,7 @@ dj-database-url==2.3.0
 Django==5.1.4
 gunicorn==23.0.0
 openpyxl==3.1.5
+xlrd==2.0.1        # reads old-style .xls files in Import (many carriers still export rate decks as .xls)
 psycopg-binary==3.2.3
 psycopg==3.2.3
 qrcode==8.0
