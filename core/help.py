@@ -586,6 +586,7 @@ TERMS = {
     "claude_connector": {
         "Login": "The portal login that connected Claude. Claude only gets that login's rights.",
         "App": "The app that connected, as it named itself (normally Claude).",
+        "Access": "Read only, or the login's own rights (changes still need a yes in the chat).",
         "Connected": "When the login pressed Allow.",
         "Last used": "The last time that Claude looked something up or made a change.",
         "When": "When it happened, in this portal's time zone.",

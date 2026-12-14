@@ -48,6 +48,7 @@ class AuthCode(models.Model):
     client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="+")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     redirect_uri = models.CharField(max_length=500)
+    read_only = models.BooleanField(default=False)
     code_challenge = models.CharField(max_length=128)
     scope = models.CharField(max_length=200, blank=True)
     expires_at = models.DateTimeField()
@@ -63,6 +64,7 @@ class Grant(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     last_used = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    read_only = models.BooleanField(default=False)  # chosen on the Allow page
 
     class Meta:
         ordering = ["-created_at"]

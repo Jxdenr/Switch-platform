@@ -382,8 +382,11 @@ def catalogue():
 
 def available(ctx):
     out = {}
+    read_only = getattr(ctx, "read_only", False)
     for name, spec in catalogue().items():
         if not at.allowed(ctx, spec[1]):
+            continue
+        if read_only and spec[4] != "read":
             continue
         if name in ("import_format", "prepare_import", "confirm_import") and not is_owner(ctx.user):
             continue
@@ -405,13 +408,51 @@ def definitions(ctx):
             for name, (_, _, desc, schema, kind) in available(ctx).items()]
 
 
+# People's phone numbers (not the portal's own numbers) and SMS text, in look-up results.
+PERSON_NUMBERS = {"from", "to", "caller", "called"}
+TEXT = {"text_outside_data"}
+
+
+def hide_number(v):
+    """447700900123 -> 4477******23: enough to tell country and match a ticket, not to identify anyone."""
+    s = str(v or "")
+    digits = sum(c.isdigit() for c in s)
+    if digits < 7:
+        return s
+    keep_head, keep_tail, seen, out = 4, 2, 0, []
+    for c in s:
+        if c.isdigit():
+            seen += 1
+            out.append(c if seen <= keep_head or seen > digits - keep_tail else "*")
+        else:
+            out.append(c)
+    return "".join(out)
+
+
+def redact(v):
+    if isinstance(v, dict):
+        out = {}
+        for k, x in v.items():
+            if k in TEXT and x:
+                out[k] = "(hidden: the portal doesn't let Claude read SMS text)"
+            elif k in PERSON_NUMBERS and isinstance(x, str):
+                out[k] = hide_number(x)
+            else:
+                out[k] = redact(x)
+        return out
+    if isinstance(v, list):
+        return [redact(x) for x in v]
+    return v
+
+
 def run(ctx, name, args):
     """Returns (result, is_error)."""
     spec = available(ctx).get(name)
     if not spec:
         return {"error": "That tool isn't available to this login."}, True
     try:
-        return spec[0](ctx, **(args or {})), False
+        result = spec[0](ctx, **(args or {}))
+        return (result if getattr(ctx, "private", True) else redact(result)), False
     except ToolError as e:
         return {"error": str(e)}, True
     except TypeError as e:

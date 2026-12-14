@@ -17,17 +17,24 @@
 <p class="muted small" style="margin:0">Your Claude gets {{ who }}. Every change shows you a before and after first, and only happens after you say yes in the chat. It's logged below as "via Claude connector" with your name.</p>
 <p class="muted small" style="margin:0">Emails and messages from clients or suppliers can only prepare a change for you to confirm, never make one by themselves, because anyone can write an email that looks like it came from a supplier.</p>
 </div>
-{% if owner %}<form class="card" method="post" action="{% url 'claude_connector_switch' %}">{% csrf_token %}
-<input type="hidden" name="on" value="{% if on %}0{% else %}1{% endif %}">
-<p style="margin:0 0 8px">{% if on %}The connector is <b>on</b>: any login in this portal can connect their own Claude, with only that login's rights.{% else %}The connector is <b>off</b>: nobody in this portal can connect Claude, and connected ones are refused.{% endif %}</p>
-{% if on %}<button class="btn" title="Stop every login in this portal using Claude with it. Connected Claudes are refused straight away.">Switch the connector off</button>{% else %}<button class="btn primary" title="Let logins in this portal connect their own Claude, each with only their own rights.">Switch the connector on</button>{% endif %}
-</form>{% endif %}
+{% if owner %}<div class="card stack">
+<h2 style="margin:0">Settings for this portal</h2>
+<form method="post" action="{% url 'claude_connector_switch' %}">{% csrf_token %}<input type="hidden" name="field" value="claude_connector"><input type="hidden" name="on" value="{% if on %}0{% else %}1{% endif %}">
+<p style="margin:0 0 6px">{% if on %}<b>On:</b> any login in this portal can connect their own Claude, with only that login's rights.{% else %}<b>Off:</b> nobody in this portal can connect Claude, and connected ones are refused.{% endif %}</p>
+{% if on %}<button class="btn sm" title="Stop every login in this portal using Claude with it. Connected Claudes are refused straight away.">Switch the connector off</button>{% else %}<button class="btn sm primary" title="Let logins in this portal connect their own Claude, each with only their own rights.">Switch the connector on</button>{% endif %}</form>
+<form method="post" action="{% url 'claude_connector_switch' %}">{% csrf_token %}<input type="hidden" name="field" value="claude_read_only"><input type="hidden" name="on" value="{% if read_only %}0{% else %}1{% endif %}">
+<p style="margin:0 0 6px">{% if read_only %}<b>Read only:</b> connected Claudes can look things up but can't prepare or make any change.{% else %}<b>Can prepare changes:</b> for logins allowed to make them, and each one still needs a yes in the chat.{% endif %}</p>
+{% if read_only %}<button class="btn sm" title="Let connected Claudes prepare changes again. Each still needs the person's yes, and only logins with edit rights can confirm.">Allow changes again</button>{% else %}<button class="btn sm" title="Connected Claudes can only look things up, whatever each login's own rights.">Make Claude read only</button>{% endif %}</form>
+<form method="post" action="{% url 'claude_connector_switch' %}">{% csrf_token %}<input type="hidden" name="field" value="claude_private_data"><input type="hidden" name="on" value="{% if private %}0{% else %}1{% endif %}">
+<p style="margin:0 0 6px">{% if private %}<b>Phone numbers and SMS text visible to Claude.</b>{% else %}<b>Private data hidden:</b> people's phone numbers in SMS and call records show partly hidden (4477******23), SMS text isn't shown, and searching by a full number still works.{% endif %} Passwords are never shown to Claude either way.</p>
+{% if private %}<button class="btn sm" title="Hide people's phone numbers (partly) and SMS text from Claude again.">Hide them again</button>{% else %}<button class="btn sm" title="Let Claude read full phone numbers and SMS text in records, for example to investigate a delivery problem.">Show them to Claude</button>{% endif %}</form>
+</div>{% endif %}
 <div class="card">
 <h2 style="margin-top:0">{% if owner %}Connected Claudes in this portal{% else %}Your connected Claudes{% endif %}</h2>
-<table class="table"><thead><tr><th>Login</th><th>App</th><th>Connected</th><th>Last used</th><th></th></tr></thead><tbody>
-{% for g in grants %}<tr><td>{{ g.user.get_full_name|default:g.user.email }}</td><td>{{ g.client.name|default:"Claude" }}</td><td>{{ g.created_at|date:"d M Y H:i" }}</td><td>{{ g.last_used|date:"d M H:i"|default:"Not yet" }}</td>
+<table class="table"><thead><tr><th>Login</th><th>App</th><th>Access</th><th>Connected</th><th>Last used</th><th></th></tr></thead><tbody>
+{% for g in grants %}<tr><td>{{ g.user.get_full_name|default:g.user.email }}</td><td>{{ g.client.name|default:"Claude" }}</td><td>{% if g.read_only or read_only %}Read only{% else %}Login's rights{% endif %}</td><td>{{ g.created_at|date:"d M Y H:i" }}</td><td>{{ g.last_used|date:"d M H:i"|default:"Not yet" }}</td>
 <td><form method="post" action="{% url 'claude_disconnect' g.pk %}">{% csrf_token %}<button class="btn sm" title="Sign this Claude out of the portal for good. It has to connect again to come back.">Disconnect</button></form></td></tr>
-{% empty %}<tr><td colspan="5" class="muted">Nobody has connected Claude yet.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="6" class="muted">Nobody has connected Claude yet.</td></tr>{% endfor %}
 </tbody></table></div>
 <div class="card">
 <h2 style="margin-top:0">Done via Claude connector</h2>

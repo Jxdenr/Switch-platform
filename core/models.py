@@ -134,6 +134,14 @@ class Tenant(models.Model):
         "Claude connector", default=True,
         help_text="Lets people in this portal connect their own Claude to it (Help, Claude connector). Each "
                   "login only gets its own rights, and every change needs a yes first.")
+    claude_read_only = models.BooleanField(
+        "Claude can only read", default=False,
+        help_text="Connected Claudes can look things up but can't prepare or make any change, whatever the login's "
+                  "own rights.")
+    claude_private_data = models.BooleanField(
+        "Claude sees phone numbers and SMS text", default=False,
+        help_text="Off: the people's phone numbers in SMS and call records are partly hidden from Claude, and SMS "
+                  "text is not shown at all. Your own numbers, binds and companies are always visible.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -6,6 +6,8 @@
 {% for k, v in params.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <div><b>Signed in as</b><p style="margin:4px 0 0">{{ request.user.get_full_name|default:request.user.email }}, {{ who }}.</p></div>
 <div><b>What it can do</b><p style="margin:4px 0 0">Look up anything this login can see, and prepare changes. A change only happens after you say yes to it in your Claude chat, and it's logged as "via Claude connector" with your name.</p></div>
+<div><b>Private data</b><p style="margin:4px 0 0">{% if private %}This portal lets Claude see phone numbers and SMS text.{% else %}People's phone numbers in SMS and call records are partly hidden from Claude, and SMS text isn't shown. Passwords are never shown.{% endif %}</p></div>
+{% if portal_read_only %}<p style="margin:0"><b>Read only:</b> this portal only lets Claude look things up.</p>{% else %}<div class="field"><label><input type="checkbox" name="read_only" value="1"> Read only: Claude can look things up but can't prepare or make any change</label><div class="help">Tick this to be extra safe. You can connect again later without it.</div></div>{% endif %}
 <div><b>Where you'll be sent back</b><p style="margin:4px 0 0"><code>{{ host }}</code>{% if loopback %}: a program on your own computer (Claude Code). Only allow this if you just started it yourself.{% endif %}</p></div>
 <p class="muted small" style="margin:0">You can disconnect it at any time under Help, Claude connector.</p>
 <div class="row-actions"><button class="btn primary" name="action" value="allow" title="Let this Claude use the portal with your login's rights.">Allow</button>

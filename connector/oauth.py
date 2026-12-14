@@ -196,11 +196,14 @@ def authorize(request):
         code = secrets.token_urlsafe(32)
         AuthCode.objects.create(code_hash=digest(code), client=client, user=user, redirect_uri=redirect_uri,
                                 code_challenge=challenge, scope=SCOPE,
+                                read_only=request.POST.get("read_only") == "1" or tenant.claude_read_only,
                                 expires_at=timezone.now() + CODE_LIFETIME)
-        log(user, "connector.allow", client.name or "Claude", via="connector", app=client.name, to=host)
+        log(user, "connector.allow", client.name or "Claude", via="connector", app=client.name, to=host,
+            read_only=request.POST.get("read_only") == "1" or tenant.claude_read_only)
         return _back(redirect_uri, code=code, state=state)
     return render(request, "connector/authorize.html", {
-        "client": client, "host": host, "loopback": host in LOOPBACK_HOSTS, "who": who_label(user),
+        "client": client, "host": host, "portal_read_only": tenant.claude_read_only,
+        "private": tenant.claude_private_data, "loopback": host in LOOPBACK_HOSTS, "who": who_label(user),
         "params": {k: q.get(k, "") for k in ("client_id", "redirect_uri", "response_type", "state",
                                              "code_challenge", "code_challenge_method", "scope", "resource")}})
 
@@ -251,7 +254,8 @@ def token(request):
             return _error("invalid_grant", "PKCE check failed.")
         if not _login_still_ok(ac.user):
             return _error("invalid_grant", "This login can't use the connector now.")
-        grant = Grant.objects.create(client=ac.client, user=ac.user, tenant=ac.user.profile.tenant)
+        grant = Grant.objects.create(client=ac.client, user=ac.user, tenant=ac.user.profile.tenant,
+                                     read_only=ac.read_only)
         return _tokens(grant)
     if grant_type == "refresh_token":
         with transaction.atomic():

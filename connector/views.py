@@ -34,7 +34,8 @@ def page(request):
         acts = acts.filter(user=request.user)
     return render(request, "connector/page.html", {
         "nav": "claude", "url": resource_url(request), "owner": owner, "grants": grants[:50],
-        "activity": acts[:30], "who": who_label(request.user), "on": request.tenant.claude_connector})
+        "activity": acts[:30], "who": who_label(request.user), "on": request.tenant.claude_connector,
+        "read_only": request.tenant.claude_read_only, "private": request.tenant.claude_private_data})
 
 
 @require_POST
@@ -59,9 +60,24 @@ def switch(request):
         return resp
     if not is_owner(request.user):
         raise PermissionDenied
+    field = request.POST.get("field", "claude_connector")
+    if field not in SETTINGS:
+        raise PermissionDenied
     on = request.POST.get("on") == "1"
-    Tenant.objects.filter(pk=request.tenant.pk).update(claude_connector=on)
-    log(request.user, "connector.on" if on else "connector.off", request.tenant)
-    messages.success(request, "The Claude connector is on for this portal." if on else
-                     "The Claude connector is off. Connected Claudes are refused until it's switched on again.")
+    Tenant.objects.filter(pk=request.tenant.pk).update(**{field: on})
+    log(request.user, f"connector.{field}", request.tenant, on=on)
+    messages.success(request, SETTINGS[field][on])
     return redirect("claude_connector")
+
+
+SETTINGS = {
+    "claude_connector": {True: "The Claude connector is on for this portal.",
+                         False: "The Claude connector is off. Connected Claudes are refused until it's switched on "
+                                "again."},
+    "claude_read_only": {True: "Claude can now only read in this portal, for every connected login.",
+                         False: "Claude can prepare changes again, for logins allowed to make them. Each still "
+                                "needs a yes."},
+    "claude_private_data": {True: "Claude can now see phone numbers and SMS text in this portal.",
+                            False: "Phone numbers in records are partly hidden from Claude again, and SMS text "
+                                   "isn't shown."},
+}

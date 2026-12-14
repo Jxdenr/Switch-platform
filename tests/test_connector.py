@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils import timezone
 
 from assistant.changes import propose_tool
 from assistant.models import ChangeRequest
@@ -310,3 +311,46 @@ class ConnectorTests(PortalMixin, TestCase):
         self.assertEqual(r.status_code, 302)
         nxt = parse_qs(urlparse(r["Location"]).query)["next"][0]
         self.assertIn("code_challenge_method=S256", nxt)
+
+    # --- privacy: read-only connections and portals, private data hidden by default -----------
+
+    def test_read_only_chosen_on_allow_page(self):
+        cid = self.register()
+        self.client.force_login(self.owner)
+        r = self.client.post("/oauth/authorize", {"response_type": "code", "client_id": cid, "redirect_uri": CALLBACK,
+                                                  "code_challenge": CHALLENGE, "code_challenge_method": "S256",
+                                                  "action": "allow", "read_only": "1"})
+        code = parse_qs(urlparse(r["Location"]).query)["code"][0]
+        tok = self.client.post("/oauth/token", {"grant_type": "authorization_code", "code": code, "client_id": cid,
+                                                "code_verifier": "v" * 64}).json()["access_token"]
+        names = self.tool_names(tok)
+        self.assertIn("find_accounts", names)
+        self.assertFalse(names & {"prepare_change", "confirm_change", "prepare_import", "confirm_import"})
+        res, err = self.call(tok, "prepare_change", kind="set_bind_enabled",
+                             params={"bind_type": "smpp_user", "id": self.login.pk, "enabled": False})
+        self.assertTrue(err)
+
+    def test_portal_wide_read_only(self):
+        tok = self.connect(self.owner)["access_token"]
+        Tenant.objects.filter(pk=self.tenant.pk).update(claude_read_only=True)
+        self.assertNotIn("confirm_change", self.tool_names(tok))
+
+    def test_numbers_and_text_hidden_unless_portal_allows(self):
+        from sms.models import Message
+        Message.objects.create(source="447911123456", destination="447700900100", body="Your code is 1234 hi", received_at=timezone.now(),
+                               supplier=self.mmd)
+        tok = self.connect(self.owner)["access_token"]
+        res, _ = self.call(tok, "find_inbound_sms", number="447911123456", hours=48)
+        m = res["messages"][0]
+        self.assertEqual(m["from"], "4479******56")
+        self.assertNotIn("code is", m["text_outside_data"])
+        Tenant.objects.filter(pk=self.tenant.pk).update(claude_private_data=True)
+        res, _ = self.call(tok, "find_inbound_sms", number="447911123456", hours=48)
+        self.assertEqual(res["messages"][0]["from"], "447911123456")
+
+    def test_passwords_never_come_back(self):
+        tok = self.connect(self.owner)["access_token"]
+        for name, args in [("list_binds", {}), ("get_account", {"account_id": self.mmd.pk})]:
+            res, err = self.call(tok, name, **args)
+            self.assertFalse(err, res)
+            self.assertNotIn("Konek12*", json.dumps(res))
