@@ -526,6 +526,41 @@ class Session:
 # (failed binds, within seconds, then refuse that IP for seconds). Port 2775 is open to the internet until
 # it is limited to known IPs, and SMPP passwords are at most 8 characters, so guessing must be slowed.
 BIND_LOCKOUT = (10, 600, 900)
+KNOWN_IPS_SECONDS = 30  # a new or edited login's IPs can connect within this long
+STRANGER_NOTE_SECONDS = 3600
+ALWAYS_KNOWN = ["127.0.0.0/8", "::1/128"]  # the server itself (health checks, local tools)
+
+
+def _known_networks():
+    """Every IP or range written on an enabled SMPP login, in every portal. Platform-level on purpose:
+    the port is shared, so it answers any portal's partners (unscoped is deliberate here)."""
+    import ipaddress
+    from core.iplock import entries
+    from crm.models import SmppUser
+    nets = []
+    specs = list(SmppUser.unscoped.filter(enabled=True).values_list("ip", flat=True))
+    specs += ALWAYS_KNOWN + list(getattr(settings, "SMPP_ALWAYS_ALLOW", []))
+    for spec in specs:
+        for item in entries(spec):
+            try:
+                nets.append(ipaddress.ip_network(item, strict=False))
+            except ValueError:
+                pass
+    return nets
+
+
+known_networks = sync_to_async(_known_networks)
+
+
+def ip_in(nets, ip):
+    import ipaddress
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    if getattr(addr, "ipv4_mapped", None):
+        addr = addr.ipv4_mapped
+    return any(addr.version == n.version and addr in n for n in nets)
 
 
 class SmppServer:
@@ -537,6 +572,8 @@ class SmppServer:
         self.buckets = {}
         self.failures = {}  # ip -> [times of failed binds]
         self.locked = {}    # ip -> monotonic time the lockout ends
+        self.known = None   # (when read, allowed networks) for SMPP_ONLY_KNOWN_IPS
+        self.strangers = {} # ip -> when we last noted a refused unknown address
         self.server = None
 
     def locked_out(self, ip):
@@ -579,7 +616,33 @@ class SmppServer:
             s.writer.close()
 
     async def _accept(self, reader, writer):
+        ip = (writer.get_extra_info("peername") or ("?",))[0]
+        if settings.SMPP_ONLY_KNOWN_IPS and not await self.known_ip(ip):
+            # Port 2775 answers only the addresses written on a login in some portal. Everyone else
+            # (scanners, password guessers) is cut off before a single SMPP byte, like a firewall.
+            writer.close()
+            self.note_stranger(ip)
+            return
         await Session(self, reader, writer).run()
+
+    async def known_ip(self, ip):
+        now = _monotonic()
+        if self.known is None or now - self.known[0] > KNOWN_IPS_SECONDS:
+            self.known = (now, await known_networks())
+        return ip_in(self.known[1], ip)
+
+    def note_stranger(self, ip):
+        """One line on the Errors page per unknown address per hour, so a scan doesn't flood it."""
+        now = _monotonic()
+        if now - self.strangers.get(ip, -STRANGER_NOTE_SECONDS) < STRANGER_NOTE_SECONDS:
+            return
+        if len(self.strangers) > 10000:
+            self.strangers = {}
+        self.strangers[ip] = now
+        from core import monitor
+        monitor.record("smpp", f"Refused a connection from {ip}: that address isn't on any SMPP login's "
+                               f"allowed IP list. If it's a partner, add their IP to their login.",
+                       level="warning")
 
     async def _deliver_loop(self):
         while True:

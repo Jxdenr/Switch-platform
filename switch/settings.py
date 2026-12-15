@@ -213,6 +213,10 @@ SMPP_SERVER_PORT = int(os.environ.get("SMPP_SERVER_PORT", "2775"))
 # Outbound SMS routing reads each vendor's delivery rate over the last 24 hours. Recounted at most this
 # often per process (seconds); 0 = recount for every message (slow at volume).
 ROUTING_STATS_SECONDS = int(os.environ.get("ROUTING_STATS_SECONDS", "60"))
+# Port 2775 answers only addresses written on an SMPP login in some portal (a firewall kept up to date
+# by the portals). Off until every live login has its IPs filled in: check with `manage.py smpp_ip_check`.
+SMPP_ONLY_KNOWN_IPS = os.environ.get("SMPP_ONLY_KNOWN_IPS", "0") == "1"
+SMPP_ALWAYS_ALLOW = [x for x in os.environ.get("SMPP_ALWAYS_ALLOW", "").replace(",", " ").split() if x]
 
 # Wholesale SMS (customers send us traffic, we route it to vendors). All wholesale rates and
 # balances are in this one currency.
