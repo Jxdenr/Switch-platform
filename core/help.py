@@ -11,6 +11,17 @@ GLOSSARY = {
     "due_in": "What suppliers owe us for SMS and calls to our numbers in this period.",
     "due_out": "What we owe clients for the traffic we passed on to them.",
     "margin": "What we keep: what we charge minus what it costs us.",
+    "margin_pct": "Margin as a share of what we charged. 10% means we keep 10p of every pound charged.",
+    "margin_per_msg": "What we keep on one message: the supplier's rate minus this client's rate. If the supplier "
+                      "only pays for delivered messages, the rate is scaled down by this client's delivered %.",
+    "both_ways": "A company can send us traffic (as a supplier) and carry our traffic (as a client). This adds "
+                 "both, so you can see when losing on one side is made back on the other.",
+    "month_gain": "About how much more we'd keep in a month if this traffic went to the cheaper client: what we "
+                  "pay on average now minus their rate, times a month of this traffic at the current pace.",
+    "month_change": "Change in a month's margin if all of this traffic went to this client instead, at the "
+                    "current pace. A minus means we'd keep less.",
+    "routing_uses_it": "Yes: routing can pick this client today. No: it's off, has no bind, isn't in the "
+                       "supplier's route plan, or would lose money while Allow routing at a loss is off.",
     "delivered_pct": "Of messages with a final result, the share the network confirmed as delivered. "
                      "Taken from the real delivery receipts only.",
     "receipt": "A delivery receipt (DLR): the network's report of whether a message reached the phone.",
@@ -354,6 +365,14 @@ PAGES = {
         [("Delivered", GLOSSARY["delivered_pct"]), ("No receipt", GLOSSARY["no_receipt"]),
          ("Receipt delay", GLOSSARY["receipt_delay"]), ("Top failure codes", GLOSSARY["failure_codes"]),
          ("Warnings", GLOSSARY["warnings"])]),
+    "ws_profit": _p(
+        "Profit",
+        "Where outbound SMS makes and loses money, which companies are worth it both ways, and what a route "
+        "change would earn. Read-only: change routes on Route plans.",
+        [("Margin", GLOSSARY["margin"]), ("Margin %", GLOSSARY["margin_pct"]), ("Both ways", GLOSSARY["both_ways"]),
+         ("Extra a month", GLOSSARY["month_gain"]), ("What if", "Pick a supplier and a country to see every client "
+          "with a rate, what each would earn per message and in a month, and how well each delivers.")],
+        [("Route plans", "/wholesale/routes/"), ("Client quality", "/wholesale/quality/")]),
     "ws_routes": _p(
         "Route plans",
         "Decide which clients carry a supplier's traffic. Give each supplier a plan on their Outbound SMS tab.",
@@ -460,6 +479,14 @@ EMPTY = {
     "ws_plans": ("No route plans yet",
                  "Without a plan, suppliers use every client with a rate, cheapest first. "
                  "Add a plan below to choose clients yourself.", "", ""),
+    "ws_losing": ("Nothing lost money", "Every route made money in this period.", "", ""),
+    "ws_earning": ("No profit yet", "Routes appear here once live messages have been carried at a margin.",
+                   "Messages", "/wholesale/messages/"),
+    "ws_companies": ("No live outbound traffic yet", "Each company's result appears once live messages go through.",
+                     "", ""),
+    "ws_opportunities": ("No easy wins found", "No busy route has a cheaper client with about the same delivery.",
+                         "", ""),
+    "ws_whatif": ("No client has a rate for this country", "Add a rate on a client's Outbound SMS tab first.", "", ""),
     "ws_networks": ("No networks yet", "Rates and routes work per country until the platform admin adds some.", "", ""),
 }
 

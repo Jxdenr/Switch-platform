@@ -405,6 +405,65 @@ def wholesale_customer(ctx, account_id=None):
     return out
 
 
+def _plain(v):
+    """Decimals (money) to strings, so the model gets exact figures."""
+    from decimal import Decimal
+    if isinstance(v, Decimal):
+        return str(round(v, 5))
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_plain(x) for x in v]
+    return v
+
+
+def _profit_check(ctx):
+    if ctx.is_client or not (ctx.can("wholesale") and ctx.can("money")):
+        raise ToolError("Profit needs the Wholesale and Money sections.")
+
+
+def profit_summary(ctx, days=7):
+    """Outbound SMS profit: totals, losing routes, each company both ways, cheaper-client wins."""
+    from wholesale import profit
+    _profit_check(ctx)
+    days = days if days in (1, 7, 30) else 7
+    d = profit.summary(days, now=ctx.now)
+    keep = ("supplier", "customer_id", "country", "country_id", "client", "vendor_id", "n", "revenue", "cost",
+            "margin", "margin_pct", "per_message")
+    out = {"days": days, "page": "/wholesale/profit/", "worth_a_look": d["worth_a_look"], "total": d["total"],
+           "losing_total": d["losing_total"],
+           "losing_routes": [{k: r[k] for k in keep} for r in d["losing"][:15]],
+           "top_routes": [{k: r[k] for k in keep} for r in d["top"][:10]],
+           "companies_both_ways": d["companies"][:25], "cheaper_client_wins": d["opportunities"]}
+    return _plain(out)
+
+
+def _by_dial_code(code):
+    """+44 is the UK, not Jersey: shared codes go to their main country."""
+    from core.models import Country
+    from wholesale.engine import MAIN_COUNTRY_FOR_CODE
+    main = MAIN_COUNTRY_FOR_CODE.get(code)
+    return ((main and Country.objects.filter(iso2=main).first())
+            or Country.objects.filter(dial_code=code).order_by("pk").first())
+
+
+def route_options(ctx, supplier_id, country, days=7):
+    """What-if for one supplier and country: every client's rate, margin and delivery."""
+    from core.models import Country
+    from wholesale import profit
+    _profit_check(ctx)
+    days = days if days in (1, 7, 30) else 7
+    c = str(country).strip()
+    hit = (Country.objects.filter(pk=int(c)).first() if c.isdigit() and len(c) > 3 else None) \
+        or Country.objects.filter(iso2__iexact=c).first() or Country.objects.filter(name__iexact=c).first() \
+        or _by_dial_code(c.lstrip("+")) or Country.objects.filter(name__icontains=c).first()
+    if not hit:
+        raise ToolError(f"No country matches {country!r}. Use a name, a two-letter code or a dial code.")
+    country_id = hit.pk
+    return _plain({**profit.options(supplier_id, country_id, days=days, now=ctx.now),
+                   "page": f"/wholesale/profit/?days={days}&supplier={supplier_id}&country={country_id}#whatif"})
+
+
 # --- Money and accounts -----------------------------------------------------------------------
 
 def statement(ctx, account_id=None, month=None):
@@ -510,6 +569,18 @@ TOOLS = {
     "wholesale_customer": (wholesale_customer, ("wholesale", "client"),
                            "A wholesale customer's settings, caps, credit and today's counts.",
                            _obj({"account_id": {"type": "integer"}})),
+    "profit_summary": (profit_summary, ("wholesale", "money"),
+                       "Outbound SMS profit for the last 1, 7 or 30 days: totals, routes that lost money, routes "
+                       "that earned most, each company's margin both ways (as supplier and as client), and busy "
+                       "routes where a cheaper client with similar delivery would earn more a month. Read-only.",
+                       _obj({"days": {"type": "integer", "enum": [1, 7, 30]}})),
+    "route_options": (route_options, ("wholesale", "money"),
+                      "What-if for one supplier (account id) and one country (name, ISO code or dial code): the supplier's rate, "
+                      "current traffic and margin, and every client with a rate: margin per message, delivered %, "
+                      "a month's margin if all traffic went there, change vs now, and whether routing can use it "
+                      "today. Read-only: it never changes routing.",
+                      _obj({"supplier_id": {"type": "integer"}, "country": {"type": "string"},
+                            "days": {"type": "integer", "enum": [1, 7, 30]}}, ["supplier_id", "country"])),
     "statement": (statement, ("money", "client"),
                   "Volumes and amounts for one account and month (default last month).",
                   _obj({"account_id": {"type": "integer"},
