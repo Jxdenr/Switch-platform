@@ -132,6 +132,9 @@ class SmppUser(TenantOwned):
     dlr_wait_time = models.PositiveIntegerField(default=0, help_text="Seconds to wait for a client DLR")
     enabled = models.BooleanField(default=True)
     bound = models.BooleanField(default=False, editable=False)
+    open_sessions = models.PositiveIntegerField(
+        default=0, editable=False,
+        help_text="Connections open right now, across every SMPP server process. Bound while above 0.")
     last_status_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     def __str__(self):

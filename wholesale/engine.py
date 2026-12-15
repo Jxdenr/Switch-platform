@@ -578,10 +578,19 @@ def due_dlrs(account_id, limit=50):
         if m.dlr_state == M.DLR_FAILED and (m.dlr_last_attempt or now) + timedelta(
                 seconds=30 * 2 ** m.dlr_attempts) > now:
             continue
-        m.dlr_state, m.dlr_attempts, m.dlr_last_attempt = M.DLR_SENDING, m.dlr_attempts + 1, now
-        m.save(update_fields=["dlr_state", "dlr_attempts", "dlr_last_attempt"])
-        out.append(m)
+        if claim_dlr(m, now):
+            out.append(m)
     return out
+
+
+def claim_dlr(m, now):
+    """Mark a receipt as being sent, only if nobody else did since we read it: several SMPP processes
+    look for receipts for the same supplier when its binds are spread between them."""
+    if not M.objects.filter(pk=m.pk, dlr_state=m.dlr_state, dlr_attempts=m.dlr_attempts).update(
+            dlr_state=M.DLR_SENDING, dlr_attempts=m.dlr_attempts + 1, dlr_last_attempt=now):
+        return False
+    m.dlr_state, m.dlr_attempts, m.dlr_last_attempt = M.DLR_SENDING, m.dlr_attempts + 1, now
+    return True
 
 
 def dlr_result(msg_pk, ok, error="", code=""):
@@ -670,8 +679,10 @@ def due_replies(account_id, limit=50):
     now = timezone.now()
     out = []
     for r in _due(Reply.objects.filter(customer_id=account_id, api_key__isnull=True), now):
+        if not Reply.objects.filter(pk=r.pk, state=r.state, attempts=r.attempts).update(
+                state=Reply.SENDING, attempts=r.attempts + 1, last_attempt=now):
+            continue  # another SMPP process took it
         r.state, r.attempts, r.last_attempt = Reply.SENDING, r.attempts + 1, now
-        r.save(update_fields=["state", "attempts", "last_attempt"])
         out.append(r)
         if len(out) >= limit:
             break
