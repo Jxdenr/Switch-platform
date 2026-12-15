@@ -45,6 +45,8 @@ RTHROTTLED = 0x58
 # client decodes 0 as GSM or as ASCII; anything else goes as Unicode, which every client reads the same.
 GSM_SAFE = set(string.ascii_letters + string.digits + " \r\n!\"#%&'()*+,-./:;<=>?")
 DELIVERY_TIMEOUT = 30  # seconds to wait for deliver_sm_resp
+LATE_ANSWER_SECONDS = 300  # still accept an answer this long after giving up on it
+SHARE_SECONDS = 5  # how often each process re-reads how many connections a login has in all processes
 
 
 def cstr(data, pos):
@@ -223,6 +225,42 @@ def set_bound(user_id, bound, reason="", ip=""):
 
 
 @sync_to_async
+@_retry
+def session_opened(user_id, reason="", ip=""):
+    """One more connection for this login, in any SMPP process: it's bound."""
+    _count_session(user_id, +1, reason, ip)
+
+
+@sync_to_async
+@_retry
+def session_closed(user_id, reason="", ip=""):
+    """One connection fewer. The login shows as down only once its last connection, in every SMPP
+    process, has closed (several processes share port 2775, see SMPP_WORKERS)."""
+    _count_session(user_id, -1, reason, ip)
+
+
+def _count_session(user_id, step, reason, ip):
+    from django.db import transaction
+    from crm.models import SmppUser
+    from crm.notify import bind_changed
+    from monitor.events import changed
+    with transaction.atomic():
+        row = SmppUser.objects.select_for_update().filter(pk=user_id).values("open_sessions").first()
+        if row is None:
+            return
+        n = max(0, row["open_sessions"] + step)
+        u = changed("smpp_user", SmppUser, user_id, n > 0, reason, ip, open_sessions=n)
+    if u:
+        bind_changed(u.account, u, n > 0)
+
+
+@sync_to_async
+def open_sessions(user_ids):
+    from crm.models import SmppUser
+    return dict(SmppUser.objects.filter(pk__in=user_ids).values_list("pk", "open_sessions"))
+
+
+@sync_to_async
 def store_submit(username, fields):
     """Returns (command_status for submit_sm_resp, our message id or "")."""
     from .routing import receive
@@ -300,9 +338,10 @@ def due_for(user_id, exclude):
         last = m.last_attempt_at or m.received_at
         if m.status == Message.FAILED and last + timedelta(minutes=2 ** m.forward_attempts) > now:
             continue
-        m.forward_attempts += 1
-        m.last_attempt_at = now
-        m.save(update_fields=["forward_attempts", "last_attempt_at"])
+        # Claim it only if no other SMPP process took it since we read it (same attempts count).
+        if not Message.objects.filter(pk=m.pk, forward_attempts=m.forward_attempts).update(
+                forward_attempts=m.forward_attempts + 1, last_attempt_at=now):
+            continue
         out.append((m.pk, m.source, m.destination, m.body))
     return out
 
@@ -327,6 +366,7 @@ class Session:
         self.inflight = {}  # seq -> (message id, sent at)
         self.dlr_inflight = {}  # seq -> (wholesale message pk, sent at)
         self.reply_inflight = {}  # seq -> (wholesale reply pk, sent at)
+        self.late = {}  # seq -> (kind, id, timed out at): answers that came after DELIVERY_TIMEOUT
         self.tps = 0
         self.ip = (writer.get_extra_info("peername") or ("?",))[0]
 
@@ -381,6 +421,14 @@ class Session:
             rid, _ = self.reply_inflight.pop(seq)
             await wholesale_reply_result(rid, status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
                                          smpp_key(status))
+            return True
+        if cmd == DELIVER_SM | RESP and seq in self.late:
+            # They answered after we gave up waiting (we were busy, or they were slow). If they took it,
+            # record that now, so the receipt or reply isn't sent to them a second time.
+            kind, key, _ = self.late.pop(seq)
+            if status == ROK:
+                done = {"dlr": wholesale_dlr_result, "reply": wholesale_reply_result, "sms": delivery_result}[kind]
+                await done(key, True, "", smpp_key(status))
             return True
         if cmd == DELIVER_SM | RESP:
             msg = self.inflight.pop(seq, None)
@@ -437,18 +485,20 @@ class Session:
         if user.role == user.WHOLESALE:
             self.tps = await wholesale_settings(user.pk)
         self.server.sessions.add(self)
-        await set_bound(user.pk, True, f"Bound as {BIND_NAMES.get(cmd, 'unknown')}.", self.ip)
+        await session_opened(user.pk, f"Bound as {BIND_NAMES.get(cmd, 'unknown')}.", self.ip)
         logger.info("%s bound as %s from %s", user.username, user.role, self.ip)
         await self.send(pdu(cmd | RESP, ROK, seq, b"switch\0"))
         return True
 
     def throttled(self):
-        """Token bucket per SMPP user, shared by all of that user's sessions."""
+        """Token bucket per SMPP user, shared by all of that user's sessions. With several SMPP processes,
+        each one allows its share of the speed limit: the part of the login's connections it holds."""
         if not self.tps:
             return False
         now = asyncio.get_running_loop().time()
-        tokens, last = self.server.buckets.get(self.user.pk, (float(self.tps), now))
-        tokens = min(float(self.tps), tokens + (now - last) * self.tps)
+        rate = self.tps * self.server.share(self.user.pk)
+        tokens, last = self.server.buckets.get(self.user.pk, (rate, now))
+        tokens = min(rate, tokens + (now - last) * rate)
         if tokens < 1:
             self.server.buckets[self.user.pk] = (tokens, now)
             return True
@@ -481,18 +531,17 @@ class Session:
 
     async def deliver_pending(self):
         now = asyncio.get_running_loop().time()
-        for s, (mid, sent) in list(self.inflight.items()):
-            if now - sent > DELIVERY_TIMEOUT:
-                self.inflight.pop(s)
-                await delivery_result(mid, False, "No deliver_sm_resp from client", "net:noresp")
-        for s, (mid, sent) in list(self.dlr_inflight.items()):
-            if now - sent > DELIVERY_TIMEOUT:
-                self.dlr_inflight.pop(s)
-                await wholesale_dlr_result(mid, False, "No deliver_sm_resp from customer", "net:noresp")
-        for s, (rid, sent) in list(self.reply_inflight.items()):
-            if now - sent > DELIVERY_TIMEOUT:
-                self.reply_inflight.pop(s)
-                await wholesale_reply_result(rid, False, "No deliver_sm_resp from customer", "net:noresp")
+        for seq, (_, at) in list(self.late.items()):
+            if now - at > LATE_ANSWER_SECONDS:
+                self.late.pop(seq, None)
+        # An answer can arrive (and remove the entry) while we await below, so pop with a default.
+        for kind, inflight, give_up, who in (("sms", self.inflight, delivery_result, "client"),
+                                             ("dlr", self.dlr_inflight, wholesale_dlr_result, "supplier"),
+                                             ("reply", self.reply_inflight, wholesale_reply_result, "supplier")):
+            for s, (key, sent) in list(inflight.items()):
+                if now - sent > DELIVERY_TIMEOUT and inflight.pop(s, None) is not None:
+                    self.late[s] = (kind, key, now)
+                    await give_up(key, False, f"No deliver_sm_resp from {who}", "net:noresp")
         if self.user and self.user.role == self.user.WHOLESALE and self.can_receive:
             for mid, body in await wholesale_dlrs(self.user.account_id):
                 seq = self.next_seq()
@@ -521,8 +570,8 @@ class Session:
         for rid, _ in self.reply_inflight.values():
             await wholesale_reply_result(rid, False, "Customer disconnected before confirming", "net:disconnect")
         self.reply_inflight.clear()
-        if self.user and not any(s.user and s.user.pk == self.user.pk for s in self.server.sessions):
-            await set_bound(self.user.pk, False, getattr(self, "close_reason", "") or "Connection closed.", self.ip)
+        if self.user:
+            await session_closed(self.user.pk, getattr(self, "close_reason", "") or "Connection closed.", self.ip)
         try:
             self.writer.close()
         except Exception:
@@ -570,9 +619,14 @@ def ip_in(nets, ip):
 
 
 class SmppServer:
-    def __init__(self, host="0.0.0.0", port=2775, poll=1.0, push_clients=False):
-        """push_clients: also keep the binds we make to clients' own servers (sms/client_push.py)."""
+    def __init__(self, host="0.0.0.0", port=2775, poll=1.0, push_clients=False, reuse_port=False):
+        """push_clients: also keep the binds we make to clients' own servers (sms/client_push.py); only one
+        process may do that. reuse_port: several processes listen on the same port and the kernel spreads
+        new connections between them (SMPP_WORKERS)."""
         self.host, self.port, self.poll = host, port, poll
+        self.reuse_port = reuse_port
+        self.totals = {}    # user id -> open connections in every process (read every SHARE_SECONDS)
+        self.totals_at = 0.0
         self.push_clients, self.push = push_clients, None
         self.sessions = set()
         self.buckets = {}
@@ -604,7 +658,8 @@ class SmppServer:
         return False
 
     async def start(self):
-        self.server = await asyncio.start_server(self._accept, self.host, self.port)
+        self.server = await asyncio.start_server(self._accept, self.host, self.port,
+                                                 **({"reuse_port": True} if self.reuse_port else {}))
         self.port = self.server.sockets[0].getsockname()[1]
         self.task = asyncio.get_running_loop().create_task(self._deliver_loop())
         if self.push_clients:
@@ -650,8 +705,25 @@ class SmppServer:
                                f"allowed IP list. If it's a partner, add their IP to their login.",
                        level="warning")
 
+    def share(self, user_id):
+        """Part of a login's connections this process holds (1.0 when it holds them all)."""
+        here = sum(1 for s in self.sessions if s.user and s.user.pk == user_id)
+        total = self.totals.get(user_id, 0)
+        return min(1.0, here / total) if here and total > here else 1.0
+
+    async def _refresh_totals(self):
+        if _monotonic() - self.totals_at < SHARE_SECONDS:
+            return
+        self.totals_at = _monotonic()
+        ids = {s.user.pk for s in self.sessions if s.user and s.tps}
+        self.totals = await open_sessions(ids) if ids else {}
+
     async def _deliver_loop(self):
         while True:
+            try:
+                await self._refresh_totals()
+            except Exception:
+                logger.exception("Couldn't read connection counts")
             for s in list(self.sessions):
                 try:
                     await s.deliver_pending()
