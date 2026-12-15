@@ -99,7 +99,7 @@ AREAS = [
     ("client-smsc", "Connections"), ("http-endpoint", "Connections"), ("wholesale-key", "Connections"),
     ("billing_group", "Numbers and rates"), ("numbers", "Numbers and rates"),
     ("wholesale", "Outbound SMS"), ("block_rule", "Blocking rules"), ("sms", "SMS records"),
-    ("document", "Statements and invoices"), ("import", "Imports"), ("capture", "Bind captures"),
+    ("document", "Statements and invoices"), ("import", "Imports"), ("capture", "Bind captures"), ("route_test", "Route tests"),
     ("login", "Sign-ins and logins"), ("password", "Sign-ins and logins"), ("username", "Sign-ins and logins"),
     ("2fa", "Sign-ins and logins"), ("terms", "Sign-ins and logins"),
     ("portal", "Portal settings"), ("alerts", "Portal settings"), ("connector", "Claude connector"),

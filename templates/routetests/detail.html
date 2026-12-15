@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}{{ t }}{% endblock %}
+{% block extrahead %}{% if t.active %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/tests/">Route tests</a> / <a href="/accounts/{{ acc.pk }}/">{{ acc }}</a> / {{ t.target_label }}</div>
+<div class="pagehead"><div><h1>{% if t.is_call %}Test call{% else %}Test SMS{% endif %} to {{ t.destination }}</h1><div class="sub">{{ t.kind_label }} · {{ t.target_label }} · {{ t.created_at|date:"d M Y H:i:s" }} UTC by {{ t.requested_by.get_full_name|default:t.requested_by.email|default:"someone" }}</div></div>
+<div>{% if target %}<a class="btn primary" href="/tests/new/{{ t.kind }}/{{ t.target_id }}/">Test again</a>{% endif %}</div></div>
+{% page_help "route_test_detail" %}
+<div class="card"><h2>{{ t.headline }} {% include "routetests/_status.html" %}</h2>
+{% if t.active %}<p class="muted" style="margin:0">This page updates by itself.</p>{% elif t.answer_note and t.state == "failed" and t.answer_note != t.headline %}<p class="mono" style="margin:0">{{ t.answer_note }}</p>{% endif %}</div>
+<div class="card"><h2>Step by step</h2><div class="tablewrap"><table><thead><tr><th>Step</th><th>When (UTC)</th><th>After</th><th>Code</th><th>Detail</th></tr></thead><tbody>
+<tr><td>Asked</td><td class="mono">{{ t.created_at|date:"H:i:s" }}</td><td></td><td></td><td>From {{ t.source|default:"-" }} to {{ t.destination }}{% if t.text %}: “{{ t.text }}”{% endif %}</td></tr>
+<tr><td>{% if t.is_call %}Dialled{% else %}Sent{% endif %}</td><td class="mono">{{ t.sent_at|date:"H:i:s"|default:"-" }}</td><td></td><td></td><td>{{ t.target_label }}</td></tr>
+<tr><td>{% if t.is_call %}Answered{% else %}Their answer{% endif %}</td><td class="mono">{{ t.answered_at|date:"H:i:s"|default:"-" }}</td><td class="mono">{% if t.answer_ms is not None %}{{ t.answer_ms }} ms{% endif %}</td><td>{% if t.answer_code %}{% code t.answer_code %}{% endif %}</td><td>{% if t.remote_id %}Their message ID {{ t.remote_id }}{% elif t.state != "failed" %}{{ t.answer_note }}{% endif %}</td></tr>
+{% if t.channel == "sms_out" %}<tr><td>Delivery receipt</td><td class="mono">{{ t.receipt_at|date:"H:i:s"|default:"-" }}</td><td class="mono">{% if t.receipt_ms is not None %}{{ t.receipt_ms }} ms{% endif %}</td><td>{% if t.receipt_code %}{% code t.receipt_code %}{% endif %}{% if t.receipt_err and t.receipt_err != "000" %} err {{ t.receipt_err }}{% endif %}</td><td class="mono small">{{ t.receipt_raw }}</td></tr>{% endif %}
+{% if t.is_call %}<tr><td>Hung up</td><td class="mono">{{ t.finished_at|date:"H:i:s"|default:"-" }}</td><td></td><td>{% if t.hangup_code %}{% code t.hangup_code %}{% endif %}</td><td>{{ t.hangup_cause }}</td></tr>{% endif %}
+</tbody></table></div></div>
+{% if t.is_call and t.cdr_at %}<div class="card"><h2>Call record</h2><div class="kpis">
+<div class="kpi"><b>SIP answer</b><span>{% if t.sip_code %}{% code t.call_code %}{% else %}-{% endif %}</span></div>
+<div class="kpi"><b>Post-dial delay</b><span>{% if t.pdd_ms is not None %}{{ t.pdd_ms }} ms{% else %}-{% endif %}</span></div>
+<div class="kpi"><b>Talk time</b><span>{{ t.billsec|default:0 }} s</span></div>
+<div class="kpi"><b>Total time</b><span>{{ t.duration|default:0 }} s</span></div>
+<div class="kpi"><b>Their audio from</b><span class="mono">{{ t.remote_media_ip|default:"-" }}</span></div>
+<div class="kpi"><b>Audio quality</b><span>{{ t.mos|default:"-" }}</span></div></div></div>{% endif %}
+{% endblock %}

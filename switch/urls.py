@@ -9,6 +9,7 @@ from core import views as core
 from core import terms
 from core import activity_views
 from captures import views as cap
+from routetests import views as rtest
 from crm import views as crm
 from crm import billing_views as billing
 from emails import views as emails
@@ -83,6 +84,9 @@ urlpatterns = [
     path("accounts/<int:pk>/<slug:kind>/<int:item>/delete/", crm.panel_delete, name="panel_delete"),
     path("binds/", crm.bind_status, name="bind_status"),
     path("captures/", cap.capture_list, name="capture_list"),
+    path("tests/", rtest.test_list, name="route_test_list"),
+    path("tests/new/<slug:kind>/<int:pk>/", rtest.new, name="route_test_new"),
+    path("tests/<int:pk>/", rtest.detail, name="route_test_detail"),
     path("captures/new/<slug:kind>/<int:pk>/", cap.new, name="capture_new"),
     path("captures/<int:pk>/", cap.detail, name="capture_detail"),
     path("captures/<int:pk>/download/", cap.download, name="capture_download"),

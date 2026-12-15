@@ -153,6 +153,9 @@ def ingest_freeswitch(request):
         return HttpResponseBadRequest(f"bad cdr: {e}")
     if not data["uuid"] or not data["start"]:
         return HttpResponseBadRequest("missing uuid or start time")
+    from routetests.service import take_cdr
+    if take_cdr(data):  # a "Place test call" from the portal: kept with the test, not in Call records
+        return HttpResponse("ok")
     if not Call.objects.filter(uuid=data["uuid"]).exists():  # FreeSWITCH may retry
         record_call(**data)
     return HttpResponse("ok")

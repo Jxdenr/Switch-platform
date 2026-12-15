@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Test {{ target.title }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/tests/">Route tests</a> / <a href="/accounts/{{ acc.pk }}/">{{ acc }}</a> / Test</div>
+<div class="pagehead"><div><h1>{% if channel == "voice" %}Place a test call{% else %}Send a test SMS{% endif %}</h1><div class="sub">{{ kind_label }} · {{ target.title }}{% if bound is not None %} · {% if bound %}<span class="pill ok">Connected</span>{% else %}<span class="pill bad">Not connected</span>{% endif %}{% endif %}</div></div></div>
+{% page_help "route_test_new" %}
+{% if why_not %}<div class="flash error" role="status">{{ why_not }}</div>{% else %}
+{% if errors.form %}<div class="flash error" role="status">{{ errors.form }}</div>{% endif %}
+<form class="card stack" method="post">{% csrf_token %}
+<p style="margin-top:0">{% if channel == "voice" %}Our voice switch calls the number below straight to {{ target.ip }}, the way a real call to this client goes. Nothing else is tried if it fails. You see the real SIP answer, the hang-up cause, how long it took to ring and the call record.{% elif channel == "sms_out" %}Sends one real SMS on this bind only. The route plan and failover are skipped, so you see exactly how this client handles it: their answer, how long it took and the delivery receipt.{% else %}Sends one SMS to this client on this connection only, the way an SMS to one of their numbers reaches them. You see their exact answer and how long it took.{% endif %}</p>
+<div class="field"><label for="id_destination">{% if channel == "voice" %}Number to call{% elif channel == "sms_out" %}Send to (phone number){% else %}To (one of their numbers){% endif %}</label>
+<input name="destination" id="id_destination" value="{{ values.destination }}" inputmode="numeric" required>
+<span class="help">{% if channel == "voice" %}International format, digits only. Usually one of the numbers allocated to this client, which is what their switch expects.{% elif channel == "sms_out" %}International format, digits only, e.g. 447700900123. Use a phone you can check.{% else %}International format, digits only. Filled in with a number allocated to this client.{% endif %}</span>
+{% if errors.destination %}<span class="err">{{ errors.destination }}</span>{% endif %}</div>
+<div class="field"><label for="id_source">{% if channel == "voice" %}Caller number (A-number){% else %}From (sender ID){% endif %}</label>
+<input name="source" id="id_source" value="{{ values.source }}" required>
+<span class="help">{% if channel == "voice" %}The number the call shows as coming from. Filled in from this client's last real call when there is one.{% else %}Up to 11 letters or numbers, or a phone number. Some networks drop unknown sender names, so use one this route normally carries.{% endif %}</span>
+{% if errors.source %}<span class="err">{{ errors.source }}</span>{% endif %}</div>
+{% if channel == "voice" %}
+<div class="field"><label for="id_hold_seconds">Stay on the call for</label>
+<select name="hold_seconds" id="id_hold_seconds">{% for s, label in holds %}<option value="{{ s }}"{% if s == values.hold_seconds %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<span class="help">Once they answer, we stay on the line this long, then hang up. Rings for up to {{ ring }} seconds first.</span></div>
+{% else %}
+<div class="field"><label for="id_text">Message text</label>
+<textarea name="text" id="id_text" rows="2" maxlength="160" required>{{ values.text }}</textarea>
+<span class="help">One SMS: up to 160 plain characters, or 70 with emoji or accents.</span>
+{% if errors.text %}<span class="err">{{ errors.text }}</span>{% endif %}</div>
+{% endif %}
+{% if channel == "sms_out" %}<p class="muted small" style="margin:0">This is a real message: the client normally charges you for it{% if rate is not None %} ({{ rate }} per message to {{ country }}){% endif %}. We don't charge anyone for it, and it isn't added to messages, stats or invoices.</p>
+{% elif channel == "voice" %}<p class="muted small" style="margin:0">This is a real call: the client may charge you for the answered seconds. It isn't added to Call records, stats or invoices.</p>
+{% else %}<p class="muted small" style="margin:0">It isn't added to SMS records, stats or statements, and nobody is charged.</p>{% endif %}
+<div><button class="btn primary">{% if channel == "voice" %}Place test call{% else %}Send test SMS{% endif %}</button> <a class="btn" href="/accounts/{{ acc.pk }}/">Cancel</a></div>
+</form>{% endif %}
+{% if recent %}<div class="card"><h2>Earlier tests of this connection</h2><div class="tablewrap"><table><thead><tr><th>Sent</th><th>To</th><th>Result</th><th>Code</th><th>What happened</th><th></th></tr></thead><tbody>
+{% for t in recent %}<tr><td class="mono">{{ t.created_at|date:"d M H:i" }}</td><td class="mono">{{ t.destination }}</td><td>{% include "routetests/_status.html" %}</td><td>{% if t.answer_code %}{% code t.answer_code %}{% endif %}</td><td>{{ t.headline }}</td><td class="rowacts"><a href="/tests/{{ t.pk }}/">Open</a></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+{% endblock %}

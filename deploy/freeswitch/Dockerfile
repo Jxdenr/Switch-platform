@@ -8,7 +8,8 @@ RUN apk add --no-cache freeswitch tini iproute2 curl \
  && chown -R freeswitch:freeswitch /var/lib/freeswitch /var/log/freeswitch /run/freeswitch
 COPY conf/ /etc/switch-fs/
 COPY entrypoint.sh /usr/local/bin/switch-fs
-RUN chmod +x /usr/local/bin/switch-fs && chown -R freeswitch:freeswitch /etc/switch-fs
+COPY calltests.sh /usr/local/bin/switch-calltests
+RUN chmod +x /usr/local/bin/switch-fs /usr/local/bin/switch-calltests && chown -R freeswitch:freeswitch /etc/switch-fs
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/switch-fs"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD fs_cli -x "sofia status" | grep -qE "external.*RUNNING" || exit 1

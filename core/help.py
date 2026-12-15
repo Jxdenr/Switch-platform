@@ -409,6 +409,35 @@ PAGES = {
          ("Our side", "Something on our platform didn't connect or answer. Check our services."),
          ("Settings don't match", "Both sides work but a password, username, IP or speed setting differs."),
          ("Not sure", "Not enough happened during the capture. Try a longer one.")]),
+    "route_test_new": _p(
+        "Test one connection",
+        "Send one real test SMS, or place one real test call, on this connection only, and see exactly what came back.",
+        [("This connection only", "No route plan and no failover: if it fails, nothing else is tried, so the "
+                                  "result is this connection's own."),
+         ("Real", "It really goes out, so the client may charge you for it. We don't charge anyone, and it never "
+                  "shows in records, stats, statements or invoices."),
+         ("Their answer", "The real code their system answered with: SMPP (e.g. 0x00 accepted, 0x45 refused), "
+                          "HTTP (e.g. 200, 503) or SIP (e.g. 200 answered, 486 busy, 503 unavailable)."),
+         ("Delivery receipt", "Outbound SMS only: the network's report of whether the phone got it, e.g. DELIVRD "
+                              "or UNDELIV, exactly as the client sent it."),
+         ("Call record", "Calls only: the SIP answer, hang-up cause (Q.850), post-dial delay and talk time.")],
+        [("See all route tests", "/tests/")]),
+    "route_test_detail": _p(
+        "Route test result",
+        "What happened to one test SMS or test call, step by step, with the real codes and timings.",
+        [("After", "Milliseconds from sending to that step: how fast their system answered."),
+         ("Delivered", "The receipt from the client says the phone got it (DELIVRD)."),
+         ("No receipt", "The client accepted it but sent no delivery receipt within 30 minutes. A late one is "
+                        "still recorded here."),
+         ("Not connected", "The bind wasn't up when we tried, so nothing was sent (code: Not connected).")]),
+    "route_tests": _p(
+        "Route tests",
+        "Every test SMS and test call sent from this portal, newest first. Use Test next to a client's "
+        "connection on their page to send one.",
+        [("Route test", "One real SMS or call on one exact connection, to check it works before (or after) "
+                        "sending real traffic over it."),
+         ("Code", "The real answer: their delivery receipt for outbound SMS, otherwise their first answer.")],
+        [("Find a client", "/clients/")]),
     "capture_list": _p(
         "Captures",
         "Every bind capture in this portal. Files are deleted automatically; the results stay.",
@@ -628,7 +657,33 @@ _ALERT_TERMS = {
     "Test": "A test alert someone sent from this page.",
 }
 
+# Columns, figures and pills on the route test pages (Send test SMS / Place test call).
+_ROUTE_TEST_TERMS = {
+    "Sent": "When the test was sent.", "To": "The phone number it went to.",
+    "Result": "How it ended: Delivered, Accepted, Answered, or what went wrong.",
+    "Code": "The real code that came back. Hover it for what it means.",
+    "What happened": "The result in one sentence.", "Run by": "Who sent the test.",
+    "Connection": "The exact bind, endpoint or IP the test went over.",
+    "Account": "The client the connection belongs to.",
+    "Step": "Each stage the test went through.", "When": "The time of that step, in UTC.",
+    "After": "Milliseconds from sending until that step.", "Detail": "What we sent, or what came back, at that step.",
+    "SIP answer": "The final SIP response to our call: 200 = answered; 4xx, 5xx or 6xx = refused, with the reason.",
+    "Post-dial delay": "Time from dialling until their side started ringing or sent audio. Under 3 seconds is normal.",
+    "Talk time": "Seconds the call was connected (answered).", "Total time": "Seconds from dialling to hang-up.",
+    "Their audio from": "The IP their side sent the call's audio from.",
+    "Audio quality": "MOS score from 1 to 5 for the audio we received. 4 or more is good.",
+    "Delivered": "Their receipt says the phone got it (DELIVRD).",
+    "Not delivered": "Their receipt says it didn't reach the phone.",
+    "No receipt": "Accepted, but no delivery receipt came back.", "Accepted": "Their system took it (an OK answer).",
+    "Not accepted": "Their system refused it, didn't answer, or wasn't connected.",
+    "Answered": "The call was answered.", "Not answered": "The call was refused, busy or not picked up.",
+    "Waiting to send": "Queued for this connection.", "Sent, waiting for an answer": "Sent; waiting for their reply.",
+    "Accepted, waiting for the receipt": "They accepted it; waiting for the delivery receipt.",
+    "Connected": "This bind is up right now.", "Not connected": "This bind is down right now, so a test can't go out.",
+}
+
 TERMS = {
+    "route_test_new": _ROUTE_TEST_TERMS, "route_test_detail": _ROUTE_TEST_TERMS, "route_tests": _ROUTE_TEST_TERMS,
     "claude_connector": {
         "Login": "The portal login that connected Claude. Claude only gets that login's rights.",
         "App": "The app that connected, as it named itself (normally Claude).",
@@ -1092,6 +1147,8 @@ _SOURCES = {"web": "The portal website.", "worker": "Passes inbound SMS on to cl
             "core": "The portal's own logic.", "crm": "Customers and statements.", "sms": "Inbound SMS handling.",
             "wholesale": "Outbound SMS handling."}
 OPTIONS = {
+    "route_test_new": {"hold_seconds": {"5": "Hang up 5 seconds after they answer.", "10": "Hang up 10 seconds after they answer.",
+                                        "30": "Hang up 30 seconds after they answer.", "60": "Hang up a minute after they answer."}},
     "platform_lists": {
         "cycle": {"monthly": "One invoice or statement per calendar month, sent after the month ends.",
                   "weekly": "One invoice or statement per week (Monday to Sunday), sent the following Monday."},
@@ -1190,6 +1247,11 @@ from core.codes import FAMILIES as _CODE_FAMILIES  # noqa: E402
 OPTIONS["status_codes"] = {"family": {k: about for k, _t, about in _CODE_FAMILIES}}
 
 BUTTONS = {
+    "route_test_new": {"Send test SMS": "Send one real SMS on this connection only and open the result.",
+                       "Place test call": "Call the number now, straight to this IP, and open the result.",
+                       "Open": "See this test's result step by step."},
+    "route_test_detail": {"Test again": "Send another test on the same connection."},
+    "route_tests": {"Open": "See this test's result step by step."},
     "platform_lists": {"Add currency": "Add this currency to the list every portal picks from.",
                        "Add terms": "Add these payment terms for every portal.",
                        "Save terms": "Save the change. Invoices already made keep their due dates.",
