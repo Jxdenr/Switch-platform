@@ -15,8 +15,8 @@ from .models import ImportBatch
 class UploadForm(forms.Form):
     file = forms.FileField(
         label="Your file",
-        help_text="Excel (.xlsx or old .xls) or CSV, up to 15 MB. Our template, or your old platform's own exports "
-                  "and rate sheets: title lines above the column names are fine, and we match the columns for you.")
+        help_text="Excel (.xlsx or old .xls), CSV, Word (tables in a .docx), Apple Numbers or .ods, up to 15 MB. "
+                  "Our template, or your old platform's own exports and rate sheets: title lines above the column names are fine, and we match the columns for you.")
     existing = forms.ChoiceField(
         label="If something is already in your portal",
         choices=[(ImportBatch.SKIP, "Leave it as it is"), (ImportBatch.UPDATE, "Update it with the file's values")],

@@ -1,6 +1,11 @@
-"""Read an uploaded Excel or CSV file into sheets of plain text cells."""
+"""Read an uploaded file into sheets of plain text cells.
+
+Takes what people actually have: Excel (.xlsx, old .xls), CSV or other text tables, Word documents
+with tables (.docx), Apple Numbers (.numbers) and OpenDocument / LibreOffice sheets (.ods)."""
 import csv
 import io
+import zipfile
+from xml.etree import ElementTree as ET
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -95,10 +100,25 @@ def read(upload):
     if len(raw) > MAX_BYTES:
         raise FileProblem("That file is bigger than 15 MB. Split it into a few smaller files and upload each one.")
     low = name.lower()
-    if low.endswith((".xlsx", ".xlsm")) or raw[:2] == b"PK":
+    kind = _kind(low, raw)
+    if kind == "xlsx":
         sheets = _xlsx(raw)
-    elif low.endswith(".xls") or raw[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+    elif kind == "xls":
         sheets = _xls(raw)
+    elif kind == "docx":
+        sheets = _docx(raw, name)
+    elif kind == "ods":
+        sheets = _ods(raw)
+    elif kind == "numbers":
+        sheets = _numbers(raw)
+    elif kind == "pdf":
+        raise FileProblem("We can't read tables out of a PDF reliably. If you have the file it was made from "
+                          "(Excel, Word, Numbers or CSV), upload that instead.")
+    elif kind == "doc":
+        raise FileProblem("That looks like an old Word document (.doc). Open it in Word and save it as .docx, "
+                          "then upload that.")
+    elif kind == "image":
+        raise FileProblem("That's a picture, not a table. Upload the spreadsheet or document it came from.")
     else:
         sheets = _csv(raw, name)
     sheets = [s for s in sheets if s and K.norm(s["name"]) not in SKIP_SHEETS]
@@ -108,6 +128,37 @@ def read(upload):
     if sum(len(s["rows"]) for s in sheets) > MAX_ROWS:
         raise FileProblem(f"That file has more than {MAX_ROWS:,} rows. Split it into smaller files.")
     return sheets
+
+
+def _kind(low, raw):
+    """What sort of file this is, by its name and, when the name doesn't say, by its first bytes."""
+    by_name = {".xlsx": "xlsx", ".xlsm": "xlsx", ".xls": "xls", ".docx": "docx", ".docm": "docx", ".doc": "doc",
+               ".ods": "ods", ".numbers": "numbers", ".pdf": "pdf", ".png": "image", ".jpg": "image",
+               ".jpeg": "image", ".gif": "image", ".heic": "image", ".webp": "image"}
+    for ext, kind in by_name.items():
+        if low.endswith(ext):
+            if kind == "doc" and raw[:2] == b"PK":
+                return "docx"  # a .docx someone renamed
+            if kind in ("xls", "doc") and raw[:2] == b"PK":
+                return "xlsx" if kind == "xls" else "docx"
+            return kind
+    if raw[:5] == b"%PDF-":
+        return "pdf"
+    if raw[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        return "xls"
+    if raw[:2] == b"PK":
+        try:
+            names = set(zipfile.ZipFile(io.BytesIO(raw)).namelist())
+        except zipfile.BadZipFile:
+            return "csv"
+        if "word/document.xml" in names:
+            return "docx"
+        if "content.xml" in names:
+            return "ods"
+        if any(n.startswith("Index/") or n == "Index.zip" for n in names):
+            return "numbers"
+        return "xlsx"
+    return "csv"
 
 
 def _xlsx(raw):
@@ -166,3 +217,113 @@ def _csv(raw, name):
     rows = list(csv.reader(io.StringIO(text), dialect))
     stem = name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     return [_sheet(stem, rows)]
+
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _docx(raw, name):
+    """Word document: every table becomes a sheet. Text outside tables (letters, notes) is ignored."""
+    try:
+        root = ET.fromstring(zipfile.ZipFile(io.BytesIO(raw)).read("word/document.xml"))
+    except Exception:
+        raise FileProblem("We couldn't open that Word document. Save it again as .docx and upload it.")
+    stem = name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    out = []
+    tables = [t for t in root.iter(W + "tbl") if not any(p.tag == W + "tc" for p in _parents(root, t))]
+    for i, tbl in enumerate(tables, 1):
+        rows = []
+        for tr in tbl.findall(W + "tr"):
+            row = []
+            for tc in tr.findall(W + "tc"):
+                text = "\n".join("".join(t.text or "" for t in p.iter(W + "t")) for p in tc.findall(W + "p"))
+                span = tc.find(f"{W}tcPr/{W}gridSpan")
+                row.append(text.strip())
+                if span is not None:
+                    row.extend([""] * (int(span.get(W + "val", "1")) - 1))
+            rows.append(row)
+        out.append(_sheet(stem if len(tables) == 1 else f"{stem} table {i}", rows))
+    if not out:
+        raise FileProblem("That Word document has no tables in it. Put the records in a table (one row each, "
+                          "column names in the first row) or upload them as a spreadsheet.")
+    return out
+
+
+def _parents(root, target):
+    """Tables nested inside a table cell belong to that table; only top-level tables are read."""
+    path = []
+
+    def walk(node):
+        for child in node:
+            if child is target:
+                return True
+            path.append(child)
+            if walk(child):
+                return True
+            path.pop()
+        return False
+    walk(root)
+    return path
+
+
+T = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
+O = "{urn:oasis:names:tc:opendocument:xmlns:office:1.0}"
+TX = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
+
+
+def _ods(raw):
+    """OpenDocument spreadsheet (LibreOffice, and what Google Sheets / Numbers can export)."""
+    try:
+        root = ET.fromstring(zipfile.ZipFile(io.BytesIO(raw)).read("content.xml"))
+    except Exception:
+        raise FileProblem("We couldn't open that spreadsheet (.ods). Save it again as .xlsx or .csv and upload it.")
+    out = []
+    for table in root.iter(T + "table"):
+        rows = []
+        for tr in table.iter(T + "table-row"):
+            row = []
+            for tc in tr:
+                if tc.tag not in (T + "table-cell", T + "covered-table-cell"):
+                    continue
+                kind = tc.get(O + "value-type")
+                if kind in ("float", "percentage", "currency"):
+                    v = tc.get(O + "value")
+                elif kind == "date":
+                    v = tc.get(O + "date-value")
+                elif kind == "boolean":
+                    v = "Yes" if tc.get(O + "boolean-value") == "true" else "No"
+                else:
+                    v = "\n".join("".join(p.itertext()) for p in tc.findall(TX + "p"))
+                repeat = min(int(tc.get(T + "number-columns-repeated", "1")), 200)
+                row.extend([v or ""] * repeat)
+            while row and row[-1] == "":
+                row.pop()  # LibreOffice pads rows out to the last column with one "repeated" empty cell
+            repeat = min(int(tr.get(T + "number-rows-repeated", "1")), 1 if not row else 10000)
+            rows.extend([row] * repeat)
+        out.append(_sheet(table.get(T + "name", "Sheet"), rows))
+    return out
+
+
+def _numbers(raw):
+    """Apple Numbers. Each table on each sheet becomes a sheet of its own."""
+    import tempfile
+    try:
+        from numbers_parser import Document
+    except ImportError:
+        raise FileProblem("We can't read Apple Numbers files on this server yet. In Numbers choose "
+                          "File > Export To > Excel, and upload that.")
+    with tempfile.NamedTemporaryFile(suffix=".numbers") as f:
+        f.write(raw)
+        f.flush()
+        try:
+            doc = Document(f.name)
+        except Exception:
+            raise FileProblem("We couldn't open that Numbers file. In Numbers choose File > Export To > Excel, "
+                              "and upload that.")
+        out = []
+        for sheet in doc.sheets:
+            for table in sheet.tables:
+                rows = [[c.value for c in r] for r in table.iter_rows()]
+                label = sheet.name if len(sheet.tables) == 1 else f"{sheet.name} {table.name}"
+                out.append(_sheet(label, rows))
+    return out
