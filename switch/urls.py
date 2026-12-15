@@ -15,6 +15,7 @@ from emails import views as emails
 from imports import views as imp
 from inventory import views as inv
 from monitor import views as mon
+from reconcile import views as rec
 from sms import views as sms
 from voice import views as voice
 from wholesale import api as wapi
@@ -89,6 +90,10 @@ urlpatterns = [
     path("captures/<int:pk>/delete/", cap.delete, name="capture_delete"),
     path("statements/", crm.client_statements, name="client_statements"),
     path("billing/documents/", billing.documents, name="documents"),
+    path("billing/checks/", rec.start, name="reconcile_start"),
+    path("billing/checks/<int:pk>/", rec.check, name="reconcile_check"),
+    path("billing/checks/<int:pk>/only-one-side.csv", rec.unmatched, name="reconcile_unmatched"),
+    path("billing/checks/<int:pk>/delete/", rec.delete, name="reconcile_delete"),
     # Numbers
     path("billing-groups/", inv.group_list, name="group_list"),
     path("billing-groups/new/", inv.group_edit, name="group_new"),

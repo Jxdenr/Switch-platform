@@ -19,7 +19,8 @@ from tests.base import make_login
 from tests.explain_audit import missing
 
 FORM_MODULES = ["crm.views", "sms.views", "sms.rules", "inventory.views", "wholesale.views",
-                "core.auth_views", "core.team_views", "monitor.views", "emails.views", "core.platform_views"]
+                "core.auth_views", "core.team_views", "monitor.views", "emails.views", "core.platform_views",
+                "reconcile.views"]
 
 
 class ExplanationTests(TestCase):

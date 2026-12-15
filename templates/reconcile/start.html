@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load guide humanize %}
+{% block title %}Check a bill{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Check a bill</h1><div class="sub">Compare a bill, CDRs or an old platform's records with what this switch recorded for the same days.</div></div></div>
+{% page_help "reconcile_start" %}
+<div class="card">
+<h2>How it works</h2>
+<ol class="stack" style="margin:0;padding-left:20px">
+<li><b>Upload</b> the file as you got it: an invoice with a line per destination, or CDRs with a line per SMS or call.</li>
+<li><b>Check the columns.</b> We match columns like “Destination”, “MSISDN”, “Qty” or “Amount” for you; change any we got wrong.</li>
+<li><b>Read the comparison:</b> count, minutes and money by country and by day, and single records that are only on one side, ready to download and send.</li>
+</ol>
+<p class="muted small" style="margin-bottom:0">Moving from another platform? Upload its CDRs with “Records from our old platform” while traffic runs on both, and check each route before you move the next one.</p>
+</div>
+<form method="post" enctype="multipart/form-data" class="card stack">{% csrf_token %}
+<h2 style="margin:0">Upload a file</h2>
+{% include "reconcile/_settings.html" %}
+{% include "partials/form_field.html" with field=form.file %}
+<div><button class="btn primary">Upload and compare</button></div>
+</form>
+{% if recent %}<div class="card"><h2>Earlier checks</h2><div class="tablewrap"><table><thead><tr><th>Uploaded</th><th>File</th><th>Company</th><th>Traffic</th><th>Period</th><th>Result</th><th></th></tr></thead><tbody>
+{% for c in recent %}<tr><td class="mono">{{ c.created_at|date:"d M H:i" }}</td><td>{{ c.filename }}</td><td>{{ c.account|default:"Whole portal" }}</td><td>{{ c.get_traffic_display }} · {% if c.side == "supplier" %}supplier side{% else %}client side{% endif %}</td>
+<td class="mono">{{ c.first_day|date:"d M" }} – {{ c.last_day|date:"d M Y" }}</td>
+<td>{% if c.report.total %}{% if c.report.total.state == "same" %}<span class="pill ok">Same</span>{% elif c.report.total.state == "small" %}<span class="pill free">Small difference</span>{% else %}<span class="pill warn">Differs</span>{% endif %}{% else %}<span class="muted">Columns needed</span>{% endif %}</td>
+<td class="rowacts"><a href="/billing/checks/{{ c.pk }}/">Open</a></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+{% endblock %}
