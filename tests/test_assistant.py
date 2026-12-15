@@ -226,6 +226,14 @@ class AssistantTests(PortalMixin, TestCase):
         self.client.post(f"/help/changes/{ChangeRequest.objects.get().pk}/", {"action": "approve"})
         self.assertIsNone(BlockRule.blocks("SPAM", "447700900001"))
 
+    def test_list_block_rules_counts_recent_blocks(self):
+        r = BlockRule.objects.create(rule_type=BlockRule.SENDER, value="SPAM")
+        Message.objects.create(received_at=timezone.now(), supplier=self.sup, source="SPAM",
+                               destination="447700900001", body="x", block_rule=r)
+        out, err = tools.run(tools.Ctx(self.owner), "list_block_rules", {})
+        self.assertFalse(err, out)
+        self.assertEqual(tools.list_block_rules(tools.Ctx(self.owner))["rules"][0]["blocked_last_30_days"], 1)
+
     def test_retry_failed_sms(self):
         m = Message.objects.create(received_at=timezone.now(), supplier=self.sup, client=self.cli, source="1",
                                    destination="447700900002", status=Message.FAILED, http_endpoint=self.ep)

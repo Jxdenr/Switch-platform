@@ -349,9 +349,9 @@ def list_block_rules(ctx):
         raise ToolError("Only the portal's team with the SMS section can see blocking rules.")
     since = ctx.now - timedelta(days=30)
     rows = BlockRule.objects.select_related("account", "billing_group").annotate(
-        hits=Count("hits", filter=Q(hits__received_at__gte=since)))
+        recent_hits=Count("hits", filter=Q(hits__received_at__gte=since)))
     return {"rules": [{"id": r.pk, "rule": str(r), "applies_to": r.target_label(), "paused": r.paused,
-                       "reason": r.reason or None, "blocked_last_30_days": r.hits} for r in rows[:60]]}
+                       "reason": r.reason or None, "blocked_last_30_days": r.recent_hits} for r in rows[:60]]}
 
 
 def route_plans(ctx, customer_id=None):
