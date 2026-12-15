@@ -13,6 +13,11 @@
   {% if see.numbers %}<a class="btn primary" href="/numbers/allocate/">Allocate numbers</a>{% endif %}{% endif %}
 </div></div>
 {% page_help "dashboard" %}
+{% if ai_help %}<form class="askinline" id="askinline" role="search" aria-label="Ask anything">
+  <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>
+  <input type="text" name="ask" maxlength="4000" placeholder="Ask me anything, or tell me what to set up…" aria-label="Ask anything" data-help="Ask about this portal or tell it what you need done. The answer opens in the chat box at the bottom right; nothing changes until you press Confirm." autocomplete="off">
+  <button class="btn primary" title="Send it to AI help. The answer opens in the chat box at the bottom right.">Ask</button>
+</form>{% endif %}
 {% if can_change %}{% setup_checklist %}{% endif %}
 
 <div class="statrow">

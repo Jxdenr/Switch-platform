@@ -6,3 +6,7 @@
 {% for c in changes %}<div class="card change-card"><h3 style="margin:0 0 4px">Proposed fix: {{ c.summary }}</h3>
 <p class="muted small" style="margin:0 0 8px">{{ c.get_status_display }}{% if c.status == "pending" %} · expires {{ c.expires_at|date:"d M H:i" }}{% endif %}{% if c.decided_by %} · decided by {{ c.decided_by.get_full_name|default:c.decided_by.email }}{% endif %}</p>
 <a class="btn sm" href="/help/changes/{{ c.pk }}/" title="See exactly what would change, and approve or decline it if you're allowed to.">Open the fix</a></div>{% endfor %}
+{% for b in imports %}<div class="card change-card"><h3 style="margin:0 0 4px">Prepared set-up: {{ b.filename }}</h3>
+<p class="muted small" style="margin:0 0 8px">{{ b.get_status_display }}</p>
+{% if b.status == "checked" and b.created_by_id == user.pk %}<form method="post" action="/help/imports/{{ b.pk }}/" style="display:inline">{% csrf_token %}<button class="btn sm primary" name="action" value="confirm" title="Set all of this up now. It is logged with your name.">Confirm</button> <button class="btn sm" name="action" value="cancel" title="Throw it away. Nothing changes.">Cancel</button></form>{% endif %}
+<a class="btn sm" href="/import/{{ b.pk }}/" title="See every row and the check report on the Import page.">See details</a></div>{% endfor %}

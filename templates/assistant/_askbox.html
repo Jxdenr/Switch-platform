@@ -1,0 +1,28 @@
+{# The Ask anything box: on every portal page when AI help is on. Talks to /help/send/ and /help/<id>/live/. #}
+<div class="askbox" id="askbox" data-csrf="{{ csrf_token }}" data-from="{{ request.path }}"{% if not ai_configured %} data-off="1"{% endif %}>
+  <button type="button" class="askbox-open" aria-expanded="false" aria-controls="askbox-panel" title="Ask anything about this portal, or ask for something to be set up. It reads your live data and answers here, without leaving this page.">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg><span>Ask anything</span></button>
+  <section class="askbox-panel" id="askbox-panel" role="dialog" aria-label="Ask anything" hidden>
+    <header><b>Ask anything</b>
+      <button type="button" class="btn sm" data-ask="new" title="Start a fresh chat. Your earlier chats stay on the Ask for help page.">New chat</button>
+      <a class="btn sm" data-ask="full" href="/help/" title="Open this chat on its own page, with rating and Send to support.">Full page</a>
+      <button type="button" class="btn sm" data-ask="close" aria-label="Close" title="Close the box. The chat stays open for when you come back.">✕</button></header>
+    <div class="askbox-log" aria-live="polite">
+      <div class="askbox-hello">
+        <p>Ask about anything in this portal: binds, messages, numbers, codes, bills, margins. Or ask for something to be set up.</p>
+        <p class="muted small">It reads your live data with your login's rights. Nothing changes until you press <b>Confirm</b> on what it prepares.</p>
+        <div class="askbox-starters">
+          <button type="button" class="btn sm" data-starter="Are all our binds up? If one is down, whose side is it on?" title="Checks every connection and says what's wrong and whose side it's on.">Are our binds up?</button>
+          <button type="button" class="btn sm" data-starter="Where is my message? The number is " title="Finds a message by number or ID and explains what happened to it.">Where is my message?</button>
+          <button type="button" class="btn sm" data-starter="What does this error code mean: " title="Explains any SMPP, delivery receipt, SIP or Q.850 code in plain English.">Explain a code</button>
+          <button type="button" class="btn sm" data-starter="Help me set up a new client: " title="Prepares the account, login and bind for you to check and confirm.">Set up a client</button>
+        </div>
+        {% if not ai_configured %}<p class="flash error">AI help isn't set up on this server yet (no Anthropic API key). Ask the platform admin.</p>{% endif %}
+      </div>
+    </div>
+    <form class="askbox-form">
+      <textarea name="text" rows="2" maxlength="4000" placeholder="Ask anything, or paste a request from a client or supplier…" aria-label="Your question" data-help="Type a question or what you need done. Enter sends; Shift+Enter starts a new line."></textarea>
+      <button class="btn primary sm" title="Send your question. The answer usually takes 10 to 40 seconds.">Send</button>
+    </form>
+  </section>
+</div>

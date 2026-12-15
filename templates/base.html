@@ -95,6 +95,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
   if(a&&new URL(a.href,location.href).pathname===location.pathname){try{sessionStorage.setItem(k,String(scrollY))}catch(e){}}});
 })();
 </script>
+{% if ai_help and nav != "assistant" %}{% include "assistant/_askbox.html" %}<script src="{% static 'js/askbox.js' %}" defer></script>{% endif %}
 <script src="/help.js?v={% help_js_version %}" defer></script>
 <script src="{% static 'js/guide.js' %}" defer></script>
 <script src="{% static 'js/motion.js' %}" defer></script>

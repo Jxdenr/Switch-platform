@@ -446,3 +446,32 @@ table.traffic tfoot td{font-weight:650;border-top:2px solid var(--line);backgrou
 .sp-none{padding:12px 10px;color:var(--muted);font-size:13px}
 .worthlist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.45}
 .card.fold>summary{align-items:center}.card.fold>summary::before{content:"\25B8";color:var(--muted);font-size:12px}.card.fold[open]>summary::before{content:"\25BE"}
+
+/* Ask anything box: bottom-right on every portal page (desktop first; full width on a phone). */
+.askbox{position:fixed;right:20px;bottom:20px;z-index:60;font-size:14px}
+.askbox-open{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-fg);font:inherit;font-weight:600;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18);transition:transform var(--t-fast,.15s) var(--ease,ease)}
+.askbox-open:hover{transform:translateY(-1px)}
+.askbox-open:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.askbox.open .askbox-open{display:none}
+.askbox-panel{width:420px;height:min(620px,calc(100vh - 40px));display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 48px rgba(0,0,0,.25);overflow:hidden}
+.askbox-panel[hidden]{display:none}
+.askbox-panel header{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.askbox-panel header b{flex:1}
+.askbox-log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.askbox-log .bubble{max-width:92%}
+.askbox-log .bubble .md a{color:var(--accent)}
+.askbox-hello p{margin:0 0 8px}
+.askbox-starters{display:flex;flex-wrap:wrap;gap:6px}
+.askbox-draft{border:1px solid var(--accent);border-radius:10px;padding:10px 12px;background:var(--accent-soft)}
+.askbox-draft b{display:block;margin-bottom:4px}
+.askbox-draft .row{display:flex;gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap}
+.askbox-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--surface);align-items:flex-end}
+.askbox-form textarea{flex:1;resize:none;min-height:40px;max-height:140px;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.askbox-form textarea:focus-visible{outline:2px solid var(--accent);outline-offset:0}
+@media (max-width:600px){.askbox{right:10px;bottom:10px;left:10px}.askbox-open{margin-left:auto}.askbox-panel{width:auto;height:calc(100vh - 20px)}}
+@media (prefers-reduced-motion:reduce){.askbox-open{transition:none}}
+@media print{.askbox{display:none}}
+.askinline{display:flex;align-items:center;gap:10px;margin:0 0 18px;padding:8px 8px 8px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted)}
+.askinline:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.askinline input{flex:1;border:0;background:transparent;font:inherit;font-size:15px;color:var(--fg);padding:8px 0}
+.askinline input:focus{outline:none}

@@ -26,6 +26,9 @@ class ImportBatch(TenantOwned):
     ai_note = models.CharField(max_length=300, blank=True)
     status = models.CharField(max_length=8, choices=STATUSES, default=CHECKED)
     imported_at = models.DateTimeField(null=True, blank=True)
+    # Set when it was prepared in the portal's Ask anything chat, so the chat can show Confirm and Cancel.
+    conversation = models.ForeignKey("assistant.Conversation", null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="imports")
 
     class Meta:
         ordering = ["-created_at"]
