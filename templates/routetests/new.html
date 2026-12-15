@@ -19,7 +19,7 @@
 {% if channel == "voice" %}
 <div class="field"><label for="id_hold_seconds">Stay on the call for</label>
 <select name="hold_seconds" id="id_hold_seconds">{% for s, label in holds %}<option value="{{ s }}"{% if s == values.hold_seconds %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-<span class="help">Once they answer, we stay on this long, sending silence, then hang up. Rings for up to {{ ring }} seconds first.</span></div>
+<span class="help">Once they answer, we stay on the line this long, then hang up. Rings for up to {{ ring }} seconds first.</span></div>
 {% else %}
 <div class="field"><label for="id_text">Message text</label>
 <textarea name="text" id="id_text" rows="2" maxlength="160" required>{{ values.text }}</textarea>

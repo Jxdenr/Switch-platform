@@ -158,7 +158,8 @@ class RouteTest(TenantOwned):
             return {"DELIVRD": "Delivered"}.get(self.receipt_stat, "Not delivered" if self.receipt_stat
                                                  else "No receipt")
         if self.channel == VOICE:
-            return "Answered" if self.billsec or self.answer_code == "sip:200" else "Not answered"
+            return "Answered" if self.billsec or self.answer_code == "sip:200" or (
+                self.answered_at and self.state == self.DONE) else "Not answered"
         return "Accepted" if self.state == self.DONE else "Not accepted"
 
     @property

@@ -243,6 +243,14 @@ class CallTests(PortalMixin, TestCase):
             self.assertIn("Answered, stayed on 5 s", page)
             self.assertEqual(missing(page, "route_test_detail"), [])
 
+    def test_answered_call_hung_up_within_a_second_still_counts_as_answered(self):
+        with self.settings(APP_ENV="production", CALLTEST_DIR=self.dir):
+            t = service.start(self.owner, "termination-ip", self.tip, "447378195842", "447700900123")
+        service.take_cdr({"uuid": t.call_uuid, "start": timezone.now(), "answer": timezone.now(), "end": timezone.now(),
+                          "duration": 0, "billsec": 0, "hangup_cause": "NORMAL_CLEARING", "hangup_cause_q850": 16})
+        t.refresh_from_db()
+        self.assertEqual((t.state, t.sip_code, t.outcome), (T.DONE, 200, "Answered"))
+
     def test_failed_call_from_the_switch_result(self):
         with self.settings(APP_ENV="production", CALLTEST_DIR=self.dir):
             t = service.start(self.owner, "termination-ip", self.tip, "447378195842", "447700900123", hold_seconds=5)
@@ -355,7 +363,7 @@ class CallRunnerScriptTests(SimpleTestCase):
         cmd = (self.dir / "spool" / "fs_cli.log").read_text()
         self.assertIn("originate {origination_uuid=1b4e28ba-2fa1-11d2-883f-0016d3cca427,"
                       "origination_caller_id_number=447700900123,originate_timeout=30,switch_route_test=true}"
-                      "sofia/external/447378195842@203.0.113.20:5080 &playback(silence_stream://5000)", cmd)
+                      "sofia/external/447378195842@203.0.113.20:5080 &sleep(5000)", cmd)
         self.assertEqual(self.job("b" * 32, target="203.0.113.21")["result"], "-ERR USER_BUSY")
 
     def test_bad_values_never_reach_the_switch(self):

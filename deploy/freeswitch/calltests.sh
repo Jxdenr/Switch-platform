@@ -34,9 +34,9 @@ place() {
   [ "$hold" -gt 60 ] && hold=60
   printf '{"state": "dialling", "started": %s}' "$now" > "$st.tmp" && mv "$st.tmp" "$st"
   vars="origination_uuid=$uuid,origination_caller_id_number=${caller:-0},originate_timeout=$ring,switch_route_test=true"
-  # Blocks until they answer or the call fails. Once answered we stay on for $hold seconds, sending
-  # silence (real audio packets, so their media path is tested too), then hang up.
-  result=$(fs_cli -t 150000 -x "originate {$vars}sofia/external/$number@$target &playback(silence_stream://${hold}000)" 2>&1 \
+  # Blocks until they answer or the call fails. Once answered we stay on the line for $hold seconds,
+  # then hang up. (sleep is in mod_dptools, which is always loaded; silence_stream needs a module we don't load.)
+  result=$(fs_cli -t 150000 -x "originate {$vars}sofia/external/$number@$target &sleep(${hold}000)" 2>&1 \
            | tr -d '\r' | grep -E '^[+-](OK|ERR)' | head -n 1)
   [ -n "$result" ] || result="-ERR NO_RESULT"
   result=$(printf '%s' "$result" | tr -d '"\\' | cut -c1-200)

@@ -241,10 +241,11 @@ def take_cdr(data):
         if data.get(f) not in (None, ""):
             setattr(t, f, data[f])
     t.mos = data.get("mos_in")
-    if not t.sip_code and t.billsec:
+    answered = bool(data.get("answer") or t.billsec)
+    if not t.sip_code and answered:
         t.sip_code = 200
     t.answer_code = t.call_code
-    t.state = T.DONE if t.billsec or (t.sip_code and t.sip_code < 300) else T.FAILED
+    t.state = T.DONE if answered or (t.sip_code and t.sip_code < 300) else T.FAILED
     t.finished_at = data.get("end") or timezone.now()
     t.save()
     return True

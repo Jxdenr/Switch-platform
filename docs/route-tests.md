@@ -24,6 +24,6 @@ Rules:
 
 Test calls: the web app writes `jobs/<id>.job` (plain key=value lines) into the `calltests` volume
 shared with `freeswitch`; `calltests.sh` re-checks every value, runs `fs_cli originate` (ring up to 30 s,
-then hold 5-60 s sending silence) and writes `state/<id>.json`. The call's CDR comes back through
+then stay on 5-60 s) and writes `state/<id>.json`. The call's CDR comes back through
 `/ingest/freeswitch/` like any call, and is filed with the test by its UUID. CI places a real one
 (`manage.py route_test_call`).
