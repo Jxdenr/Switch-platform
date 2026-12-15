@@ -63,6 +63,7 @@ NAV = [
                    ("ws_messages", "Messages", "/wholesale/messages/", "msg", "wholesale"),
                    ("ws_replies", "Replies", "/wholesale/replies/", "msg", "wholesale"),
                    ("ws_quality", "Client quality", "/wholesale/quality/", "stat", "wholesale"),
+                   ("ws_profit", "Profit", "/wholesale/profit/", "stat", ("wholesale", "money")),
                    ("ws_routes", "Route plans", "/wholesale/routes/", "grp", "wholesale"),
                    ("ws_networks", "Networks", "/wholesale/networks/", "num", "wholesale")]),
     ("Sending", [("my_sent", "Sent SMS", "/my/sent/", "msg", "sender"),

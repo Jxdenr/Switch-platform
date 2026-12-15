@@ -172,6 +172,22 @@ def quality(request):
     return render(request, "wholesale/quality.html", {"nav": "ws_quality", "rows": vendor_quality(days), "days": days})
 
 
+@require("wholesale", "money")
+def profit(request):
+    """Where outbound SMS makes and loses money, and a what-if for one supplier and country. Read-only."""
+    from . import profit as pf
+    days = int(request.GET["days"]) if request.GET.get("days", "").isdigit() and int(request.GET["days"]) in (1, 7, 30) else 7
+    data = pf.summary(days)
+    sup, ctry = request.GET.get("supplier", ""), request.GET.get("country", "")
+    whatif = pf.options(int(sup), int(ctry), days=days) if sup.isdigit() and ctry.isdigit() else None
+    suppliers = Customer.objects.select_related("account").order_by("account__title")
+    country_ids = SellRate.objects.values_list("country_id", flat=True).distinct()
+    return render(request, "wholesale/profit.html", {
+        "nav": "ws_profit", "d": data, "days": days, "currency": wholesale_currency(), "whatif": whatif,
+        "suppliers": suppliers, "countries": Country.objects.filter(pk__in=country_ids).order_by("name"),
+        "sel_supplier": sup, "sel_country": ctry})
+
+
 # ---------- route plans ----------
 
 class PlanForm(forms.ModelForm):

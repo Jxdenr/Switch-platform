@@ -114,6 +114,7 @@ urlpatterns = [
     path("wholesale/messages/", ws.message_list, name="ws_messages"),
     path("wholesale/replies/", ws.reply_list, name="ws_replies"),
     path("wholesale/quality/", ws.quality, name="ws_quality"),
+    path("wholesale/profit/", ws.profit, name="ws_profit"),
     path("wholesale/routes/", ws.routes, name="ws_routes"),
     path("wholesale/networks/", ws.networks, name="ws_networks"),
     path("wholesale/accounts/<int:pk>/", ws.account, name="ws_account"),
