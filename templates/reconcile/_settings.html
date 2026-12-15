@@ -1,0 +1,5 @@
+{% for f in form %}{% if f.name != "file" %}{% if f.field.widget.input_type == "radio" %}
+<fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:13px;margin-bottom:6px">{{ f.label }}</legend>
+{% for r in f %}<label style="display:flex;gap:8px;align-items:center;margin:2px 0">{{ r.tag }} {{ r.choice_label }}</label>{% endfor %}
+<span class="help">{{ f.help_text }}</span>{% for e in f.errors %}<span class="err">{{ e }}</span>{% endfor %}</fieldset>
+{% else %}{% include "partials/form_field.html" with field=f %}{% endif %}{% endif %}{% endfor %}
