@@ -388,13 +388,16 @@ class Router:
     async def dispatch_loop(self):
         while True:
             try:
+                await self.dispatch_tests()  # route tests first: one person is waiting on each
+            except Exception:
+                logger.exception("Route test dispatch failed")
+            try:
                 await self.dispatch_once()
             except Exception:
                 logger.exception("Dispatch failed")
             await asyncio.sleep(self.poll)
 
     async def dispatch_once(self):
-        await self.dispatch_tests()
         for msg in await due_messages(list(self.inflight)):
             cands = await plan_for(msg)
             if not cands:
