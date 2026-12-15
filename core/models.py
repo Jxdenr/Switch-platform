@@ -124,9 +124,24 @@ class Tenant(models.Model):
                   "kept for good.")
     records_cleared_before = models.DateField(null=True, blank=True, editable=False)  # set by core.retention
     assistant_enabled = models.BooleanField(
-        "AI help", default=False,
-        help_text="Shows the Ask for help button: an AI that reads this portal's live data and answers support "
-                  "questions. It can propose fixes, which only happen when an owner approves them.")
+        "Ask anything chat", default=False,
+        help_text="Shows the Ask anything chat on every page (and Ask for help): an AI that reads this portal's "
+                  "live data, answers questions and prepares changes that only happen when someone confirms. "
+                  "Each question is charged to the portal's AI bill.")
+    ai_plan = models.CharField(
+        "AI plan", max_length=10, default="basic",
+        choices=[("basic", "Basic (Claude Haiku 5.5)"), ("standard", "Standard (Claude Sonnet 5.5)"),
+                 ("premium", "Premium (Claude Opus 5.5)")],
+        help_text="Which Claude answers this portal's Ask anything chat. Basic is the cheapest and fine for "
+                  "look-ups; Standard and Premium are better at long investigations and cost more per question.")
+    ai_imports = models.BooleanField(
+        "AI for imports", default=True,
+        help_text="When an uploaded file's columns don't match by name, AI matches them (always on the Basic "
+                  "model: a fraction of a cent per file). Works even when the chat is off.")
+    ai_markup_percent = models.PositiveSmallIntegerField(
+        "AI markup %", default=0,
+        help_text="Added on top of the AI cost when working out what to charge this portal each month. 0 charges "
+                  "the cost as it is.")
     assistant_daily_limit = models.PositiveIntegerField(
         "AI help chats per day", default=100,
         help_text="New AI chats this portal can start each day, so a stuck script can't run up a bill.")

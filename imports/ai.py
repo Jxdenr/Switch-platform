@@ -17,8 +17,9 @@ SECRET_WORDS = ("pass", "pwd", "secret", "key", "token")
 
 
 def available(tenant):
+    """AI column matching has its own switch per portal, separate from the Ask anything chat."""
     from assistant.engine import configured
-    return bool(configured() and tenant and getattr(tenant, "assistant_enabled", False))
+    return bool(configured() and tenant and getattr(tenant, "ai_imports", False))
 
 
 def needs_help(sheet):
@@ -93,10 +94,16 @@ def suggest(sheets, api=None):
         if api is None:
             from assistant.engine import client
             api = client()
+        model = settings.AI_PLANS[settings.AI_IMPORT_PLAN]["model"]
         resp = api.messages.create(
-            model=settings.ASSISTANT_MODEL, max_tokens=8000,
+            model=model, max_tokens=8000,
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
             messages=[{"role": "user", "content": prompt}])
+        try:
+            from assistant.models import AiUsage
+            AiUsage.record(AiUsage.IMPORT, model, getattr(resp, "usage", None))
+        except Exception:  # noqa: BLE001 - the record must never stop an import
+            logger.exception("Couldn't record AI usage for an import")
         if getattr(resp, "stop_reason", "") == "refusal":
             return None
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")

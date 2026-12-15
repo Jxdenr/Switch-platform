@@ -242,6 +242,8 @@ class AssistantTests(PortalMixin, TestCase):
     # --- the engine ------------------------------------------------------------------------
 
     def test_follow_up_resends_the_whole_conversation_unchanged(self):
+        self.tenant.ai_plan = "premium"   # Opus: has the server-side fallback
+        self.tenant.save()
         api = FakeAPI(call("switch_status", {}), say("Our side is up."), say("You're welcome."))
         conv = self.chat(self.owner, "Is our side up?", api)
         conv = self.chat(self.owner, "Thanks", api, conv)
