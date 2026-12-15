@@ -256,15 +256,62 @@ class AssistantTests(PortalMixin, TestCase):
         conv = self.chat(self.owner, "Is our side up?", api)
         conv = self.chat(self.owner, "Thanks", api, conv)
         sent = api.calls[2]["messages"]
-        self.assertEqual(sent[0], {"role": "user", "content": "Is our side up?"})
+        self.assertEqual(sent[0]["content"][0], {"type": "text", "text": "Is our side up?"})
+        self.assertIn("(Asked ", sent[0]["content"][1]["text"])
+        self.assertEqual(sent[0], api.calls[0]["messages"][0])   # stamped once, then resent as it was
         self.assertEqual(sent[1]["content"][0], {"type": "thinking", "thinking": "", "signature": "sig-abc"})
-        self.assertEqual(sent[-1], {"role": "user", "content": "Thanks"})
+        self.assertEqual(sent[-1]["content"][0], {"type": "text", "text": "Thanks"})
+        # The instructions are the same on every turn, so earlier reasoning stays valid and cached.
+        self.assertEqual(api.calls[0]["system"], api.calls[2]["system"])
+        self.assertEqual(api.calls[0]["tools"], api.calls[2]["tools"])
         self.assertEqual(api.calls[0]["fallbacks"], "default")
         self.assertEqual(api.calls[0]["system"][0]["cache_control"], {"type": "ephemeral"})
         self.assertEqual(list(conv.messages.values_list("text", flat=True)),
                          ["Is our side up?", "Our side is up.", "Thanks", "You're welcome."])
         self.assertEqual(conv.input_tokens, 3000)
         self.assertGreater(conv.cost_usd, 0)
+
+    def test_old_chat_whose_reasoning_no_longer_matches_is_resent_without_it(self):
+        class BadRequest(Exception):   # shaped like anthropic.BadRequestError
+            status_code = 400
+        bound = BadRequest("messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound "
+                           "to a different conversation")
+
+        class Refuses(FakeAPI):
+            def create(self, **kw):
+                if not self.calls or any(b.get("type") == "thinking" for m in kw["messages"]
+                                         if m["role"] == "assistant" for b in m["content"]):
+                    if len(self.calls) == 2:
+                        self.calls.append(json.loads(json.dumps(kw, default=str)))
+                        raise bound
+                return super().create(**kw)
+
+        api = Refuses(call("switch_status", {}), say("Up."), say("Still up."))
+        conv = self.chat(self.owner, "Up?", api)
+        conv = self.chat(self.owner, "And now?", api, conv)
+        self.assertEqual(conv.status, Conversation.READY)
+        self.assertEqual(conv.messages.last().text, "Still up.")
+        resent = api.calls[3]["messages"]
+        self.assertFalse([b for m in resent if m["role"] == "assistant" for b in m["content"]
+                          if b["type"] == "thinking"])
+
+    def test_guide_is_read_on_demand(self):
+        api = FakeAPI(call("read_guide", {"topics": ["Blocking rules"]}), say("Done."))
+        self.chat(self.owner, "How do block rules work?", api)
+        self.assertIn("Blocking rules", api.tool_results(1)[0]["sections"])
+        system = api.calls[0]["system"][0]["text"]
+        self.assertIn("Safety rules for the assistant", system)
+        self.assertIn("- Blocking rules", system)
+        self.assertLess(len(system), 12000)   # the whole guide is not sent with every chat
+        self.assertIn("read_guide", [t["name"] for t in api.calls[0]["tools"]])
+
+    def test_a_crashing_lookup_does_not_sink_the_answer(self):
+        with mock.patch.dict(tools.TOOLS, {"switch_status": (mock.Mock(side_effect=KeyError("x")),
+                                                             *tools.TOOLS["switch_status"][1:])}):
+            api = FakeAPI(call("switch_status", {}), say("Couldn't check."))
+            conv = self.chat(self.owner, "Up?", api)
+        self.assertEqual(conv.status, Conversation.READY)
+        self.assertIn("problem on our side", api.tool_results(1)[0]["error"])
 
     def test_refusal_and_errors_give_a_plain_answer(self):
         conv = self.chat(self.owner, "x", FakeAPI(reply([], "refusal")))

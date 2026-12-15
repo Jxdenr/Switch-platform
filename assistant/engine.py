@@ -77,8 +77,61 @@ def guide():
         return ""
 
 
+ALWAYS = ("Safety rules for the assistant",)  # guide sections always in the instructions
+
+
+@lru_cache(maxsize=1)
+def guide_sections():
+    """{title: text} for each "## " section of the platform guide."""
+    out, title, lines = {}, None, []
+    for line in guide().splitlines():
+        if line.startswith("## "):
+            if title:
+                out[title] = "\n".join(lines).strip()
+            title, lines = line[3:].strip(), []
+        elif title:
+            lines.append(line)
+    if title:
+        out[title] = "\n".join(lines).strip()
+    return out
+
+
+def short_guide():
+    """The always-on part of the guide plus the list of the other sections. The full sections are read
+    with read_guide only when a question needs them: sending the whole guide with every chat was over
+    half of each answer's cost."""
+    secs = guide_sections()
+    parts = [f"## {t}\n{secs[t]}" for t in ALWAYS if t in secs]
+    others = [t for t in secs if t not in ALWAYS]
+    parts.append("More sections (read with read_guide before answering how something works, what a "
+                 "setting or screen does, or a rule of the platform):\n" + "\n".join(f"- {t}" for t in others))
+    return "\n\n".join(parts)
+
+
 def system_blocks():
-    return [{"type": "text", "text": ROLE + guide(), "cache_control": {"type": "ephemeral"}}]
+    return [{"type": "text", "text": ROLE + short_guide(), "cache_control": {"type": "ephemeral"}}]
+
+
+def read_guide(topics):
+    secs = guide_sections()
+    if isinstance(topics, str):
+        topics = [topics]
+    found = {t: secs[t] for t in topics or [] if t in secs}
+    if not found:
+        return {"error": "No such section. Pick from: " + "; ".join(secs)}, True
+    return {"sections": found}, False
+
+
+def guide_tool():
+    titles = [t for t in guide_sections() if t not in ALWAYS]
+    return {"name": "read_guide",
+            "description": "Read sections of the platform guide: how this switch works, what its screens, "
+                           "settings and rules do. Read the sections that fit before explaining how something "
+                           "works; it is free and fast.",
+            "input_schema": {"type": "object", "properties": {
+                "topics": {"type": "array", "items": {"type": "string", "enum": titles},
+                           "description": "One or more section titles"}},
+                "required": ["topics"]}}
 
 
 def who_is_asking(conv):
@@ -96,10 +149,41 @@ def who_is_asking(conv):
         who = (f"A team member with these sections: {secs}. "
                f"{'They can change things in them.' if u.profile.can_edit else 'View only.'} "
                f"{'' if 'money' in sections(u) else 'No Money section: never show rates, amounts or balances.'}")
-    now = timezone.localtime()
     page = f" They opened help from the page {conv.page}." if conv.page else ""
-    return (f"Portal: {tenant.name}. Now: {now:%A %d %B %Y, %H:%M} ({now.tzname()}). Asking: "
+    zone = timezone.get_current_timezone_name()
+    return (f"Portal: {tenant.name} (time zone {zone}; each question shows when it was asked). Asking: "
             f"{u.get_full_name() or u.email}. {who}{page}")
+
+
+def stamp(messages):
+    """Add the time to the newest question. The time can't sit in the system prompt: the model's
+    earlier reasoning is bound to that prompt, so a prompt that changes each minute made every
+    follow-up question fail (and lost the cache)."""
+    last = messages[-1] if messages else None
+    if not last or last.get("role") != "user" or not isinstance(last.get("content"), str):
+        return messages
+    now = timezone.localtime()
+    return messages[:-1] + [{"role": "user", "content": [
+        {"type": "text", "text": last["content"]},
+        {"type": "text", "text": f"(Asked {now:%A %d %B %Y, %H:%M} {now.tzname()})"}]}]
+
+
+def without_thinking(messages):
+    """The history minus the model's earlier reasoning blocks: for chats whose saved reasoning no longer
+    matches the current instructions (older chats, or after an update to the instructions or tools)."""
+    out = []
+    for m in messages:
+        if m.get("role") == "assistant" and isinstance(m.get("content"), list):
+            kept = [b for b in m["content"] if b.get("type") not in ("thinking", "redacted_thinking")]
+            m = {**m, "content": kept or [{"type": "text", "text": "(no text)"}]}
+        out.append(m)
+    return out
+
+
+def bound_elsewhere(e):
+    """The API refused earlier reasoning blocks that belong to a different prompt."""
+    text = str(getattr(e, "message", "") or e)
+    return getattr(e, "status_code", None) == 400 and "thinking" in text and "signature" in text
 
 
 def client():
@@ -186,6 +270,8 @@ def tool_definitions(ctx):
 
 def run_tool(ctx, name, args):
     from connector import tools as ct
+    if name == "read_guide":
+        return read_guide((args or {}).get("topics"))
     if name == "propose_change":   # older chats: still files a request for approval
         return tools.run(ctx, name, args)
     spec = ct.catalogue().get(name)
@@ -203,13 +289,21 @@ def _answer(conv, api):
     if not conv.model:
         conv.model = plan_for(conv.tenant)["model"]
     ctx = chat_ctx(conv)
-    defs = tool_definitions(ctx)
+    defs = tool_definitions(ctx) + [guide_tool()]
     before = (conv.input_tokens, conv.output_tokens, conv.cache_read_tokens, conv.cache_write_tokens)
-    messages = list(conv.history)
-    asking = who_is_asking(conv)  # once per answer, so every step reuses the same cached prefix
+    messages = stamp(list(conv.history))
+    asking = who_is_asking(conv)  # no clock in it: stays the same for the whole chat
     text = ""
+    retried = False
     for _ in range(MAX_STEPS):
-        resp = ask(api, conv, messages, defs, asking)
+        try:
+            resp = ask(api, conv, messages, defs, asking)
+        except Exception as e:  # noqa: BLE001 - only the "reasoning bound elsewhere" refusal is retried
+            if retried or not bound_elsewhere(e):
+                raise
+            logger.info("Chat %s: earlier reasoning no longer matches; resending without it", conv.pk)
+            retried, messages = True, without_thinking(messages)
+            resp = ask(api, conv, messages, defs, asking)
         _usage(conv, resp.usage)
         messages.append({"role": "assistant", "content": [_dump(b) for b in resp.content]})
         if resp.stop_reason == "refusal":

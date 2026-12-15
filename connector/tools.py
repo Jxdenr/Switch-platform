@@ -14,6 +14,7 @@ Every confirmed change is logged "via Claude connector" with the person's name, 
 request came from (for example "email from MMD") when Claude says so.
 """
 import json
+import logging
 
 from django.db.models import Count, Q
 
@@ -25,6 +26,8 @@ from core.models import log
 from imports import engine as import_engine
 from imports import kinds as K
 from imports.models import ImportBatch
+
+logger = logging.getLogger(__name__)
 
 ToolError = at.ToolError
 VIA = "connector"
@@ -493,6 +496,10 @@ def run(ctx, name, args):
         return {"error": str(e)}, True
     except TypeError as e:
         return {"error": f"Wrong inputs: {e}"}, True
+    except Exception:  # noqa: BLE001 - one broken look-up must not sink the whole answer
+        logger.exception("Tool %s failed", name)
+        return {"error": "That look-up hit a problem on our side. Try a different look-up, or tell the "
+                         "person to press Send to support."}, True
 
 
 def dumps(result):
