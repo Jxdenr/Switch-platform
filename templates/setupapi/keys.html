@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Setup API keys{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Setup API keys</h1><div class="sub">Let your own systems (billing, CRM, NOC scripts) create and update this portal's setup: suppliers and clients, binds both ways, IP locks, billing groups, numbers, rates and route plans. <a href="{% url 'setup_api_docs' %}">Read the API docs</a>.</div></div></div>
+{% page_help "setup_api" %}
+{% if new_key %}<div class="card stack" id="new-key">
+<h2 style="margin:0">Copy your new key now</h2>
+<p style="margin:0">This is the only time the full key is shown. We keep only a fingerprint of it, so if it's lost, revoke it and make another.</p>
+<div style="display:flex;gap:8px;align-items:center"><code id="key-value" style="padding:6px 10px;border-radius:6px;background:var(--panel-2,#f2f4f7);user-select:all;word-break:break-all">{{ new_key }}</code>
+<button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('key-value').textContent)" title="Copy the key so you can paste it into your system's settings.">Copy</button></div>
+<p class="muted small" style="margin:0">Send it on every call as the header <code>Authorization: Bearer &lt;key&gt;</code>.</p>
+</div>{% endif %}
+<form class="card stack" method="post" style="max-width:640px">{% csrf_token %}
+<h2 style="margin:0">Make a key</h2>
+{% include "partials/form.html" %}
+<div><button class="btn primary" title="Make the key and show it once, so you can copy it into your system.">Make key</button></div>
+</form>
+<div class="card">
+<h2 style="margin-top:0">Keys in use</h2>
+<table class="table"><thead><tr><th>Name</th><th>Key starts</th><th>Works as</th><th>Access</th><th>Allowed IPs</th><th>Made</th><th>Last used</th><th></th></tr></thead><tbody>
+{% for k in keys %}<tr><td>{{ k.name }}</td><td><code>{{ k.shown }}…</code></td><td>{{ k.user.get_full_name|default:k.user.username }}</td><td>{% if k.can_change %}Read and make changes{% else %}Read only{% endif %}</td><td>{{ k.allowed_ips|default:"Any" }}</td><td>{{ k.created_at|date:"d M Y" }}</td><td>{% if k.last_used %}{{ k.last_used|date:"d M H:i" }}{% if k.last_ip %} from {{ k.last_ip }}{% endif %}{% else %}Not yet{% endif %}</td>
+<td><form method="post" action="{% url 'setup_api_revoke' k.pk %}">{% csrf_token %}<button class="btn sm" title="Stop this key working for good. Anything still using it is refused straight away.">Revoke</button></form></td></tr>
+{% empty %}<tr><td colspan="8" class="muted">No keys yet. Make one above.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

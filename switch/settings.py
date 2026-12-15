@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "imports",
     "reconcile",
     "connector",
+    "setupapi",
 ]
 
 MIDDLEWARE = [

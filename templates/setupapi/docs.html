@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Setup API docs{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Setup API</h1><div class="sub">For bigger customers who want their own systems to set things up here instead of clicking through the portal. Everything the API does follows the same rules as the portal, inside your portal only.</div></div></div>
+{% page_help "setup_api_docs" %}
+<div class="card stack">
+<h2 style="margin:0">Getting started</h2>
+<ol style="margin:0;padding-left:20px;line-height:1.7">
+<li>The portal owner makes a key on <a href="{% url 'setup_api_keys' %}">Setup API keys</a>. Each key works as one login and gets exactly that login's areas and edit rights. Bulk setup needs a key that works as the owner.</li>
+<li>Send it on every call: <code>Authorization: Bearer ssk_…</code>. Bodies are JSON (<code>Content-Type: application/json</code>).</li>
+<li>Read <code>GET /api/v1/format/</code> for every column, then try a write with <code>?check_only=true</code>: it checks everything and saves nothing.</li>
+</ol>
+<pre style="margin:0;overflow:auto;padding:10px;border-radius:6px;background:var(--panel-2,#f2f4f7)">curl -X POST {{ base }}/api/v1/setup/ \
+  -H "Authorization: Bearer ssk_…" -H "Content-Type: application/json" -d '{
+  "rows": {
+    "accounts":    [{"name": "Acme Telecom", "type": "Client", "currency": "GBP"}],
+    "smpp_logins": [{"account": "Acme Telecom", "username": "acme01", "password": "Pa55word",
+                     "role": "Client", "ip": "203.0.113.10"}],
+    "rates":       [{"account": "Acme Telecom", "kind": "Buy", "country": "GB", "rate": "0.012"}],
+    "route_plans": [{"plan": "Premium", "mode": "Least cost", "country": "GB", "client": "Acme Telecom"}]
+  }}'</pre>
+<ul style="margin:0;padding-left:20px;line-height:1.7">
+<li><b>All or nothing.</b> If any row has a problem, nothing is saved and the answer (422) lists every problem with its kind, its row (counting from 0) and what to fix.</li>
+<li><b>POST</b> creates and leaves records that already exist as they are. <b>PUT</b> creates or updates. Blank columns keep the current value.</li>
+<li><b>Passwords are write-only.</b> You can set them; no answer ever shows one.</li>
+<li><b>Logged.</b> Every write shows in the Activity log as "via API", with the key's name. Single changes can be undone from the portal.</li>
+<li><b>Connections</b> start switched on, unless a row says <code>"enabled": "No"</code>.</li>
+<li><b>Lists</b> are paged: <code>limit</code> (up to {{ max_limit }}) and <code>offset</code>. Each answer has <code>data</code> and <code>total</code>.</li>
+<li><b>Speed limit:</b> {{ rate }} requests a second per key.</li>
+<li>A machine-readable description for client generators: <a href="{% url 'setup_api_openapi_download' %}">OpenAPI file</a> (also at <code>/api/v1/openapi.json</code> with a key).</li>
+</ul>
+</div>
+<div class="card">
+<h2 style="margin-top:0">Endpoints</h2>
+<table class="table"><thead><tr><th>Method</th><th>Path</th><th>What it does</th><th>Who</th></tr></thead><tbody>
+{% for method, path, title, who, notes, params, body in endpoints %}<tr><td><code>{{ method }}</code></td><td><code>{{ path }}</code></td><td><b>{{ title }}.</b> {{ notes }}{% if params %}<div class="muted small">{% for n, d in params %}<code>{{ n }}</code>: {{ d }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}</td><td>{{ who }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% for k in kinds %}<div class="card" id="kind-{{ k.key }}">
+<h2 style="margin-top:0">{{ k.sheet }} <span class="muted small">kind <code>{{ k.key }}</code> · <code>{{ k.path }}</code></span></h2>
+<p style="margin-top:0">{{ k.label }}</p>
+<table class="table"><thead><tr><th>Column</th><th>Required</th><th>What to put</th><th>Example</th></tr></thead><tbody>
+{% for c in k.cols %}<tr><td><code>{{ c.key }}</code></td><td>{% if c.required %}Yes{% else %}No{% endif %}</td><td>{{ c.help }}{% if c.choices %}<div class="muted small">One of: {{ c.choices|join:", " }}</div>{% endif %}</td><td>{{ c.example|default:"" }}</td></tr>{% endfor %}
+</tbody></table></div>{% endfor %}
+<div class="card">
+<h2 style="margin-top:0">Single changes</h2>
+<p style="margin-top:0"><code>POST /api/v1/changes/</code> with <code>{"kind": …, "params": {…}, "reason": "…"}</code>. It's applied straight away when the key's login may make it; otherwise the portal owner gets it to approve (answer 202).</p>
+<table class="table"><thead><tr><th>Change</th><th>What to send in params</th></tr></thead><tbody>
+{% for name, p in change_kinds.items %}<tr><td><code>{{ name }}</code></td><td>{{ p }}</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="card">
+<h2 style="margin-top:0">Errors</h2>
+<p style="margin-top:0">Every error looks like <code>{"error": {"code": "…", "message": "…"}}</code>. The message says what to fix, in plain words.</p>
+<table class="table"><thead><tr><th>Status</th><th>Code</th><th>Meaning</th></tr></thead><tbody>
+{% for s, c, d in errors %}<tr><td>{{ s }}</td><td><code>{{ c }}</code></td><td>{{ d }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}
