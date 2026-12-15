@@ -21,7 +21,7 @@ GLOSSARY = {
     "month_change": "Change in a month's margin if all of this traffic went to this client instead, at the "
                     "current pace. A minus means we'd keep less.",
     "routing_uses_it": "Yes: routing can pick this client today. No: it's off, has no bind, isn't in the "
-                       "supplier's route plan, or would lose money while Allow routing at a loss is off.",
+                       "supplier's route plan, or is below cost while Allow routing at a loss is off.",
     "delivered_pct": "Of messages with a final result, the share the network confirmed as delivered. "
                      "Taken from the real delivery receipts only.",
     "receipt": "A delivery receipt (DLR): the network's report of whether a message reached the phone.",
@@ -366,9 +366,9 @@ PAGES = {
          ("Receipt delay", GLOSSARY["receipt_delay"]), ("Top failure codes", GLOSSARY["failure_codes"]),
          ("Warnings", GLOSSARY["warnings"])]),
     "ws_profit": _p(
-        "Profit",
-        "Where outbound SMS makes and loses money, which companies are worth it both ways, and what a route "
-        "change would earn. Read-only: change routes on Route plans.",
+        "Margins",
+        "Outbound SMS margins when you want to look: routes below cost, each company both ways, where you could "
+        "earn more, and a what-if. Below cost is often on purpose. Read-only: change routes on Route plans.",
         [("Margin", GLOSSARY["margin"]), ("Margin %", GLOSSARY["margin_pct"]), ("Both ways", GLOSSARY["both_ways"]),
          ("Extra a month", GLOSSARY["month_gain"]), ("What if", "Pick a supplier and a country to see every client "
           "with a rate, what each would earn per message and in a month, and how well each delivers.")],
@@ -479,7 +479,7 @@ EMPTY = {
     "ws_plans": ("No route plans yet",
                  "Without a plan, suppliers use every client with a rate, cheapest first. "
                  "Add a plan below to choose clients yourself.", "", ""),
-    "ws_losing": ("Nothing lost money", "Every route made money in this period.", "", ""),
+    "ws_losing": ("No routes below cost", "Every route ran above cost in this period.", "", ""),
     "ws_earning": ("No profit yet", "Routes appear here once live messages have been carried at a margin.",
                    "Messages", "/wholesale/messages/"),
     "ws_companies": ("No live outbound traffic yet", "Each company's result appears once live messages go through.",

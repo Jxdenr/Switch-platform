@@ -51,9 +51,10 @@ class ProfitTests(PortalMixin, TestCase):
         self.assertEqual((good["margin_as_supplier"], good["margin_as_client"], good["total"]),
                          (Decimal("-0.300"), Decimal("1.000"), Decimal("0.700")))
         text = " ".join(d["worth_a_look"])
-        self.assertIn("1 route lost money", text)
-        self.assertIn("Good Vendor loses 0.30 on what they send us", text)
-        self.assertIn("overall they're 0.70 in profit", text)
+        self.assertIn("1 route ran below cost", text)
+        self.assertIn("Good Vendor runs 0.30 below cost on what they send us", text)
+        self.assertIn("overall they're 0.70 up", text)
+        self.assertNotIn("losing", text.lower())
 
     def test_cheaper_client_with_similar_delivery_is_a_win(self):
         [w] = profit.opportunities(7)
@@ -112,9 +113,13 @@ class ProfitTests(PortalMixin, TestCase):
         self.client.force_login(owner)
         r = self.client.get(f"/wholesale/profit/?days=7&supplier={self.cust_acc.pk}&country={self.uk.pk}")
         self.assertEqual(r.status_code, 200)
-        for words in ("Worth a look", "Losing money", "Each company, both ways", "Cheap Vendor", "What if",
+        self.assertNotContains(r, "Losing money")
+        self.assertContains(r, '<details class="card fold" id="whatif" style="margin-top:12px" open>')
+        for words in ("Margins", "Summary", "Routes below cost", "Each company, both ways", "Cheap Vendor", "What if",
                       'href="/wholesale/profit/"'):
             self.assertContains(r, words)
+        # Folded until opened: without a what-if picked, no section starts open.
+        self.assertNotContains(self.client.get("/wholesale/profit/"), " open>")
         no_money = make_login("ops", self.tenant, role=Profile.ROLE_MEMBER, sections=["wholesale"])
         self.client.force_login(no_money)
         self.assertEqual(self.client.get("/wholesale/profit/").status_code, 403)
@@ -136,3 +141,13 @@ class ProfitTests(PortalMixin, TestCase):
         self.assertFalse({"profit_summary", "route_options"} & {d["name"] for d in tools.definitions(member)})
         with self.assertRaises(tools.ToolError):
             tools.profit_summary(member)
+
+    def test_what_if_says_why_routing_skips_a_client(self):
+        from wholesale.models import VendorBind
+        notes = {c["client"]: c["routing_note"] for c in profit.options(self.cust_acc.pk, self.uk.pk)["clients"]}
+        self.assertEqual(notes["Cheap Vendor"], "Yes, but its bind is down right now")
+        VendorBind.objects.filter(account=self.v1).update(bound=True)
+        BuyRate.objects.filter(account=self.v2).update(rate=Decimal("0.040"))
+        notes = {c["client"]: c["routing_note"] for c in profit.options(self.cust_acc.pk, self.uk.pk)["clients"]}
+        self.assertEqual(notes["Cheap Vendor"], "Yes")
+        self.assertEqual(notes["Good Vendor"], "No: below cost, and Allow routing at a loss is off")
