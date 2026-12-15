@@ -46,5 +46,5 @@ class NoAnswerTests(PortalMixin, TestCase):
     def test_setting_is_on_the_customer_form(self):
         self.client.force_login(make_login("boss", self.tenant))
         r = self.client.get(f"/wholesale/accounts/{self.cust_acc.pk}/")
-        self.assertContains(r, "If a vendor doesn")
-        self.assertContains(r, "Try up to 2 more vendors")
+        self.assertContains(r, "If a client doesn")
+        self.assertContains(r, "Try up to 2 more clients")

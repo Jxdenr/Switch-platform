@@ -1,10 +1,10 @@
 {% extends "base.html" %}{% load guide humanize %}
-{% block title %}Vendor quality{% endblock %}
+{% block title %}Client quality{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>Vendor quality</h1><div class="sub">Last {{ days }} day{{ days|pluralize }}, from real receipts only (test binds excluded)</div></div>
+<div class="pagehead"><div><h1>Client quality</h1><div class="sub">Last {{ days }} day{{ days|pluralize }}, from real receipts only (test binds excluded)</div></div>
 <div class="actions"><div class="seg"><a href="?days=1" class="{% if days == 1 %}on{% endif %}">24h</a><a href="?days=7" class="{% if days == 7 %}on{% endif %}">7 days</a><a href="?days=30" class="{% if days == 30 %}on{% endif %}">30 days</a></div></div></div>
 {% page_help "ws_quality" %}
-<div class="tablewrap"><table><thead><tr><th>Vendor</th><th>Claims</th><th class="num">Sent</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th class="num">Failed</th><th class="num">No receipt {% tip "no_receipt" %}</th><th class="num">Waiting {% tip "waiting" %}</th><th class="num">Receipt delay {% tip "receipt_delay" %}</th><th>Top failure codes {% tip "failure_codes" %}</th><th>Warnings {% tip "warnings" %}</th></tr></thead><tbody>
+<div class="tablewrap"><table><thead><tr><th>Client</th><th>Claims</th><th class="num">Sent</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th class="num">Failed</th><th class="num">No receipt {% tip "no_receipt" %}</th><th class="num">Waiting {% tip "waiting" %}</th><th class="num">Receipt delay {% tip "receipt_delay" %}</th><th>Top failure codes {% tip "failure_codes" %}</th><th>Warnings {% tip "warnings" %}</th></tr></thead><tbody>
 {% for r in rows %}<tr><td><a href="/wholesale/accounts/{{ r.vendor.account_id }}/">{{ r.vendor.account }}</a></td><td>{{ r.vendor.route_type|default:"—" }}</td>
 <td class="num mono">{{ r.sent|intcomma }}</td><td class="num mono">{% if r.delivered_pct is not None %}{{ r.delivered_pct }}%{% else %}—{% endif %}</td><td class="num mono">{{ r.failed|intcomma }}</td>
 <td class="num mono">{% if r.no_receipt_pct is not None %}{{ r.no_receipt_pct }}%{% else %}—{% endif %}</td><td class="num mono">{{ r.waiting|intcomma }}</td>

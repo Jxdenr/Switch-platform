@@ -118,7 +118,7 @@ class SmppUser(TenantOwned):
 
     SUPPLIER, CLIENT, WHOLESALE = "supplier", "client", "wholesale"
     ROLES = [(SUPPLIER, "Supplier sends SMS to us"), (CLIENT, "Client receives SMS from us"),
-             (WHOLESALE, "Wholesale customer sends traffic and gets receipts")]
+             (WHOLESALE, "Outbound supplier sends traffic and gets receipts")]
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="smpp_users")
     role = models.CharField(max_length=9, choices=ROLES, default=SUPPLIER)

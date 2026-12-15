@@ -100,9 +100,9 @@ def message_list(request):
         resp = HttpResponse(content_type="text/csv")
         resp["Content-Disposition"] = f'attachment; filename="wholesale-{start:%Y%m%d}-{end:%Y%m%d}.csv"'
         w = csv.writer(resp)
-        w.writerow(["Date", "Our ID", "Customer", "Vendor", "Vendor ID", "From", "To", "Network", "Status", "Stat",
-                    "Err", "Err meaning", "Network error", "Our answer to customer", "Vendor's answer", "Reason",
-                    "Sell", "Buy", "Charged", "Test", "Receipt sent", "Customer's answer to receipt"])
+        w.writerow(["Date", "Our ID", "Supplier", "Client", "Client ID", "From", "To", "Network", "Status", "Stat",
+                    "Err", "Err meaning", "Network error", "Our answer to supplier", "Client's answer", "Reason",
+                    "Sell", "Buy", "Charged", "Test", "Receipt sent", "Supplier's answer to receipt"])
         lbl = lambda k: explain(k).label if k else ""  # noqa: E731
         for m in qs.iterator():
             w.writerow([m.created_at.isoformat(), m.message_id, m.customer, m.vendor or "", m.vendor_message_id,
@@ -161,8 +161,8 @@ def codes_in(qs):
         keys = qs.exclude(**{field: ""}).values_list(field, flat=True).distinct().order_by(field)[:100]
         return [(prefix + k, explain(prefix + k).label, explain(prefix + k).tip) for k in keys]
     groups = [("Receipt state (stat)", seen("stat", "stat:")), ("Receipt error (err)", seen("err", "err:")),
-              ("Network error", seen("network_error", "neterr:")), ("Our answer to the customer", seen("answer_code")),
-              ("Vendor's answer to us", seen("vendor_code")), ("Customer's answer to the receipt", seen("dlr_code"))]
+              ("Network error", seen("network_error", "neterr:")), ("Our answer to the supplier", seen("answer_code")),
+              ("Client's answer to us", seen("vendor_code")), ("Supplier's answer to the receipt", seen("dlr_code"))]
     return [(g, opts) for g, opts in groups if opts]
 
 
@@ -179,8 +179,8 @@ class PlanForm(forms.ModelForm):
         model = RoutePlan
         fields = ["title", "mode", "min_delivery_pct", "notes"]
         widgets = {"notes": forms.TextInput(attrs={"placeholder": "Optional, e.g. OTP traffic only"})}
-        help_texts = {"title": "A name you'll recognise when giving the plan to a customer, e.g. \"Premium UK\".",
-                      "mode": "How a vendor is picked for each message. The line under it explains the choice.",
+        help_texts = {"title": "A name you'll recognise when giving the plan to a supplier, e.g. \"Premium UK\".",
+                      "mode": "How a client is picked for each message. The line under it explains the choice.",
                       "notes": "Optional note for your team."}
 
 
@@ -188,9 +188,9 @@ class EntryForm(forms.ModelForm):
     class Meta:
         model = RouteEntry
         fields = ["country", "network", "vendor", "priority", "share"]
-        help_texts = {"country": "Destination country this vendor is used for. Blank = every country.",
+        help_texts = {"country": "Destination country this client is used for. Blank = every country.",
                       "network": "Optional. Only this network in the country.",
-                      "vendor": "The vendor to send these messages to."}
+                      "vendor": "The client to send these messages to."}
         widgets = {"priority": forms.NumberInput(attrs={"size": 3, "style": "width:5em"}),
                    "share": forms.NumberInput(attrs={"style": "width:5em", "placeholder": "e.g. 70"})}
 
@@ -199,11 +199,11 @@ class EntryForm(forms.ModelForm):
         self.fields["vendor"].queryset = Account.objects.filter(wholesale_vendor__isnull=False)
         self.fields["country"].empty_label = "All countries"
         self.fields["network"].empty_label = "All networks"
-        self.fields["vendor"].empty_label = "Choose a vendor"
+        self.fields["vendor"].empty_label = "Choose a client"
 
 
 def _entry_words(e):
-    return {"Vendor": str(e.vendor), "Country": str(e.country or "All countries"),
+    return {"Client": str(e.vendor), "Country": str(e.country or "All countries"),
             "Network": str(e.network or "All networks"), "Priority": str(e.priority),
             "Share": f"{e.share}%" if e.share else "(none)"}
 
@@ -234,7 +234,7 @@ def routes(request):
                 log(request.user, "wholesale.route.add", plan, added=_entry_words(e))
                 messages.success(request, f"Added {e.vendor} to {plan}.")
             else:
-                messages.error(request, "Choose a vendor.")
+                messages.error(request, "Choose a client.")
             return redirect(request.get_full_path())
     plans = list(RoutePlan.objects.prefetch_related("entries__country", "entries__network", "entries__vendor")
                  .annotate(n_customers=Count("customer")))
@@ -294,8 +294,8 @@ class CustomerForm(forms.ModelForm):
                   "delivery_alert_pct", "no_answer_retries", "allow_loss", "allowed_senders", "blocked_countries"]
         widgets = {"charge_on": forms.RadioSelect, "credit_mode": forms.RadioSelect, "no_answer_retries": forms.RadioSelect,
                    "blocked_countries": forms.SelectMultiple(attrs={"size": 6})}
-        help_texts = {"enabled": "Untick to stop this customer sending. Messages are refused until you tick it again.",
-                      "charge_on": "When the customer pays for a message.",
+        help_texts = {"enabled": "Untick to stop this supplier sending. Messages are refused until you tick it again.",
+                      "charge_on": "When the supplier pays for a message.",
                       "credit_mode": "Optional. Off: their balance is tracked but traffic never stops for money. "
                                      "Prepaid or Credit limit: we refuse messages they can't pay for.",
                       "credit_limit": "Only used with Credit limit: how much they may owe before traffic stops.",
@@ -304,7 +304,7 @@ class CustomerForm(forms.ModelForm):
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        self.fields["route_plan"].empty_label = "No plan: every vendor with a rate, cheapest first"
+        self.fields["route_plan"].empty_label = "No plan: every client with a rate, cheapest first"
         self.fields["no_answer_retries"].required = False  # not sent = keep the safe default (don't resend)
 
     def clean(self):
@@ -335,13 +335,13 @@ class VendorForm(forms.ModelForm):
         model = Vendor
         fields = ["enabled", "route_type", "notes"]
         labels = {"route_type": "What they claim"}
-        help_texts = {"enabled": "Untick to stop sending messages to this vendor. Route plans skip them.",
+        help_texts = {"enabled": "Untick to stop sending messages to this client. Route plans skip them.",
                       "notes": "Private notes for your team, e.g. contacts or test results."}
 
 
 class TopUpForm(forms.Form):
     amount = forms.DecimalField(max_digits=14, decimal_places=5,
-                                help_text="Money to add, in the customer's currency. A minus amount takes credit off.")
+                                help_text="Money to add, in the supplier's currency. A minus amount takes credit off.")
     note = forms.CharField(max_length=200, required=False,
                            help_text="Optional, e.g. \"Bank transfer 2 Dec\". Kept with the balance history.")
 
@@ -358,14 +358,14 @@ def account(request, pk):
             messages.success(request, f"{acc} can now send wholesale traffic. No limits are on: add any you want below.")
         elif action == "enable_vendor" and not vend:
             Vendor.objects.create(account=acc)
-            messages.success(request, f"{acc} is now a vendor. Add a bind and buy rates.")
+            messages.success(request, f"{acc} is now a client. Add a bind and buy rates.")
         elif action == "customer" and cust:
             form = CustomerForm(request.POST, instance=cust)
             if form.is_valid():
                 changes = form_changes(form)
                 form.save()
                 log(request.user, "wholesale.customer.save", acc, changes=changes)
-                messages.success(request, "Saved customer settings.")
+                messages.success(request, "Saved supplier settings.")
             else:
                 for name, errs in form.errors.items():
                     label = form.fields[name].label if name in form.fields else ""
@@ -377,7 +377,7 @@ def account(request, pk):
                 changes = form_changes(form)
                 form.save()
                 log(request.user, "wholesale.vendor.save", acc, changes=changes)
-                messages.success(request, "Saved vendor settings.")
+                messages.success(request, "Saved client settings.")
         elif action == "topup" and cust:
             form = TopUpForm(request.POST)
             if form.is_valid():
