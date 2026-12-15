@@ -272,13 +272,21 @@ class NewPortalForm(PersonForm):
 class PortalForm(forms.ModelForm):
     class Meta:
         model = Tenant
-        fields = ["name", "active", "colourway", "company_name", "assistant_enabled", "assistant_daily_limit"]
-        labels = {"active": "Active (untick to suspend: nobody in it can sign in)",
-                  "assistant_enabled": "AI help (the Ask for help button)"}
+        fields = ["name", "active", "colourway", "company_name", "assistant_enabled", "ai_plan", "ai_imports",
+                  "ai_markup_percent", "assistant_daily_limit"]
+        labels = {"active": "Active (untick to suspend: nobody in it can sign in)"}
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        self.fields["assistant_daily_limit"].required = False
+        for f in ("assistant_daily_limit", "ai_plan", "ai_markup_percent"):
+            self.fields[f].required = False
+
+    def clean_ai_plan(self):
+        return self.cleaned_data.get("ai_plan") or self.instance.ai_plan
+
+    def clean_ai_markup_percent(self):
+        v = self.cleaned_data.get("ai_markup_percent")
+        return self.instance.ai_markup_percent if v is None else v
 
     def clean_assistant_daily_limit(self):
         v = self.cleaned_data.get("assistant_daily_limit")
@@ -324,13 +332,15 @@ def platform_portal(request, pk):
         from crm.models import Account
         from inventory.models import Number
         size = {"accounts": Account.objects.count(), "numbers": Number.objects.count()}
-        from assistant.models import Conversation
+        from assistant.models import Conversation, monthly_ai_bill
         month = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         chats = list(Conversation.objects.filter(started_at__gte=month))
         size["ai_chats"], size["ai_cost"] = len(chats), sum(c.cost_usd for c in chats)
+    ai_bill = monthly_ai_bill(t)
     return render(request, "core/platform_portal.html", {
         "t": t, "form": form, "owner_form": owner_form, "owners": owners, "size": size,
         "n_logins": Profile.objects.filter(tenant=t).count(), "invite": _pop_link(request), "nav": "platform_portals",
+        "ai_bill": ai_bill,
         "health": next((r for r in monitor.portal_rows() if r["t"].pk == t.pk), None)})
 
 

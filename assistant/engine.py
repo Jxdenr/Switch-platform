@@ -124,13 +124,15 @@ def _usage(conv, usage):
 
 
 def ask(api, conv, messages, tool_defs, asking=None):
+    from .models import plan_for
+    model = conv.model or plan_for(conv.tenant)["model"]
     kwargs = dict(
-        model=settings.ASSISTANT_MODEL, max_tokens=16000,
+        model=model, max_tokens=16000,
         system=system_blocks() + [{"type": "text", "text": asking or who_is_asking(conv)}],
         messages=messages, tools=tool_defs, cache_control={"type": "ephemeral"},
         output_config={"effort": settings.ASSISTANT_EFFORT},
     )
-    if settings.ASSISTANT_MODEL.startswith(("claude-opus-5", "claude-fable", "claude-sonnet-5-5")):
+    if model.startswith(("claude-opus-5", "claude-fable", "claude-sonnet-5-5")):
         # If the model declines for a policy reason, let the API retry on its default fallback model.
         return api.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
     return api.messages.create(**kwargs)
@@ -189,8 +191,14 @@ def run_tool(ctx, name, args):
 def _answer(conv, api):
     if role(conv.user) is None or not conv.user.is_active:
         raise PermissionError("This login can no longer use the portal.")
+    from .models import AiUsage, plan_for
+    # The portal's plan, fixed per chat: changing model mid-chat would lose the cache and the
+    # model's own earlier reasoning.
+    if not conv.model:
+        conv.model = plan_for(conv.tenant)["model"]
     ctx = chat_ctx(conv)
     defs = tool_definitions(ctx)
+    before = (conv.input_tokens, conv.output_tokens, conv.cache_read_tokens, conv.cache_write_tokens)
     messages = list(conv.history)
     asking = who_is_asking(conv)  # once per answer, so every step reuses the same cached prefix
     text = ""
@@ -222,6 +230,10 @@ def _answer(conv, api):
                 "take it from here.")
     conv.history = messages
     conv.status, conv.error = Conversation.READY, ""
+    AiUsage.record(AiUsage.CHAT, conv.model, {
+        "input_tokens": conv.input_tokens - before[0], "output_tokens": conv.output_tokens - before[1],
+        "cache_read_input_tokens": conv.cache_read_tokens - before[2],
+        "cache_creation_input_tokens": conv.cache_write_tokens - before[3]}, tenant=conv.tenant)
     ChatMessage.objects.create(conversation=conv, role=ChatMessage.ASSISTANT,
                                text=text or "I couldn't find an answer. Press Send to support.")
 

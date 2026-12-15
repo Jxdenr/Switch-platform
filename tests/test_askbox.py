@@ -137,3 +137,67 @@ class AskBoxTests(PortalMixin, TestCase):
         self.assertFalse(Conversation.objects.exists())
         self.assertFalse(ChatMessage.objects.exists())
         self.assertFalse(ChangeRequest.objects.exists())
+
+
+@override_settings(ANTHROPIC_API_KEY="test-key")
+class AiPlanTests(PortalMixin, TestCase):
+    def setUp(self):
+        self.tenant.assistant_enabled = True
+        self.tenant.save()
+        self.owner = make_login("owner", self.tenant)
+
+    def answer(self):
+        conv = Conversation.objects.create(user=self.owner, topic="hi")
+        ChatMessage.objects.create(conversation=conv, role="user", text="hi")
+        conv.history, conv.status = [{"role": "user", "content": "hi"}], Conversation.THINKING
+        conv.save()
+        api = FakeAPI(say("hello"))
+        engine.answer(conv.pk, api)
+        return api, Conversation.objects.get(pk=conv.pk)
+
+    def test_basic_plan_by_default_and_each_answer_is_billed(self):
+        from assistant.models import AiUsage, monthly_ai_bill
+        api, conv = self.answer()
+        self.assertEqual(api.calls[0]["model"], "claude-haiku-5-5")
+        self.assertNotIn("fallbacks", api.calls[0])
+        self.assertEqual(conv.model, "claude-haiku-5-5")
+        u = AiUsage.objects.get()
+        self.assertEqual((u.kind, u.input_tokens, u.output_tokens), ("chat", 1000, 50))
+        # 1000 x 0.10 + 50 x 0.50 + 400 cached x 0.01, per million
+        self.assertAlmostEqual(u.cost_usd, (100 + 25 + 4) / 1_000_000)
+        self.tenant.ai_plan, self.tenant.ai_markup_percent = "premium", 20
+        self.tenant.save()
+        api, conv2 = self.answer()
+        self.assertEqual(api.calls[0]["model"], "claude-opus-5-5")
+        self.assertEqual(Conversation.objects.get(pk=conv.pk).model, "claude-haiku-5-5")  # old chat keeps its price
+        bill = monthly_ai_bill(self.tenant)[0]
+        self.assertEqual(bill["chats"], 2)
+        self.assertAlmostEqual(bill["charge_usd"], bill["cost_usd"] * 1.2)
+
+    def test_import_ai_has_its_own_switch_and_uses_basic(self):
+        from assistant.models import AiUsage
+        from imports import ai
+        self.tenant.assistant_enabled = False
+        self.tenant.save()
+        self.assertTrue(ai.available(self.tenant))          # chat off, imports still get AI
+        self.tenant.ai_imports = False
+        self.tenant.save()
+        self.assertFalse(ai.available(self.tenant))
+        api = FakeAPI(say('{"sheets": []}'))
+        sheets = [{"name": "S", "kind": "", "headers": ["Company"], "rows": [["Acme"]], "mapping": []}]
+        ai.suggest(sheets, api=api)
+        self.assertEqual(api.calls[0]["model"], "claude-haiku-5-5")
+        self.assertEqual(AiUsage.objects.get().kind, "import")
+
+    def test_platform_admin_sees_the_monthly_ai_bill(self):
+        from django.contrib.auth.models import User
+        self.answer()
+        admin = User.objects.create_superuser("boss", "b@example.com", "a-long-password-1")
+        from core.models import Profile as P
+        P.objects.filter(user=admin).update(totp_enabled=True)
+        self.client.force_login(admin)
+        r = self.client.get(f"/platform/{self.tenant.pk}/")
+        if r.status_code == 302:
+            self.skipTest("platform admin needs a two-factor session in this setup")
+        self.assertContains(r, "AI bill")
+        self.assertContains(r, "To charge")

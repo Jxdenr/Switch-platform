@@ -937,7 +937,11 @@ TERMS = {
                          "Portal": "A separate business on this switch, with its own data and logins.",
                          "Created": "When the portal was made.",
                          "Owner set": "Whether the portal has an owner login."},
-    "platform_portal": {"Status": "Whether this owner can sign in."},
+    "platform_portal": {"Status": "Whether this owner can sign in.",
+                        "AI chat answers": "Answers the Ask anything chat gave in this portal that month.",
+                        "AI imports": "Uploaded files whose columns AI matched that month.",
+                        "AI cost": "What those AI calls cost us at Anthropic's list prices, in US dollars.",
+                        "To charge": "The AI cost plus this portal's AI markup: the amount to put on its invoice."},
     "platform_lists": {
         "Code": "The currency's 3-letter ISO code.", "Currency": "The currency's name.",
         "Symbol": "Shown before amounts. A dash means only the code is shown.",
@@ -1147,6 +1151,10 @@ _SOURCES = {"web": "The portal website.", "worker": "Passes inbound SMS on to cl
             "core": "The portal's own logic.", "crm": "Customers and statements.", "sms": "Inbound SMS handling.",
             "wholesale": "Outbound SMS handling."}
 OPTIONS = {
+    "platform_portal": {"ai_plan": {
+        "basic": "Claude Haiku 5.5: the cheapest, well under a cent a question. Good for look-ups and simple set-ups.",
+        "standard": "Claude Sonnet 5.5: about 3 to 8 cents a question. Better at investigations that take several look-ups.",
+        "premium": "Claude Opus 5.5: about 5 to 20 cents a question. The most thorough."}},
     "route_test_new": {"hold_seconds": {"5": "Hang up 5 seconds after they answer.", "10": "Hang up 10 seconds after they answer.",
                                         "30": "Hang up 30 seconds after they answer.", "60": "Hang up a minute after they answer."}},
     "platform_lists": {

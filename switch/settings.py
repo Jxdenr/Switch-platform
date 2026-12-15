@@ -262,12 +262,20 @@ LOGGING = {
 # that AI help isn't set up on this server. Each portal also has to be switched on by the platform
 # admin (Platform > Portals > portal > AI help).
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-ASSISTANT_MODEL = os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5").strip()
 ASSISTANT_EFFORT = os.environ.get("ASSISTANT_EFFORT", "medium").strip()
 ASSISTANT_MAX_MESSAGES = int(os.environ.get("ASSISTANT_MAX_MESSAGES", "30"))  # per chat, from the person
-# US dollars per million tokens, for the cost shown to the platform admin (Claude Opus 5.5 list prices,
-# Nov 2026). Change these if you change ASSISTANT_MODEL.
-ASSISTANT_PRICES = {"input": 4.0, "output": 20.0, "cache_write": 5.0, "cache_read": 0.20}
+# AI plans a portal can be on (Platform > Portals > portal). Each portal's chat uses its plan's model;
+# imports always use the Basic model. Prices: US dollars per million tokens, Anthropic list prices
+# (Nov 2026), used for the monthly AI cost per portal. Cache writes cost 1.25x input, reads 0.1x.
+AI_PLANS = {
+    "basic": {"label": "Basic (Claude Haiku 5.5)", "model": "claude-haiku-5-5",
+              "prices": {"input": 0.10, "output": 0.50, "cache_write": 0.125, "cache_read": 0.01}},
+    "standard": {"label": "Standard (Claude Sonnet 5.5)", "model": "claude-sonnet-5-5",
+                 "prices": {"input": 2.0, "output": 10.0, "cache_write": 2.5, "cache_read": 0.10}},
+    "premium": {"label": "Premium (Claude Opus 5.5)", "model": "claude-opus-5-5",
+                "prices": {"input": 4.0, "output": 20.0, "cache_write": 5.0, "cache_read": 0.20}},
+}
+AI_IMPORT_PLAN = "basic"
 
 # Nightly backups (the "backup" service, scripts/backup.sh). The app only reads these to warn the
 # platform admin: no backup yet, or none kept off the server. See docs/backups.md.

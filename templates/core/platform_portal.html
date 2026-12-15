@@ -15,6 +15,11 @@
 <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="save">{% include "partials/form.html" %}
 <div><button class="btn primary">Save</button></div></form>
 <p class="muted" style="margin:0">Suspending signs everyone in this portal out. Their binds and traffic keep running; turn those off in the portal itself.</p></section>
+<section class="card stack"><h2>AI bill</h2>
+<p class="muted" style="margin:0">What this portal's AI use cost us each month (Ask anything chat and import column matching), at Anthropic's list prices, and what to add to its invoice with the AI markup.</p>
+<div class="tablewrap"><table><thead><tr><th>Month</th><th>AI chat answers</th><th>AI imports</th><th>AI cost</th><th>To charge</th></tr></thead><tbody>
+{% for r in ai_bill %}<tr><td>{{ r.month }}</td><td>{{ r.chats }}</td><td>{{ r.imports }}</td><td>${{ r.cost_usd|floatformat:2 }}</td><td><b>${{ r.charge_usd|floatformat:2 }}</b></td></tr>{% endfor %}
+</tbody></table></div></section>
 <section class="card stack"><h2>Owners</h2>
 <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Two-factor</th><th>Status</th><th></th></tr></thead><tbody>
 {% for p in owners %}<tr><td>{{ p.user.get_full_name }}</td><td>{{ p.user.email }}</td><td>{% if p.totp_enabled %}<span class="pill ok">On</span>{% else %}<span class="muted">Off</span>{% endif %}</td>

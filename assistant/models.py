@@ -13,6 +13,80 @@ from core.tenancy import TenantOwned
 CHANGE_EXPIRY = timedelta(hours=24)
 
 
+def plan_for(tenant):
+    """The AI plan a portal is on: {"label", "model", "prices"} (settings.AI_PLANS)."""
+    plans = settings.AI_PLANS
+    return plans.get(getattr(tenant, "ai_plan", ""), plans["basic"])
+
+
+def token_cost(model, input_tokens=0, output_tokens=0, cache_read=0, cache_write=0):
+    """US dollars for these tokens at the model's list price. Chats from before plans existed were Opus 5.5."""
+    p = next((pl["prices"] for pl in settings.AI_PLANS.values() if pl["model"] == model),
+             settings.AI_PLANS["premium"]["prices"])
+    return (input_tokens * p["input"] + output_tokens * p["output"] + cache_read * p["cache_read"]
+            + cache_write * p["cache_write"]) / 1_000_000
+
+
+class AiUsage(TenantOwned):
+    """One AI call's tokens, charged to the portal that made it. The monthly AI bill per portal is the
+    sum of these (Platform > Portals > portal)."""
+    CHAT, IMPORT = "chat", "import"
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+    kind = models.CharField(max_length=10, choices=[(CHAT, "Ask anything chat"), (IMPORT, "Import column matching")])
+    model = models.CharField(max_length=40)
+    input_tokens = models.PositiveIntegerField(default=0)
+    output_tokens = models.PositiveIntegerField(default=0)
+    cache_read_tokens = models.PositiveIntegerField(default=0)
+    cache_write_tokens = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-at"]
+
+    @property
+    def cost_usd(self):
+        return token_cost(self.model, self.input_tokens, self.output_tokens, self.cache_read_tokens,
+                          self.cache_write_tokens)
+
+    @classmethod
+    def record(cls, kind, model, usage, tenant=None):
+        """Save one call's usage (an API `usage` object or a dict). Never breaks the caller."""
+        if not usage:
+            return None
+        get = (lambda k: usage.get(k) or 0) if isinstance(usage, dict) else (lambda k: getattr(usage, k, 0) or 0)
+        kw = {"tenant": tenant} if tenant is not None else {}
+        return cls.objects.create(kind=kind, model=model, input_tokens=get("input_tokens"),
+                                  output_tokens=get("output_tokens"),
+                                  cache_read_tokens=get("cache_read_input_tokens"),
+                                  cache_write_tokens=get("cache_creation_input_tokens"), **kw)
+
+
+def monthly_ai_bill(tenant, months=6):
+    """[{month, chats, imports, cost_usd, charge_usd}] newest first, for one portal."""
+    from collections import OrderedDict
+    from core import tenancy
+    now = timezone.localtime()
+    starts = []
+    y, m = now.year, now.month
+    for _ in range(months):
+        starts.append((y, m))
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    rows = OrderedDict(((y, m), {"month": timezone.datetime(y, m, 1).strftime("%B %Y"), "chats": 0, "imports": 0,
+                                 "cost_usd": 0.0}) for y, m in starts)
+    first = timezone.make_aware(timezone.datetime(*starts[-1], 1))
+    with tenancy.use_tenant(tenant):
+        for u in AiUsage.objects.filter(at__gte=first):
+            at = timezone.localtime(u.at)
+            r = rows.get((at.year, at.month))
+            if r is None:
+                continue
+            r["chats" if u.kind == AiUsage.CHAT else "imports"] += 1
+            r["cost_usd"] += u.cost_usd
+    markup = 1 + (getattr(tenant, "ai_markup_percent", 0) or 0) / 100
+    for r in rows.values():
+        r["charge_usd"] = r["cost_usd"] * markup
+    return list(rows.values())
+
+
 class Conversation(TenantOwned):
     READY, THINKING, FAILED = "ready", "thinking", "failed"
     STATUSES = [(READY, "Answered"), (THINKING, "Thinking"), (FAILED, "Failed")]
@@ -38,6 +112,7 @@ class Conversation(TenantOwned):
     output_tokens = models.PositiveIntegerField(default=0)
     cache_read_tokens = models.PositiveIntegerField(default=0)
     cache_write_tokens = models.PositiveIntegerField(default=0)
+    model = models.CharField(max_length=40, blank=True, help_text="The Claude model that answered (for its price)")
 
     class Meta:
         ordering = ["-updated_at", "-pk"]
@@ -47,9 +122,8 @@ class Conversation(TenantOwned):
 
     @property
     def cost_usd(self):
-        p = settings.ASSISTANT_PRICES
-        return (self.input_tokens * p["input"] + self.output_tokens * p["output"]
-                + self.cache_read_tokens * p["cache_read"] + self.cache_write_tokens * p["cache_write"]) / 1_000_000
+        return token_cost(self.model, self.input_tokens, self.output_tokens, self.cache_read_tokens,
+                          self.cache_write_tokens)
 
 
 class ChatMessage(TenantOwned):
