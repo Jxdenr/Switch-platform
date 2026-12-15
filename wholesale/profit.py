@@ -134,6 +134,7 @@ def options(customer_id, country_id, network_id=None, days=7, now=None):
 
     vendors = {v.account_id: v for v in Vendor.objects.select_related("account")}
     up = set(VendorBind.objects.filter(enabled=True, bound=True).values_list("account_id", flat=True))
+    has_bind = set(VendorBind.objects.filter(enabled=True).values_list("account_id", flat=True))
     routable = {x.vendor_id for x in candidates(c, country, network, sell, rank=False)} if sell is not None else set()
     delivery = _delivery(list(vendors), country.pk, days)
     by_delivery = c.charge_on == Customer.DELIVERED
@@ -150,10 +151,23 @@ def options(customer_id, country_id, network_id=None, days=7, now=None):
             earn = sell * Decimal(str(pct / 100)) if by_delivery and pct is not None else sell
             per_msg = earn - buy
         change = (now_cost - buy) * month if now_cost is not None else None
+        uses = vid in routable
+        if uses:
+            why = "Yes" if vid in up else "Yes, but its bind is down right now"
+        elif not v.enabled:
+            why = "No: this client is switched off"
+        elif vid not in has_bind:
+            why = "No: no bind set up to this client"
+        elif sell is None:
+            why = "No: the supplier has no rate for this country"
+        elif not c.allow_loss and buy >= sell:
+            why = "No: below cost, and Allow routing at a loss is off"
+        else:
+            why = "No: not in the supplier's route plan"
         rows.append({"client_id": vid, "client": str(v.account), "buy_rate": buy, "margin_per_message": per_msg,
                      "loss": per_msg is not None and per_msg < 0, "delivered_pct": pct,
                      "messages_carried": used.get(vid, 0), "enabled": v.enabled, "bind_up": vid in up,
-                     "routing_uses_it": vid in routable,
+                     "routing_uses_it": uses, "routing_note": why,
                      "month_margin_if_all_here": per_msg * month if per_msg is not None else None,
                      "month_change_vs_now": change})
     rows.sort(key=lambda r: (r["buy_rate"], -(r["delivered_pct"] or 0)))
@@ -218,29 +232,30 @@ def opportunities(days=7, now=None, routes=None, limit=10):
 
 
 def worth_a_look(total, losing, companies, wins, days):
-    """A few plain sentences for a busy reader (the page's top and the AI's first answer)."""
+    """A few plain sentences, for the folded Summary and the AI's answer. Neutral words on purpose: running a
+    route below cost is often a choice (to win return traffic or a customer), not a mistake."""
     notes = []
     if total["messages"] == 0:
         return [f"No live outbound SMS in the last {days} days, so there's nothing to judge yet."]
     if losing:
         worst = losing[0]
-        notes.append(f"{len(losing)} route{'s' if len(losing) != 1 else ''} lost money, "
-                     f"{-sum((r['margin'] for r in losing), ZERO):.2f} in total. The worst: {worst['supplier']} to "
+        notes.append(f"{len(losing)} route{'s' if len(losing) != 1 else ''} ran below cost, "
+                     f"{-sum((r['margin'] for r in losing), ZERO):.2f} in total. The largest: {worst['supplier']} to "
                      f"{worst['country']} through {worst['client']} ({worst['margin']:.2f} on {worst['n']:,} messages).")
     for co in companies:
         if co["both"] and co["margin_as_supplier"] < 0 < co["total"]:
-            notes.append(f"{co['company']} loses {-co['margin_as_supplier']:.2f} on what they send us, but the "
-                         f"traffic we send them earns {co['margin_as_client']:.2f}, so overall they're "
-                         f"{co['total']:.2f} in profit.")
+            notes.append(f"{co['company']} runs {-co['margin_as_supplier']:.2f} below cost on what they send us, "
+                         f"and the traffic we send them earns {co['margin_as_client']:.2f}, so overall they're "
+                         f"{co['total']:.2f} up.")
         elif co["total"] < 0:
-            notes.append(f"{co['company']} is {-co['total']:.2f} in loss overall"
+            notes.append(f"{co['company']} is {-co['total']:.2f} below cost overall"
                          + (" (both directions together)." if co["both"] else "."))
     if wins:
         w = wins[0]
         notes.append(f"Easiest win: {w['supplier']} to {w['country']} could earn about {w['month_gain']:.2f} more a "
                      f"month on {w['cheaper_client']} at {w['cheaper_rate']}, with similar delivery. "
-                     "Change it on Route plans if you agree.")
+                     "Change it on Route plans if you want to.")
     thin = total["margin_pct"]
     if thin is not None and thin < 2:
         notes.append(f"Overall margin is only {thin}%.")
-    return notes[:6] or ["Every route made money in this period, and no cheaper client with similar delivery was found."]
+    return notes[:6] or ["Every route ran above cost in this period, and no cheaper client with similar delivery was found."]

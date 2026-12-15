@@ -445,3 +445,4 @@ table.traffic tfoot td{font-weight:650;border-top:2px solid var(--line);backgrou
 .searchpop a.sp-more{color:var(--accent);font-size:13px;min-height:40px}
 .sp-none{padding:12px 10px;color:var(--muted);font-size:13px}
 .worthlist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.45}
+.card.fold>summary{align-items:center}.card.fold>summary::before{content:"\25B8";color:var(--muted);font-size:12px}.card.fold[open]>summary::before{content:"\25BE"}
