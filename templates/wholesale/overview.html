@@ -3,24 +3,24 @@
 {% block content %}
 <div class="pagehead"><div><h1>Outbound SMS</h1>
 <div class="sub">Last 24 hours · {{ currency }} · live traffic only</div></div>
-<div class="actions"><a class="btn" href="/wholesale/messages/">Messages</a><a class="btn" href="/wholesale/quality/">Vendor quality</a></div></div>
+<div class="actions"><a class="btn" href="/wholesale/messages/">Messages</a><a class="btn" href="/wholesale/quality/">Client quality</a></div></div>
 {% page_help "ws_overview" %}
 <div class="statrow">
 <div class="stat accent"><b>Messages, 24h</b><span class="v">{{ t.n|intcomma }}</span><small>{{ t.refused|intcomma }} refused{% tip "refused" %} · {{ queued|intcomma }} queued · {{ waiting|intcomma }} waiting for a receipt</small></div>
 <div class="stat"><b>Delivered {% tip "delivered_pct" %}</b><span class="v">{% if t.delivered_pct is not None %}{{ t.delivered_pct }}%{% else %}—{% endif %}</span><small>Real receipts only, of messages with a final result</small></div>
-<div class="stat"><b>Charged <i class="cur">{{ currency }}</i></b><span class="v">{{ t.revenue|money }}</span><small>Vendor cost {{ t.cost|money }} · margin{% tip "margin" %} <strong>{{ t.margin|money }}</strong></small></div>
+<div class="stat"><b>Charged <i class="cur">{{ currency }}</i></b><span class="v">{{ t.revenue|money }}</span><small>Client cost {{ t.cost|money }} · margin{% tip "margin" %} <strong>{{ t.margin|money }}</strong></small></div>
 <div class="stat"><b>Peak {% tip "peak" %}</b><span class="v">{{ peak_min|intcomma }}<small class="unit"> /min</small></span><small>{% if peak_at %}About {{ peak_sec }} a second, at {{ peak_at|date:"H:i" }}{% else %}No traffic yet{% endif %}</small></div>
-<div class="stat"><b>Receipts to send</b><span class="v{% if dlr_backlog > 100 %} warn{% endif %}">{{ dlr_backlog|intcomma }}</span><small>Waiting for a customer's receiver bind or callback</small></div>
+<div class="stat"><b>Receipts to send</b><span class="v{% if dlr_backlog > 100 %} warn{% endif %}">{{ dlr_backlog|intcomma }}</span><small>Waiting for a supplier's receiver bind or callback</small></div>
 </div>
-<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Customers</h2><a class="btn sm" href="/clients/">+ From an account</a></div>
-<div class="tablewrap"><table><thead><tr><th>Customer</th><th>Route plan {% tip "route_plan" %}</th><th>Charged {% tip "charge_on" %}</th><th class="num">Balance {% tip "balance" %}</th><th class="num">Credit limit {% tip "credit_limit" %}</th><th class="num">24h</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th>Status</th></tr></thead><tbody>
-{% for c in customers %}<tr><td><a href="/wholesale/accounts/{{ c.account_id }}/">{{ c.account }}</a></td><td>{{ c.route_plan|default:"Least cost, all vendors" }}</td><td>{% if c.charge_on == "delivered" %}On delivery{% else %}On vendor accept{% endif %}</td>
+<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Suppliers</h2><a class="btn sm" href="/suppliers/">+ From an account</a></div>
+<div class="tablewrap"><table><thead><tr><th>Supplier</th><th>Route plan {% tip "route_plan" %}</th><th>Charged {% tip "charge_on" %}</th><th class="num">Balance {% tip "balance" %}</th><th class="num">Credit limit {% tip "credit_limit" %}</th><th class="num">24h</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th>Status</th></tr></thead><tbody>
+{% for c in customers %}<tr><td><a href="/wholesale/accounts/{{ c.account_id }}/">{{ c.account }}</a></td><td>{{ c.route_plan|default:"Least cost, all clients" }}</td><td>{% if c.charge_on == "delivered" %}On delivery{% else %}On client accept{% endif %}</td>
 <td class="num mono{% if c.out_of_credit %} bad{% endif %}">{{ c.balance|money }}</td><td class="num mono">{% if c.credit_mode == "limit" %}{{ c.credit_limit|money }}{% elif c.credit_mode == "prepaid" %}<span class="muted">Prepaid</span>{% else %}<span class="muted">Off</span>{% endif %}</td><td class="num mono">{{ c.n_today|intcomma }}</td>
 <td class="num mono">{% if c.delivered_pct is not None %}{{ c.delivered_pct }}%{% else %}—{% endif %}</td>
 <td>{% if not c.enabled %}<span class="pill free">Off</span>{% elif c.out_of_credit %}<span class="pill bad">Out of credit</span>{% elif c.delivery_low %}<span class="pill warn" title="Under the {{ c.delivery_alert_pct }}% you set">Delivery low</span>{% elif c.low_balance_alert and c.balance < c.low_balance_alert %}<span class="pill warn">Low balance</span>{% else %}<span class="pill ok">Sending</span>{% endif %}</td></tr>
 {% empty %}{% empty_row 8 "ws_customers" %}{% endfor %}</tbody></table></div></section>
-<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Vendors</h2><a class="btn sm" href="/suppliers/">+ From an account</a></div>
-<div class="tablewrap"><table><thead><tr><th>Vendor</th><th>Claims</th><th>Binds up {% tip "bind" %}</th><th class="num">Sent, 24h</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th class="num">No receipt {% tip "no_receipt" %}</th><th>Warnings {% tip "warnings" %}</th></tr></thead><tbody>
+<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Clients</h2><a class="btn sm" href="/clients/">+ From an account</a></div>
+<div class="tablewrap"><table><thead><tr><th>Client</th><th>Claims</th><th>Binds up {% tip "bind" %}</th><th class="num">Sent, 24h</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th class="num">No receipt {% tip "no_receipt" %}</th><th>Warnings {% tip "warnings" %}</th></tr></thead><tbody>
 {% for v in vendors %}<tr><td><a href="/wholesale/accounts/{{ v.account_id }}/">{{ v.account }}</a></td><td>{{ v.route_type|default:"—" }}</td>
 <td>{% if not v.n_binds %}<span class="pill bad">No bind</span>{% elif v.n_up == v.n_binds %}<span class="pill ok">{{ v.n_up }}/{{ v.n_binds }}</span>{% else %}<span class="pill bad">{{ v.n_up }}/{{ v.n_binds }}</span>{% endif %}</td>
 <td class="num mono">{{ v.q.sent|default:0|intcomma }}</td><td class="num mono">{% if v.q.delivered_pct is not None %}{{ v.q.delivered_pct }}%{% else %}—{% endif %}</td>

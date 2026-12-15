@@ -112,7 +112,7 @@ class ReplyMatchTests(PortalMixin, TestCase):
         page = self.client.get("/wholesale/replies/")
         self.assertContains(page, "Passed on, retrying")
         self.assertContains(page, "Yes please", count=2)
-        self.assertContains(page, "No customer found")
+        self.assertContains(page, "No supplier found")
         self.assertContains(page, 'class="pagehelp"')
 
 

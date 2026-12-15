@@ -68,8 +68,8 @@ class RoutePlan(TenantOwned):
     title = models.CharField(max_length=60)
     mode = models.CharField(max_length=8, choices=MODES, default=LCR)
     min_delivery_pct = models.PositiveSmallIntegerField(
-        "Skip vendors delivering under (%)", null=True, blank=True,
-        help_text="Real delivery rate over the last 24 hours on that country, once a vendor has sent 50+ "
+        "Skip clients delivering under (%)", null=True, blank=True,
+        help_text="Real delivery rate over the last 24 hours on that country, once a client has sent 50+ "
                   "messages there. Blank = never skip.")
     notes = models.CharField(max_length=200, blank=True)
 
@@ -92,7 +92,7 @@ class RouteEntry(TenantOwned):
     priority = models.PositiveSmallIntegerField(default=1, help_text="1 is tried first (priority mode)")
     share = models.PositiveSmallIntegerField(
         "Share (%)", null=True, blank=True,
-        help_text="Split mode: this vendor's share of the traffic, e.g. 70. Blank = failover only.")
+        help_text="Split mode: this client's share of the traffic, e.g. 70. Blank = failover only.")
 
     class Meta:
         ordering = ["plan", "country__name", "priority"]
@@ -106,7 +106,7 @@ class Customer(TenantOwned):
     """Wholesale settings for an account that sends us traffic."""
 
     ACCEPTED, DELIVERED = "accepted", "delivered"
-    CHARGE_ON = [(ACCEPTED, "When a vendor accepts it"), (DELIVERED, "Only when delivered (DELIVRD)")]
+    CHARGE_ON = [(ACCEPTED, "When a client accepts it"), (DELIVERED, "Only when delivered (DELIVRD)")]
     CREDIT_OFF, CREDIT_PREPAID, CREDIT_LIMIT = "off", "prepaid", "limit"
     CREDIT_MODES = [(CREDIT_OFF, "Off: never stop traffic for money (you invoice them)"),
                     (CREDIT_PREPAID, "Prepaid: stop when their balance reaches 0"),
@@ -115,7 +115,7 @@ class Customer(TenantOwned):
     account = models.OneToOneField("crm.Account", on_delete=models.CASCADE, related_name="wholesale_customer")
     enabled = models.BooleanField(default=True)
     route_plan = models.ForeignKey(RoutePlan, null=True, blank=True, on_delete=models.SET_NULL,
-                                   help_text="Blank = every vendor with a rate, cheapest first")
+                                   help_text="Blank = every client with a rate, cheapest first")
     charge_on = models.CharField("Charge", max_length=9, choices=CHARGE_ON, default=ACCEPTED)
     balance = models.DecimalField(max_digits=14, decimal_places=5, default=0, editable=False)
     credit_mode = models.CharField(
@@ -124,18 +124,18 @@ class Customer(TenantOwned):
     credit_limit = models.DecimalField(
         max_digits=14, decimal_places=2, default=0,
         help_text="Credit limit only: how much they may owe before traffic stops.")
-    NO_ANSWER_CHOICES = [(0, "Don't resend: give the customer an UNKNOWN receipt"),
-                         (1, "Try 1 more vendor"), (2, "Try up to 2 more vendors")]
+    NO_ANSWER_CHOICES = [(0, "Don't resend: give the supplier an UNKNOWN receipt"),
+                         (1, "Try 1 more client"), (2, "Try up to 2 more clients")]
     no_answer_retries = models.PositiveSmallIntegerField(
-        "If a vendor doesn't answer", choices=NO_ANSWER_CHOICES, default=0,
-        help_text="When a vendor never answers a message, it may still have delivered it, so resending can mean "
-                  "the phone gets it twice. Don't resend: the customer gets an UNKNOWN receipt and can decide. "
-                  "Try more vendors: fewer lost messages, but sometimes a duplicate.")
+        "If a client doesn't answer", choices=NO_ANSWER_CHOICES, default=0,
+        help_text="When a client never answers a message, it may still have delivered it, so resending can mean "
+                  "the phone gets it twice. Don't resend: the supplier gets an UNKNOWN receipt and can decide. "
+                  "Try more clients: fewer lost messages, but sometimes a duplicate.")
     allow_loss = models.BooleanField("Allow routing at a loss", default=False,
-                                     help_text="Off: a vendor is only used if it costs less than this customer's rate.")
+                                     help_text="Off: a client is only used if it costs less than this supplier's rate.")
     allowed_senders = models.CharField(
         max_length=500, blank=True,
-        help_text="Comma separated sender IDs this customer may use. Blank = any (blocking rules still apply).")
+        help_text="Comma separated sender IDs this supplier may use. Blank = any (blocking rules still apply).")
     low_balance_alert = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
                                             help_text="Show a warning when the balance falls below this.")
     daily_limit = models.PositiveIntegerField(
@@ -159,11 +159,11 @@ class Customer(TenantOwned):
                   "Stops loops and double sends. Blank = off.")
     delivery_alert_pct = models.PositiveSmallIntegerField(
         "Warn if delivered falls under (%)", null=True, blank=True,
-        help_text="Flags this customer on the overview when their real delivered rate over the last "
+        help_text="Flags this supplier on the overview when their real delivered rate over the last "
                   "24 hours drops below this (after 50+ messages). Blank = no warning.")
 
     class Meta:
-        verbose_name = "wholesale customer"
+        verbose_name = "outbound supplier"
 
     def __str__(self):
         return str(self.account)
@@ -253,7 +253,7 @@ class VendorBind(TenantOwned):
                                                  help_text="Receipts whose ID matched none of our messages")
 
     class Meta:
-        verbose_name = "vendor bind"
+        verbose_name = "client bind"
 
     def __str__(self):
         return f"{self.title} ({self.host}:{self.port})"
@@ -343,7 +343,7 @@ class OutboundMessage(TenantOwned):
 
     REFUSED, QUEUED, SUBMITTED = "refused", "queued", "submitted"
     DELIVERED, UNDELIVERED, EXPIRED, REJECTED, UNKNOWN = "delivered", "undelivered", "expired", "rejected", "unknown"
-    STATUSES = [(REFUSED, "Refused by us"), (QUEUED, "Queued"), (SUBMITTED, "With vendor, waiting for receipt"),
+    STATUSES = [(REFUSED, "Refused by us"), (QUEUED, "Queued"), (SUBMITTED, "With client, waiting for receipt"),
                 (DELIVERED, "Delivered"), (UNDELIVERED, "Undelivered"), (EXPIRED, "Expired"),
                 (REJECTED, "Rejected"), (UNKNOWN, "Unknown")]
     FINAL = {DELIVERED, UNDELIVERED, EXPIRED, REJECTED, UNKNOWN}
@@ -354,7 +354,7 @@ class OutboundMessage(TenantOwned):
                   (DLR_SENT, "Sent"), (DLR_FAILED, "Retrying")]
 
     message_id = models.CharField(max_length=32, unique=True, default=new_id,
-                                  help_text="Our ID, given to the customer in submit_sm_resp")
+                                  help_text="Our ID, given to the supplier in submit_sm_resp")
     created_at = models.DateTimeField(db_index=True)
     customer = models.ForeignKey("crm.Account", on_delete=models.PROTECT, related_name="wholesale_sent")
     smpp_user = models.ForeignKey("crm.SmppUser", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -367,7 +367,7 @@ class OutboundMessage(TenantOwned):
     destination = models.CharField(max_length=21, db_index=True)
     esm_class = models.PositiveSmallIntegerField(default=0)
     data_coding = models.PositiveSmallIntegerField(default=0)
-    payload = models.BinaryField(help_text="short_message exactly as the customer sent it (passed on unchanged)")
+    payload = models.BinaryField(help_text="short_message exactly as the supplier sent it (passed on unchanged)")
     body = models.TextField(blank=True, help_text="Decoded text, for filters and display")
     part_ref = models.PositiveIntegerField(null=True, blank=True)
     part_num = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -380,9 +380,9 @@ class OutboundMessage(TenantOwned):
     status = models.CharField(max_length=11, choices=STATUSES, default=QUEUED, db_index=True)
     reason = models.CharField(max_length=200, blank=True, help_text="Why we refused or rejected it")
     answer_code = models.CharField(max_length=24, blank=True, db_index=True,
-                                   help_text="What we answered the customer (submit_sm_resp status), e.g. smpp:0x0B")
+                                   help_text="What we answered the supplier (submit_sm_resp status), e.g. smpp:0x0B")
     vendor_code = models.CharField(max_length=24, blank=True, db_index=True,
-                                   help_text="The last vendor's answer to our submit_sm, e.g. smpp:0x58 or net:noresp")
+                                   help_text="The last client's answer to our submit_sm, e.g. smpp:0x58 or net:noresp")
     block_rule = models.ForeignKey("sms.BlockRule", null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="wholesale_hits")
     vendor = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -390,7 +390,7 @@ class OutboundMessage(TenantOwned):
     vendor_message_id = models.CharField(max_length=65, blank=True, db_index=True)
     vendor_message_id_alt = models.CharField(max_length=65, blank=True, db_index=True,
                                              help_text="Same ID in the other base (hex/decimal)")
-    tried = models.JSONField(default=list, blank=True, help_text="Vendor attempts: [{vendor, bind, error, at}]")
+    tried = models.JSONField(default=list, blank=True, help_text="Client attempts: [{client, bind, error, at}]")
     next_attempt_at = models.DateTimeField(null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
 
@@ -398,10 +398,10 @@ class OutboundMessage(TenantOwned):
     stat = models.CharField(max_length=7, blank=True, help_text="DELIVRD, UNDELIV, EXPIRED, REJECTD, ...")
     err = models.CharField(max_length=10, blank=True)
     network_error = models.CharField(max_length=12, blank=True)
-    done_at = models.DateTimeField(null=True, blank=True, help_text="Done date from the vendor's receipt")
+    done_at = models.DateTimeField(null=True, blank=True, help_text="Done date from the client's receipt")
     dlr_received_at = models.DateTimeField(null=True, blank=True)
     dlr_raw = models.CharField(max_length=300, blank=True)
-    no_receipt = models.BooleanField(default=False, help_text="No receipt came from the vendor in time")
+    no_receipt = models.BooleanField(default=False, help_text="No receipt came from the client in time")
 
     # Money (wholesale currency). charged is what this message currently costs the customer.
     sell_rate = models.DecimalField(max_digits=10, decimal_places=5, default=0)
@@ -414,7 +414,7 @@ class OutboundMessage(TenantOwned):
     dlr_last_attempt = models.DateTimeField(null=True, blank=True)
     dlr_error = models.CharField(max_length=200, blank=True)
     dlr_code = models.CharField(max_length=24, blank=True,
-                                help_text="The customer's answer when we passed the receipt on, e.g. http:200")
+                                help_text="The supplier's answer when we passed the receipt on, e.g. http:200")
 
     class Meta:
         ordering = ["-created_at"]
@@ -451,7 +451,7 @@ class Reply(TenantOwned):
 
     PENDING, SENDING, SENT, FAILED, NO_MATCH, NO_URL = "pending", "sending", "sent", "failed", "no_match", "no_url"
     STATES = [(PENDING, "To send"), (SENDING, "Sending"), (SENT, "Passed on"), (FAILED, "Retrying"),
-              (NO_MATCH, "No customer found"), (NO_URL, "Customer has no Replies URL")]
+              (NO_MATCH, "No supplier found"), (NO_URL, "Supplier has no Replies URL")]
 
     received_at = models.DateTimeField(db_index=True)
     vendor = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -460,18 +460,18 @@ class Reply(TenantOwned):
     destination = models.CharField(max_length=21, help_text="The sender ID or number the reply was sent to")
     esm_class = models.PositiveSmallIntegerField(default=0)
     data_coding = models.PositiveSmallIntegerField(default=0)
-    payload = models.BinaryField(help_text="short_message exactly as the vendor sent it (passed on unchanged)")
+    payload = models.BinaryField(help_text="short_message exactly as the client sent it (passed on unchanged)")
     body = models.TextField(blank=True, help_text="Decoded text, for display")
     customer = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL,
                                  related_name="wholesale_replies")
     original = models.ForeignKey(OutboundMessage, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
-                                 help_text="The customer's message this is a reply to")
+                                 help_text="The supplier's message this is a reply to")
     api_key = models.ForeignKey(ApiKey, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     state = models.CharField(max_length=8, choices=STATES, default=PENDING, db_index=True)
     attempts = models.PositiveSmallIntegerField(default=0)
     last_attempt = models.DateTimeField(null=True, blank=True)
     error = models.CharField(max_length=200, blank=True)
-    code = models.CharField(max_length=24, blank=True, help_text="The customer's answer when we passed it on")
+    code = models.CharField(max_length=24, blank=True, help_text="The supplier's answer when we passed it on")
 
     class Meta:
         ordering = ["-received_at"]

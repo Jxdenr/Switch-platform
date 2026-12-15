@@ -16,11 +16,11 @@ GLOSSARY = {
     "receipt": "A delivery receipt (DLR): the network's report of whether a message reached the phone.",
     "no_receipt": "Messages that never got a delivery receipt within the time limit. A high figure means "
                   "the route is losing messages, or its receipts don't reach us.",
-    "receipt_delay": "Typical time from handing a message to the vendor until its receipt comes back. "
+    "receipt_delay": "Typical time from handing a message to the client until its receipt comes back. "
                      "Range in brackets is the fastest 10% to the slowest 10%.",
-    "waiting": "Sent to a vendor, still waiting for its receipt.",
+    "waiting": "Sent to a client, still waiting for its receipt.",
     "refused": "Messages we turned away before sending, e.g. no credit, blocked sender or over a cap. "
-               "The customer is not charged.",
+               "The supplier is not charged.",
     "asr_target": "Grouped by billing group, a range shows Below target when its real answer rate is under the "
                   "ASR target set on the group (once it has 20+ calls).",
     "acd_target": "Grouped by billing group, a range shows Below target when its real average call length is "
@@ -28,16 +28,16 @@ GLOSSARY = {
     "balance": "Money on account: top-ups minus charges. Only stops traffic if you turned on Prepaid or a credit limit.",
     "credit_limit": "Optional. Off: traffic never stops for money. Prepaid: stops at 0. "
                     "Credit limit: stops when they owe more than the limit.",
-    "charge_on": "On vendor accept: charged as soon as a vendor takes the message. "
+    "charge_on": "On client accept: charged as soon as a client takes the message. "
                  "On delivery: charged only for messages delivered (refunded otherwise).",
     "tps": "Maximum messages per second on this connection.",
     "peak": "The busiest single minute in the last 24 hours.",
     "bind": "A live connection (SMPP or HTTP) between us and another platform.",
-    "unmatched": "Receipts the vendor sent whose message ID matched none of ours. Usually an ID format problem.",
-    "route_plan": "Which vendors a customer's traffic may use, and how one is picked.",
-    "share": "Split mode: the vendor's slice of the traffic. 70 and 30 sends about 70% to one and 30% to the other.",
+    "unmatched": "Receipts the client sent whose message ID matched none of ours. Usually an ID format problem.",
+    "route_plan": "Which clients a supplier's traffic may use, and how one is picked.",
+    "share": "Split mode: the client's slice of the traffic. 70 and 30 sends about 70% to one and 30% to the other.",
     "priority": "Priority mode: 1 is tried first, then 2, and so on.",
-    "warnings": "Signs a vendor's receipts may be generated rather than real. A reason to test the route "
+    "warnings": "Signs a client's receipts may be generated rather than real. A reason to test the route "
                 "with real phones, not proof.",
     "allocated": "Numbers given to a client. SMS to them are passed to that client.",
     "unrouted": "Inbound SMS to numbers with no client, so nobody received them.",
@@ -46,7 +46,7 @@ GLOSSARY = {
     "asr": "Answer-seizure ratio: the share of calls that were answered.",
     "acd": "Average call duration of answered calls.",
     "test": "Test traffic is never sent to a network. Receipts are simulated and labelled test.",
-    "failure_codes": "The vendor's own error codes for failed messages (stat and err from the receipt).",
+    "failure_codes": "The client's own error codes for failed messages (stat and err from the receipt).",
 }
 
 
@@ -94,7 +94,7 @@ PAGES = {
         "Account",
         "Everything about one company. Use the tabs: connections, voice, wholesale, details and statement.",
         [("SMS connections", "SMPP users (they bind to us), SMSCs (we bind to them) and HTTP endpoints."),
-         ("Wholesale", "Turn this account into a customer that sends us traffic, or a vendor we send traffic to."),
+         ("Wholesale", "Turn this account into a supplier that sends us traffic, or a client we send traffic to."),
          ("Statement", "Monthly invoice or statement, ready to email.")]),
     "binds": _p(
         "Bind status",
@@ -109,7 +109,7 @@ PAGES = {
     "documents": _p(
         "Invoices and statements",
         "Every invoice and statement this portal has made, so you can see what is still owed and what is late.",
-        [("Invoice", "A company owes you: suppliers for traffic they sent, Outbound SMS customers for messages."),
+        [("Invoice", "A company owes you: suppliers for traffic they sent, Outbound SMS suppliers for messages."),
          ("Statement", "You owe a client for traffic you passed to them."),
          ("Due", "Sent, not marked paid, due date not passed yet."),
          ("Overdue", "Sent, not marked paid, and its due date has passed."),
@@ -186,7 +186,7 @@ PAGES = {
          ("Turned off", "Disabled on purpose by the portal. Not counted as down."),
          ("They bind to us", "A supplier or client connects to our port 2775."),
          ("We bind to a carrier", "We connect out to a supplier's SMSC (through Jasmin)."),
-         ("We bind to a vendor", "We connect out to a vendor to send outbound SMS."),
+         ("We bind to a client", "We connect out to a client to send outbound SMS."),
          ("We post to a client", "We pass SMS to the client's website. There's no live connection to watch.")],
         [("What to do when one is down", "/platform/runbook/#bind-down")]),
     "platform_errors": _p(
@@ -269,7 +269,7 @@ PAGES = {
     "blocking": _p(
         "Blocking rules",
         "Stop SMS by sender, number, text or volume. Blocked SMS are kept on record but not passed on or paid.",
-        [("Applies to", "Everyone, one supplier, one client, one outbound customer or one billing group."),
+        [("Applies to", "Everyone, one supplier, one client, one outbound SMS supplier or one billing group."),
          ("Limit", "At most this many SMS to one number per hour. Stops floods."),
          ("Hits", "How many SMS the rule has stopped. Click to see them.")]),
     "cdrs": _p("Call records", "Every call to our numbers, with duration and money.",
@@ -285,8 +285,8 @@ PAGES = {
         "Every code the switch records, from the complete standards, with what it means in plain English.",
         [("SMPP command status", "The answer to every SMPP request. 0x00 is OK; anything else is an error."),
          ("Receipt states", "The stat: word in a delivery receipt, e.g. DELIVRD or UNDELIV."),
-         ("GSM MAP errors", "Mobile network errors. Most vendors use these numbers in a receipt's err: field, "
-                            "but each vendor can have its own list."),
+         ("GSM MAP errors", "Mobile network errors. Most clients use these numbers in a receipt's err: field, "
+                            "but each client can have its own list."),
          ("SIP and Q.850", "SIP answers say how a call setup went (e.g. 486 Busy Here); Q.850 causes say why a call ended."),
          ("Colours", "Green worked. Amber is temporary: a retry or another route may work. "
                      "Red is permanent: fix the cause first. Grey is still in progress.")]),
@@ -295,21 +295,21 @@ PAGES = {
     # Outbound SMS (A2P)
     "ws_overview": _p(
         "Outbound SMS",
-        "Customers send messages through us, we pass them to vendors and send back the vendors' real receipts.",
+        "Suppliers send messages through us, we pass them to clients and send back the clients' real receipts.",
         [("Delivered", GLOSSARY["delivered_pct"]), ("Refused", GLOSSARY["refused"]),
-         ("Peak", GLOSSARY["peak"]), ("Receipts to send", "Receipts waiting for the customer to collect them."),
+         ("Peak", GLOSSARY["peak"]), ("Receipts to send", "Receipts waiting for the supplier to collect them."),
          ("Warnings", GLOSSARY["warnings"])],
-        [("Set up a vendor", "/suppliers/"), ("Make a route plan", "/wholesale/routes/"),
-         ("Vendor quality", "/wholesale/quality/")]),
+        [("Set up a client", "/clients/"), ("Make a route plan", "/wholesale/routes/"),
+         ("Client quality", "/wholesale/quality/")]),
     "ws_messages": _p(
         "Outbound messages",
-        "Every message customers sent, with where it went and the receipt that came back.",
-        [("Status", "With vendor: waiting for its receipt. Delivered / Undelivered / Expired: from the receipt. "
+        "Every message suppliers sent, with where it went and the receipt that came back.",
+        [("Status", "With client: waiting for its receipt. Delivered / Undelivered / Expired: from the receipt. "
                     "Unknown: no receipt came back in time. Refused: we didn't send it."),
-         ("Codes", "Under the status: the receipt state (stat) and error (err) exactly as the vendor sent them, the "
-                   "network error if any, the code we answered the customer for refusals, and the vendor's code when "
+         ("Codes", "Under the status: the receipt state (stat) and error (err) exactly as the client sent them, the "
+                   "network error if any, the code we answered the supplier for refusals, and the client's code when "
                    "it refused us. Hover any code for what it means."),
-         ("Receipt", "Whether we've passed the receipt back to the customer."),
+         ("Receipt", "Whether we've passed the receipt back to the supplier."),
          ("Test, not sent", GLOSSARY["test"])]),
     "my_sent": _p(
         "Sent SMS",
@@ -337,33 +337,33 @@ PAGES = {
         [("Sent SMS", "/my/sent/")]),
     "ws_replies": _p(
         "Replies",
-        "Texts that people sent back to a customer's message (two-way SMS). The vendor passes them to us and we "
-        "pass each one to the customer whose message that phone last got from the same sender in the last 7 days.",
+        "Texts that people sent back to a supplier's message (two-way SMS). The client passes them to us and we "
+        "pass each one to the supplier whose message that phone last got from the same sender in the last 7 days.",
         [("From", "The phone that replied."),
          ("To", "The sender ID or number the phone replied to."),
-         ("Customer", "Who we passed it to: SMPP customers get it on their bind, HTTP customers at their key's "
+         ("Supplier", "Who we passed it to: SMPP suppliers get it on their bind, HTTP suppliers at their key's "
                       "Replies URL."),
-         ("Passed on", "The customer confirmed they got it. The code under it is their answer."),
-         ("Retrying", "The customer wasn't bound or didn't confirm. We try again, waiting longer each time."),
-         ("No customer found", "No live message went to that phone from that sender recently, so nobody gets it."),
-         ("Customer has no Replies URL", "An HTTP customer with no Replies URL on their key. Add one on the "
-                                         "customer's Outbound SMS tab to start passing replies on.")]),
+         ("Passed on", "The supplier confirmed they got it. The code under it is their answer."),
+         ("Retrying", "The supplier wasn't bound or didn't confirm. We try again, waiting longer each time."),
+         ("No supplier found", "No live message went to that phone from that sender recently, so nobody gets it."),
+         ("Supplier has no Replies URL", "An HTTP supplier with no Replies URL on their key. Add one on the "
+                                         "supplier's Outbound SMS tab to start passing replies on.")]),
     "ws_quality": _p(
-        "Vendor quality",
-        "How well each vendor delivers, from their real receipts. Use it to pick vendors and spot bad routes.",
+        "Client quality",
+        "How well each client delivers, from their real receipts. Use it to pick clients and spot bad routes.",
         [("Delivered", GLOSSARY["delivered_pct"]), ("No receipt", GLOSSARY["no_receipt"]),
          ("Receipt delay", GLOSSARY["receipt_delay"]), ("Top failure codes", GLOSSARY["failure_codes"]),
          ("Warnings", GLOSSARY["warnings"])]),
     "ws_routes": _p(
         "Route plans",
-        "Decide which vendors carry a customer's traffic. Give each customer a plan on their Outbound SMS tab.",
-        [("Least cost", "Cheapest vendor first."), ("Priority order", GLOSSARY["priority"]),
-         ("Best delivery rate", "Vendor with the best real delivered % on that country in the last 24 hours first."),
+        "Decide which clients carry a supplier's traffic. Give each supplier a plan on their Outbound SMS tab.",
+        [("Least cost", "Cheapest client first."), ("Priority order", GLOSSARY["priority"]),
+         ("Best delivery rate", "Client with the best real delivered % on that country in the last 24 hours first."),
          ("Split by percentage", GLOSSARY["share"]),
-         ("Skip vendors under %", "Leaves out vendors delivering below this, once they've sent 50+ messages there."),
-         ("Failover", "If a vendor refuses a message or is down, the next one in the plan is tried automatically."),
-         ("Busy vendor", "If the first vendor is up but at its messages-per-second limit, a message waits up to 5 "
-                         "seconds for it before moving to the next vendor, so busy moments don't spill onto a "
+         ("Skip clients under %", "Leaves out clients delivering below this, once they've sent 50+ messages there."),
+         ("Failover", "If a client refuses a message or is down, the next one in the plan is tried automatically."),
+         ("Busy client", "If the first client is up but at its messages-per-second limit, a message waits up to 5 "
+                         "seconds for it before moving to the next client, so busy moments don't spill onto a "
                          "dearer route.")]),
     "ws_networks": _p(
         "Networks",
@@ -372,10 +372,10 @@ PAGES = {
          ("Prefix", "The start of the number, in international format.")]),
     "ws_account": _p(
         "Outbound SMS for this account",
-        "Settings, credit, connections and rates for this customer or vendor.",
+        "Settings, credit, connections and rates for this supplier or client.",
         [("Balance", GLOSSARY["balance"]), ("Credit limit", GLOSSARY["credit_limit"]),
-         ("Charge", GLOSSARY["charge_on"]), ("Sell rates", "What this customer pays us per message, by country or network."),
-         ("Buy rates", "What we pay this vendor per message."), ("Test mode", GLOSSARY["test"])]),
+         ("Charge", GLOSSARY["charge_on"]), ("Sell rates", "What this supplier pays us per message, by country or network."),
+         ("Buy rates", "What we pay this client per message."), ("Test mode", GLOSSARY["test"])]),
     "capture_new": _p(
         "Capture a bind",
         "Record this bind's SMPP traffic for a few minutes to see why it's down, and get a PCAP file to share.",
@@ -442,24 +442,24 @@ EMPTY = {
     "stats": ("No traffic in this range", "Try a wider date range.", "", ""),
     "blocking": ("No rules yet", "Add one below to stop spam senders, keywords or floods.", "", ""),
     "cdrs": ("No calls in this range", "Try a wider date range.", "", ""),
-    "ws_customers": ("No outbound customers yet",
-                     "Open any account, choose the Outbound SMS tab and press “Make wholesale customer”.",
-                     "Choose an account", "/clients/"),
-    "ws_vendors": ("No vendors yet",
+    "ws_customers": ("No outbound suppliers yet",
+                     "Open any account, choose the Outbound SMS tab and press “Make outbound supplier”.",
+                     "Choose an account", "/suppliers/"),
+    "ws_vendors": ("No clients yet",
                    "Open the account of a company with network connections, choose the Outbound SMS tab and press "
-                   "“Make vendor”.", "Choose an account", "/suppliers/"),
+                   "“Make outbound client”.", "Choose an account", "/clients/"),
     "ws_messages": ("No messages in this range", "Try a wider date range, or send a test from a test bind.", "", ""),
     "my_sent": ("No messages in this range", "Try a wider date range. Messages you send over HTTP or SMPP show "
                 "here within a second.", "", ""),
     "my_replies": ("No replies in this range", "Replies show here when people text back to your messages and the "
                    "route carries replies.", "", ""),
-    "ws_replies": ("No replies in this range", "Replies appear when people text back to a customer's message and "
-                   "the vendor passes them on. Not every route carries replies: ask the vendor.", "", ""),
-    "ws_quality": ("No vendor traffic yet", "Quality appears here once vendors have carried live messages.",
+    "ws_replies": ("No replies in this range", "Replies appear when people text back to a supplier's message and "
+                   "the client passes them on. Not every route carries replies: ask the client.", "", ""),
+    "ws_quality": ("No client traffic yet", "Quality appears here once clients have carried live messages.",
                    "Messages", "/wholesale/messages/"),
     "ws_plans": ("No route plans yet",
-                 "Without a plan, customers use every vendor with a rate, cheapest first. "
-                 "Add a plan below to choose vendors yourself.", "", ""),
+                 "Without a plan, suppliers use every client with a rate, cheapest first. "
+                 "Add a plan below to choose clients yourself.", "", ""),
     "ws_networks": ("No networks yet", "Rates and routes work per country until the platform admin adds some.", "", ""),
 }
 
@@ -492,16 +492,16 @@ def setup_steps():
          "Give the client numbers and a rate."),
     ]
     outbound = [
-        ("Make a vendor", Vendor.objects.exists(), "/suppliers/", "Open an account, Outbound SMS tab, “Make vendor”."),
-        ("Connect to the vendor", VendorBind.objects.exists(), "/wholesale/",
-         "On the vendor's Outbound SMS tab, add a bind."),
-        ("Add buy rates", BuyRate.objects.exists(), "/wholesale/", "What the vendor charges, by country."),
-        ("Make a customer", Customer.objects.exists(), "/clients/",
-         "Open an account, Outbound SMS tab, “Make wholesale customer”."),
-        ("Add sell rates", SellRate.objects.exists(), "/wholesale/", "What the customer pays you."),
+        ("Make a client", Vendor.objects.exists(), "/clients/", "Open an account, Outbound SMS tab, “Make outbound client”."),
+        ("Connect to the client", VendorBind.objects.exists(), "/wholesale/",
+         "On the client's Outbound SMS tab, add a bind."),
+        ("Add buy rates", BuyRate.objects.exists(), "/wholesale/", "What the client charges, by country."),
+        ("Make a supplier", Customer.objects.exists(), "/suppliers/",
+         "Open an account, Outbound SMS tab, “Make outbound supplier”."),
+        ("Add sell rates", SellRate.objects.exists(), "/wholesale/", "What the supplier pays you."),
     ]
     return [{"title": "Receive SMS on your numbers", "steps": inbound},
-            {"title": "Send SMS for customers", "steps": outbound}]
+            {"title": "Send SMS for suppliers", "steps": outbound}]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -586,7 +586,7 @@ PICKERS = {"account", "billing_group", "client", "country", "currency", "custome
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
                "client's system refused it and we retry. Blocked: stopped by a rule. No route: the number has no client.")
-_WS_STATUS = ("With vendor: waiting for its receipt. Delivered / Undelivered / Expired / Rejected: what the "
+_WS_STATUS = ("With client: waiting for its receipt. Delivered / Undelivered / Expired / Rejected: what the "
               "receipt said. Unknown: no receipt in time. Refused by us: never sent.")
 
 # Column headers, figures and status pills. "*" is shared by every page.
@@ -630,7 +630,7 @@ TERMS = {
         "SMS due out": "What we owe clients for SMS in this period.",
         "Voice due in": "What suppliers owe us for calls in this period.",
         "Voice due out": "What we owe clients for calls in this period.",
-        "Earned": "What we owe the client for this traffic.", "Charged": "What the customer was charged.",
+        "Earned": "What we owe the client for this traffic.", "Charged": "What the supplier was charged.",
         "Balance": _G["balance"], "Credit limit": _G["credit_limit"],
         "Rate": "Price per message.", "Rate in": _G["rate_in"], "Rate out": _G["rate_out"],
         "Supplier pays us": _G["rate_in"], "We pay the client": _G["rate_out"],
@@ -640,10 +640,9 @@ TERMS = {
         "Total": "SMS and voice money added together.",
         "%": "This row's share of the total in the table.",
         # Who and what
-        "Supplier": "The company that sent the traffic to our number and pays us for it.",
-        "Client": "The company the number is allocated to. We pass the traffic on and pay them.",
-        "Customer": "An outbound SMS customer: sends messages through us and pays per message.",
-        "Vendor": "A company we send outbound messages to for delivery. We pay them per message.",
+        "Supplier": "The company that sends traffic to us: to our numbers, or outbound SMS for us to deliver.",
+        "Client": "The company we send traffic on to: the one a number is allocated to, or the one that "
+                  "delivers our outbound SMS.",
         "Account": "The supplier or client company.",
         "Billing group": "The supplier range the number belongs to. It sets the supplier, country and rates.",
         "Billing groups": "How many supplier ranges this supplier has.",
@@ -682,24 +681,24 @@ TERMS = {
         "SMS": "Number of SMS.", "Messages": "Number of messages.", "Count": "Number of SMS.",
         "Source": "Who the SMS is from: a phone number or a sender name.",
         "Destination": "The number the SMS was sent to: one of our numbers.",
-        "From": "Sender ID the customer used: a number or a name.", "To": "The phone the message was sent to.",
+        "From": "Sender ID the supplier used: a number or a name.", "To": "The phone the message was sent to.",
         "Message": "The SMS text.", "Text": "The message text.",
         "Forward failures": "SMS the client's system refused. We keep retrying; these still need a look.",
         "Bind": "The connection the traffic used.", "Binds": "How many connections this supplier has to us.",
-        "Receipt": "Whether we've passed the delivery receipt back to the customer.",
+        "Receipt": "Whether we've passed the delivery receipt back to the supplier.",
         "Delivered": _G["delivered_pct"], "No receipt": _G["no_receipt"], "Waiting": _G["waiting"],
-        "Receipt delay": _G["receipt_delay"], "Warnings": _G["warnings"], "Failed": "Messages the vendor reported as not delivered.",
-        "Sent": "Messages sent to the vendor.", "Sent, 24h": "Messages sent to this vendor in the last 24 hours.",
-        "24h": "Messages this customer sent in the last 24 hours.",
-        "Refused by us": _G["refused"], "Claims": "What the vendor says its route is, e.g. Direct or SIM. Unverified until you test it.",
-        "Binds up": "Connections to this vendor that are live now, out of the total.",
+        "Receipt delay": _G["receipt_delay"], "Warnings": _G["warnings"], "Failed": "Messages the client reported as not delivered.",
+        "Sent": "Messages sent to the client.", "Sent, 24h": "Messages sent to this client in the last 24 hours.",
+        "24h": "Messages this supplier sent in the last 24 hours.",
+        "Refused by us": _G["refused"], "Claims": "What the client says its route is, e.g. Direct or SIM. Unverified until you test it.",
+        "Binds up": "Connections to this client that are live now, out of the total.",
         "Route plan": _G["route_plan"], "Top failure codes": _G["failure_codes"],
-        "Failure code": "The vendor's error code for failed messages.",
+        "Failure code": "The client's error code for failed messages.",
         "Share of failures": "This code's share of all failed messages.",
         "Unmatched receipts": _G["unmatched"], "Priority": _G["priority"], "Share": _G["share"],
         "Max/s": _G["tps"], "Mode": "Live sends real messages. Test never reaches a phone.",
-        "Key": "The API key the customer sends with each message.",
-        "Receipts to": "Where we send this customer's delivery receipts.",
+        "Key": "The API key the supplier sends with each message.",
+        "Receipts to": "Where we send this supplier's delivery receipts.",
         "Rule": "What the rule stops.", "Applies to": "Whose traffic the rule covers.",
         "Blocked (30d)": "SMS this rule stopped in the last 30 days.",
         "Messages blocked": "SMS this rule stopped.",
@@ -750,23 +749,23 @@ TERMS = {
         "Invited": "Invite sent, password not set yet.", "No owner": "Nobody can manage this portal's logins.",
         "Draft": "Made but not emailed yet.", "Not sent": "Emailing failed. Hover for why.", "Sent N": "Emailed on this date.",
         "Not created yet": "No statement for this period yet.", "Monthly email": "A statement is emailed at the start of each month (or each Monday on weekly terms).",
-        "Not set up": "Nothing configured yet.", "Nothing": "None.", "No bind": "No connection to this vendor yet.",
+        "Not set up": "Nothing configured yet.", "Nothing": "None.", "No bind": "No connection to this client yet.",
         "Low balance": "Balance is under the alert level you set.", "Out of credit": "Can't send until topped up.",
         "Delivery low": "Delivered % has dropped under the alert level you set.",
         "N to check": "Warnings worth testing with real phones.", "Test, not sent": _G["test"], "Test": _G["test"],
-        "connected": "The customer's receiver is connected and collecting receipts.",
-        "not connected": "The customer's receiver isn't connected, so receipts wait.",
+        "connected": "The supplier's receiver is connected and collecting receipts.",
+        "not connected": "The supplier's receiver isn't connected, so receipts wait.",
         "Also a client": "This company is also one of your clients.", "Also a supplier": "This company is also one of your suppliers.",
         "Received": "Arrived, not passed on yet.", "Forwarded": "Passed on to the client.",
         "Forward failed": "The client's system refused it. We retry automatically.",
         "No route": "The number has no client, so it wasn't passed on.",
-        "Queued": "Waiting to be sent to a vendor.", "With vendor, waiting for receipt": _G["waiting"],
+        "Queued": "Waiting to be sent to a client.", "With client, waiting for receipt": _G["waiting"],
         "Undelivered": "The network said it couldn't deliver it.", "Expired": "The network gave up before it was delivered.",
-        "Rejected": "The vendor or network refused it.", "Unknown": "No final receipt came back in time.",
-        "Sending": "Sending the receipt to the customer now.", "To send": "Receipt waiting to go to the customer.",
-        "Retrying": "Passing the receipt back failed; we're retrying.", "Not requested": "The customer didn't ask for a receipt.",
-        "Least cost": "Cheapest vendor first.", "Priority order": _G["priority"],
-        "Best delivery rate": "Vendor with the best real delivered % first.", "Split by percentage": _G["share"],
+        "Rejected": "The client or network refused it.", "Unknown": "No final receipt came back in time.",
+        "Sending": "Sending the receipt to the supplier now.", "To send": "Receipt waiting to go to the supplier.",
+        "Retrying": "Passing the receipt back failed; we're retrying.", "Not requested": "The supplier didn't ask for a receipt.",
+        "Least cost": "Cheapest client first.", "Priority order": _G["priority"],
+        "Best delivery rate": "Client with the best real delivered % first.", "Split by percentage": _G["share"],
         "↗": "Opens the full list.",
         # Optional SMS record columns
         "Receipt asked for": "Whether the supplier asked for a delivery receipt for this SMS.",
@@ -794,7 +793,7 @@ TERMS = {
         "SWIFT / BIC": "The bank's international code.", "Account number": "Local account number.",
         "Sort code": "UK bank branch code.", "Number prefix": "The start of this supplier's numbers.",
         "Notification URL": "Their web address for account notifications.",
-        "Price per message": "What the customer pays us per message.", "Cost per message": "What we pay the vendor per message.",
+        "Price per message": "What the supplier pays us per message.", "Cost per message": "What we pay the client per message.",
         "Recipient field": "The name their system uses for the recipient number. Usually \"to\".",
         "Sender field": "The name their system uses for the sender. Usually \"from\".",
         "Match by": "Whether calls from this address are matched by the number dialled (B) or the caller (A).",
@@ -820,7 +819,7 @@ TERMS = {
                           "Total": "Everything you earned on this line."},
     "sms_records": {"Status": _SMS_STATUS},
     "sms_ticker": {"Status": _SMS_STATUS},
-    "ws_messages": {"Status": _WS_STATUS, "Date": "When the customer sent it."},
+    "ws_messages": {"Status": _WS_STATUS, "Date": "When the supplier sent it."},
     "my_sent": {"Date": "When we accepted it from you.", "From": "The sender ID or number you sent from.",
                 "To": "The phone you sent to.", "Country / network": "Where the number belongs.",
                 "Status": "Where the message is now, with the codes from our answer and the delivery receipt.",
@@ -832,19 +831,19 @@ TERMS = {
                  "Now": "Whether you're bound to us right now.", "Country": "Where the number is.",
                  "Date": "When it happened.", "Note": "What it was for.",
                  "Amount": "Added (top-up) or taken off (adjustment)."},
-    "ws_replies": {"Date": "When the vendor passed the reply to us.", "From": "The phone that replied.",
+    "ws_replies": {"Date": "When the client passed the reply to us.", "From": "The phone that replied.",
                    "To": "The sender ID or number the phone replied to.",
-                   "Customer": "Who we passed it to, and how (SMPP bind or HTTP Replies URL).",
-                   "Vendor": "The vendor that passed it to us.",
+                   "Supplier": "Who we passed it to, and how (SMPP bind or HTTP Replies URL).",
+                   "Client": "The client that passed it to us.",
                    "Status": "Passed on, retrying, or why it couldn't go to anyone.",
                    "Text": "The reply. Cleared after the same number of days as message text."},
     "status_codes": {"Code": "The code as it appears on records. Hover it for what it means."},
-    "ws_overview": {"Status": "Whether this customer can send now."},
+    "ws_overview": {"Status": "Whether this supplier can send now."},
     "ws_account": {"Status": "Whether this connection is live.", "Messages": "Failed messages with this code.",
                    "Bind": "The SMPP connection's name.", "Updated": "When this rate last changed.",
                    "Mode": "Live sends real messages. Test never reaches a phone."},
     "bind_status": {"When": "When it happened.", "Connection": "Which bind: its name and login or address.",
-                    "Type": "SMPP login to us (they connect in), or our bind to their SMSC or a vendor (we connect out).",
+                    "Type": "SMPP login to us (they connect in), or our bind to their SMSC or a client (we connect out).",
                     "What happened": "Connected, dropped, or a login we refused.",
                     "Why": "The reason, in plain words: who closed it, a wrong password, an IP not allowed, and so on.",
                     "From IP": "The address the other side connected from (SMPP logins to us only).",
@@ -1024,7 +1023,7 @@ CONTROLS = {
     "*": {
         "q": "Search by name, number or text.", "date_range": "From and to, e.g. 2026-11-01 to 2026-11-30.",
         "supplier": "Only show this supplier's traffic.", "client": "Only show this client's traffic.",
-        "customer": "Only show this outbound customer's messages.", "vendor": "Only show messages sent to this vendor.",
+        "customer": "Only show this outbound supplier's messages.", "vendor": "Only show messages sent to this client.",
         "country": "Only show numbers in this country.", "group": "Only show this billing group.",
         "billing_group": "Only show this billing group.", "routing": "Only show numbers for SMS, or for calls.",
         "status": "Only show rows with this status.", "blocked": "Show blocked ranges, unblocked ranges or both.",
@@ -1034,7 +1033,7 @@ CONTROLS = {
         "smpp_bind": "Only SMS that came in over this SMPP connection.",
         "http_bind": "Only SMS passed on over this web (HTTP) connection.",
         "by": "How to group the rows.", "channel": "SMS, voice or both.",
-        "test": "Live messages, test messages, or both.", "id": "Our message ID or the vendor's.",
+        "test": "Live messages, test messages, or both.", "id": "Our message ID or the client's.",
         "per": "Rows per page.", "col": "Tick the columns to show in the table.",
         "ids": "Tick to include this row in the action below.", "all": "Tick to select every row on this page.",
         "select_all_matching": "Act on every row the filters match, not only this page.",
@@ -1061,7 +1060,7 @@ CLIENT_CONTROLS = {"*": {"destination": "One of your numbers, or the start of it
 _BLOCKED = {"0": "Ranges that pass traffic normally.", "1": "Ranges whose traffic is recorded but not paid or passed on."}
 _SOURCES = {"web": "The portal website.", "worker": "Passes inbound SMS on to clients.",
             "smpp": "Our SMPP server, where suppliers and clients bind to us.",
-            "router": "Our binds out to vendors for outbound SMS.", "statements": "Monthly invoice emails.",
+            "router": "Our binds out to clients for outbound SMS.", "statements": "Monthly invoice emails.",
             "bindstatus": "The every-minute check of carrier binds in Jasmin.",
             "core": "The portal's own logic.", "crm": "Customers and statements.", "sms": "Inbound SMS handling.",
             "wholesale": "Outbound SMS handling."}
@@ -1075,7 +1074,7 @@ OPTIONS = {
                   "up": "Only connections that are connected.", "disabled": "Only ones turned off on purpose."},
         "kind": {"to_us": "A supplier or client connects to our port 2775.",
                  "smsc": "We connect out to a supplier's SMSC.",
-                 "vendor": "We connect out to a vendor to send outbound SMS.",
+                 "vendor": "We connect out to a client to send outbound SMS.",
                  "http": "We pass SMS to a client's web address."},
     },
     "platform_errors": {"source": _SOURCES},
@@ -1098,10 +1097,10 @@ OPTIONS = {
                    "blocked": "Traffic recorded but not passed on or paid.",
                    "received": "Arrived, not passed on yet.", "forwarded": "Passed on to the client.",
                    "failed": "The client's system refused it. We retry.", "no_route": "The number has no client.",
-                   "refused": _G["refused"], "queued": "Waiting to be sent to a vendor.",
+                   "refused": _G["refused"], "queued": "Waiting to be sent to a client.",
                    "submitted": _G["waiting"], "delivered": "The network confirmed it reached the phone.",
                    "undelivered": "The network couldn't deliver it.", "expired": "The network gave up before delivering it.",
-                   "rejected": "The vendor or network refused it.", "unknown": "No final receipt came back in time."},
+                   "rejected": "The client or network refused it.", "unknown": "No final receipt came back in time."},
         "connected": {"1": "Calls that were answered.", "0": "Calls that weren't answered."},
         "test": {"0": "Real traffic only.", "1": "Test traffic only. It never reaches a phone."},
         "by": {"supplier_client": "One row per supplier and client pair.", "supplier": "One row per supplier.",
@@ -1111,10 +1110,10 @@ OPTIONS = {
         "channel": {"all": "SMS and calls.", "sms": "SMS only.", "voice": "Calls only."},
         "colourway": {"harbour": "Teal accents.", "graphite": "Dark grey with amber accents.", "paper": "Light, with blue accents.", "midnight": "Dark navy with blue accents, and a dashboard with one strip of figures and a full-width chart."},
         "layout": {"sidebar": "Menu down the left.", "top": "Menus along the top.", "rail": "Narrow strip of icons on the left."},
-        "mode": {"lcr": "Cheapest vendor with a rate first, then the next cheapest.",
-                 "priority": "Vendors in the order you set: 1 first, then 2.",
-                 "quality": "Vendor with the best real delivered % on that country in the last 24 hours first.",
-                 "split": "Spread traffic between vendors by the percentages you set.",
+        "mode": {"lcr": "Cheapest client with a rate first, then the next cheapest.",
+                 "priority": "Clients in the order you set: 1 first, then 2.",
+                 "quality": "Client with the best real delivered % on that country in the last 24 hours first.",
+                 "split": "Spread traffic between clients by the percentages you set.",
                  "range": "Type the first number and how many follow it.", "list": "Paste numbers, one per line.",
                  "csv": "Upload a spreadsheet saved as CSV."},
         "rule_type": {"sender": "Stops SMS from one sender name or number.",
@@ -1123,30 +1122,30 @@ OPTIONS = {
                       "limit": "Stops SMS to a number after this many in an hour. Stops floods.",
                       "content": "Stops SMS whose text contains these words."},
         "scope": {"all": "Every SMS on the platform.", "supplier": "Only SMS from one supplier.",
-                  "client": "Only SMS to one client's numbers.", "customer": "Only one outbound customer's messages.",
+                  "client": "Only SMS to one client's numbers.", "customer": "Only one outbound supplier's messages.",
                   "group": "Only numbers in one billing group."},
         "use_for": {"both": "SMS and calls, whatever each number supports.", "sms": "Only SMS are passed to the client.",
                     "voice": "Only calls are passed to the client."},
         "credit_mode": {"off": "Default. Their balance is tracked, but traffic never stops for money.",
                         "prepaid": "We refuse messages once their balance would go below 0.",
                         "limit": "We refuse messages once they would owe more than the credit limit."},
-        "no_answer_retries": {"0": "Default. No second vendor, so no risk of a duplicate. The customer gets an "
+        "no_answer_retries": {"0": "Default. No second client, so no risk of a duplicate. The supplier gets an "
                                    "UNKNOWN receipt and can send again if they want.",
-                              "1": "Send it once more through the next vendor in the plan. Fewer lost messages, "
-                                   "but the phone may get it twice if the first vendor did send it.",
-                              "2": "Up to two more vendors. Best for codes that must arrive; most duplicate risk."},
-        "charge_on": {"accepted": "Charge as soon as a vendor takes the message.",
+                              "1": "Send it once more through the next client in the plan. Fewer lost messages, "
+                                   "but the phone may get it twice if the first client did send it.",
+                              "2": "Up to two more clients. Best for codes that must arrive; most duplicate risk."},
+        "charge_on": {"accepted": "Charge as soon as a client takes the message.",
                       "delivered": "Charge only for messages the network confirms as delivered."},
         "role": {"member": "Sees only the areas you tick.", "client": "Sees only one client account's own data.",
                  "owner": "Sees and changes everything, including logins.",
                  "supplier": "They send us SMS over this login.", "client_rx": "They receive SMS from us over this login.",
-                 "wholesale": "An outbound customer sends us messages to route to vendors."},
+                 "wholesale": "An outbound supplier sends us messages to route to clients."},
         "slot": {"1": "The first set of rates.", "2": "A second set, e.g. for weekly payment terms.",
                  "3": "A third set."},
         "ip_type": {"B": "Check calls by the number dialled (our number).", "A": "Check calls by the caller's number."},
         "method": {"POST": "Sends the SMS in the body of the request. Suits almost everyone.",
                    "GET": "Sends the SMS in the web address. Only if they ask for it."},
-        "bind_mode": {"trx": "Send and receive on one connection. Most vendors want this.",
+        "bind_mode": {"trx": "Send and receive on one connection. Most clients want this.",
                       "tx_rx": "One connection to send and another to receive. Only if they ask."},
         "src_ton": {"": "Picks the right type for each sender.", "0": "Type not stated.", "1": "Full international number.",
                     "2": "Number in national format.", "3": "Network-specific number.", "4": "Subscriber number.",
@@ -1193,12 +1192,12 @@ BUTTONS = {
         "Unallocate": "Take the ticked numbers back from their client.", "Move group": "Move the ticked numbers to another billing group.",
         "Block": "Keep recording traffic but stop passing it on or paying for it.", "Unblock": "Start passing traffic on again.",
         "SMS records": "See this account's SMS.", "Add rule": "Save this blocking rule.",
-        "Add plan": "Create the route plan.", "New plan": "Create a new route plan.", "Add vendor": "Add this vendor to the plan.",
-        "Messages": "See outbound messages.", "Messages sent": "See this customer's messages.",
-        "Messages carried": "See messages this vendor carried.", "Vendor quality": "See how well each vendor delivers.",
-        "From an account": "Make an existing account an outbound customer or vendor.",
-        "Make vendor": "Let this account carry outbound messages for you.",
-        "Make wholesale customer": "Let this account send messages through you.",
+        "Add plan": "Create the route plan.", "New plan": "Create a new route plan.", "Add client": "Add this client to the plan.",
+        "Messages": "See outbound messages.", "Messages sent": "See this supplier's messages.",
+        "Messages carried": "See messages this client carried.", "Client quality": "See how well each client delivers.",
+        "From an account": "Make an existing account an outbound supplier or client.",
+        "Make outbound client": "Let this account carry outbound messages for you.",
+        "Make outbound supplier": "Let this account send messages through you.",
         "Add to balance": "Add credit to the balance. A minus amount takes it off.",
         "Create an HTTP key": "Make a key so they can send messages over the web.",
         "New login": "Invite someone to sign in.", "Create and send invite": "Create the login and email them a link to set a password.",
