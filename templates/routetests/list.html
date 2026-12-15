@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Route tests{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Route tests</h1><div class="sub">Test SMS and test calls sent on one exact client connection</div></div></div>
+{% page_help "route_tests" %}
+<div class="card"><div class="tablewrap"><table><thead><tr><th>Sent</th><th>Account</th><th>Connection</th><th>To</th><th>Result</th><th>Code</th><th>What happened</th><th>Run by</th><th></th></tr></thead><tbody>
+{% for t in rows %}<tr><td class="mono">{{ t.created_at|date:"d M H:i" }}</td><td><a href="/accounts/{{ t.account_id }}/">{{ t.account }}</a></td><td>{{ t.target_label }}</td><td class="mono">{{ t.destination }}</td><td>{% include "routetests/_status.html" %}</td><td>{% if t.receipt_code %}{% code t.receipt_code %}{% elif t.answer_code %}{% code t.answer_code %}{% endif %}</td><td>{{ t.headline }}</td><td>{{ t.requested_by.email|default:"-" }}</td><td class="rowacts"><a href="/tests/{{ t.pk }}/">Open</a></td></tr>
+{% empty %}<tr><td colspan="9" class="empty">No tests yet. Open a client and press Test next to one of their connections.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

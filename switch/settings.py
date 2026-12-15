@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "voice",
     "wholesale",
     "captures",
+    "routetests",
     "emails",
     "monitor",
     "assistant",
@@ -239,6 +240,8 @@ WHOLESALE_BODY_RETENTION_DAYS = int(os.environ.get("WHOLESALE_BODY_RETENTION_DAY
 # Bind captures (PCAP). The web app and the capture agent share this folder (docker volume).
 CAPTURE_DIR = os.environ.get("CAPTURE_DIR", str(BASE_DIR / "var" / "captures"))
 CAPTURE_KEEP_HOURS = int(os.environ.get("CAPTURE_KEEP_HOURS", "24"))
+# Test calls ("Place test call"): the web app and the voice switch share this folder (docker volume).
+CALLTEST_DIR = os.environ.get("CALLTEST_DIR", str(BASE_DIR / "var" / "calltests"))
 # Errors (a page crashing, a background service failing) are also saved for the platform admin's
 # Errors page (core.errorlog). Console output is unchanged.
 LOGGING = {

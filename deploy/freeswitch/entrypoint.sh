@@ -81,6 +81,9 @@ echo "Voice switch: SIP on $SIP_IP:$SIP_PORT (tells others $PUBLIC_IP), audio po
 touch /var/log/freeswitch/freeswitch.log && chown freeswitch:freeswitch /var/log/freeswitch/freeswitch.log
 tail -n 0 -F /var/log/freeswitch/freeswitch.log 2>/dev/null &
 
+# "Place test call" in the portal: places calls the web app leaves in the shared folder.
+/usr/local/bin/switch-calltests &
+
 # -nf: stay in the foreground. -nc: no interactive console (use fs_cli instead).
 exec freeswitch -nonat -nf -nc -u freeswitch -g freeswitch \
   -conf $CONF -log /var/log/freeswitch -db /var/lib/freeswitch/db -run /run/freeswitch

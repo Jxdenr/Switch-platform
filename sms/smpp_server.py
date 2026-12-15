@@ -286,13 +286,16 @@ def wholesale_reply_result(reply_pk, ok, error="", code=""):
 @sync_to_async
 @_retry
 def due_for(user_id, exclude):
+    from routetests.service import claim
     from .models import Message
     now = timezone.now()
+    # Route tests ("Send test SMS" on this client's bind) go first; their keys are "t<id>" strings.
+    out = claim("smpp-user", user_id)
+    exclude = [e for e in exclude if isinstance(e, int)]
     qs = (Message.objects.filter(client_bind_id=user_id, http_endpoint__isnull=True,
                                  forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
           .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).exclude(pk__in=exclude)
           .order_by("received_at")[:50])
-    out = []
     for m in qs:
         last = m.last_attempt_at or m.received_at
         if m.status == Message.FAILED and last + timedelta(minutes=2 ** m.forward_attempts) > now:
@@ -307,7 +310,10 @@ def due_for(user_id, exclude):
 @sync_to_async
 @_retry
 def delivery_result(msg_id, ok, error="", code=""):
+    from routetests import service as route_tests
     from .models import Message
+    if route_tests.is_key(msg_id):
+        return route_tests.answered(msg_id, ok, error, code)
     fields = {"status": Message.FORWARDED if ok else Message.FAILED, "last_error": error[:300], "client_code": code}
     if ok:
         fields["forwarded_at"] = timezone.now()

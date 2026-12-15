@@ -233,7 +233,8 @@ def _explain(error):
 
 @sync_to_async
 def store_receipt(vendor_id, bind_id, receipt):
-    return engine.vendor_receipt(vendor_id, bind_id, receipt)
+    from routetests.service import receipt as test_receipt
+    return engine.vendor_receipt(vendor_id, bind_id, receipt) or test_receipt(bind_id, receipt)
 
 
 @sync_to_async
@@ -292,6 +293,32 @@ def failed(msg_pk, vendor_id, bind_id, error, retry_same=False, code=""):
 @sync_to_async
 def silent(msg_pk, vendor_id, bind_id, error, code, buy):
     engine.vendor_silent(msg_pk, vendor_id, bind_id, error, code, buy)
+
+
+@sync_to_async
+def due_tests():
+    from routetests.service import due_outbound
+    return due_outbound()
+
+
+@sync_to_async
+def claim_test(pk):
+    from routetests.models import RouteTest as T
+    if not T.unscoped.filter(pk=pk, state=T.QUEUED).update(state=T.SENT, sent_at=timezone.now()):
+        return None
+    return T.unscoped.get(pk=pk)
+
+
+@sync_to_async
+def test_answered(key, ok, note, code, remote_id=""):
+    from routetests.service import answered
+    answered(key, ok, note, code, remote_id)
+
+
+@sync_to_async
+def test_failed(pk, code, note):
+    from routetests.service import failed
+    failed(pk, code, note)
 
 
 @sync_to_async
@@ -367,6 +394,7 @@ class Router:
             await asyncio.sleep(self.poll)
 
     async def dispatch_once(self):
+        await self.dispatch_tests()
         for msg in await due_messages(list(self.inflight)):
             cands = await plan_for(msg)
             if not cands:
@@ -415,6 +443,46 @@ class Router:
             await failed(msg.pk, b.account_id, b.pk, str(e)[:100])
         finally:
             self.inflight.discard(msg.pk)
+
+    async def dispatch_tests(self):
+        """Route tests ("Send test SMS" on one client bind): one message on exactly that bind, no failover."""
+        for pk, bind_id, created in await due_tests():
+            links = [l for l in self.links.values() if l.bind.pk == bind_id and l.can_send]
+            link = next((l for l in links if l.has_capacity()), None)
+            if not link:
+                if not links and (timezone.now() - created).total_seconds() > 10:
+                    await test_failed(pk, "net:down", "Not sent: this bind wasn't connected. Check Bind status, "
+                                                      "or capture the bind to see why.")
+                continue
+            t = await claim_test(pk)
+            if t:
+                asyncio.get_running_loop().create_task(self.send_test(link, t))
+
+    async def send_test(self, link, t):
+        from sms.smpp_server import encode_text
+        b, key = link.bind, f"t{t.pk}"
+        ton, npi = wpdu.auto_ton(t.source)
+        if b.src_ton is not None:
+            ton = b.src_ton
+        if b.src_npi is not None:
+            npi = b.src_npi
+        coding, payload = encode_text(t.text)
+        body = wpdu.submit_sm(t.source, ton, npi, t.destination.lstrip("+"), 0, coding, payload, registered=1)
+        try:
+            status, resp = await link.submit(body)
+            if status == 0:
+                remote, _ = cstr(resp, 0) if resp else ("", 0)
+                await test_answered(key, True, "", smpp_key(0), remote)
+            else:
+                await test_answered(key, False, f"They refused it: {explain(smpp_key(status)).label}",
+                                    smpp_key(status))
+        except asyncio.TimeoutError:
+            await test_answered(key, False, "No submit_sm_resp from them in time.", "net:noresp")
+        except ConnectionError:
+            await test_answered(key, False, "The bind dropped before they answered.", "net:disconnect")
+        except Exception as e:
+            logger.exception("Route test %s on %s failed", t.pk, b)
+            await test_answered(key, False, str(e)[:200], "")
 
     async def sweep_loop(self):
         while True:
