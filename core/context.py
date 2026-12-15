@@ -158,6 +158,6 @@ def nav(request):
             # Which areas this login can open, so pages only link to places it's allowed in.
             "see": {k: is_client and k in ("numbers", "sms", "voice", "money") or can(user, k) for k in SECTION_KEYS}, "can_money": is_client or can(user, "money"),
             "can_change": not is_client and can(user, edit=True),
-            "portal": tenant, "brand": brand, "ai_help": ai_on and not user.is_superuser, "brand_initials": "".join(w[0] for w in brand.split()[:2]).upper(),
+            "portal": tenant, "brand": brand, "ai_help": ai_on and not user.is_superuser, "ai_configured": bool(settings.ANTHROPIC_API_KEY), "brand_initials": "".join(w[0] for w in brand.split()[:2]).upper(),
             "user_role": ("Platform admin" if user.is_superuser else
                           {"owner": "Owner", "member": "Team", "client": "Client"}.get(user.profile.role, ""))}

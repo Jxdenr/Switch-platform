@@ -3,7 +3,7 @@ from functools import wraps
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -57,7 +57,8 @@ def home(request):
     recent = Conversation.objects.filter(user=request.user)[:10]
     return render(request, "assistant/home.html", {
         "nav": "assistant", "conv": conv, "chat": conv.messages.all() if conv else [],
-        "changes": conv.changes.all() if conv else [], "topics": TOPICS, "recent": recent,
+        "changes": conv.changes.all() if conv else [], "imports": conv.imports.all() if conv else [],
+        "topics": TOPICS, "recent": recent,
         "draft": topic[2] if topic else "", "came_from": request.GET.get("from", "")[:200],
         "configured": engine.configured(),
         "at_limit": conv is not None and conv.messages.filter(role=ChatMessage.USER).count() >= settings.ASSISTANT_MAX_MESSAGES})
@@ -68,35 +69,110 @@ def _chats_today(tenant):
     return Conversation.objects.filter(started_at__gte=start).count()
 
 
+def _wants_json(request):
+    return "application/json" in request.headers.get("Accept", "")
+
+
 @ai_user
 @require_POST
 def send(request):
     text = (request.POST.get("text") or "").strip()[:4000]
     conv = _own(request, request.POST["c"]) if request.POST.get("c") else None
     back = f"/help/?c={conv.pk}" if conv else "/help/"
+    as_json = _wants_json(request)
+
+    def refuse(level, msg, to=back):
+        if as_json:
+            return JsonResponse({"ok": False, "error": msg, "c": conv.pk if conv else None})
+        level(request, msg)
+        return redirect(to)
+
     if not text:
-        messages.error(request, "Type your question first.")
-        return redirect(back)
+        return refuse(messages.error, "Type your question first.")
     if not engine.configured():
-        messages.error(request, "AI help isn't set up on this server yet (no Anthropic API key). Ask the platform admin.")
-        return redirect(back)
+        return refuse(messages.error, "AI help isn't set up on this server yet (no Anthropic API key). Ask the "
+                                      "platform admin.")
     if conv and conv.status == Conversation.THINKING:
-        messages.info(request, "Still working on your last question. This page refreshes by itself.")
-        return redirect(back)
+        return refuse(messages.info, "Still working on your last question. This page refreshes by itself.")
     if conv and conv.messages.filter(role=ChatMessage.USER).count() >= settings.ASSISTANT_MAX_MESSAGES:
-        messages.error(request, "This chat is long enough. Start a new one, or press Send to support.")
-        return redirect(back)
+        return refuse(messages.error, "This chat is long enough. Start a new one, or press Send to support.")
     if not conv:
         if _chats_today(request.tenant) >= request.tenant.assistant_daily_limit:
-            messages.error(request, "Your portal has used today's AI help chats. Send your question to support instead, "
-                                    "or try again tomorrow.")
-            return redirect("/help/")
+            return refuse(messages.error, "Your portal has used today's AI help chats. Send your question to "
+                                          "support instead, or try again tomorrow.", "/help/")
         conv = Conversation.objects.create(user=request.user, account=client_account(request.user),
                                            topic=text[:120], page=request.POST.get("from", "")[:200])
     ChatMessage.objects.create(conversation=conv, role=ChatMessage.USER, text=text)
     conv.history = list(conv.history) + [{"role": "user", "content": text}]
     conv.status, conv.updated_at = Conversation.THINKING, timezone.now()
     conv.save()
+    if as_json:
+        return JsonResponse({"ok": True, "c": conv.pk})
+    return redirect(f"/help/?c={conv.pk}")
+
+
+def _drafts(conv, user):
+    """Changes and imports prepared in this chat, with what the person may do with each."""
+    out = []
+    for c in conv.changes.all():
+        c.expire_if_due()
+        may = c.status == ChangeRequest.PENDING and ch.may_approve(user, c)
+        out.append({"type": "change", "id": c.pk, "summary": c.summary, "status": c.get_status_display(),
+                    "pending": c.status == ChangeRequest.PENDING, "may": may, "url": f"/help/changes/{c.pk}/",
+                    "result": c.result})
+    from imports.models import ImportBatch
+    for b in conv.imports.all().order_by("created_at"):
+        r = b.report or {}
+        parts = [f"{k['label']}: {k['new']} new, {k['updated']} updated" for k in r.get("kinds", [])]
+        out.append({"type": "import", "id": b.pk, "summary": "Set up in bulk: " + ("; ".join(parts) or b.filename),
+                    "status": b.get_status_display(), "pending": b.status == ImportBatch.CHECKED,
+                    "may": b.status == ImportBatch.CHECKED and is_owner(user) and b.created_by_id == user.pk,
+                    "problems": r.get("problem_total", 0), "url": f"/import/{b.pk}/"})
+    return out
+
+
+@ai_user
+def live(request, pk):
+    """The chat as JSON, for the Ask anything box: polled while an answer is on its way."""
+    from .templatetags.chat import chat_text
+    conv = _own(request, pk)
+    return JsonResponse({
+        "c": conv.pk, "status": conv.status, "full": f"/help/?c={conv.pk}",
+        "messages": [{"role": m.role, "who": m.get_role_display(), "at": timezone.localtime(m.at).strftime("%H:%M"),
+                      "html": str(chat_text(m.text))} for m in conv.messages.all()],
+        "drafts": _drafts(conv, request.user),
+        "at_limit": conv.messages.filter(role=ChatMessage.USER).count() >= settings.ASSISTANT_MAX_MESSAGES})
+
+
+@ai_user
+@require_POST
+def import_draft(request, pk):
+    """Confirm or Cancel a bulk set-up prepared in the chat. Only the owner who asked for it."""
+    from connector import tools as ct
+    from imports.models import ImportBatch
+    b = get_object_or_404(ImportBatch, pk=pk, conversation__isnull=False, created_by=request.user)
+    if not is_owner(request.user):
+        raise PermissionDenied
+    conv, action = b.conversation, request.POST.get("action")
+    try:
+        if action == "confirm":
+            r = ct.run_import(b, request.user, via="assistant")
+            msg = f"Done: set up {r['good']:,} rows." + (f" {r['problem_total']:,} rows with problems were left "
+                                                         f"out (see /import/{b.pk}/)." if r["problem_total"] else "")
+        elif action == "cancel":
+            ct.cancel_import(b, request.user, via="assistant")
+            msg = "Cancelled: nothing was set up."
+        else:
+            raise Http404
+        ok = True
+    except ct.ToolError as e:
+        ok, msg = False, str(e)
+    if ok:
+        ChatMessage.objects.create(conversation=conv, role=ChatMessage.ASSISTANT,
+                                   text=f"Update: {msg} ({request.user.get_full_name() or request.user.email})")
+    if _wants_json(request):
+        return JsonResponse({"ok": ok, "message": msg})
+    (messages.success if ok else messages.error)(request, msg)
     return redirect(f"/help/?c={conv.pk}")
 
 
@@ -186,6 +262,8 @@ def change_detail(request, pk):
         if c.conversation_id and ok:
             ChatMessage.objects.create(conversation_id=c.conversation_id, role=ChatMessage.ASSISTANT,
                                        text=f"Update: {msg} ({request.user.get_full_name() or request.user.email})")
+        if _wants_json(request):
+            return JsonResponse({"ok": ok, "message": msg})
         return redirect("assistant_change", pk=c.pk)
     return render(request, "assistant/change.html", {
         "nav": "assistant_inbox" if inbox_user(request.user) else "assistant", "c": c, "may": may,

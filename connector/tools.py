@@ -28,6 +28,15 @@ from imports.models import ImportBatch
 
 ToolError = at.ToolError
 VIA = "connector"
+# The Ask anything box in the portal uses these same tools, except the confirm ones: there the person
+# presses Confirm under the answer instead.
+IN_PORTAL_NEXT = ("Nothing has changed yet. A Confirm button now shows under your answer, with Cancel. Tell the "
+                  "person in plain words exactly what will change and ask them to check it and press Confirm. "
+                  "Never say it is done.")
+
+
+def _via(ctx):
+    return getattr(ctx, "via", VIA)
 MAX_IMPORT_ROWS = 10000
 
 
@@ -201,20 +210,46 @@ def prepare_import(ctx, rows=None, number_ranges=None, update_existing=False, sw
     if number_ranges:
         rows["numbers"] = list(rows.get("numbers") or []) + _expand_ranges(number_ranges)
     sheets = _sheets(rows)
+    via = _via(ctx)
     batch = ImportBatch.objects.create(
         created_by=ctx.user, filename=(title or f"From Claude: {source or 'connector'}")[:200], sheets=sheets,
+        conversation=getattr(ctx, "conversation", None),
         existing=ImportBatch.UPDATE if update_existing else ImportBatch.SKIP,
         connections=ImportBatch.AS_FILE if switch_connections_on else ImportBatch.OFF,
         ai_note=f"Prepared in Claude{': ' + source if source else ''}"[:300])
     batch.report = import_engine.run(batch, ctx.user)
     batch.save(update_fields=["report"])
-    log(ctx.user, "import.check", batch.filename, via=VIA, rows=batch.row_count, source=source or None)
+    log(ctx.user, "import.check", batch.filename, via=via, rows=batch.row_count, source=source or None)
     return {"import_id": batch.pk, "check": _short_report(batch.report),
             "connections_start": "switched on" if switch_connections_on else "switched off (safe default)",
             "existing_records": "updated with these values" if update_existing else "left as they are",
             "review_in_portal": f"/import/{batch.pk}/",
-            "next": "Nothing has changed yet. Show the person this check, in plain words, and ask them to confirm. "
+            "next": IN_PORTAL_NEXT if via != VIA else
+                    "Nothing has changed yet. Show the person this check, in plain words, and ask them to confirm. "
                     "Only call confirm_import after they say yes in this chat."}
+
+
+def run_import(batch, user, via=VIA):
+    """Apply a checked draft import (used by confirm_import and by the Confirm button in the portal chat)."""
+    if batch.status == ImportBatch.IMPORTED:
+        raise ToolError("That import has already been run.")
+    report = import_engine.run(batch, user, commit=True)
+    batch.report, batch.status = report, ImportBatch.IMPORTED
+    from django.utils import timezone
+    batch.imported_at = timezone.now()
+    batch.sheets = [{**s, "rows": []} for s in batch.sheets]  # rows can hold passwords: don't keep them
+    batch.save()
+    log(user, "import.run", batch.filename, via=via, rows=report["good"], problems=report["problem_total"],
+        import_id=batch.pk)
+    return report
+
+
+def cancel_import(batch, user, via=VIA):
+    """Throw away a draft import that hasn't run (as the Import page's Throw away button does)."""
+    if batch.status != ImportBatch.CHECKED:
+        raise ToolError("Only an import that hasn't run yet can be cancelled.")
+    log(user, "import.cancel", batch.filename, via=via, import_id=batch.pk)
+    batch.delete()
 
 
 def confirm_import(ctx, import_id):
@@ -222,16 +257,7 @@ def confirm_import(ctx, import_id):
     batch = ImportBatch.objects.filter(pk=import_id).first()
     if not batch:
         raise ToolError("No such import in this portal.")
-    if batch.status == ImportBatch.IMPORTED:
-        raise ToolError("That import has already been run.")
-    report = import_engine.run(batch, ctx.user, commit=True)
-    batch.report, batch.status = report, ImportBatch.IMPORTED
-    from django.utils import timezone
-    batch.imported_at = timezone.now()
-    batch.sheets = [{**s, "rows": []} for s in batch.sheets]  # rows can hold passwords: don't keep them
-    batch.save()
-    log(ctx.user, "import.run", batch.filename, via=VIA, rows=report["good"], problems=report["problem_total"],
-        import_id=batch.pk)
+    report = run_import(batch, ctx.user, _via(ctx))
     return {"done": True, "result": _short_report(report), "record": f"/import/{batch.pk}/"}
 
 
@@ -242,9 +268,10 @@ def _kinds_for(ctx):
 
 
 def prepare_change(ctx, kind, params=None, reason="", source=""):
+    via = _via(ctx)
     k = ch.kind_for(kind)
     params = dict(params or {})
-    if not ch.may_request(ctx, k, params, via=VIA):
+    if not ch.may_request(ctx, k, params, via=VIA):  # the prepare-then-confirm flow allows every kind
         raise ToolError("This login can't make that kind of change.")
     obj = k.target(ctx, params)
     after = k.new_values(obj, params)
@@ -254,13 +281,22 @@ def prepare_change(ctx, kind, params=None, reason="", source=""):
     if isinstance(k, ch.RetryMessages):
         params["message_ids"] = obj
     summary = k.describe(obj, before, after)[:300]
-    stored = {**params, "after": {f: ch._plain(v) for f, v in after.items()}, "via": VIA}
+    stored = {**params, "after": {f: ch._plain(v) for f, v in after.items()}, "via": via}
     stored.pop("set", None)  # the raw input can hold a password; "after" has what's needed
     if source:
         stored["source"] = source[:200]
     c = ChangeRequest.objects.create(requested_by=ctx.user, kind=k.name, params=stored, before=before,
-                                     summary=summary, reason=(reason or "")[:2000])
+                                     summary=summary, reason=(reason or "")[:2000],
+                                     conversation=getattr(ctx, "conversation", None))
     may = ch.may_approve(ctx.user, c)
+    if via != VIA:
+        if not may:
+            from monitor.notify import owner_emails
+            ch._email(c, owner_emails(c.tenant))
+        return {"change_id": c.pk, "summary": summary, "expires": "in 24 hours", "you_can_confirm": may,
+                "next": IN_PORTAL_NEXT if may else
+                "Nothing has changed yet. This login can't apply it, so it was sent to the portal owner (or a team "
+                "member allowed to change it) to approve. Say it's waiting for approval; never say it's done."}
     return {"change_id": c.pk, "summary": summary, "expires": "in 24 hours",
             "you_can_confirm": may,
             "next": ("Nothing has changed yet. Show the person the summary and ask them to confirm. Only call "
