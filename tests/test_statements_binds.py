@@ -192,6 +192,32 @@ class SmppServerTests(PortalMixin, TransactionTestCase):
             c.unbind()
             c.disconnect()
 
+    def test_only_known_ips_cuts_off_addresses_not_on_any_login(self):
+        from unittest import mock
+
+        from sms import smpp_server
+        with override_settings(SMPP_ONLY_KNOWN_IPS=True), mock.patch.object(smpp_server, "ALWAYS_KNOWN", []):
+            c = smpplib.client.Client("127.0.0.1", self.server.port, timeout=2, allow_unknown_opt_params=True)
+            c.connect()
+            with self.assertRaises(Exception):  # closed before any SMPP answer
+                c.bind_transceiver(system_id="supin", password="pw1")
+            try:
+                c.disconnect()
+            except Exception:
+                pass
+            from core.models import SystemEvent
+            for _ in range(30):
+                if SystemEvent.objects.filter(message__startswith="Refused a connection from 127.0.0.1").exists():
+                    break
+                _time.sleep(0.1)
+            self.assertTrue(SystemEvent.objects.filter(message__startswith="Refused a connection from 127.0.0.1").exists())
+            SmppUser.objects.filter(username="supin").update(ip="10.9.9.9, 127.0.0.1")
+            self.server.known = None  # the 30-second cache has run out
+            c = self._client()
+            c.bind_transceiver(system_id="supin", password="pw1")
+            c.unbind()
+            c.disconnect()
+
     def test_supplier_submit_is_routed_and_client_receives_it(self):
         received = []
         cli = self._client()
@@ -241,3 +267,40 @@ class SmppServerTests(PortalMixin, TransactionTestCase):
             pass
         self.assertEqual(Message.objects.count(), 1)
         cli.disconnect()
+
+
+class KnownIpsTests(PortalMixin, TestCase):
+    def test_every_portals_logins_count_and_disabled_or_blank_ones_do_not(self):
+        from crm.models import Account, SmppUser
+        from core.tenancy import use_tenant
+        from sms import smpp_server
+        from tests.base import make_portal
+        other = make_portal("Other portal")
+        with use_tenant(other):
+            acc = Account.objects.create(title="Their partner", is_supplier=True)
+            SmppUser.objects.create(account=acc, title="b", username="theirs", password="pw", ip="198.51.100.0/24")
+            SmppUser.objects.create(account=acc, title="c", username="off", password="pw", ip="192.0.2.9",
+                                    enabled=False)
+            SmppUser.objects.create(account=acc, title="d", username="blank", password="pw")
+        nets = smpp_server._known_networks()
+        self.assertTrue(smpp_server.ip_in(nets, "198.51.100.77"))
+        self.assertTrue(smpp_server.ip_in(nets, "::ffff:198.51.100.77"))
+        self.assertTrue(smpp_server.ip_in(nets, "127.0.0.1"))
+        self.assertFalse(smpp_server.ip_in(nets, "192.0.2.9"), "disabled logins don't open the port")
+        self.assertFalse(smpp_server.ip_in(nets, "203.0.113.5"))
+        self.assertFalse(smpp_server.ip_in(nets, "?"))
+
+    def test_check_command_lists_logins_that_would_be_cut_off(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from crm.models import Account, SmppUser
+        acc = Account.objects.create(title="Acme", is_supplier=True)
+        SmppUser.objects.create(account=acc, title="a", username="hasips", password="pw", ip="198.51.100.1")
+        SmppUser.objects.create(account=acc, title="b", username="noips", password="pw")
+        out = StringIO()
+        call_command("smpp_ip_check", stdout=out)
+        text = out.getvalue()
+        self.assertIn("ok     ", text)
+        self.assertIn("NO IPs", text)
+        self.assertIn("noips", text)
+        self.assertIn("1 login(s) would be cut off", text)
