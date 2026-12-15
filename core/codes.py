@@ -472,6 +472,7 @@ NET = {
     "tls": ("Secure connection failed", "The HTTPS certificate or secure connection failed.", PERM),
     "blocked": ("Not sent (test copy)", "This test copy never sends to real systems.", INFO),
     "nobind": ("Nowhere to send", "No enabled endpoint or bind to deliver on.", PERM),
+    "down": ("Not connected", "The bind wasn't connected at the time, so nothing was sent.", TEMP),
 }
 
 

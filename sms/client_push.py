@@ -70,14 +70,18 @@ def set_status(smsc_id, bound, reason="", code=""):
 @sync_to_async
 @_retry
 def due_for(smsc_id, exclude, limit):
+    from routetests.service import claim
     from .models import Message
     from datetime import timedelta
     now = timezone.now()
+    # Route tests ("Send test SMS" on this client SMSC) go first; their keys are "t<id>" strings.
+    out = claim("client-smsc", smsc_id, limit)
+    limit -= len(out)
+    exclude = [e for e in exclude if isinstance(e, int)]
     qs = (Message.objects.filter(client_smsc_id=smsc_id, http_endpoint__isnull=True,
                                   forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
           .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).exclude(pk__in=exclude)
-          .order_by("received_at")[:limit])
-    out = []
+          .order_by("received_at")[:max(limit, 0)])
     for m in qs:
         last = m.last_attempt_at or m.received_at
         if m.status == Message.FAILED and last + timedelta(minutes=2 ** m.forward_attempts) > now:

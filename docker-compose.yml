@@ -20,7 +20,8 @@ services:
     depends_on: [db]
     environment:
       CAPTURE_DIR: /captures
-    volumes: [captures:/captures]
+      CALLTEST_DIR: /calltests
+    volumes: [captures:/captures, calltests:/calltests]
     restart: unless-stopped
 
   capture:
@@ -134,6 +135,8 @@ services:
     volumes:
       # Call records the web app couldn't take at the time, kept for re-sending (never lost).
       - voicecdrs:/var/log/freeswitch
+      # "Place test call" jobs from the web app, and their results (deploy/freeswitch/calltests.sh).
+      - calltests:/calltests
     logging:
       options: {max-size: "20m", max-file: "5"}
     depends_on: [web]
@@ -160,6 +163,7 @@ services:
 
 volumes:
   voicecdrs:
+  calltests:
   captures:
   pgdata:
   jasminstore:
