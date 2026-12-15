@@ -1,0 +1,12 @@
+{% load switch humanize %}<div class="tablewrap"><table><thead><tr><th>{{ first }}</th>
+<th class="num">Count in file</th><th class="num">Our count</th><th class="num">Count difference</th>
+{% if voice %}<th class="num">Minutes in file</th><th class="num">Our minutes</th><th class="num">Minutes difference</th>{% endif %}
+{% if "amount" in measures %}<th class="num">Amount in file</th>{% endif %}<th class="num">Our amount</th>{% if "amount" in measures %}<th class="num">Amount difference</th>{% endif %}
+<th>Result</th></tr></thead><tbody>
+{% for x in rows %}<tr><td>{{ x.key }}</td>
+<td class="num mono">{{ x.file_count|floatformat:"0g" }}</td><td class="num mono">{{ x.our_count|floatformat:"0g" }}</td><td class="num mono">{% if x.diff_count %}{% if x.diff_count > 0 %}+{% endif %}{{ x.diff_count|floatformat:"0g" }}{% else %}0{% endif %}</td>
+{% if voice %}<td class="num mono">{{ x.file_minutes|floatformat:"1g" }}</td><td class="num mono">{{ x.our_minutes|floatformat:"1g" }}</td><td class="num mono">{% if x.diff_minutes > 0 %}+{% endif %}{{ x.diff_minutes|floatformat:"1g" }}</td>{% endif %}
+{% if "amount" in measures %}<td class="num mono">{{ x.file_amount|money }}</td>{% endif %}<td class="num mono">{{ x.our_amount|money }}</td>{% if "amount" in measures %}<td class="num mono">{% if x.diff_amount > 0 %}+{% endif %}{{ x.diff_amount|money }}</td>{% endif %}
+<td>{% if x.state == "same" %}<span class="pill ok">Same</span>{% elif x.state == "small" %}<span class="pill free">Small difference</span>{% else %}<span class="pill warn">Differs</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="12" class="empty">Nothing on either side for this period.</td></tr>{% endfor %}
+</tbody></table></div>

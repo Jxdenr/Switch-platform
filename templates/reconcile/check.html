@@ -1,0 +1,62 @@
+{% extends "base.html" %}{% load guide humanize switch %}
+{% block title %}Check {{ rec.filename }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/billing/checks/">Check a bill</a> / {{ rec.filename }}</div>
+<div class="pagehead"><div><h1>{{ rec.filename }}</h1>
+<div class="sub">{{ rec.account|default:"Whole portal" }} · {{ rec.get_traffic_display }} · {% if rec.side == "supplier" %}supplier side{% else %}client side{% endif %} · {{ rec.first_day|date:"d M Y" }} to {{ rec.last_day|date:"d M Y" }} · times in {{ rec.file_time_zone }}{% if r.currency %} · {{ r.currency }}{% endif %}</div></div>
+<div class="actions">{% if r.records %}<a class="btn" href="/billing/checks/{{ rec.pk }}/only-one-side.csv">Download records on one side</a>{% endif %}
+<form method="post" action="/billing/checks/{{ rec.pk }}/delete/" style="display:inline">{% csrf_token %}<button class="btn">Delete check</button></form></div></div>
+{% page_help "reconcile_check" %}
+
+{% if r.needs %}<div class="flash error" role="status">{{ r.needs }}</div>{% else %}
+<div class="statrow">
+<div class="stat{% if r.total.state != "same" %} accent{% endif %}"><b>Result</b><span class="v">{% if r.total.state == "same" %}Same{% elif r.total.state == "small" %}Small difference{% else %}Differs{% endif %}</span><small>{% if r.total.state == "same" %}The file and our records agree{% else %}{{ differ|length }} countr{{ differ|length|pluralize:"y,ies" }} not the same{% endif %}</small></div>
+<div class="stat"><b>Count difference</b><span class="v">{% if r.total.diff_count > 0 %}+{% endif %}{{ r.total.diff_count|floatformat:"0g" }}</span><small>File {{ r.total.file_count|floatformat:"0g" }} · ours {{ r.total.our_count|floatformat:"0g" }}</small></div>
+{% if voice %}<div class="stat"><b>Minutes difference</b><span class="v">{% if r.total.diff_minutes > 0 %}+{% endif %}{{ r.total.diff_minutes|floatformat:"1g" }}</span><small>File {{ r.total.file_minutes|floatformat:"1g" }} · ours {{ r.total.our_minutes|floatformat:"1g" }}</small></div>{% endif %}
+<div class="stat"><b>Amount difference</b><span class="v">{% if "amount" in measures %}{% if r.total.diff_amount > 0 %}+{% endif %}{{ r.total.diff_amount|money }}{% else %}—{% endif %}</span><small>{% if "amount" in measures %}File {{ r.total.file_amount|money }} · ours {{ r.total.our_amount|money }}{% else %}No amount or rate column picked · ours {{ r.total.our_amount|money }}{% endif %}</small></div>
+</div>
+<ul class="muted small" style="margin:12px 0 0;padding-left:18px">{% for n in r.notes %}<li>{{ n }}</li>{% endfor %}<li>A plus means the file shows more than our records; a minus, less.</li></ul>
+
+<div class="card" style="margin-top:12px"><h2>By country</h2>
+{% include "reconcile/_table.html" with rows=r.countries first="Country" %}</div>
+
+{% if r.records %}<div class="card" style="margin-top:12px"><h2>Single records</h2>
+<div class="statrow">
+<div class="stat"><b>Matched</b><span class="v">{{ r.records.matched|intcomma }}</span><small>Same number, times within {{ rec.tolerance|default:300 }} seconds</small></div>
+<div class="stat"><b>Only in the file</b><span class="v">{{ r.records.only_file|intcomma }}</span><small>In their file, not in our records</small></div>
+<div class="stat"><b>Only in our records</b><span class="v">{{ r.records.only_ours|intcomma }}</span><small>In our records, not in their file</small></div>
+{% if "amount" in measures %}<div class="stat"><b>Priced differently</b><span class="v">{{ r.records.price_differs|intcomma }}</span><small>Matched, different amount · {% if r.records.price_gap > 0 %}+{% endif %}{{ r.records.price_gap|money }} in all</small></div>{% endif %}
+</div>
+{% if r.records.shift_hours %}<div class="flash" role="status" style="margin-top:10px">The file's times look {{ r.records.shift_hours }} hour{{ r.records.shift_hours|pluralize }} off ours. The file may be in another time zone: change “Time zone of the file” below and compare again.</div>{% endif %}
+{% if r.records.only_file_sample %}<h3 style="margin:14px 0 6px">Only in the file{% if r.records.only_file > r.records.only_file_sample|length %} (first {{ r.records.only_file_sample|length }}){% endif %}</h3>
+<div class="tablewrap"><table><thead><tr><th>Time</th><th>Number</th><th>Country</th><th class="num">Amount in file</th><th>Their ID</th></tr></thead><tbody>
+{% for x in r.records.only_file_sample %}<tr><td class="mono">{{ x.when }}</td><td class="mono">{{ x.number }}</td><td>{{ x.country }}</td><td class="num mono">{{ x.amount|floatformat:5 }}</td><td class="mono">{{ x.id }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% if r.records.only_ours_sample %}<h3 style="margin:14px 0 6px">Only in our records{% if r.records.only_ours > r.records.only_ours_sample|length %} (first {{ r.records.only_ours_sample|length }}){% endif %}</h3>
+<div class="tablewrap"><table><thead><tr><th>Time</th><th>Number</th><th>Country</th><th class="num">Our amount</th></tr></thead><tbody>
+{% for x in r.records.only_ours_sample %}<tr><td class="mono">{{ x.when }}</td><td class="mono">{{ x.number }}</td><td>{{ x.country }}</td><td class="num mono">{{ x.amount|floatformat:5 }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+</div>{% endif %}
+
+{% if r.days %}<details class="card fold" style="margin-top:12px"><summary><h2>By day</h2><span class="muted small">Find the day a difference starts</span></summary>
+{% include "reconcile/_table.html" with rows=r.days first="Day" %}</details>{% endif %}
+
+{% if r.companies %}<details class="card fold" style="margin-top:12px" open><summary><h2>By company</h2><span class="muted small">Names in the file matched to companies here</span></summary>
+{% include "reconcile/_table.html" with rows=r.companies first="Company" %}</details>{% endif %}
+{% endif %}
+
+<form method="post" class="card stack" style="margin-top:12px">{% csrf_token %}
+<h2 style="margin:0">Columns in the file</h2>
+{% if rec.sheets|length > 1 %}<div class="field"><label for="sheet">Sheet</label><select name="sheet" id="sheet">{% for s in rec.sheets %}<option value="{{ forloop.counter0 }}"{% if forloop.counter0 == rec.sheet %} selected{% endif %}>{{ s.name }} ({{ s.rows|length|intcomma }} rows)</option>{% endfor %}</select><span class="help">The file has more than one sheet or table. We picked the one that looks most like a bill or CDRs.</span></div>{% endif %}
+<div class="tablewrap"><table><thead><tr><th>Your column</th><th>Example</th><th>Read it as</th></tr></thead><tbody>
+{% for c in cols %}<tr><td><b>{{ c.header }}</b></td><td class="mono">{{ c.example|truncatechars:30 }}</td>
+<td><select name="c{{ c.j }}-column" aria-label="Read {{ c.header }} as"><option value="">Not used</option>{% for f in fields %}<option value="{{ f.key }}"{% if c.key == f.key %} selected{% endif %}>{{ f.label }}</option>{% endfor %}</select></td></tr>{% endfor %}
+</tbody></table></div>
+<details class="fold"><summary><b>What each choice means</b></summary><dl class="small" style="margin:8px 0 0">{% for f in fields %}<dt><b>{{ f.label }}</b></dt><dd class="muted" style="margin:0 0 6px">{{ f.help }}</dd>{% endfor %}</dl></details>
+<h2 style="margin:8px 0 0">Settings</h2>
+{% include "reconcile/_settings.html" %}
+<div class="field"><label for="tolerance">Time allowed between matching records</label><select name="tolerance" id="tolerance">{% for v, l in tolerances %}<option value="{{ v }}"{% if rec.tolerance == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+<span class="help">Two records with the same number count as the same SMS or call when their times are this close. Clocks on two systems are rarely exact.</span></div>
+<div><button class="btn primary">Compare again</button></div>
+</form>
+{% endblock %}
