@@ -26,7 +26,10 @@ PUBLIC = {"terms", "health", "health_status", "login", "login_code", "password_r
           # Claude connector: /mcp checks its own bearer token; OAuth discovery, registration and tokens are
           # public by design (the Allow page itself needs a portal sign-in).
           "mcp", "mcp_slash", "oauth_protected_resource", "oauth_authorization_server", "oauth_register",
-          "oauth_token", "oauth_revoke"}
+          "oauth_token", "oauth_revoke",
+          # Setup API: every call checks its own key (setupapi/api.py).
+          "setup_api", "setup_api_openapi", "setup_api_format", "setup_api_setup", "setup_api_changes",
+          "setup_api_change", "setup_api_account", "setup_api_plan", "setup_api_connection", "setup_api_resource"}
 
 
 def all_patterns(resolver=None, prefix=""):
@@ -100,6 +103,7 @@ class LoginRequiredEverywhere(Base):
         self.assertEqual(self.client.post("/mcp", "{}", content_type="application/json",
                                           HTTP_AUTHORIZATION="Bearer nope").status_code, 401)
         self.assertEqual(self.client.post("/api/voice/hangup/?token=wrong&uuid=1").status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/accounts/", HTTP_AUTHORIZATION="Bearer ssk_nope").status_code, 401)
         self.assertEqual(self.client.post("/api/voice/dialplan/?token=wrong", {"Hunt-Context": "public"}).status_code,
                          403)
 

@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "assistant",
     "imports",
     "connector",
+    "setupapi",
 ]
 
 MIDDLEWARE = [

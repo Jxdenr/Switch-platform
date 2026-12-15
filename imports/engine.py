@@ -69,9 +69,11 @@ def ordered_sheets(batch):
     return sorted([s for s in batch.sheets if s.get("kind") in K.BY_KEY], key=lambda s: order[s["kind"]])
 
 
-def run(batch, user, commit=False):
-    """Returns the report. With commit=False nothing is saved."""
+def run(batch, user, commit=False, strict=False):
+    """Returns the report. With commit=False nothing is saved. With strict=True a single problem row
+    means nothing is saved at all (the setup API's all-or-nothing writes)."""
     ctx = Context(batch, user)
+    saved = False
     try:
         with transaction.atomic():
             for s in ordered_sheets(batch):
@@ -103,11 +105,14 @@ def run(batch, user, commit=False):
                 if kind.finish:
                     with transaction.atomic():
                         kind.finish(ctx)
-            if not commit:
+            if not commit or (strict and ctx.problem_total):
                 raise _Rollback
+            saved = True
     except _Rollback:
         pass
-    return _report(ctx, batch)
+    report = _report(ctx, batch)
+    report["saved"] = saved
+    return report
 
 
 def _describe(key, obj):
@@ -134,7 +139,7 @@ def _report(ctx, batch):
         notes.append("Turned on outbound SMS sending for " + ", ".join(sorted(ctx.made["customers"])) +
                      " (no limits set: add any you want on their Outbound SMS tab).")
     if ctx.made["vendors"]:
-        notes.append("Made " + ", ".join(sorted(ctx.made["vendors"])) + " outbound SMS vendors.")
+        notes.append("Set up " + ", ".join(sorted(ctx.made["vendors"])) + " as outbound SMS clients (we can send to them).")
     unread = [s["name"] for s in batch.sheets if s.get("kind") not in K.BY_KEY]
     return {"kinds": kinds, "problems": ctx.problems, "problem_total": ctx.problem_total, "notes": notes,
             "unread": unread, "connections": ctx.connections,

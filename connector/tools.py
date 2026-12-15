@@ -312,6 +312,7 @@ CHANGE_HELP = (
     "- edit_block_rule_value: id (rule id), value\n"
     "- set_route_share: id (route entry_id), share_pct (1-100 or null)\n"
     "- set_route_vendor: id (route entry_id), vendor_id\n"
+    "- set_route_plan: id (the outbound SMS supplier's account_id), plan_id (route plan id, or null for none)\n"
     "- set_customer_cap: id (the customer's account_id), cap (daily_message_cap, monthly_message_cap, "
     "daily_spend_cap or monthly_spend_cap), value (number or null for no cap)\n"
     "- retry_failed_sms: message_ids (list of inbound SMS ids in 'Forward failed')\n"

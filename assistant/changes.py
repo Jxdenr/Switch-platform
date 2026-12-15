@@ -204,6 +204,25 @@ class CapChange(FieldChange):
         return obj
 
 
+def _plan_clean(obj, p):
+    from wholesale.models import RoutePlan
+    pid = p.get("plan_id")
+    if pid is None:
+        return {"route_plan_id": None}
+    plan = RoutePlan.objects.filter(pk=pid).first()
+    if not plan:
+        raise ToolError("plan_id must be a route plan in this portal (or null for no plan).")
+    return {"route_plan_id": plan.pk}
+
+
+def _plan_describe(o, b, a):
+    from wholesale.models import RoutePlan
+
+    def name(pk):
+        return str(RoutePlan.objects.filter(pk=pk).first() or f"plan #{pk}") if pk else "no plan (cheapest first)"
+    return f"Change {o.account}'s route plan from {name(b.get('route_plan_id'))} to {name(a['route_plan_id'])}"
+
+
 KINDS = {k.name: k for k in [
     FieldChange("set_bind_enabled", "customers", "Switch a connection on or off", _binds, ["enabled"],
                 lambda o, b, a: f"{'Switch on' if a['enabled'] else 'Switch off'} {_bind_name(o)}",
@@ -223,6 +242,8 @@ KINDS = {k.name: k for k in [
     FieldChange("set_route_vendor", "wholesale", "Move a route entry to another vendor", _entries, ["vendor_id"],
                 lambda o, b, a: f"In route plan {o.plan}, {o.country or 'all countries'}: send via vendor "
                                 f"#{a['vendor_id']} instead of {o.vendor}", _vendor_clean),
+    CapChange("set_route_plan", "wholesale", "Give an outbound SMS supplier a route plan", _customers,
+              ["route_plan_id"], _plan_describe, _plan_clean),
     CapChange("set_customer_cap", "wholesale", "Change a wholesale customer's message or spend cap", _customers,
               [f for f, _ in CAP_FIELDS.values()], _cap_describe, _cap_clean, client_ok=True),
 ]}
@@ -271,6 +292,8 @@ class RetryMessages:
 
 
 KINDS[RetryMessages.name] = RetryMessages()
+# A person sets this through the connector or the setup API; AI help never proposes routing moves itself.
+KINDS["set_route_plan"].connector_only = True
 
 
 # --- Editing a connection's details (Claude connector only) -------------------------------------
@@ -373,7 +396,7 @@ def kind_for(name):
 
 
 def may_request(ctx, kind, params, via="assistant"):
-    if getattr(kind, "connector_only", False) and via != "connector":
+    if getattr(kind, "connector_only", False) and via not in ("connector", "api"):
         return False
     if ctx.is_client:
         return kind.client_ok
@@ -505,6 +528,7 @@ def approve(change, user, via="assistant"):
             _finish(change, ChangeRequest.FAILED, user, str(e))
             return False, f"It couldn't be applied: {e}"
         _finish(change, ChangeRequest.APPLIED, user, result)
+        _hide_secrets(change)
     log(user, f"{via}.{change.kind}", change.summary, via=via, change=change.pk,
         approved_by=user.email, requested_by=change.requested_by.email,
         **({"source": change.params["source"]} if change.params.get("source") else {}))
@@ -522,10 +546,25 @@ def decline(change, user):
     return True, "Declined. Nothing was changed."
 
 
+def _hide_secrets(change):
+    """Once a password change is applied, don't keep the old or new password in the request's record.
+    (That change can't be undone from the record afterwards; set the password again instead.)"""
+    from .models import ChangeRequest
+    after = change.params.get("after") or {}
+    hit = [f for f in SECRET if f in after]
+    if not hit:
+        return
+    params = {**change.params, "after": {**after, **{f: "(hidden)" for f in hit}}, "secrets_hidden": True}
+    before = {**change.before, **{f: "(hidden)" for f in hit if f in change.before}}
+    ChangeRequest.objects.filter(pk=change.pk).update(params=params, before=before)
+    change.params, change.before = params, before
+
+
 def can_undo(change):
     from .models import ChangeRequest
     k = KINDS.get(change.kind)
-    return change.status == ChangeRequest.APPLIED and bool(k) and k.undoable
+    return (change.status == ChangeRequest.APPLIED and bool(k) and k.undoable
+            and not change.params.get("secrets_hidden"))
 
 
 def undo(change, user):

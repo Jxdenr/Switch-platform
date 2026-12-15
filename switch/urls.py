@@ -35,6 +35,7 @@ urlpatterns = [
     path("search/", core.search, name="search"),
     path("", include("assistant.urls")),
     path("", include("connector.urls")),
+    path("", include("setupapi.urls")),
     # Sign in and security
     path("login/", auth.login_view, name="login"),
     path("login/code/", auth.login_code, name="login_code"),

@@ -199,7 +199,7 @@ class ImportTests(PortalMixin, TestCase):
         import openpyxl
         wb = openpyxl.load_workbook(io.BytesIO(r.content))
         self.assertEqual(wb.sheetnames[0], "Start here")
-        self.assertEqual(len(wb.sheetnames), 8)
+        self.assertEqual(len(wb.sheetnames), 9)  # Start here + one per kind
         ws = wb["Numbers"]
         ws.append(["447700900123", "Nope"])
         out = io.BytesIO()

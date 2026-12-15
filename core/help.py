@@ -434,6 +434,17 @@ PAGES = {
         "Chat",
         "One AI help conversation, exactly as the person saw it.",
         [("Mark as handled", "Takes it off the open list in the Support inbox.")]),
+    "setup_api": _p(
+        "Setup API keys",
+        "Keys your own systems use to set up this portal through the setup API, instead of clicking through it.",
+        [("Works as", "The login a key acts for. The key gets exactly that login's areas and edit rights."),
+         ("Access", "Read only, or read and make changes."),
+         ("Revoke", "Stops a key working for good. Make a new one if you need it again.")]),
+    "setup_api_docs": _p(
+        "Setup API docs",
+        "How your own systems create and update suppliers, clients, binds, numbers, rates and route plans here.",
+        [("All or nothing", "One bad row and nothing is saved; the answer lists every problem."),
+         ("check_only", "Checks a request and says what it would do, without saving anything.")]),
     "claude_connector": _p(
         "Claude connector",
         "Lets each login use their own Claude with this portal. Claude works with that login's rights only, "
@@ -608,7 +619,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "seconds", "time_zone", "billing_time_zone", "code", "cause", "sip"}  # code lists: each option carries its meaning as a title
+           "portal", "seconds", "time_zone", "works_as", "billing_time_zone", "code", "cause", "sip"}  # code lists: each option carries its meaning as a title
 
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
@@ -629,6 +640,30 @@ _ALERT_TERMS = {
 }
 
 TERMS = {
+    "setup_api": {
+        "Name": "What uses the key, so you know which one to revoke.",
+        "Key starts": "The first characters of the key, to tell keys apart. The full key is shown only once.",
+        "Works as": "The login the key acts for. It gets that login's areas and edit rights.",
+        "Access": "Read only, or read and make changes.",
+        "Allowed IPs": "The addresses the key works from. Any = no lock.",
+        "Made": "When the key was made.",
+        "Last used": "The last call made with the key, and where it came from.",
+    },
+    "setup_api_docs": {
+        "Method": "The HTTP method: GET reads, POST creates, PUT creates or updates, PATCH changes fields.",
+        "Path": "The address to call, after your portal's web address.",
+        "What it does": "What the call does and the options it takes.",
+        "Who": "Which keys may use it: the key's login needs that area, and writes need a key that can change.",
+        "Column": "The column's name in each row you send.",
+        "Required": "Yes = every row needs it.",
+        "What to put": "What the column means and the values it takes.",
+        "Example": "A sample value.",
+        "Change": "The kind of single change to send.",
+        "What to send in params": "The values that change needs.",
+        "Status": "The HTTP status code of the answer.",
+        "Code": "The error code in the answer, for your system to check.",
+        "Meaning": "What went wrong and what to do.",
+    },
     "claude_connector": {
         "Login": "The portal login that connected Claude. Claude only gets that login's rights.",
         "App": "The app that connected, as it named itself (normally Claude).",
@@ -1092,6 +1127,10 @@ _SOURCES = {"web": "The portal website.", "worker": "Passes inbound SMS on to cl
             "core": "The portal's own logic.", "crm": "Customers and statements.", "sms": "Inbound SMS handling.",
             "wholesale": "Outbound SMS handling."}
 OPTIONS = {
+    "setup_api": {
+        "can_change": {"1": "The key can look things up and create, update and change setup.",
+                       "0": "The key can only look things up. Anything that changes something is refused."},
+    },
     "platform_lists": {
         "cycle": {"monthly": "One invoice or statement per calendar month, sent after the month ends.",
                   "weekly": "One invoice or statement per week (Monday to Sunday), sent the following Monday."},

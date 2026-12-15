@@ -158,7 +158,7 @@ def convert(fields, vendor=False, outbound=False):
         elif len(pw) > 8:
             o.problems.append("Password is over 8 characters (SMPP's limit). Ask them for a shorter one.")
         o.add("Connections we make", company=company, host___ip=host, port=g("smsc_port") or "2775",
-              login_name=uid, password=pw, used_for="Outbound SMS (vendor)" if vendor else "Numbers (they send us SMS)",
+              login_name=uid, password=pw, used_for="Outbound SMS (client)" if vendor else "Numbers (they send us SMS)",
               name=f"{company} {name}"[:80],
               connection_type="Transmitter + receiver" if g("smsc_bind").startswith("Transmitter") else "Transceiver",
               system_type=g("smsc_system_type"), max_messages_per_second=g("smsc_tps") if vendor else "")
@@ -168,7 +168,7 @@ def convert(fields, vendor=False, outbound=False):
         ips = g("recv_ips")
         user, pw = login_name(company, "tx" if outbound else "rx"), new_password()
         o.add("SMPP logins to us", company=company, login_name=user, password=pw,
-              what_it_s_for="Outbound SMS customer" if outbound else "Receives SMS from us",
+              what_it_s_for="Outbound SMS supplier" if outbound else "Receives SMS from us",
               name=f"{company} SMPP"[:80], allowed_ips=ips)
         o.hand("Send to them", "Their SMPP login",
                f"Host {spec.OUR_IP}, port {spec.SMPP_PORT}, System ID {user}, password {pw}, transceiver")

@@ -18,7 +18,7 @@ from core.models import Country, Currency, NumberType, PaymentTerms, TimeOfDay, 
 from crm.models import Account, Address, ClientSmsc, Contact, HttpEndpoint, SmppUser, Smsc
 from inventory import services as num_services
 from inventory.models import BillingGroup, BillingGroupRate, Number
-from wholesale.models import BuyRate, Network, SellRate, VendorBind
+from wholesale.models import BuyRate, Network, RouteEntry, RoutePlan, SellRate, VendorBind
 
 
 class RowError(Exception):
@@ -304,9 +304,10 @@ ACCOUNTS = Kind(
 
 ROLES = {"Sends us SMS": ["supplier", "sends", "send", "sends us sms", "submit", "transmitter", "inbound"],
          "Receives SMS from us": ["client", "receives", "receive", "receives sms from us", "deliver", "receiver"],
-         "Outbound SMS customer": ["wholesale", "outbound", "a2p", "outbound sms customer", "mt", "customer"]}
+         "Outbound SMS supplier": ["wholesale", "outbound", "a2p", "outbound sms supplier", "outbound sms customer",
+                                   "mt", "customer"]}
 ROLE_VALUE = {"Sends us SMS": SmppUser.SUPPLIER, "Receives SMS from us": SmppUser.CLIENT,
-              "Outbound SMS customer": SmppUser.WHOLESALE}
+              "Outbound SMS supplier": SmppUser.WHOLESALE}
 
 
 def apply_smpp_login(ctx, r):
@@ -363,7 +364,7 @@ SMPP_LOGINS = Kind(
      Col("password", "Password", "Their SMPP password. 8 characters at most.", True,
          ("pass", "pwd", "smpp password", "secret"), "s3cr3t!"),
      Col("role", "What it's for", "Sends us SMS (a supplier's login), Receives SMS from us (a client's login) "
-         "or Outbound SMS customer. Blank = worked out from the company's type.", False,
+         "or Outbound SMS supplier (sends us outbound SMS to route on). Blank = worked out from the company's type.", False,
          ("role", "type", "direction", "purpose", "bind type"), "Sends us SMS", tuple(ROLES)),
      Col("title", "Name", "Optional. A short name for the login. Blank = the login name.", False,
          ("label", "description", "bind name", "connection name"), "Acme main"),
@@ -380,7 +381,8 @@ SMPP_LOGINS = Kind(
 # ---------- 3. Connections we make (we bind to them) ----------
 
 USES = {"Numbers (they send us SMS)": ["smsc", "numbers", "inbound", "supplier", "receive"],
-        "Outbound SMS (vendor)": ["vendor", "outbound", "route", "termination", "send", "wholesale", "a2p"],
+        "Outbound SMS (client)": ["outbound sms (vendor)", "vendor", "outbound", "route", "termination", "send",
+                                  "wholesale", "a2p"],
         "Client SMSC (we send them their SMS)": ["client smsc", "client", "clientsmsc", "push to client",
                                                  "deliver to client", "client server"]}
 
@@ -452,8 +454,8 @@ CONNECTIONS = Kind(
          ("system id", "systemid", "system_id", "user", "login", "user name", "smpp username"), "ourlogin"),
      Col("password", "Password", "The password they gave you. 8 characters at most.", True,
          ("pass", "pwd", "smpp password", "secret"), "p4ssw0rd"),
-     Col("use", "Used for", "Numbers (they send SMS to your numbers over it), Outbound SMS (vendor: you "
-         "send your customers' SMS over it) or Client SMSC (a client's own server: you send them the SMS for "
+     Col("use", "Used for", "Numbers (they send SMS to your numbers over it), Outbound SMS (client: you "
+         "send outbound SMS from your suppliers over it) or Client SMSC (a client's own server: you send them the SMS for "
          "their numbers over it). Blank = Numbers.", False,
          ("type", "purpose", "direction", "connection type", "role"), "Numbers (they send us SMS)", tuple(USES)),
      Col("title", "Name", "Optional. A short name for the connection. Blank = company and host.", False,
@@ -463,7 +465,7 @@ CONNECTIONS = Kind(
          "Transceiver", tuple(BIND_MODES)),
      Col("system_type", "System type", "Optional. Leave blank unless they gave you one.", False,
          ("systemtype",), ""),
-     Col("tps", "Max messages per second", "Optional, outbound SMS vendors and client SMSCs only. Blank = 10.", False,
+     Col("tps", "Max messages per second", "Optional, outbound SMS clients and client SMSCs only. Blank = 10.", False,
          ("tps", "throughput", "speed", "rate limit", "mps"), "10"),
      Col("enabled", "On", "Optional. Yes or No. Only used if you choose to keep each connection's on/off "
          "setting from the file.", False, ("enabled", "active", "status"), "Yes")],
@@ -729,8 +731,27 @@ NUMBERS = Kind(
 
 # ---------- 7. Outbound SMS prices ----------
 
-PRICE_TYPES = {"Sell (customer pays us)": ["sell", "customer", "sale", "selling", "client", "price"],
-               "Buy (we pay the vendor)": ["buy", "vendor", "cost", "purchase", "supplier"]}
+PRICE_TYPES = {"Sell (supplier pays us)": ["sell", "sell (customer pays us)", "customer", "sale", "selling", "price"],
+               "Buy (we pay the client)": ["buy", "buy (we pay the vendor)", "vendor", "cost", "purchase"]}
+
+
+def find_network(v, country):
+    """A network on the shared list by MCC-MNC (234-15) or by name within the country. Blank = None."""
+    raw_net = str(v or "").strip()
+    if not raw_net:
+        return None
+    m = re.match(r"^\s*(\d{3})\s*[-/ ]?\s*(\d{2,3})\s*$", raw_net)
+    if m:
+        net = (Network.objects.filter(mcc=m.group(1), mnc=m.group(2)).first()
+               or Network.objects.filter(mcc=m.group(1), mnc=m.group(2).zfill(2)).first())
+    else:
+        net = Network.objects.filter(country=country, name__iexact=raw_net).first() if country else None
+    if not net:
+        raise RowError(f"Network “{raw_net}” isn't on the shared network list. Use its MCC-MNC, e.g. 234-15, "
+                       "or leave Network blank for the whole country.")
+    if country and net.country_id != country.pk:
+        raise RowError(f"Network “{raw_net}” is in {net.country}, not {country}.")
+    return net
 
 
 def apply_rate(ctx, r):
@@ -739,17 +760,7 @@ def apply_rate(ctx, r):
     model = SellRate if kind.startswith("Sell") else BuyRate
     country = need_country(r.get("country"))
     net = None
-    raw_net = str(r.get("network") or "").strip()
-    if raw_net:
-        m = re.match(r"^\s*(\d{3})\s*[-/ ]?\s*(\d{2,3})\s*$", raw_net)
-        if m:
-            net = (Network.objects.filter(mcc=m.group(1), mnc=m.group(2)).first()
-                   or Network.objects.filter(mcc=m.group(1), mnc=m.group(2).zfill(2)).first())
-        else:
-            net = Network.objects.filter(country=country, name__iexact=raw_net).first()
-        if not net:
-            raise RowError(f"Network “{raw_net}” isn't on the shared network list. Use its MCC-MNC, e.g. 234-15, "
-                           "or leave Network blank for the whole country.")
+    net = find_network(r.get("network"), country)
     rate = money(r.get("rate"), "Price", required=True)
     obj = model.objects.filter(account=acc, country=country, network=net).first()
     if obj and not ctx.update:
@@ -764,11 +775,11 @@ def apply_rate(ctx, r):
 
 RATES = Kind(
     "rates", "Outbound SMS prices",
-    "Prices per message for outbound SMS: what each customer pays you and what each vendor charges you.",
-    [Col("account", "Company", "The customer or vendor, as named on the Suppliers and clients sheet.", True,
+    "Prices per message for outbound SMS: what each supplier pays you and what each client charges you.",
+    [Col("account", "Company", "The supplier or client, as named on the Suppliers and clients sheet.", True,
          ("customer", "vendor", "client", "supplier", "account name", "company name", "name"), "Acme Telecom Ltd"),
-     Col("kind", "Sell or buy", "Sell (the customer pays you this) or Buy (you pay the vendor this).", True,
-         ("type", "rate type", "price type", "direction", "sell/buy"), "Sell (customer pays us)", tuple(PRICE_TYPES)),
+     Col("kind", "Sell or buy", "Sell (the supplier pays you this) or Buy (you pay the client this).", True,
+         ("type", "rate type", "price type", "direction", "sell/buy"), "Sell (supplier pays us)", tuple(PRICE_TYPES)),
      Col("country", "Country", "Name, 2-letter code or dialling code.", True,
          ("destination", "country name", "iso", "country code", "mcc country"), "United Kingdom"),
      Col("network", "Network", "Optional. The network's MCC-MNC, e.g. 234-15. Blank = every network in the "
@@ -779,7 +790,84 @@ RATES = Kind(
     apply=apply_rate)
 
 
-KINDS = [ACCOUNTS, SMPP_LOGINS, CONNECTIONS, ENDPOINTS, GROUPS, NUMBERS, RATES]
+# ---------- 8. Route plans ----------
+
+MODES = {"Least cost": ["lcr", "least cost", "cheapest", "cheapest first", "least cost routing"],
+         "Priority order": ["priority", "priority order", "order", "fixed", "manual"],
+         "Best delivery rate": ["quality", "best delivery", "best delivery rate", "delivery", "dlr"],
+         "Split by percentage": ["split", "split by percentage", "percentage", "percent", "share", "load balance"]}
+MODE_KEYS = {"Least cost": RoutePlan.LCR, "Priority order": RoutePlan.PRIORITY,
+             "Best delivery rate": RoutePlan.QUALITY, "Split by percentage": RoutePlan.SPLIT}
+
+
+def apply_route(ctx, r):
+    title = str(r.get("plan") or "").strip()
+    if not title:
+        raise RowError("Route plan is empty. Give the plan's name, e.g. Premium.")
+    if len(title) > 60:
+        raise RowError("Route plan: the name can be at most 60 characters.")
+    plan = RoutePlan.objects.filter(title__iexact=title).first()
+    plan_is_new = plan is None
+    if plan_is_new or ctx.update:
+        plan = plan or RoutePlan(title=title)
+        if str(r.get("mode") or "").strip() or plan_is_new:
+            plan.mode = MODE_KEYS[pick(r.get("mode"), MODES, "How clients are picked", "Least cost")]
+        skip = str(r.get("min_delivery_pct") or "").strip()
+        if skip:
+            pct = whole(skip, "Skip clients delivering under (%)", None)
+            if not 0 < pct <= 100:
+                raise RowError("Skip clients delivering under (%) is a whole number from 1 to 100.")
+            plan.min_delivery_pct = pct
+        full_clean(plan, {"title": "Route plan"}, exclude=["notes"])
+        plan.save()
+    acc = ctx.lookups.account(r.get("client"), "Client", need="client")
+    country = need_country(r.get("country")) if str(r.get("country") or "").strip() else None
+    net = find_network(r.get("network"), country)
+    if net and not country:
+        country = net.country
+    priority = whole(r.get("priority"), "Priority", 1)
+    if not 0 < priority < 1000:
+        raise RowError("Priority is a whole number from 1 (tried first) to 999.")
+    share = whole(r.get("share"), "Share (%)", None)
+    if share is not None and not 0 < share <= 100:
+        raise RowError("Share (%) is a whole number from 1 to 100, or blank for failover only.")
+    entry = RouteEntry.objects.filter(plan=plan, country=country, network=net, vendor=acc).first()
+    if entry and not ctx.update:
+        return "kept", entry
+    status = "updated" if entry else "new"
+    ctx.make_vendor(acc)
+    entry = entry or RouteEntry(plan=plan, country=country, network=net, vendor=acc)
+    entry.priority, entry.share = priority, share
+    entry.save()
+    return status, entry
+
+
+ROUTES = Kind(
+    "route_plans", "Route plans",
+    "How outbound SMS picks a client: one row for each client allowed for a destination in a plan.",
+    [Col("plan", "Route plan", "The plan's name, e.g. Premium. Rows with the same name make one plan; a new name "
+         "makes a new plan.", True, ("plan name", "route plan name", "routing plan", "plan", "route"), "Premium"),
+     Col("mode", "How clients are picked", "Least cost (cheapest first), Priority order (the order you give), Best "
+         "delivery rate, or Split by percentage. Blank = Least cost for a new plan.", False,
+         ("mode", "routing mode", "routing type", "strategy", "method"), "Least cost", tuple(MODES)),
+     Col("min_delivery_pct", "Skip clients delivering under (%)", "Optional. Skip a client whose real delivery rate "
+         "on that country over the last 24 hours is under this, once it has sent 50+ messages there.", False,
+         ("min delivery", "minimum delivery", "min dlr", "quality threshold"), ""),
+     Col("country", "Country", "Destination country for this row: name, 2-letter code or dialling code. Blank = "
+         "every country.", False, ("destination", "country name", "iso", "country code"), "United Kingdom"),
+     Col("network", "Network", "Optional. Only this network, by MCC-MNC (e.g. 234-15). Blank = every network in "
+         "the country.", False, ("mccmnc", "mcc-mnc", "mcc mnc", "operator", "network name"), ""),
+     Col("client", "Client", "The client to send these messages to, as named on the Suppliers and clients sheet.",
+         True, ("vendor", "carrier", "route to", "send to", "client name", "provider"), "Acme Telecom Ltd"),
+     Col("priority", "Priority", "Priority order plans: 1 is tried first, then 2 and so on. Blank = 1.", False,
+         ("order", "rank", "position", "preference"), "1"),
+     Col("share", "Share (%)", "Split plans: this client's share of the traffic, e.g. 70. Blank = failover only.",
+         False, ("percentage", "percent", "weight", "split", "load"), "")],
+    aliases=("routes", "routing", "route plan", "routing plans", "lcr"),
+    apply=apply_route)
+
+
+KINDS = [ACCOUNTS, SMPP_LOGINS, CONNECTIONS, ENDPOINTS, GROUPS, NUMBERS, RATES, ROUTES]
 BY_KEY = {k.key: k for k in KINDS}
 
 
