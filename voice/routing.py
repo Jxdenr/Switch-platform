@@ -8,12 +8,17 @@ where to send it. This is where the billing group's and the account's voice sett
   group's numbers counts as that number, e.g. 442079460000 also takes 4420794600001.
 * Restrict overlapping calls / Max concurrent calls (billing group): refuse a call that would
   break them. Off unless set.
+* Send-back code (supplier): a call to a number that isn't ours is refused with the code set on the
+  supplier it came from (found by origination IP), so a supplier sending a whole country's traffic
+  re-routes it. Their "also send back numbers we can't deliver" setting covers our own numbers that no
+  client has, or whose client has no termination IP. Refusals are counted per country (sms/refusals.py).
 * Termination IPs (client): where we send the call, tried in their order (1 first). An address may
   carry a port (203.0.113.20:5080); anything that isn't a plain address or host name is skipped.
   Test and local copies only send calls to this machine and private addresses (core/environment.py).
 
 Every one of these is optional: with nothing set, any call to a live, allocated number is taken.
 """
+import logging
 import re
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -28,7 +33,10 @@ from core.tenancy import use_tenant
 from crm.models import OriginationIp, TerminationIp
 from inventory.models import Allocation, BillingGroup, Number
 from inventory.services import normalise
+from sms import refusals
 from .models import ActiveCall
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -98,13 +106,30 @@ def _reject(reason, code):
     return Decision(False, reason, code)
 
 
+def _send_back(reason, default, *, to, from_ip, supplier=None, tenant_id=None):
+    """Refuse with the supplier's send-back code and count it. The supplier is found by the origination
+    IP the call came from when the number isn't ours; with none, the old default code is used."""
+    if supplier is None and from_ip:
+        o = OriginationIp.unscoped.select_related("account").filter(ip=from_ip).first()
+        supplier, tenant_id = (o.account, o.tenant_id) if o else (None, None)
+    if supplier is None:
+        return _reject(reason, default)
+    code = refusals.sip_code(supplier, default)
+    try:
+        refusals.note(tenant_id=tenant_id, supplier_id=supplier.pk, number=normalise(to) or "", channel="voice",
+                      code=f"sip:{code}", now=True)
+    except Exception:
+        logger.exception("Couldn't count a refused call")
+    return _reject(f"{reason} (sent back to {supplier})", code)
+
+
 def authorise(*, uuid, to, caller="", from_ip=""):
     """Decide one new call. Records it as active when allowed (until hang-up or its CDR)."""
     # Which number identifies the call: the dialled one, unless the call comes from an
     # origination IP marked "Caller's number (A-number)".
     number = identify(to, caller, from_ip)
     if not number:
-        return _reject("Not one of our numbers", 404)
+        return _send_back("Not one of our numbers", 404, to=to, from_ip=from_ip)
     with use_tenant(number.tenant_id):
         g = number.billing_group
         allowed_ips = list(OriginationIp.objects.filter(account_id=g.supplier_id).values_list("ip", flat=True))
@@ -116,16 +141,23 @@ def authorise(*, uuid, to, caller="", from_ip=""):
             return _reject("Number or billing group is blocked", 403)
         alloc = (Allocation.objects.select_related("client").filter(number=number, channel="voice",
                                                                     ends_at__isnull=True).first())
+        def undeliverable(reason, code):
+            # Ours, but nowhere to send it. Sent back with the supplier's code if they asked for that.
+            sup = g.supplier
+            if sup.send_back_undeliverable:
+                return _send_back(reason, code, to=to, from_ip=from_ip, supplier=sup, tenant_id=number.tenant_id)
+            return _reject(reason, code)
+
         if not alloc:
-            return _reject("Number isn't allocated to a client for calls", 404)
+            return undeliverable("Number isn't allocated to a client for calls", 404)
         configured = list(TerminationIp.objects.filter(account_id=alloc.client_id).order_by("priority", "pk")
                           .values_list("ip", flat=True))
         if not configured:
-            return _reject(f"{alloc.client} has no termination IP to send calls to", 480)
+            return undeliverable(f"{alloc.client} has no termination IP to send calls to", 480)
         targets = usable_targets(configured)
         if not targets:
-            return _reject(f"None of {alloc.client}'s termination IPs can be used here "
-                           "(not a valid address, or a TEST copy can't reach it)", 480)
+            return undeliverable(f"None of {alloc.client}'s termination IPs can be used here "
+                                 "(not a valid address, or a TEST copy can't reach it)", 480)
         with transaction.atomic():
             # Lock the group so two calls at once can't both squeeze under the limit.
             g = BillingGroup.objects.select_for_update().get(pk=g.pk)

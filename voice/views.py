@@ -131,8 +131,12 @@ def stats(request):
         r["acd_low"] = (enough and r.get("billing_group__acd") is not None and r["connected"]
                         and (r["acd"] or 0) < r["billing_group__acd"])
     causes, sips = cause_breakdown(qs)
+    from core.access import client_account
+    from sms.refusals import totals
+    sent_back = None if client_account(request.user) else totals("voice", start, end)
     return render(request, "voice/stats.html", {
         "rows": rows, "by": by, "nav": "voicestats", "causes": causes, "sips": sips, "f": request.GET,
+        "sent_back": sent_back,
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}"})
 
 

@@ -29,6 +29,44 @@ class Account(TenantOwned):
         help_text="Where this account's billing days, weeks and months start and end. Use the zone in "
                   "your contract with them, usually UTC, so both sides count the same messages. It is "
                   "printed on every invoice and statement.")
+    # Suppliers only: what we answer for traffic we send back (numbers that aren't ours). A supplier that
+    # sends us a whole country's traffic re-routes what we refuse, but only on the codes their system
+    # treats as "try the next route", so the code is chosen per supplier. See sms/refusals.py.
+    SMPP_SEND_BACK = [
+        ("0x0B", "0x0B Invalid destination number (ESME_RINVDSTADR)"),
+        ("0x45", "0x45 Submit failed (ESME_RSUBMITFAIL)"),
+        ("0x08", "0x08 System error (ESME_RSYSERR)"),
+        ("0x14", "0x14 Message queue full (ESME_RMSGQFUL)"),
+        ("0x58", "0x58 Throttled, slow down (ESME_RTHROTTLED)"),
+    ]
+    HTTP_SEND_BACK = [(404, "404 Not Found"), (400, "400 Bad Request"), (503, "503 Service Unavailable")]
+    SIP_SEND_BACK = [(404, "404 Not Found"), (503, "503 Service Unavailable"), (480, "480 Temporarily Unavailable"),
+                     (403, "403 Forbidden"), (502, "502 Bad Gateway"), (604, "604 Does Not Exist Anywhere")]
+    send_back_smpp = models.CharField(
+        "SMS over SMPP: send back with", max_length=4, choices=SMPP_SEND_BACK, default="0x0B",
+        help_text="Suppliers only. The code we answer (submit_sm_resp) when they send an SMS to a number that "
+                  "isn't ours. Their system decides from this code whether to try their next route, so use the "
+                  "one they tell you. Invalid destination number is the usual one. Throttled makes most systems "
+                  "resend to us later instead of moving on.")
+    send_back_http = models.PositiveSmallIntegerField(
+        "SMS over HTTP: send back with", choices=HTTP_SEND_BACK, default=404,
+        help_text="Suppliers only. The HTTP status we answer when they post an SMS for a number that isn't ours.")
+    send_back_sip = models.PositiveSmallIntegerField(
+        "Calls: send back with", choices=SIP_SEND_BACK, default=404,
+        help_text="Suppliers only. The SIP code we answer for a call to a number that isn't ours. We know a call "
+                  "is from this supplier by its origination IPs, so add them. 404 says \"not here\"; 503 says "
+                  "\"can't take it\", which most switches treat as \"try the next route\".")
+    send_back_undeliverable = models.BooleanField(
+        "Also send back our numbers we can't deliver", default=False,
+        help_text="Suppliers only. Off: an SMS or call for a number we hold is always taken, even if it isn't "
+                  "given to a client or the client has no connection, and it shows in the records as No route. "
+                  "On: it is sent back with the code above, so the supplier can deliver it another way. Turn on "
+                  "for suppliers that send us a whole country's traffic.")
+    record_sent_back = models.BooleanField(
+        "Keep a record of each SMS sent back", default=True,
+        help_text="Suppliers only. On: every SMS we send back is listed in SMS records as No route. Off: it isn't "
+                  "stored at all, only counted per country on the SMS stats page. Turn off for suppliers that "
+                  "send us a whole country's traffic, so the records hold only real messages.")
     process_insights = models.BooleanField(default=True)
     active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)

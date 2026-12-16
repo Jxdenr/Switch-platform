@@ -178,8 +178,11 @@ def stats(request):
         r["pct"] = (r["margin"] / r["due_in"] * 100) if r["due_in"] else 0
     from core.codes import breakdown
     codes = breakdown(qs.values_list("client_code").annotate(n=Count("pk")).values_list("client_code", "n"))
+    from .refusals import totals
+    sent_back = None if client_account(request.user) else totals("sms", start, end)
     return render(request, "sms/stats.html", {
         "rows": rows, "by": by, "f": request.GET, "nav": "stats", "group_fields": group_fields, "codes": codes,
+        "sent_back": sent_back,
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}"})
 
 
@@ -346,6 +349,9 @@ def api_inbound(request):
         return JsonResponse({"status": "error", "error": "to and message are required"}, status=400)
     msg = routing.receive(source=frm, destination=to, body=text, http_user=user, channel="http")
     type(user).objects.filter(pk=user.pk).update(last_used=msg.received_at)
-    if msg.supplier_code == "http:404":
-        return JsonResponse({"status": "error", "error": "number not on our list", "id": str(msg.uuid)}, status=404)
+    if msg.supplier_code != routing.ACCEPTED["http"]:
+        body = {"status": "error", "error": "number not on our list"}
+        if msg.pk:
+            body["id"] = str(msg.uuid)
+        return JsonResponse(body, status=int(msg.supplier_code.partition(":")[2]))
     return JsonResponse({"status": "ok", "id": str(msg.uuid), "routed": msg.client_id is not None})
