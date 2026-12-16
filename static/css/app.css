@@ -475,3 +475,12 @@ tr.rowlink:hover .rowgo,tr.rowlink:focus-within .rowgo{opacity:1;transform:none}
 .checklist ul a.downlink:hover,.checklist ul a.downlink:focus-visible{color:var(--fg);background:var(--accent-soft)}
 .checklist ul a.downlink:hover>span,.checklist ul a.downlink:focus-visible>span{opacity:1}
 @media (hover:none){.checklist ul a.downlink>span{opacity:.7}}
+/* Account page connection cards: one line per connection (name, status, actions), no sideways scrolling.
+   The row opens the full read-only details. */
+table.conn-list td{white-space:nowrap}
+table.conn-list td.conn-name{width:100%;white-space:normal}
+table.conn-list td.conn-state{padding-right:4px}
+/* Connection details page */
+dl.conn-details{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px 24px;margin:0}
+dl.conn-details dt{font-size:12px;color:var(--muted);margin-bottom:2px}
+dl.conn-details dd{margin:0;word-break:break-word}
