@@ -24,8 +24,9 @@ if APP_ENV == "production" and DEBUG:
 OUTBOUND_ALLOW_HOSTS = [h.strip() for h in os.environ.get("OUTBOUND_ALLOW_HOSTS", "").split(",") if h.strip()]
 # Test and local copies send every email here instead (blank: emails are printed to the log, not sent).
 # Our switch's public address and SMPP port, shown to people (e.g. the route strip on connection forms).
-PUBLIC_IP = os.environ.get("PUBLIC_IP", "15.235.120.18").strip()
-SMPP_PUBLIC_PORT = int(os.environ.get("SMPP_PUBLIC_PORT", "2775"))
+# (Not SMPP_PUBLIC_PORT: docker-compose uses that name for its host:port binding, e.g. 127.0.0.1:2776 on test.)
+SHOWN_SERVER_IP = os.environ.get("SHOWN_SERVER_IP", "15.235.120.18").strip()
+SHOWN_SMPP_PORT = 2775
 EMAIL_REDIRECT_TO = os.environ.get("EMAIL_REDIRECT_TO", "").strip()
 
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")

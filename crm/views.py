@@ -673,7 +673,7 @@ def _route_strip(kind, head):
     voice = kind in ("origination-ip", "termination-ip")
     http = kind in ("http-user", "http-endpoint", "wholesale-key")
     link = "SIP calls" if voice else ("HTTP" if http else "SMPP bind")
-    ours = settings.PUBLIC_IP + ("" if http else f" : {5060 if voice else settings.SMPP_PUBLIC_PORT}")
+    ours = settings.SHOWN_SERVER_IP + ("" if http else f" : {5060 if voice else settings.SHOWN_SMPP_PORT}")
     return {"way": way, "host": host_f, "port": port_f, "link": link, "ours": ours,
             "placeholder": "their web address" if kind == "http-endpoint" else "their address"}
 
