@@ -1,7 +1,8 @@
 /* Ask anything box (templates/assistant/_askbox.html).
    Sends a question to /help/send/, then polls /help/<id>/live/ until the answer is ready (the answer is
    written by the background AI help service, never inside the web request). The open chat and whether the
-   box is open are kept per browser tab, so the chat follows you from page to page. */
+   box is open are kept per browser tab, so the chat follows you from page to page. Minimize tucks the box into
+   the small button at the bottom right; it stays minimized from page to page until it is opened again. */
 (function () {
   const box = document.getElementById('askbox');
   if (!box) return;
@@ -11,7 +12,10 @@
   const sendBtn = form.querySelector('button'), full = box.querySelector('[data-ask="full"]');
   const csrf = box.dataset.csrf;
   const KEY_C = 'askbox:c', KEY_OPEN = 'askbox:open';
-  let conv = null, timer = null, polls = 0, lastSig = '';
+  const name = box.dataset.name || 'AI Assistant';
+  const fresh = box.querySelector('.askbox-new');
+  let conv = null, timer = null, polls = 0, lastSig = '', lastStatus = null, hideTimer = null;
+  const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const store = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} };
   const read = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
@@ -23,19 +27,26 @@
       headers: { 'X-CSRFToken': csrf, Accept: 'application/json' } }).then(r => r.json());
   }
 
-  function open(focus) {
-    panel.hidden = false; box.classList.add('open'); opener.setAttribute('aria-expanded', 'true'); store(KEY_OPEN, '1');
-    if (focus) input.focus();
+  /* Open and minimize glide (opacity and a short rise, from the bottom right corner): the panel is
+     unhidden first, then .open is added after a reflow so the change animates. */
+  function open(focus, instant) {
+    clearTimeout(hideTimer);
+    panel.hidden = false; fresh.hidden = true;
+    if (instant || still()) box.classList.add('open', 'instant');
+    else { box.classList.remove('instant'); void panel.offsetWidth; box.classList.add('open'); }
+    opener.setAttribute('aria-expanded', 'true'); store(KEY_OPEN, '1');
+    if (focus) input.focus({ preventScroll: true });
     log.scrollTop = log.scrollHeight;
   }
   function close() {
-    panel.hidden = true; box.classList.remove('open'); opener.setAttribute('aria-expanded', 'false'); store(KEY_OPEN, null);
-    opener.focus();
+    box.classList.remove('open', 'instant'); opener.setAttribute('aria-expanded', 'false'); store(KEY_OPEN, null);
+    hideTimer = setTimeout(() => { panel.hidden = true; }, still() ? 0 : 160);
+    opener.focus({ preventScroll: true });
   }
 
   function bubble(m) {
     const b = el('div', 'bubble ' + m.role);
-    b.appendChild(el('small', null, m.who + ' · ' + m.at));
+    b.appendChild(el('small', null, (m.role === 'assistant' ? name : m.who) + ' · ' + m.at));
     const md = el('div', 'md'); md.innerHTML = m.html;   // escaped on the server (chat_text)
     b.appendChild(md);
     return b;
@@ -84,10 +95,16 @@
     d.drafts.forEach(x => log.appendChild(draftCard(x)));
     if (d.status === 'thinking') {
       const t = el('div', 'bubble assistant thinking');
-      t.appendChild(el('small', null, 'AI help'));
-      t.appendChild(el('div', null, 'Looking into it… this usually takes 10 to 40 seconds.'));
+      t.appendChild(el('small', null, name));
+      const dots = el('span', 'askbox-dots'); dots.setAttribute('aria-hidden', 'true');
+      dots.append(el('i'), el('i'), el('i'));
+      const line = el('div'); line.append(dots, el('span', null, 'Looking into it… this usually takes 10 to 40 seconds.'));
+      t.appendChild(line);
       log.appendChild(t);
     }
+    /* An answer that lands while the box is minimized shows "New answer" on the small button. */
+    if (lastStatus === 'thinking' && d.status !== 'thinking' && !box.classList.contains('open')) fresh.hidden = false;
+    lastStatus = d.status;
     full.href = d.full;
     const busy = d.status === 'thinking';
     sendBtn.disabled = busy || d.at_limit;
@@ -110,7 +127,7 @@
   function reset() {
     clearTimeout(timer); conv = null; lastSig = ''; store(KEY_C, null);
     log.replaceChildren(hello); full.href = '/help/'; sendBtn.disabled = false;
-    input.placeholder = 'Ask anything, or paste a request from a client or supplier…';
+    input.placeholder = 'Ask anything, or paste a request…';
   }
 
   form.addEventListener('submit', e => {
@@ -150,6 +167,6 @@
   });
 
   conv = read(KEY_C);
-  if (read(KEY_OPEN)) { open(false); }
+  if (read(KEY_OPEN)) { open(false, true); }
   if (conv) refresh();
 })();

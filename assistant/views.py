@@ -138,7 +138,7 @@ def live(request, pk):
     conv = _own(request, pk)
     return JsonResponse({
         "c": conv.pk, "status": conv.status, "full": f"/help/?c={conv.pk}",
-        "messages": [{"role": m.role, "who": m.get_role_display(), "at": timezone.localtime(m.at).strftime("%H:%M"),
+        "messages": [{"role": m.role, "who": settings.ASSISTANT_NAME if m.role == ChatMessage.ASSISTANT else m.get_role_display(), "at": timezone.localtime(m.at).strftime("%H:%M"),
                       "html": str(chat_text(m.text))} for m in conv.messages.all()],
         "drafts": _drafts(conv, request.user),
         "at_limit": conv.messages.filter(role=ChatMessage.USER).count() >= settings.ASSISTANT_MAX_MESSAGES})

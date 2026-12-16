@@ -201,3 +201,33 @@ class AiPlanTests(PortalMixin, TestCase):
             self.skipTest("platform admin needs a two-factor session in this setup")
         self.assertContains(r, "AI bill")
         self.assertContains(r, "To charge")
+
+
+@override_settings(ANTHROPIC_API_KEY="test-key", ASSISTANT_NAME="Nova")
+class AskBoxLookTests(PortalMixin, TestCase):
+    """The restyled box: one setting names the AI everywhere, it can be minimized, and **bold** shows bold."""
+
+    def setUp(self):
+        self.tenant.assistant_enabled = True
+        self.tenant.save()
+        self.owner = make_login("owner", self.tenant)
+        self.client.force_login(self.owner)
+
+    def test_name_comes_from_one_setting(self):
+        r = self.client.get("/binds/")
+        self.assertContains(r, 'data-name="Nova"')
+        self.assertContains(r, '<b>Nova</b>')
+        self.assertContains(r, 'aria-label="Minimize"')
+        self.assertContains(r, 'css/askbox.css')
+        self.assertNotContains(r, "AI Assistant")
+        conv = Conversation.objects.create(user=self.owner)
+        ChatMessage.objects.create(conversation=conv, role=ChatMessage.ASSISTANT, text="Hi")
+        ChatMessage.objects.create(conversation=conv, role=ChatMessage.USER, text="Yo")
+        who = [m["who"] for m in self.client.get(f"/help/{conv.pk}/live/").json()["messages"]]
+        self.assertEqual(who, ["Nova", "You"])
+
+    def test_bold_is_rendered_and_still_escaped(self):
+        from assistant.templatetags.chat import chat_text
+        self.assertEqual(str(chat_text("**Acme main** is down")), "<b>Acme main</b> is down")
+        self.assertEqual(str(chat_text("**<script>x</script>**")), "<b>&lt;script&gt;x&lt;/script&gt;</b>")
+        self.assertEqual(str(chat_text("2 ** 3 and a*b")), "2 ** 3 and a*b")
