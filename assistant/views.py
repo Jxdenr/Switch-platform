@@ -111,6 +111,11 @@ def send(request):
     return redirect(f"/help/?c={conv.pk}")
 
 
+def _sees_money(user):
+    from core.access import can
+    return is_team(user) and can(user, "money")
+
+
 def _drafts(conv, user):
     """Changes and imports prepared in this chat, with what the person may do with each."""
     out = []
@@ -119,7 +124,7 @@ def _drafts(conv, user):
         may = c.status == ChangeRequest.PENDING and ch.may_approve(user, c)
         out.append({"type": "change", "id": c.pk, "summary": c.summary, "status": c.get_status_display(),
                     "pending": c.status == ChangeRequest.PENDING, "may": may, "url": f"/help/changes/{c.pk}/",
-                    "result": c.result})
+                    "result": c.result, "money": c.params.get("money") if _sees_money(user) else None})
     from imports.models import ImportBatch
     for b in conv.imports.all().order_by("created_at"):
         r = b.report or {}
@@ -267,4 +272,5 @@ def change_detail(request, pk):
         return redirect("assistant_change", pk=c.pk)
     return render(request, "assistant/change.html", {
         "nav": "assistant_inbox" if inbox_user(request.user) else "assistant", "c": c, "may": may,
-        "can_undo": may and ch.can_undo(c), "kind": ch.KINDS.get(c.kind)})
+        "can_undo": may and ch.can_undo(c), "kind": ch.KINDS.get(c.kind),
+        "money": c.params.get("money") if _sees_money(request.user) else None})

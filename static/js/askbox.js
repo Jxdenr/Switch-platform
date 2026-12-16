@@ -58,6 +58,7 @@
     const c = el('div', 'askbox-draft');
     c.appendChild(el('b', null, d.type === 'import' ? 'Ready to set up' : 'Ready to change'));
     c.appendChild(el('div', null, d.summary));
+    (d.money || []).forEach(line => c.appendChild(el('div', 'muted small', line)));
     if (d.problems) c.appendChild(el('div', 'muted small', d.problems + ' rows have problems and would be left out.'));
     const row = el('div', 'row');
     if (d.pending && d.may) {

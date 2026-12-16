@@ -35,7 +35,8 @@ def page(request):
     return render(request, "connector/page.html", {
         "nav": "claude", "url": resource_url(request), "owner": owner, "grants": grants[:50],
         "activity": acts[:30], "who": who_label(request.user), "on": request.tenant.claude_connector,
-        "read_only": request.tenant.claude_read_only, "private": request.tenant.claude_private_data})
+        "read_only": request.tenant.claude_read_only, "private": request.tenant.claude_private_data,
+        "routing": request.tenant.ai_routing_changes})
 
 
 @require_POST
@@ -77,6 +78,9 @@ SETTINGS = {
     "claude_read_only": {True: "Claude can now only read in this portal, for every connected login.",
                          False: "Claude can prepare changes again, for logins allowed to make them. Each still "
                                 "needs a yes."},
+    "ai_routing_changes": {True: "AI can now prepare routing changes, with money in/out shown. Each still needs "
+                                 "someone to press Confirm.",
+                           False: "AI is back to routing advice only. It can't prepare routing changes."},
     "claude_private_data": {True: "Claude can now see phone numbers and SMS text in this portal.",
                             False: "Phone numbers in records are partly hidden from Claude again, and SMS text "
                                    "isn't shown."},

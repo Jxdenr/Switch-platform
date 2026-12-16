@@ -148,8 +148,43 @@ def _vendor_clean(obj, p):
     from crm.models import Account
     v = Account.objects.filter(pk=p.get("vendor_id"), wholesale_vendor__isnull=False).first()
     if not v:
-        raise ToolError("vendor_id must be an account set up as a wholesale vendor.")
+        raise ToolError("vendor_id must be an account set up as a Client we send SMS to (a wholesale vendor).")
     return {"vendor_id": v.pk}
+
+
+def _account_name(pk):
+    from crm.models import Account
+    a = Account.objects.filter(pk=pk).first()
+    return a.title if a else f"#{pk}"
+
+
+def _nth(n):
+    return {1: "first", 2: "second", 3: "third"}.get(n, f"number {n}")
+
+
+def _priority_clean(obj, p):
+    v = p.get("priority")
+    if not isinstance(v, int) or not 1 <= v <= 99:
+        raise ToolError("priority is a whole number from 1 (tried first) to 99.")
+    return {"priority": v}
+
+
+def routing_allowed(tenant):
+    return bool(tenant and getattr(tenant, "ai_routing_changes", False))
+
+
+ROUTING_OFF = ("AI routing changes are switched off for this portal. Give the advice and the money in/out instead; "
+               "the person can change it on the Route plans page, or the portal owner can switch on \"AI may "
+               "prepare routing changes\" in Help, Claude connector, Settings.")
+
+
+class RouteChange(FieldChange):
+    """A route plan change. Only when the portal allows AI routing changes; shows money per SMS before/after."""
+    routing = True
+
+    def money(self, obj, after):
+        from .routemoney import lines
+        return lines(obj, after)
 
 
 def _customers(ctx, params):
@@ -278,12 +313,15 @@ KINDS = {k.name: k for k in [
     FieldChange("edit_block_rule_value", "sms", "Change what a blocking rule checks for", _rules, ["value"],
                 lambda o, b, a: f"Change the blocking rule \"{o}\" ({o.target_label()}) from \"{b['value']}\" "
                                 f"to \"{a['value']}\"", _rule_value_clean),
-    FieldChange("set_route_share", "wholesale", "Change a vendor's share in a split route", _entries, ["share"],
+    RouteChange("set_route_share", "wholesale", "Change a Client's share in a split route", _entries, ["share"],
                 lambda o, b, a: f"In route plan {o.plan}, {o.country or 'all countries'}: change {o.vendor}'s share "
                                 f"from {_show(b['share'])}% to {_show(a['share'])}%", _share_clean),
-    FieldChange("set_route_vendor", "wholesale", "Move a route entry to another vendor", _entries, ["vendor_id"],
-                lambda o, b, a: f"In route plan {o.plan}, {o.country or 'all countries'}: send via vendor "
-                                f"#{a['vendor_id']} instead of {o.vendor}", _vendor_clean),
+    RouteChange("set_route_vendor", "wholesale", "Send a route via another Client", _entries, ["vendor_id"],
+                lambda o, b, a: f"In route plan {o.plan}, {o.country or 'all countries'}: send via "
+                                f"{_account_name(a['vendor_id'])} instead of {o.vendor}", _vendor_clean),
+    RouteChange("set_route_priority", "wholesale", "Change the order Clients are tried in", _entries, ["priority"],
+                lambda o, b, a: f"In route plan {o.plan}, {o.country or 'all countries'}: try {o.vendor} "
+                                f"{_nth(a['priority'])} instead of {_nth(b['priority'])}", _priority_clean),
     SendBackChange("set_send_back", "customers", "Change the code we send back to a Supplier", _suppliers,
                    SEND_BACK_FIELDS, _send_back_describe, _send_back_clean),
     CapChange("set_customer_cap", "wholesale", "Change a wholesale customer's message or spend cap", _customers,
@@ -435,6 +473,16 @@ def kind_for(name):
     return k
 
 
+def _tenant_of(user):
+    p = getattr(user, "profile", None)
+    return getattr(p, "tenant", None)
+
+
+def check_routing(user, kind):
+    if getattr(kind, "routing", False) and not routing_allowed(_tenant_of(user)):
+        raise ToolError(ROUTING_OFF)
+
+
 def may_request(ctx, kind, params, via="assistant"):
     if getattr(kind, "connector_only", False) and via != "connector":
         return False
@@ -452,7 +500,8 @@ def may_approve(user, change):
 
 def propose_tool(ctx):
     names = [n for n, k in KINDS.items() if (k.client_ok if ctx.is_client else True)
-             and not getattr(k, "connector_only", False)]
+             and not getattr(k, "connector_only", False)
+             and (routing_allowed(_tenant_of(ctx.user)) or not getattr(k, "routing", False))]
     if not names:
         return None
     return {
@@ -467,7 +516,10 @@ def propose_tool(ctx):
             "- set_block_rule_paused: id (rule id), paused (true/false)\n"
             "- edit_block_rule_value: id (rule id), value\n"
             "- set_route_share: id (route entry_id), share_pct (1-100 or null)\n"
-            "- set_route_vendor: id (route entry_id), vendor_id\n"
+            "- set_route_vendor: id (route entry_id), vendor_id (the Client to send via)\n"
+            "- set_route_priority: id (route entry_id), priority (1 = tried first)\n"
+            "Routing kinds only exist when the portal owner switched on AI routing changes; each shows money in/out "
+            "per SMS before and after.\n"
             "- set_customer_cap: id (the customer's account_id), cap (daily_message_cap, monthly_message_cap, "
             "daily_spend_cap or monthly_spend_cap), value (number or null for no cap)\n"
             "- retry_failed_sms: message_ids (list of inbound SMS ids in 'Forward failed')\n"
@@ -489,6 +541,7 @@ def propose_change(ctx, kind=None, params=None, reason=""):
     from .models import ChangeRequest
     k = kind_for(kind)
     params = dict(params or {})
+    check_routing(ctx.user, k)
     if not may_request(ctx, k, params):
         raise ToolError("This login can't ask for that kind of change.")
     obj = k.target(ctx, params)
@@ -498,15 +551,30 @@ def propose_change(ctx, kind=None, params=None, reason=""):
         raise ToolError("That's already the current setting; nothing to change.")
     if isinstance(k, RetryMessages):
         params["message_ids"] = obj
+    money = money_lines(ctx, k, obj, after)
+    if money:
+        params["money"] = money
     summary = k.describe(obj, before, after)[:300]
     c = ChangeRequest.objects.create(conversation=ctx.conversation, requested_by=ctx.user, kind=k.name,
                                      params={**params, "after": {f: _plain(v) for f, v in after.items()}},
                                      before=before, summary=summary, reason=(reason or "")[:2000])
     _email(c, owner_emails(c.tenant))
-    return {"request_id": c.pk, "summary": summary, "status": "Waiting for approval",
+    return {"request_id": c.pk, "summary": summary, "status": "Waiting for approval", "money": money,
             "approve_at": f"/help/changes/{c.pk}/",
             "note": "Nothing has changed yet. Tell the person it's waiting for approval by the portal owner (or a "
                     "team member allowed to change it), expires in 24 hours, and give the link."}
+
+
+def money_lines(ctx, kind, obj, after):
+    """Money in/out per SMS before and after, for routing changes, if this login may see money."""
+    if not hasattr(kind, "money") or not ctx.money:
+        return []
+    try:
+        return kind.money(obj, after)
+    except Exception:  # noqa: BLE001 - a pricing hiccup mustn't stop the proposal; the person can check Margins
+        import logging
+        logging.getLogger(__name__).exception("Couldn't price a routing change")
+        return ["Couldn't work out the money for this change. Check the Margins page before confirming."]
 
 
 def _email(change, to):
@@ -551,6 +619,8 @@ def approve(change, user, via="assistant"):
     if not may_approve(user, change):
         return False, "You don't have permission to change that."
     k = KINDS[change.kind]
+    if getattr(k, "routing", False) and not routing_allowed(change.tenant):
+        return False, "AI routing changes were switched off for this portal after this was prepared, so it wasn't applied."
     with transaction.atomic():
         locked = ChangeRequest.objects.select_for_update().get(pk=change.pk)
         if locked.status != ChangeRequest.PENDING:
