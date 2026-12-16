@@ -44,7 +44,7 @@ class DashboardWave(PortalMixin, TestCase):
 
     def test_dashboard_has_no_bar_chart_and_has_donut_switch(self):
         html = self.client.get("/?period=30d").content.decode()
-        self.assertIn("chart wave", html)
+        self.assertIn("No money to show yet", html)  # an empty portal gets a message, not a blank box
         self.assertNotIn('rx="4" class="in"', html)
         self.assertIn("data-donut", html)
         self.assertIn('data-show="client"', html)
@@ -64,3 +64,11 @@ class PartialToday(TestCase):
         self.assertEqual(c["line_in"].count("C"), 3)
         self.assertIn("so far", c["points"][-1]["tip"])
         self.assertFalse(chart([(d - timedelta(days=10), a, b) for d, a, b in pts])["partial"])
+
+
+class EmptyChart(TestCase):
+    def test_no_money_gives_empty_flag(self):
+        pts = [(date(2026, 1, 1) + timedelta(days=i), Decimal(0), Decimal(0)) for i in range(7)]
+        self.assertTrue(chart(pts)["empty"])
+        pts[2] = (pts[2][0], Decimal("0.01"), Decimal(0))
+        self.assertFalse(chart(pts)["empty"])

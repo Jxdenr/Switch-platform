@@ -44,7 +44,7 @@
 <div class="dashgrid">
   {% if can_money %}<section class="card chartcard"><div class="panelhead"><h2>{% if is_client %}Earned{% else %}Money in and out{% endif %} <span class="h2sub">({{ cur }}, by {{ chart.unit|default:"day" }})</span></h2>
     {% if not is_client %}<div class="legend"><span title="What suppliers owe us for the traffic they sent."><i class="sw ln in"></i>Money in</span><span title="What we owe clients for that traffic."><i class="sw ln out"></i>Money out</span><span title="The gap between the two lines: what we keep."><i class="sw band"></i>Margin kept</span></div>{% endif %}</div>
-    {% if chart %}{% include "partials/wave_chart.html" with c=chart one=is_client label_in="Money in" label_out=is_client|yesno:"Earned,Money out" %}{% endif %}
+    {% if chart and not chart.empty %}{% include "partials/wave_chart.html" with c=chart one=is_client label_in="Money in" label_out=is_client|yesno:"Earned,Money out" %}{% else %}<p class="chartempty"><b>No money to show yet</b>Nothing was billed in this period. Pick a longer period at the top right, or check back once traffic flows.</p>{% endif %}
   </section>
   {% if not is_client %}{% include "partials/volume_donut.html" %}{% endif %}{% endif %}
 

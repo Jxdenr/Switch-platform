@@ -236,7 +236,8 @@ def chart(points, width=560, height=200, pad_b=22, pad_l=40, pad_r=10):
     unit = "hour" if isinstance(points[0][0], datetime) else "day"
     if unit == "day" and len(points) > MAX_DAILY_BARS:
         points, unit = by_week(points), "week"
-    top = max((max(float(i), float(o)) for _, i, o in points), default=0) or 1
+    peak = max((max(float(i), float(o)) for _, i, o in points), default=0)
+    top = peak or 1
     step = _nice_step(top)
     scale = step * math.ceil(top / step - 1e-9)
     n = len(points)
@@ -282,7 +283,7 @@ def chart(points, width=560, height=200, pad_b=22, pad_l=40, pad_r=10):
     return {"points": pts, "unit": unit, "w": width, "h": height, "base": plot_h, "top": top,
             "ly": height - 5, "grid": grid, "pad_l": pad_l, "gx": pad_l - 6, "right": width - pad_r,
             "line_in": line_in, "line_out": line_out, "single": n == 1,
-            "partial": partial, "tail_in": tail_in, "tail_out": tail_out,
+            "partial": partial, "empty": peak == 0, "tail_in": tail_in, "tail_out": tail_out,
             "area_in": f"{full_in}L{x1:.1f},{plot_h}L{x0:.1f},{plot_h}Z",
             "area_out": f"{full_out}L{x1:.1f},{plot_h}L{x0:.1f},{plot_h}Z",
             "band": f"{full_in}{_reverse_curve(xy_out)}Z"}
