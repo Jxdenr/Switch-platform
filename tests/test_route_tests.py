@@ -315,6 +315,34 @@ class PageTests(PortalMixin, TestCase):
         self.assertNotIn(f"/tests/new/smpp-user/{SmppUser.objects.get(username='supbind').pk}/", acc)
         self.assertIn("/tests/new/termination-ip/", self.client.get(f"/accounts/{self.cust.pk}/?tab=voice").content.decode())
 
+    def test_start_a_test_from_the_route_tests_page(self):
+        self.client.force_login(self.owner)
+        page = self.client.get("/tests/").content.decode()
+        self.assertIn("Start a test", page)
+        self.assertIn(f'value="client-smsc:{self.smsc.pk}"', page)
+        self.assertIn(f'value="smpp-user:{self.their_login.pk}"', page)
+        self.assertNotIn(f'value="smpp-user:{SmppUser.objects.get(username='supbind').pk}"', page)  # Supplier
+        self.assertIn("termination-ip:", page)
+        self.assertIn("Supplier connections can't be tested", page)
+        self.assertEqual(missing(page, "route_tests"), [])
+        r = self.client.get("/tests/start/", {"connection": f"client-smsc:{self.smsc.pk}"})
+        self.assertRedirects(r, f"/tests/new/client-smsc/{self.smsc.pk}/?from=tests", fetch_redirect_response=False)
+        form = self.client.get(r["Location"]).content.decode()
+        self.assertIn('value="447378195842"', form)
+        self.assertIn('href="/tests/"', form)  # Cancel goes back to Route tests
+        self.assertRedirects(self.client.get("/tests/start/", {"connection": "nonsense"}),
+                             "/tests/?error=pick#start", fetch_redirect_response=False)
+        self.assertEqual(self.client.get("/tests/start/", {"connection": "client-smsc:99999"}).status_code, 404)
+
+    def test_route_tests_page_with_nothing_to_test_says_what_to_do(self):
+        from tests.base import make_portal
+        other = make_portal("Empty")
+        self.client.force_login(make_login("emptyowner", other))
+        page = self.client.get("/tests/").content.decode()
+        self.assertIn("No Client connections to test yet", page)
+        self.assertIn('href="/clients/"', page)
+        self.assertEqual(missing(page, "route_tests"), [])
+
     def test_who_can_run_tests(self):
         readonly = make_login("ro", self.tenant, role=Profile.ROLE_MEMBER, can_edit=False)
         self.client.force_login(readonly)
