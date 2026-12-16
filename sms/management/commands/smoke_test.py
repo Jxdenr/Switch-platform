@@ -51,7 +51,7 @@ class Command(BaseCommand):
             raise CommandError(f"{len(bad)} of {len(self.results)} checks failed.")
         self.stdout.write(f"Smoke test passed: {len(self.results)} checks.")
 
-    def check(self, ok, what, detail=""):
+    def verify(self, ok, what, detail=""):
         self.results.append(f"{'PASS' if ok else 'FAIL'}  {what}" + (f"  ({detail})" if detail else ""))
         return ok
 
@@ -98,7 +98,7 @@ class Command(BaseCommand):
 
         def connect(handler):
             c = smpplib.client.Client(host, port, timeout=wait, allow_unknown_opt_params=True)
-            c.set_message_received_handler(handler)
+            c.set_message_received_handler(lambda pdu: handler(pdu))
             c.connect()
             return c
 
@@ -107,9 +107,9 @@ class Command(BaseCommand):
         cli.bind_receiver(system_id=LOGINS["cli"][0], password=LOGINS["cli"][1])
         sup = connect(got_sup.append)
         sup.bind_transceiver(system_id=LOGINS["sup"][0], password=LOGINS["sup"][1])
-        self.check(True, "Client and Supplier bound")
+        self.verify(True, "Client and Supplier bound")
         resps = []
-        sup.set_message_sent_handler(resps.append)
+        sup.set_message_sent_handler(lambda pdu: resps.append(pdu))
         stamp = time.strftime("%H:%M:%S")
         short = f"Smoke {stamp}: your code is 1234"
         sup.send_message(source_addr_ton=5, source_addr="SmokeBank", dest_addr_ton=1, destination_addr=OURS,
@@ -123,39 +123,46 @@ class Command(BaseCommand):
                              registered_delivery=1)
             sup.read_once()
         ids = [r.message_id.decode() if isinstance(r.message_id, bytes) else str(r.message_id) for r in resps]
-        self.check(len(resps) == 3 and all(r.status == 0 for r in resps), "Supplier's 3 submit_sm accepted (0x00)",
+        self.verify(len(resps) == 3 and all(r.status == 0 for r in resps), "Supplier's 3 submit_sm accepted (0x00)",
                    ", ".join(f"0x{r.status:02X}" for r in resps))
 
+        def texts():
+            return [p.short_message.decode("latin-1") if p.short_message else "" for p in got_cli]
         deadline = time.time() + wait
-        while len(got_cli) < 2 and time.time() < deadline:
-            cli.read_once()
-        texts = [p.short_message.decode("latin-1") if p.short_message else "" for p in got_cli]
-        self.check(short in texts, "Client got the short SMS", repr(texts))
-        self.check(part1 + part2 in texts, "Client got the long SMS joined into one", repr(texts))
+        while not (short in texts() and part1 + part2 in texts()) and time.time() < deadline:
+            cli.read_once()  # (anything left over from an earlier run arrives too, and is ignored)
+        texts = texts()
+        self.verify(short in texts, "Client got the short SMS", repr(texts))
+        self.verify(part1 + part2 in texts, "Client got the long SMS joined into one", repr(texts))
 
+        def rid(r):
+            v = r.receipted_message_id
+            return (v.decode() if isinstance(v, bytes) else str(v)).rstrip("\0")
         deadline = time.time() + wait
-        while len(got_sup) < 3 and time.time() < deadline:
+        while not set(ids) <= {rid(p) for p in got_sup if getattr(p, "receipted_message_id", None)} \
+                and time.time() < deadline:
             sup.read_once()
-        receipts = [p for p in got_sup if getattr(p, "receipted_message_id", None)]
-        rids = {(r.receipted_message_id.decode() if isinstance(r.receipted_message_id, bytes)
-                 else str(r.receipted_message_id)).rstrip("\0") for r in receipts}
+        receipts = [p for p in got_sup if getattr(p, "receipted_message_id", None) and rid(p) in ids]
+        rids = {rid(r) for r in receipts}
         delivered = all(b"stat:DELIVRD" in (r.short_message or b"") for r in receipts)
-        self.check(rids == set(ids) and delivered, "Supplier got a DELIVRD receipt for each part, with our ids",
+        self.verify(rids == set(ids) and delivered, "Supplier got a DELIVRD receipt for each part, with our ids",
                    f"{len(receipts)} receipts")
 
         q = Message.unscoped.filter(uuid=ids[0]).first() if ids else None
-        self.check(bool(q and q.status == Message.FORWARDED), "First SMS recorded as passed to the Client",
+        self.verify(bool(q and q.status == Message.FORWARDED), "First SMS recorded as passed to the Client",
                    q.status if q else "no record")
 
         resps.clear()
         sup.send_message(source_addr_ton=5, source_addr="SmokeBank", dest_addr_ton=1, destination_addr=NOT_OURS,
                          short_message=b"not ours", data_coding=0)
+        status = None
         try:
             sup.read_once()
-        except Exception:
-            pass  # smpplib raises on a non-zero submit_sm_resp in some versions
-        status = resps[0].status if resps else None
-        self.check(status == 0x0B, "SMS to a number that isn't ours sent back with 0x0B",
+        except Exception as e:  # smpplib raises PDUError(text, status) on a non-zero submit_sm_resp
+            status = e.args[1] if len(e.args) > 1 and isinstance(e.args[1], int) else None
+        if resps:
+            status = resps[0].status
+        self.verify(status == 0x0B, "SMS to a number that isn't ours sent back with 0x0B",
                    f"got {status if status is None else hex(status)}")
         sup.unbind(); cli.unbind()
         sup.disconnect(); cli.disconnect()
@@ -163,16 +170,16 @@ class Command(BaseCommand):
         ws = connect(got_ws.append)
         ws.bind_transceiver(system_id=LOGINS["ws"][0], password=LOGINS["ws"][1])
         wresp = []
-        ws.set_message_sent_handler(wresp.append)
+        ws.set_message_sent_handler(lambda pdu: wresp.append(pdu))
         ws.send_message(source_addr_ton=5, source_addr="SmokeShop", dest_addr_ton=1, destination_addr="447700900555",
                         short_message=f"Outbound smoke {stamp}".encode(), data_coding=0, registered_delivery=1)
         ws.read_once()
-        self.check(bool(wresp) and wresp[0].status == 0, "Outbound customer's SMS accepted",
+        self.verify(bool(wresp) and wresp[0].status == 0, "Outbound customer's SMS accepted",
                    hex(wresp[0].status) if wresp else "no answer")
         deadline = time.time() + wait
         while not got_ws and time.time() < deadline:
             ws.read_once()
-        self.check(bool(got_ws) and b"stat:DELIVRD" in (got_ws[0].short_message or b""),
+        self.verify(bool(got_ws) and b"stat:DELIVRD" in (got_ws[0].short_message or b""),
                    "Outbound customer got its receipt (test bind, nothing left the server)")
         ws.unbind()
         ws.disconnect()
