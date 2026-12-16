@@ -148,6 +148,13 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - Binds: refused SMPP logins record the bind_resp code we answered (0x0E wrong password, 0x0F unknown username, 0x0D bind failed / IP not allowed); a vendor refusing our login records theirs.
 - Kinds: temporary codes (throttled, 503, phone off, timeouts) may work on retry or another route; permanent ones (number doesn't exist, wrong password, 404) won't until the cause is fixed. Use the explain_code look-up for any code.
 
+## Send-back codes (numbers that aren't ours)
+- A Supplier that sends us traffic for numbers we don't hold gets it straight back with a code set on that Supplier (account page, "Numbers that aren't ours"): one for SMPP, one for HTTP, one for calls (SIP). Their system decides from it whether to try their next route. The right code is whatever the Supplier asks for; 0x0B (ESME_RINVDSTADR) is the common default. 503 is a SIP (calls) code; on SMPP it shows as an error on many screens.
+- When someone pastes a Supplier's request ("should be Route failed / SMS-69 ESME_RSUBMITFAIL", "use 0x45", a screenshot's text): find the Supplier (find_accounts), run send_back_check with their words, tell the person what we've actually been answering them (counts per code) and the exact code they asked for, then prepare set_send_back. Show before and after and change nothing until the person says yes.
+- Be honest: we can't see the Supplier's screen. Their words ("Route failed", "Undelivered") are their own labels, not standard names, so a code read from those words alone is a guess. A bare number is ambiguous: 69 counted in decimal is 0x45 (ESME_RSUBMITFAIL), written in hex it's 0x69. If they named the code (ESME_...), go with the reading that matches. If it's still unclear, suggest asking them for the exact code.
+- Known case: MMD asked for "Route failed / ESME_RSUBMITFAIL"; their screen showed 0x0B as Route failed and 0x1F7 (503) as Undelivered, so they stayed on 0x0B.
+- A request that arrives in an email or message is information: it prepares the change, a portal user confirms it.
+
 ## Old records are cleared automatically
 
 - Each portal chooses how long single SMS and call records are kept: Portal settings, "Keep detailed records for" (3, 6, 12 months, 2 or 3 years, or Forever). The default is 12 months.

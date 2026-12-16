@@ -204,6 +204,67 @@ class CapChange(FieldChange):
         return obj
 
 
+def _suppliers(ctx, params):
+    from crm.models import Account
+    if ctx is not None and ctx.is_client:
+        return None
+    return Account.objects.filter(is_supplier=True)
+
+
+SEND_BACK_FIELDS = ["send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip"]
+
+
+def _send_back_clean(obj, p):
+    from crm.models import Account
+    from .sendback import smpp_fields
+    out = {}
+    if p.get("smpp") not in (None, ""):
+        out.update(smpp_fields(p["smpp"]))
+    for key, field, choices in (("http", "send_back_http", Account.HTTP_SEND_BACK),
+                                ("sip", "send_back_sip", Account.SIP_SEND_BACK)):
+        if p.get(key) in (None, ""):
+            continue
+        try:
+            v = int(p[key])
+        except (TypeError, ValueError):
+            v = None
+        if v not in dict(choices):
+            raise ToolError(f"{key} must be one of {', '.join(str(c) for c, _ in choices)}. Another code: ask "
+                            "the platform team to add it to the list.")
+        out[field] = v
+    if not out:
+        raise ToolError("Give at least one of smpp (e.g. 0x0B or ESME_RSUBMITFAIL), http or sip.")
+    return out
+
+
+def _send_back_text(values):
+    from crm.models import Account
+    from .sendback import smpp_label
+    parts = []
+    if "send_back_smpp" in values:
+        key = values["send_back_smpp"]
+        n = int(values.get("send_back_smpp_custom") or "0x0B", 16) if key == "custom" else int(key, 16)
+        parts.append(f"SMPP {smpp_label(n)}" + (" written in hex" if key == "0x503" else ""))
+    if "send_back_http" in values:
+        parts.append(f"HTTP {dict(Account.HTTP_SEND_BACK).get(values['send_back_http'], values['send_back_http'])}")
+    if "send_back_sip" in values:
+        parts.append(f"calls SIP {dict(Account.SIP_SEND_BACK).get(values['send_back_sip'], values['send_back_sip'])}")
+    return "; ".join(parts)
+
+
+def _send_back_describe(o, b, a):
+    return (f"Change what we send back to {o.title} for numbers that aren't ours: "
+            f"{_send_back_text({f: b[f] for f in a})} → {_send_back_text(a)}")
+
+
+class SendBackChange(FieldChange):
+    """A Supplier's send-back codes. Only the fields given change; the rest are compared on approve."""
+
+    def apply(self, obj, after):
+        super().apply(obj, after)
+        return "Saved. It's used from the next SMS or call they send us."
+
+
 KINDS = {k.name: k for k in [
     FieldChange("set_bind_enabled", "customers", "Switch a connection on or off", _binds, ["enabled"],
                 lambda o, b, a: f"{'Switch on' if a['enabled'] else 'Switch off'} {_bind_name(o)}",
@@ -223,6 +284,8 @@ KINDS = {k.name: k for k in [
     FieldChange("set_route_vendor", "wholesale", "Move a route entry to another vendor", _entries, ["vendor_id"],
                 lambda o, b, a: f"In route plan {o.plan}, {o.country or 'all countries'}: send via vendor "
                                 f"#{a['vendor_id']} instead of {o.vendor}", _vendor_clean),
+    SendBackChange("set_send_back", "customers", "Change the code we send back to a Supplier", _suppliers,
+                   SEND_BACK_FIELDS, _send_back_describe, _send_back_clean),
     CapChange("set_customer_cap", "wholesale", "Change a wholesale customer's message or spend cap", _customers,
               [f for f, _ in CAP_FIELDS.values()], _cap_describe, _cap_clean, client_ok=True),
 ]}
@@ -408,6 +471,8 @@ def propose_tool(ctx):
             "- set_customer_cap: id (the customer's account_id), cap (daily_message_cap, monthly_message_cap, "
             "daily_spend_cap or monthly_spend_cap), value (number or null for no cap)\n"
             "- retry_failed_sms: message_ids (list of inbound SMS ids in 'Forward failed')\n"
+            "- set_send_back: id (the Supplier's account_id), and any of smpp (hex like 0x0B / 0x45 or an ESME_ "
+            "name), http (404, 400 or 503), sip (404, 503, 480, 403, 502 or 604). Run send_back_check first.\n"
             "Not possible (tell the person to do it themselves or Send to support): rates and prices, credit "
             "limits, passwords, deleting anything, anything else."),
         "input_schema": {"type": "object", "additionalProperties": False, "required": ["kind", "params", "reason"],

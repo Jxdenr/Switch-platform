@@ -47,7 +47,7 @@ class Account(TenantOwned):
     # sends us a whole country's traffic re-routes what we refuse, but only on the codes their system
     # treats as "try the next route", so the code is chosen per supplier. See sms/refusals.py.
     SMPP_SEND_BACK = [
-        ("0x0B", "0x0B Invalid destination number (ESME_RINVDSTADR)"),
+        ("0x0B", "0x0B Invalid destination number (ESME_RINVDSTADR), the common default"),
         ("0x45", "0x45 Submit failed (ESME_RSUBMITFAIL)"),
         ("0x08", "0x08 System error (ESME_RSYSERR)"),
         ("0x14", "0x14 Message queue full (ESME_RMSGQFUL)"),
@@ -62,9 +62,11 @@ class Account(TenantOwned):
     send_back_smpp = models.CharField(
         "SMS over SMPP: send back with", max_length=6, choices=SMPP_SEND_BACK, default="0x0B",
         help_text="Suppliers only. The code we answer (submit_sm_resp) when they send an SMS to a number that "
-                  "isn't ours. Their system decides from this code whether to try their next route, so use the "
-                  "one they tell you. Invalid destination number is the usual one. Throttled makes most systems "
-                  "resend to us later instead of moving on.")
+                  "isn't ours. Their system decides from this code whether to try their next route, so the right "
+                  "code is whatever the Supplier asks for. 0x0B (Invalid destination number) is the common "
+                  "default. Throttled makes most systems resend to us later instead of moving on. Got a request "
+                  "from them? Paste it into AI help: it works out the exact code (e.g. SMS-69 = 0x45), shows "
+                  "what we've been sending them, and changes it only after you say yes.")
     send_back_smpp_custom = models.CharField(
         "Custom SMPP code", max_length=10, blank=True, validators=[validate_smpp_status],
         help_text="Only used when \"Custom code\" is picked above. The exact command_status we answer, in hex, "

@@ -513,6 +513,23 @@ def find_accounts(ctx, query=""):
                          for a in qs.select_related("wholesale_customer")[:MAX_ROWS]]}
 
 
+def send_back_check(ctx, supplier_id, asked_for="", days=30):
+    """A Supplier's send-back codes: what's set, what we really answered, and what their request means."""
+    from crm.models import Account
+
+    from .sendback import check
+    if ctx.is_client or not is_team(ctx.user):
+        raise ToolError("No access.")
+    a = Account.objects.filter(pk=supplier_id, is_supplier=True).first()
+    if not a:
+        raise ToolError("That isn't a Supplier in this portal. Use find_accounts to get its id.")
+    try:
+        days = max(1, min(int(days or 30), 90))
+    except (TypeError, ValueError):
+        days = 30
+    return check(a, (asked_for or "")[:2000], days)
+
+
 # --- Registry ---------------------------------------------------------------------------------
 
 def _obj(props, required=()):
@@ -591,6 +608,17 @@ TOOLS = {
                      "hang-up causes (e.g. 17 or USER_BUSY) and HTTP statuses. Says whether a retry may help.",
                      _obj({"query": {"type": "string", "description": "A code key like sip:503 or smpp:0x0B, "
                                                                      "a number, a name, or words."}}, ["query"])),
+    "send_back_check": (send_back_check, "customers",
+                        "For a Supplier's request about the code we answer for numbers that aren't ours (\"should be "
+                        "Route failed / ESME_RSUBMITFAIL / SMS-69\", pasted email or screenshot text): shows what "
+                        "the Supplier is set to now, what we actually answered them (counts per code, last 30 days), "
+                        "and every exact code their words could mean, incl. decimal vs hex (69 = 0x45). Then propose "
+                        "set_send_back for the person to confirm. We can't see the Supplier's screen: match what "
+                        "they ask for; if it's ambiguous, say so and suggest asking them.",
+                        _obj({"supplier_id": {"type": "integer"},
+                              "asked_for": {"type": "string", "description": "Their words, as sent."},
+                              "days": {"type": "integer", "description": "How far back to count (default 30, max 90)."}},
+                             ["supplier_id"])),
     "find_accounts": (find_accounts, "all", "Find customers, suppliers, clients and vendors by name to get their ids.",
                       _obj({"query": {"type": "string"}})),
 }
