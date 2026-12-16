@@ -34,7 +34,7 @@ class RowLinks(PortalMixin, TestCase):
 
     def test_dashboard_down_lines_link_to_account(self):
         html = self.client.get("/").content.decode()
-        self.assertIn(f'class="downlink" href="/accounts/{self.sup.pk}/"', html)
+        self.assertIn(f'class="attn-title" href="/accounts/{self.sup.pk}/"', html)
 
     def test_script_loaded(self):
         self.assertIn("js/rowlink.js", self.client.get("/binds/").content.decode())

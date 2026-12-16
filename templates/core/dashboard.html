@@ -59,13 +59,7 @@
         {% if not my_endpoints and not my_binds %}<li>Nothing set up yet. Ask us to add an HTTP endpoint or SMPP login.</li>{% endif %}</ul></li>
       <li><a href="/statements/"><span class="pill free">↗</span> Monthly statements and volumes</a></li>
     </ul></section>{% endif %}
-  {% if not is_client %}<section class="card"><h2>Needs attention</h2>
-    <ul class="checklist">
-      {% if show_binds %}<li><a href="/binds/"{% if down %} class="alert"{% endif %}>{% if down %}<span class="pill bad">{{ down|length }}</span> binds down <span aria-hidden="true">→</span>{% else %}<span class="pill ok">OK</span> All binds up{% endif %}</a>
-        {% if down %}<ul>{% for b in down|slice:":4" %}<li><a class="downlink" href="/accounts/{{ b.account_id }}/" title="Open {{ b.account }}'s page to see this connection and its settings">{{ b.account }} · {{ b.title }} <span aria-hidden="true">→</span></a></li>{% endfor %}{% if down|length > 4 %}<li class="muted">and {{ down|length|add:"-4" }} more</li>{% endif %}</ul>{% endif %}</li>{% endif %}
-      {% if see.sms %}<li><a href="/sms/records/?status=failed">{% if n_failed %}<span class="pill warn">{{ n_failed|intcomma }}</span> SMS not delivered to clients{% else %}<span class="pill ok">OK</span> No delivery failures{% endif %}</a></li>{% endif %}
-      {% if see.numbers %}<li><a href="/numbers/?status=free"><span class="pill free">{{ alloc_pct|floatformat:0 }}%</span> numbers allocated<span class="end muted">{{ n_alloc|intcomma }} / {{ n_numbers|intcomma }}</span></a><div class="bar"><i style="width:{{ alloc_pct|floatformat:0 }}%"></i></div></li>{% endif %}
-    </ul></section>{% endif %}
+  {% if not is_client %}{% include "core/_attention.html" %}{% endif %}
 </div>
 
 {% if not is_client %}
@@ -85,3 +79,4 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}<script src="{% static 'js/charts.js' %}" defer></script>{% endblock %}
+{% block extrahead %}<link rel="stylesheet" href="{% static 'css/attention.css' %}">{% endblock %}

@@ -64,6 +64,12 @@ def dashboard(request):
             "n_failed": failed.count(), "recent_failed": failed.select_related("client")[:5],
             "n_numbers": n_numbers, "n_alloc": n_alloc,
             "alloc_pct": (n_alloc / n_numbers * 100) if n_numbers else 0})
+    if not acc:
+        from core.access import can, is_owner
+        from .models import SECTION_KEYS
+        from . import attention
+        ctx["attention"] = attention.items(request.user, {k: can(request.user, k) for k in SECTION_KEYS})
+        ctx["attn_owner"] = is_owner(request.user)
     return render(request, "core/dashboard.html", ctx)
 
 

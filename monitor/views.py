@@ -6,11 +6,11 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
-from core.access import machine_endpoint, owner_required, platform_admin_required
+from core.access import machine_endpoint, owner_required, platform_admin_required, require
 from core.models import log
 
 from . import engine
-from .models import AlertEvent, AlertSettings
+from .models import AlertEvent, AlertSettings, IntentionalLoss
 from .notify import admin_emails, email_ready, owner_emails, send_test, webhook_problem
 
 
@@ -42,6 +42,13 @@ class AlertSettingsForm(forms.ModelForm):
             if problem:
                 raise forms.ValidationError(problem)
         return url
+
+
+class AttentionForm(forms.ModelForm):
+    """What the dashboard's Needs attention box flags as a traffic drop."""
+    class Meta:
+        model = AlertSettings
+        fields = ["drop_percent", "drop_min_sms", "drop_min_minutes"]
 
 
 class PlatformAlertForm(AlertSettingsForm):
@@ -79,8 +86,53 @@ def _page(request, tenant, form_cls, template, ctx):
 
 @owner_required
 def alert_settings(request):
+    cfg = AlertSettings.for_tenant(request.tenant)
+    is_att = request.POST.get("action") == "attention"
+    att = AttentionForm(request.POST if is_att else None, instance=cfg, prefix="att")
+    if is_att and att.is_valid():
+        att.save()
+        log(request.user, "alerts.settings", "alerts", tenant=request.tenant)
+        messages.success(request, "Saved. The dashboard uses these from now on.")
+        return redirect(request.path)
     return _page(request, request.tenant, AlertSettingsForm, "monitor/alert_settings.html",
-                 {"nav": "alerts", "owners": owner_emails(request.tenant), "email_ready": email_ready()})
+                 {"nav": "alerts", "owners": owner_emails(request.tenant), "email_ready": email_ready(),
+                  "att_form": att, "intentional": IntentionalLoss.objects.select_related("supplier", "client", "country")})
+
+
+def _back(request):
+    nxt = request.POST.get("next", "")
+    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else "dashboard")
+
+
+@require("money")
+def loss_intentional(request):
+    """'Loss is intentional' on a Needs attention item: stop flagging this route. POST only."""
+    from crm.models import Account
+    from core.models import Country
+    if request.method != "POST":
+        return redirect("dashboard")
+    p = request.POST
+    ch = p.get("channel")
+    sup = Account.objects.filter(pk=p.get("supplier") or 0).first()
+    cli = Account.objects.filter(pk=p.get("client") or 0).first()
+    ctry = Country.objects.filter(pk=p.get("country")).first() if (p.get("country") or "").isdigit() else None
+    if ch not in dict(IntentionalLoss.CHANNELS) or not sup or not cli:
+        messages.error(request, "Couldn't find that route. Nothing was changed.")
+        return _back(request)
+    IntentionalLoss.objects.get_or_create(channel=ch, supplier=sup, client=cli, country=ctry,
+                                          defaults={"marked_by": request.user})
+    log(request.user, "alerts.settings", "alerts", tenant=request.tenant)
+    messages.success(request, f"Marked {sup} to {cli} as an intentional loss. It won't be flagged again. "
+                              "You can undo this under Settings, Alerts.")
+    return _back(request)
+
+
+@require("money")
+def loss_flag_again(request, pk):
+    if request.method == "POST":
+        IntentionalLoss.objects.filter(pk=pk).delete()
+        messages.success(request, "That route will be flagged again if it loses money.")
+    return _back(request)
 
 
 @platform_admin_required
