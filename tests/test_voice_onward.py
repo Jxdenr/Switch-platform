@@ -1,0 +1,156 @@
+"""Calls to any number: a Supplier's calls for numbers that aren't ours carried on to Clients, cheapest
+first, with failover, call limits and billing from the Calls rate cards (voice/onward.py).
+The real SIP failover (first Client dead, second answers) runs in the GitHub "voice" job."""
+from datetime import timedelta
+from decimal import Decimal
+
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from crm.models import Account, OriginationIp, TerminationIp
+from core.models import Country
+from inventory import ratecards as rc
+from tests.base import PortalMixin, make_login
+from tests.test_voice_switch import actions, fs_post
+from voice import onward
+from voice.billing import from_freeswitch_json, record_call
+from voice.models import ActiveCall, Call
+from voice.onward import RETRY_CAUSES
+from voice.routing import authorise
+
+UK_MOBILE = "447700900555"
+
+
+def card(acc, side, country, rate, at=None):
+    d = rc.draft_for(acc, side, channel=rc.VOICE)
+    rc.set_line(d, country, None, Decimal(rate))
+    rc.publish(d, at or timezone.now() - timedelta(minutes=1))
+
+
+@override_settings(INGEST_TOKEN="t0k")
+class CarryOnTests(PortalMixin, TestCase):
+    def setUp(self):
+        call_command("seed_lookups", verbosity=0)
+        self.uk = Country.objects.get(name="United Kingdom")
+        self.sup = Account.objects.create(title="Full stream Supplier", is_supplier=True, send_back_sip=503,
+                                          voice_onward=True)
+        OriginationIp.objects.create(account=self.sup, title="sbc", ip="203.0.113.1")
+        card(self.sup, rc.IN, self.uk, "0.0100")
+        self.cheap = Account.objects.create(title="Cheap", is_client=True, voice_termination=True)
+        self.dear = Account.objects.create(title="Dear", is_client=True, voice_termination=True)
+        self.mid = Account.objects.create(title="Mid", is_client=True, voice_termination=True)
+        for acc, rate, ip in ((self.cheap, "0.0050", "198.51.100.1"), (self.mid, "0.0080", "198.51.100.3"),
+                              (self.dear, "0.0200", "198.51.100.2")):
+            card(acc, rc.OUT, self.uk, rate)
+            TerminationIp.objects.create(account=acc, title="main", ip=ip)
+
+    def ask(self, to=UK_MOBILE, uuid="u1", ip="203.0.113.1"):
+        r = self.client.post("/api/voice/dialplan/?token=t0k", fs_post(to, uuid=uuid, ip=ip))
+        self.assertEqual(r.status_code, 200)
+        return actions(r.content.decode())
+
+    def test_cheapest_first_dearer_than_money_in_left_out(self):
+        acts = self.ask()
+        bridges = [d for a, d in acts if a == "bridge"]
+        self.assertEqual(bridges, [f"sofia/external/{UK_MOBILE}@198.51.100.1", f"sofia/external/{UK_MOBILE}@198.51.100.3"])
+        self.assertIn(("set", f"continue_on_fail={RETRY_CAUSES}"), acts)
+        self.assertIn(("set", f"switch_onward_supplier={self.sup.pk}"), acts)
+        # The Client named just before each bridge is the one being tried.
+        sets = [d for a, d in acts if a == "set" and d.startswith("switch_onward_client=")]
+        self.assertEqual(sets, [f"switch_onward_client={self.cheap.pk}", f"switch_onward_client={self.mid.pk}"])
+        self.assertEqual(acts[-1], ("respond", "503 Service Unavailable"))
+        self.assertNotIn("USER_BUSY", RETRY_CAUSES)
+        self.assertNotIn("NO_ANSWER", RETRY_CAUSES)
+
+    def test_allow_loss_puts_dearer_clients_last(self):
+        Account.objects.filter(pk=self.sup.pk).update(voice_allow_loss=True)
+        bridges = [d for a, d in self.ask() if a == "bridge"]
+        self.assertEqual([b.split("@")[1] for b in bridges], ["198.51.100.1", "198.51.100.3", "198.51.100.2"])
+
+    def test_off_by_default_sends_back(self):
+        Account.objects.filter(pk=self.sup.pk).update(voice_onward=False)
+        self.assertEqual(self.ask()[-1], ("respond", "503 Service Unavailable"))
+        self.assertFalse([a for a, _ in self.ask(uuid="u2") if a == "bridge"])
+
+    def test_only_clients_that_take_calls_to_any_number(self):
+        Account.objects.filter(pk__in=[self.cheap.pk, self.mid.pk]).update(voice_termination=False)
+        d = authorise(uuid="u1", to=UK_MOBILE, from_ip="203.0.113.1")
+        self.assertFalse(d.allow)  # Dear is the only one left, and costs more than the Supplier pays
+        self.assertEqual(d.sip_code, 503)  # the Supplier's send-back code
+        self.assertIn("more than", d.reason)
+
+    def test_country_not_on_supplier_card_is_sent_back(self):
+        d = authorise(uuid="u1", to="33612345678", from_ip="203.0.113.1")
+        self.assertFalse(d.allow)
+        self.assertEqual(d.sip_code, 503)
+        self.assertIn("isn't on", d.reason)
+
+    def test_unknown_ip_is_never_carried(self):
+        d = authorise(uuid="u1", to=UK_MOBILE, from_ip="192.0.2.99")
+        self.assertFalse(d.allow)
+
+    def test_client_at_channel_limit_is_skipped(self):
+        Account.objects.filter(pk=self.cheap.pk).update(voice_channels=1)
+        self.assertTrue(authorise(uuid="a", to=UK_MOBILE, from_ip="203.0.113.1").allow)
+        self.assertEqual(ActiveCall.objects.get(uuid="a").client_id, self.cheap.pk)
+        d = authorise(uuid="b", to=UK_MOBILE, from_ip="203.0.113.1")
+        self.assertEqual([leg.client_id for leg in d.legs], [self.mid.pk])
+        # Hung up: Cheap is free again.
+        self.client.post("/api/voice/hangup/?token=t0k", {"uuid": "a"})
+        d = authorise(uuid="c", to=UK_MOBILE, from_ip="203.0.113.1")
+        self.assertEqual(d.legs[0].client_id, self.cheap.pk)
+
+    def test_supplier_calls_per_second(self):
+        Account.objects.filter(pk=self.sup.pk).update(voice_cps=2)
+        got = [authorise(uuid=f"c{i}", to=UK_MOBILE, from_ip="203.0.113.1") for i in range(3)]
+        self.assertEqual([d.allow for d in got], [True, True, False])
+        self.assertEqual(got[2].sip_code, 503)
+
+    def test_record_and_bill_the_client_that_took_it(self):
+        start = timezone.now().replace(microsecond=0)
+        us = int(start.timestamp() * 1_000_000)
+        data = from_freeswitch_json({"variables": {
+            "uuid": "carried-1", "destination_number": UK_MOBILE, "caller_id_number": "15551230000",
+            "start_uepoch": str(us), "answer_uepoch": str(us + 2_000_000), "end_uepoch": str(us + 63_000_000),
+            "billsec": "61", "duration": "63", "sip_network_ip": "203.0.113.1", "hangup_cause": "NORMAL_CLEARING",
+            "switch_onward_supplier": str(self.sup.pk), "switch_onward_client": str(self.mid.pk)}})
+        record_call(**data)
+        c = Call.objects.get(uuid="carried-1")
+        self.assertEqual((c.supplier, c.client, c.currency), (self.sup, self.mid, "GBP"))
+        self.assertEqual(c.billable_seconds, 61)  # 1/1 by default
+        self.assertEqual(c.rate_in, Decimal("0.01"))
+        self.assertEqual(c.rate_out, Decimal("0.008"))
+        self.assertEqual(c.due_in, Decimal("0.01017"))
+        self.assertEqual(c.due_out, Decimal("0.00813"))
+        self.assertEqual(c.service, "Carried on")
+
+    def test_sixty_sixty_increment(self):
+        Account.objects.filter(pk=self.sup.pk).update(voice_increment="60/60")
+        self.sup.refresh_from_db()
+        self.assertEqual(onward.increments(self.sup), (60, 60))
+        us = int(timezone.now().timestamp() * 1_000_000)
+        record_call(**from_freeswitch_json({"variables": {
+            "uuid": "carried-2", "destination_number": UK_MOBILE, "start_uepoch": str(us),
+            "answer_uepoch": str(us), "end_uepoch": str(us + 61_000_000), "billsec": "61",
+            "switch_onward_supplier": str(self.sup.pk), "switch_onward_client": str(self.cheap.pk)}}))
+        self.assertEqual(Call.objects.get(uuid="carried-2").billable_seconds, 120)
+
+    def test_unanswered_carried_call_costs_nothing(self):
+        us = int(timezone.now().timestamp() * 1_000_000)
+        record_call(**from_freeswitch_json({"variables": {
+            "uuid": "carried-3", "destination_number": UK_MOBILE, "start_uepoch": str(us),
+            "end_uepoch": str(us + 5_000_000), "billsec": "0", "hangup_cause": "USER_BUSY",
+            "switch_onward_supplier": str(self.sup.pk), "switch_onward_client": str(self.cheap.pk)}}))
+        c = Call.objects.get(uuid="carried-3")
+        self.assertEqual((c.due_in, c.due_out, c.client), (0, 0, self.cheap))
+
+    def test_account_form_shows_the_settings_by_role(self):
+        owner = make_login("own", self.tenant)
+        self.client.force_login(owner)
+        page = self.client.get(f"/accounts/{self.sup.pk}/edit/").content.decode()
+        self.assertIn("voice_onward", page)
+        self.assertNotIn('name="voice_termination"', page)
+        page = self.client.get(f"/accounts/{self.cheap.pk}/edit/").content.decode()
+        self.assertIn('name="voice_termination"', page)
+        self.assertNotIn('name="voice_onward"', page)

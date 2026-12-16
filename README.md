@@ -117,7 +117,7 @@ Ports, test copy, testing and what a real carrier needs: [docs/voice-switch.md](
 | Bind-down alerts (email + webhook, debounce, flapping guard), connection history with reasons, platform process monitoring, `/health/status/` | Done, tested; **needs an SMTP account in .env for emails** |
 | SMPP users, SMSCs, HTTP endpoints, prefixes, notifications | Done. Notification URLs get JSON events (bind up/down, limit reached, low balance); supplier prefixes check numbers as they're added |
 | Optional limits (all off unless set): wholesale Prepaid / credit limit, daily and monthly message and spend caps, blocked destination countries; IP locks with ranges on binds, API keys and web logins | Done, tested |
-| Voice call setup (`/api/voice/route/`): origination IP lock, A/B-number match, partial match, overlapping and max concurrent calls, termination IPs in order; ACD/ASR targets flagged in Voice stats | Done, tested |
+| Voice call setup (`/api/voice/route/`): origination IP lock, A/B-number match, partial match, overlapping and max concurrent calls, termination IPs in order; ACD/ASR targets flagged in Voice stats; calls to any number carried on to Clients cheapest first with failover, max calls per second (Supplier) and at once (Client) | Done, tested |
 | Voice switch (FreeSWITCH): takes calls on SIP 5060, routes them by number, bridges to clients, posts CDRs; real SIP test call on every PR ([docs/voice-switch.md](docs/voice-switch.md)) | Done, tested with pretend carrier and client; **not yet tried with a real carrier** |
 | Billing groups with 3 payment-term rate slots | Done |
 | Add numbers by range, pasted list or CSV | Done |

@@ -12,6 +12,9 @@ where to send it. This is where the billing group's and the account's voice sett
   supplier it came from (found by origination IP), so a supplier sending a whole country's traffic
   re-routes it. Their "also send back numbers we can't deliver" setting covers our own numbers that no
   client has, or whose client has no termination IP. Refusals are counted per country (sms/refusals.py).
+* Carry their calls to numbers that aren't ours (supplier): instead of sending them back, carry them
+  on to Clients that take calls to any number, cheapest first (voice/onward.py).
+* Max new calls per second (supplier) and Max calls at once (client): refused with 503 above them.
 * Phone menu (number): a number with a menu (IVR) is answered by it, client or not; the menu's
   choices decide where the call goes (voice/ivr.py). The range's limits still apply.
 * Max duration (range or allocation): the switch hangs the call up when it is reached.
@@ -53,6 +56,8 @@ class Decision:
     ivr: int = 0          # the phone menu that answers the call, if the number has one
     number_pk: int = 0
     max_seconds: int = 0  # hang up after this long (the range's Max duration), 0 = no limit
+    legs: list = field(default_factory=list)  # calls carried on: one onward.Leg per Client, in order
+    supplier_id: int = 0  # calls carried on: the Supplier who sent it
 
     @property
     def bridge(self):
@@ -61,7 +66,10 @@ class Decision:
 
     def as_dict(self):
         d = {"action": "allow" if self.allow else "reject", "reason": self.reason, "sip_code": self.sip_code}
-        if self.allow:
+        if self.allow and self.legs:
+            d.update(number=self.number, carried_on=True, clients=[
+                {"client": leg.client, "rate_out": str(leg.rate), "targets": leg.targets} for leg in self.legs])
+        elif self.allow:
             d.update(number=self.number, client=self.client, targets=self.targets, bridge=self.bridge)
             if self.ivr:
                 d["ivr"] = self.ivr
@@ -137,12 +145,17 @@ def authorise(*, uuid, to, caller="", from_ip=""):
     # origination IP marked "Caller's number (A-number)".
     number = identify(to, caller, from_ip)
     if not number:
+        o = (OriginationIp.unscoped.select_related("account").filter(ip=from_ip).first() if from_ip else None)
+        if o and o.account.voice_onward and o.account.active:
+            return _carry_on(o.account, to, uuid, from_ip)
         return _send_back("Not one of our numbers", 404, to=to, from_ip=from_ip)
     with use_tenant(number.tenant_id):
         g = number.billing_group
         allowed_ips = list(OriginationIp.objects.filter(account_id=g.supplier_id).values_list("ip", flat=True))
         if allowed_ips and not ip_allowed(",".join(allowed_ips), from_ip):
             return _reject(f"Call from {from_ip or 'an unknown IP'}, not one of the supplier's origination IPs", 403)
+        if over_cps(g.supplier):
+            return _reject(f"{g.supplier} sent more than {g.supplier.voice_cps} new calls in one second", 503)
         if g.routing_type == BillingGroup.SMS:
             return _reject("This number's billing group is for SMS only", 403)
         if number.blocked or g.blocked or not g.active:
@@ -152,7 +165,7 @@ def authorise(*, uuid, to, caller="", from_ip=""):
         max_seconds = (alloc.max_duration if alloc and alloc.max_duration else None) or g.max_duration or 0
         if number.ivr_id:
             # Our own phone menu answers it; the menu's choices decide where it goes next.
-            refused = _limits(g, number, uuid)
+            refused = _limits(g, number, uuid, client=alloc.client if alloc else None)
             if refused:
                 return refused
             return Decision(True, number=number.number, client=str(alloc.client) if alloc else "",
@@ -175,27 +188,69 @@ def authorise(*, uuid, to, caller="", from_ip=""):
         if not targets:
             return undeliverable(f"None of {alloc.client}'s termination IPs can be used here "
                                  "(not a valid address, or a TEST copy can't reach it)", 480)
-        refused = _limits(g, number, uuid)
+        refused = _limits(g, number, uuid, client=alloc.client)
         if refused:
             return refused
         return Decision(True, number=number.number, client=str(alloc.client), targets=targets,
                         number_pk=number.pk, max_seconds=max_seconds)
 
 
-def _limits(g, number, uuid):
-    """The range's optional call limits. A refusal Decision, or None when the call may go ahead."""
-    if not (g.restrict_overlapping or g.concurrent_limit):
-        return None
+def _carry_on(supplier, to, uuid, from_ip):
+    """A call for a number that isn't ours, from a Supplier whose calls we carry on (voice/onward.py).
+    Nowhere to send it: sent back with their code, like any other number that isn't ours."""
+    from . import onward
+    with use_tenant(supplier.tenant_id):
+        if over_cps(supplier):
+            return _reject(f"{supplier} sent more than {supplier.voice_cps} new calls in one second", 503)
+        dest = normalise(to)
+        p = onward.plan(supplier, dest)
+        if not p.legs:
+            return _send_back(f"Not one of our numbers, and not carried on: {p.reason}", 404, to=to,
+                              from_ip=from_ip, supplier=supplier, tenant_id=supplier.tenant_id)
+        ActiveCall.objects.update_or_create(uuid=uuid, defaults=dict(
+            supplier=supplier, client_id=p.legs[0].client_id, number=None, billing_group=None,
+            started_at=timezone.now()))
+        return Decision(True, reason=f"Carried on to {', '.join(leg.client for leg in p.legs)}", number=dest,
+                        legs=p.legs, supplier_id=supplier.pk)
+
+
+def over_cps(supplier):
+    """True if this new call takes the Supplier over their "Max new calls per second". Counted in the
+    database, so every app process shares one count."""
+    if not supplier or not supplier.voice_cps:
+        return False
+    import time
+    from .models import CallSetupRate
+    now = int(time.time())
     with transaction.atomic():
-        # Lock the group so two calls at once can't both squeeze under the limit.
+        row, _ = CallSetupRate.objects.select_for_update().get_or_create(account_id=supplier.pk)
+        row.count = row.count + 1 if row.second == now else 1
+        row.second = now
+        row.save(update_fields=["count", "second"])
+    return row.count > supplier.voice_cps
+
+
+def _limits(g, number, uuid, client=None):
+    """The range's optional call limits and the Client's "Max calls at once". A refusal Decision, or None
+    when the call may go ahead (it then counts as live until it ends)."""
+    channels = client.voice_channels if client else None
+    if not (g.restrict_overlapping or g.concurrent_limit or channels):
+        return None
+    from crm.models import Account
+    with transaction.atomic():
+        # Lock the group (and Client) so two calls at once can't both squeeze under a limit.
         g = BillingGroup.objects.select_for_update().get(pk=g.pk)
         live = ActiveCall.objects.filter(started_at__gte=stale_before())
         if g.restrict_overlapping and live.filter(number=number).exists():
             return _reject("This number is already on a call", 486)
         if g.concurrent_limit and live.filter(billing_group=g).count() >= g.concurrent_limit:
             return _reject(f"Range is at its limit of {g.concurrent_limit} calls at once", 503)
+        if channels:
+            Account.objects.select_for_update().filter(pk=client.pk).first()
+            if live.filter(client=client).count() >= channels:
+                return _reject(f"{client} is at their limit of {channels} calls at once", 503)
         ActiveCall.objects.update_or_create(uuid=uuid, defaults=dict(
-            number=number, billing_group=g, started_at=timezone.now()))
+            number=number, billing_group=g, supplier_id=g.supplier_id, client=client, started_at=timezone.now()))
     return None
 
 

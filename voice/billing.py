@@ -53,6 +53,7 @@ def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, e
     ivr_client = extra.pop("ivr_client", None)
     voicemail = extra.pop("voicemail", "")
     ivr_id = extra.pop("ivr_id", None)
+    onward = (extra.pop("onward_supplier", None), extra.pop("onward_client", None))
     call = Call(uuid=uuid, number_called=dest, caller_id=caller_id[:64], start_stamp=start, answer_stamp=answer,
                 end_stamp=end, duration=duration, billsec=billsec,
                 **{k: v for k, v in extra.items() if v not in (None, "")})
@@ -61,6 +62,8 @@ def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, e
     from .models import ActiveCall
     from .routing import identify
     ActiveCall.unscoped.filter(uuid=uuid).delete()  # the call has ended
+    if onward[0]:
+        return _carried_on(call, *onward)
     number = identify(number_called, caller_id, extra.get("from_ip") or "")
     if not number:
         return _sent_back(call, extra.get("from_ip") or "")
@@ -68,6 +71,41 @@ def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, e
         call = _bill(call, number, billsec)
         _voicemail(call, number)
         return call
+
+
+def _carried_on(call, supplier_id, client_id):
+    """A call to a number that isn't ours that we carried on to a Client (voice/onward.py). Priced from
+    the Supplier's and the Client's Calls rate cards, rounded up by the Supplier's increment for calls we
+    carry on. client_id is the Client the switch tried last: the one that took it, if anyone did."""
+    from crm.models import Account
+    from inventory import ratecards
+    from wholesale.engine import lookup
+    from . import onward
+    sup = Account.unscoped.filter(pk=supplier_id).first()
+    if not sup:
+        logger.warning("CDR %s names Supplier %s, which no longer exists", call.uuid, supplier_id)
+        return call
+    with use_tenant(sup.tenant_id):
+        call.supplier = sup
+        call.client = Account.objects.filter(pk=client_id).first() if client_id else None
+        call.service = "Carried on"
+        country, _network = lookup(call.number_called)
+        at = call.start_stamp
+        if country:
+            got = ratecards.price(sup.pk, ratecards.IN, country.pk, call.number_called, at=at, channel=ratecards.VOICE)
+            if got:
+                call.rate_in, call.currency = got
+            if call.client:
+                out = ratecards.price(call.client.pk, ratecards.OUT, country.pk, call.number_called, at=at,
+                                      channel=ratecards.VOICE)
+                if out and (not got or out[1] == call.currency):
+                    call.rate_out = out[0]
+        first, nxt = onward.increments(sup)
+        call.billable_seconds = billable_seconds(call.billsec, first, nxt)
+        call.due_in = (call.rate_in * Decimal(call.billable_seconds) / 60).quantize(Decimal("0.00001"))
+        call.due_out = (call.rate_out * Decimal(call.billable_seconds) / 60).quantize(Decimal("0.00001"))
+        call.save()
+    return call
 
 
 def _sent_back(call, from_ip):
@@ -233,4 +271,6 @@ def from_freeswitch_json(cdr: dict):
         ivr_client=i(v.get("switch_ivr_client")),
         client_seconds=client_seconds,
         voicemail=v.get("switch_voicemail", ""),
+        onward_supplier=i(v.get("switch_onward_supplier")),
+        onward_client=i(v.get("switch_onward_client")),
     )

@@ -174,10 +174,19 @@ class VoiceTestSetupTests(TestCase):
                     "answer_uepoch": str(now), "end_uepoch": str(now + 9_000_000), "billsec": "9",
                     "switch_ivr": str(menu.pk), "switch_ivr_key": "9", "switch_voicemail": str(folder / "e.wav"),
                     "sip_network_ip": "127.0.0.1"}}))
+            # calls to any number: France goes to the dead Client first, then the pretend client
+            d = authorise(uuid="f", to="33639980000", from_ip="127.0.0.1")
+            self.assertEqual([leg.client for leg in d.legs], ["Pretend dead client", "Pretend client"])
+            sup = Account.unscoped.get(title="Pretend carrier")
+            record_call(**from_freeswitch_json({"variables": {
+                "uuid": "f", "destination_number": "33639980000", "start_uepoch": str(now),
+                "answer_uepoch": str(now), "end_uepoch": str(now + 3_000_000), "billsec": "3",
+                "switch_onward_supplier": str(sup.pk), "switch_onward_client": str(cli.pk),
+                "sip_network_ip": "127.0.0.1"}}))
         out = StringIO()
         call_command("voice_test_setup", "--check", since, stdout=out)
         self.assertIn("Test call passed", out.getvalue())
-        self.assertEqual(Call.unscoped.count(), 5)
+        self.assertEqual(Call.unscoped.count(), 6)
 
     @override_settings(APP_ENV="production")
     def test_refused_on_live(self):

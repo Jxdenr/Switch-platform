@@ -95,6 +95,8 @@ def answer(post):
             ("set", f"switch_route_number={d.number}"),
             ("set", "media_timeout=300000"),
             *ivr.entry_actions(d.ivr, d.number_pk, d.max_seconds)))
+    if d.legs:
+        return document("public", _actions(*carry_on_actions(d)))
     return document("public", _actions(
         ("set", f"switch_route_number={d.number}"),
         *limit,
@@ -106,3 +108,27 @@ def answer(post):
         ("set", "media_hold_timeout=1800000"),
         ("bridge", d.bridge),
     ))
+
+
+def carry_on_actions(d):
+    """A call we carry on to Clients (voice/onward.py): one bridge per Client, cheapest first. When a
+    Client fails in a way that means "try elsewhere" (onward.RETRY_CAUSES), the switch goes on to the next
+    bridge; otherwise the call ends there with that Client's answer. switch_onward_client always names the
+    Client being tried, so the call record shows the one that took the call (or the last one tried)."""
+    from .onward import RETRY_CAUSES
+    acts = [
+        ("set", f"switch_route_number={d.number}"),
+        ("set", f"switch_onward_supplier={int(d.supplier_id)}"),
+        ("set", "hangup_after_bridge=true"),
+        ("set", f"continue_on_fail={RETRY_CAUSES}"),
+        ("set", f"call_timeout={RING_TIMEOUT}"),
+        ("set", "inherit_codec=true"),
+        ("set", "media_timeout=300000"),
+        ("set", "media_hold_timeout=1800000"),
+    ]
+    for leg in d.legs:
+        acts.append(("set", f"switch_onward_client={int(leg.client_id)}"))
+        acts.append(("bridge", "|".join(f"sofia/external/{_safe(d.number, 32)}@{t}" for t in leg.targets)))
+    # Every Client failed: answer the Supplier with a code that tells them to try their next route.
+    acts.append(("respond", "503 Service Unavailable"))
+    return acts
