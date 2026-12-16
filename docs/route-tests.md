@@ -5,7 +5,10 @@ connection works before sending real traffic over it (e.g. moving migrated route
 and for support.
 
 Where: on a client's page, **Test** next to each connection, or **Send test SMS** on an outbound client
-bind. All tests: **Customers > Route tests** (`/tests/`).
+bind. Or on **Customers > Route tests** (`/tests/`): **Start a test** lists every Client connection the login
+may test (pick a Client, then a connection), and `/tests/start/?connection=<kind>:<id>` opens the same
+prefilled form. Supplier connections are not listed: they send traffic to us, so they can't be tested
+from our end. The page also lists all past tests.
 
 | Connection | What goes out | Who sends it | What comes back |
 |---|---|---|---|

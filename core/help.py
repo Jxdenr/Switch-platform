@@ -432,8 +432,9 @@ PAGES = {
          ("Not connected", "The bind wasn't up when we tried, so nothing was sent (code: Not connected).")]),
     "route_tests": _p(
         "Route tests",
-        "Every test SMS and test call sent from this portal, newest first. Use Test next to a client's "
-        "connection on their page to send one.",
+        "Start a test here: pick a Client and one of their connections, check the number and message we fill in, "
+        "and send. Every test sent from this portal is listed below, newest first. Supplier connections can't be "
+        "tested from our end, because Suppliers send traffic to us.",
         [("Route test", "One real SMS or call on one exact connection, to check it works before (or after) "
                         "sending real traffic over it."),
          ("Code", "The real answer: their delivery receipt for outbound SMS, otherwise their first answer.")],
@@ -637,7 +638,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "seconds", "time_zone", "billing_time_zone", "code", "cause", "sip"}  # code lists: each option carries its meaning as a title
+           "portal", "seconds", "time_zone", "billing_time_zone", "code", "cause", "sip", "connection"}  # code lists: each option carries its meaning as a title
 
 _G = GLOSSARY
 _SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
@@ -1259,7 +1260,9 @@ BUTTONS = {
                        "Place test call": "Call the number now, straight to this IP, and open the result.",
                        "Open": "See this test's result step by step."},
     "route_test_detail": {"Test again": "Send another test on the same connection."},
-    "route_tests": {"Open": "See this test's result step by step."},
+    "route_tests": {"Open": "See this test's result step by step.",
+                    "Next: check and send": "Open the test form for this connection, with the number and message filled in.",
+                    "Go to Clients": "Open your Clients list, to add a connection to one of them."},
     "platform_lists": {"Add currency": "Add this currency to the list every portal picks from.",
                        "Add terms": "Add these payment terms for every portal.",
                        "Save terms": "Save the change. Invoices already made keep their due dates.",

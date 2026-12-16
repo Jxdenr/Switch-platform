@@ -475,3 +475,14 @@ tr.rowlink:hover .rowgo,tr.rowlink:focus-within .rowgo{opacity:1;transform:none}
 .checklist ul a.downlink:hover,.checklist ul a.downlink:focus-visible{color:var(--fg);background:var(--accent-soft)}
 .checklist ul a.downlink:hover>span,.checklist ul a.downlink:focus-visible>span{opacity:1}
 @media (hover:none){.checklist ul a.downlink>span{opacity:.7}}
+/* Route tests: "Start a test" picker beside a short how-it-works */
+.rt-start h2{margin-top:0}
+.rt-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media (max-width:900px){.rt-grid{grid-template-columns:1fr}}
+.rt-how{border-left:1px solid var(--line);padding-left:24px}
+@media (max-width:900px){.rt-how{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:16px}}
+.rt-how h3{margin:0 0 10px;font-size:13.5px}
+.rt-steps{list-style:none;counter-reset:rt;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:10px}
+.rt-steps li{counter-increment:rt;display:grid;grid-template-columns:22px 1fr;column-gap:10px;font-size:13px}
+.rt-steps li::before{content:counter(rt);grid-row:span 2;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:600;background:var(--accent-soft);color:var(--accent)}
+.rt-steps li span{color:var(--muted)}
