@@ -157,7 +157,7 @@ def ticker(request):
             qs = qs.filter(pk__gt=int(request.GET["after"]))
         rows = [{"id": m.pk, "at": timezone.localtime(m.received_at).strftime("%H:%M:%S"),
                  "client": str(m.client or "—"), "source": m.source, "destination": m.destination,
-                 "body": m.body[:160], "status": m.get_outcome_display(), "outcome": m.outcome,
+                 "body": m.body[:160], "status": m.get_outcome_display(), "outcome": m.outcome, "failed": m.status == Message.FAILED,
                  "outcome_tip": f"{Message.OUTCOME_TIPS[m.outcome]} Detail: {m.get_status_display()}.",
                  "status_code": explain(m.status_code).label if m.status_code else "",
                  "status_tip": (f"{m.get_status_display()}. {explain(m.status_code).tip}" if m.status_code else ""),

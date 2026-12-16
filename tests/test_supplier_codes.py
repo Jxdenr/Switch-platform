@@ -82,6 +82,12 @@ class SupplierCodeTests(PortalMixin, TestCase):
         r = self.client.get("/sms/records/")
         for word in (">Rejected</span>", ">Accepted</span>", ">Routed</span>"):
             self.assertContains(r, word)
+        html = r.content.decode()
+        rejected = html[html.rindex('<span class="pill', 0, html.index(">Rejected</span>")):html.index(">Rejected</span>")]
+        self.assertIn("pill free", rejected)  # a send-back is normal: grey, never red
+        self.assertIn("not an error", rejected)
+        accepted = html[html.rindex('<span class="pill', 0, html.index(">Accepted</span>")):html.index(">Accepted</span>")]
+        self.assertIn("pill bad", accepted)  # the Client refused it: a real failure stays red
         self.assertContains(r, "0x0B ESME_RINVDSTADR")  # real code kept, in the Status code column
         self.assertContains(r, "503 Service Unavailable")
         self.assertContains(r, "No route: Number not found.")  # our reason on hover

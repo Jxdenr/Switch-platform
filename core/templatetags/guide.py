@@ -99,11 +99,15 @@ def sms_status(m):
     """An inbound SMS's status in plain words (Accepted, Rejected or Routed). Our reason and
     the real code (the Client's answer, or what we told the Supplier) are on hover and in the Status code column."""
     from core.codes import explain
-    tone = {"routed": "ok", "rejected": "bad", "accepted": "free"}[m.outcome]
+    # Rejected is grey, not red: a send-back or a block rule is the switch doing what it was set up to do.
+    # Red is kept for real failures: a Client's system refusing an SMS we tried to pass on.
+    tone = {"routed": "ok", "rejected": "free", "accepted": "free"}[m.outcome]
     if m.outcome == "accepted" and m.status == m.FAILED:
-        tone = "warn"
+        tone = "bad"
     reason = m.get_status_display() + (f": {m.last_error}" if m.last_error else "")
     tip = f"{m.OUTCOME_TIPS[m.outcome]} Detail: {reason}."
+    if m.outcome == "rejected" and m.status != m.BLOCKED:
+        tip += " This is normal, not an error: we sent it back to the Supplier as set on their account."
     if m.status_code:
         c = explain(m.status_code)
         tip += f" Code {c.label}: {c.tip}"
