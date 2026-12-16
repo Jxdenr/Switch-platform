@@ -78,3 +78,104 @@ th,table.rates th{font-size:12.5px;font-weight:500}
   [data-cw="midnight"] .dashgrid>section:not(.chartcard) .checklist>li{border:0;background:var(--surface-2);border-radius:10px;padding:14px}
 }
 @media (max-width:760px){[data-cw="midnight"] .statrow{gap:0}[data-cw="midnight"] .statrow>.stat{border-bottom:1px solid var(--line)}}
+
+/* ---- Money wave + volume donut (dashboard, platform portal page) --------------------------------
+   Wave: Money in is the accent line with a soft wash fading down; Money out is a quiet neutral line;
+   the band between them (margin kept) carries a slightly stronger accent wash. A soft glow on the lines
+   only, in the accent colour (no extra hues). Donut slices use a fixed, colour-blind-checked order. */
+.chart.wave{--wave-in:var(--accent);--wave-out:color-mix(in srgb,var(--muted) 85%,var(--surface));overflow:visible}
+.chartcard .chart.wave{margin-top:auto;padding-top:6px}
+.chart.wave rect{animation:none}
+.chart.wave .gridline{stroke:color-mix(in srgb,var(--line) 70%,transparent);stroke-dasharray:none}
+.chart.wave .axis{stroke:var(--line)}
+.chart.wave .s-in-top{stop-color:var(--wave-in);stop-opacity:.20}
+.chart.wave .s-in-bot{stop-color:var(--wave-in);stop-opacity:0}
+.chart.wave .s-m-top{stop-color:var(--wave-in);stop-opacity:.30}
+.chart.wave .s-m-bot{stop-color:var(--wave-in);stop-opacity:.10}
+.chart.wave .area.in{fill:url(#g-in);stroke:none}
+.chart.wave .band{fill:url(#g-m);stroke:none}
+.chart.wave .line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chart.wave .line.in{stroke:var(--wave-in);filter:drop-shadow(0 0 4px color-mix(in srgb,var(--wave-in) 45%,transparent))}
+.chart.wave .line.out{stroke:var(--wave-out);stroke-width:1.75}
+.chart.wave .tail{fill:none;stroke-width:2;stroke-dasharray:4 4;stroke-linecap:round;opacity:0;animation:wave-fade 400ms ease 900ms forwards}
+.chart.wave .tail.in{stroke:var(--wave-in)}.chart.wave .tail.out{stroke:var(--wave-out);stroke-width:1.75}
+.chart.wave .guide{stroke:color-mix(in srgb,var(--fg) 30%,transparent);stroke-width:1;stroke-dasharray:3 3}
+.chart.wave .dot{stroke:var(--surface);stroke-width:2}
+.chart.wave .dot.in{fill:var(--wave-in);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--wave-in) 70%,transparent))}
+.chart.wave .dot.out{fill:var(--wave-out)}
+.chart.wave g.col:hover rect.hit,.chart.wave g.col:focus rect.hit{fill:transparent}
+.chart.wave g.col:focus-visible rect.hit{fill:color-mix(in srgb,var(--accent) 6%,transparent)}
+.chart.wave .line{stroke-dasharray:1;stroke-dashoffset:1;animation:wave-draw 900ms var(--ease,cubic-bezier(.2,.7,.2,1)) 80ms forwards}
+.chart.wave .area,.chart.wave .band{opacity:0;animation:wave-fade 600ms ease 420ms forwards}
+@keyframes wave-draw{to{stroke-dashoffset:0}}
+@keyframes wave-fade{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.chart.wave .line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}.chart.wave .area,.chart.wave .band,.chart.wave .tail{animation:none;opacity:1}}
+.h2sub{font-weight:400;color:var(--muted);font-size:12px}
+.sw.ln{height:3px;width:14px;border-radius:2px}
+.chartcard .panelhead{flex-wrap:wrap;row-gap:4px}.chartcard .legend{margin-left:auto;white-space:nowrap}
+.sw.ln.in{background:var(--accent);box-shadow:0 0 6px color-mix(in srgb,var(--accent) 60%,transparent)}
+.sw.ln.out{background:color-mix(in srgb,var(--muted) 85%,var(--surface))}
+.sw.band{background:color-mix(in srgb,var(--accent) 28%,var(--surface))}
+.wavetip{transform:translate(-50%,-100%);display:grid;gap:3px;min-width:150px;padding:8px 10px;border-radius:10px;font-weight:500;
+  background:color-mix(in srgb,var(--fg) 94%,var(--accent));box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.wavetip>b{font-size:11px;font-weight:600;opacity:.75;letter-spacing:.02em}
+.wavetip .tiprow{display:grid;grid-template-columns:14px 1fr auto;align-items:center;gap:8px;font-size:12px}
+.wavetip .tiprow strong{font-variant-numeric:tabular-nums;font-weight:600}
+.wavetip .sw.ln.out{background:color-mix(in srgb,var(--bg) 60%,var(--fg))}
+
+/* Layout: wave box and donut side by side, Needs attention to the right on wide screens. */
+@media (min-width:901px){
+  .dashgrid:has(.donutcard){grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+  .dashgrid:has(.donutcard)>section:not(.chartcard):not(.donutcard){grid-column:1/-1}
+}
+@media (min-width:1280px){
+  :root:not([data-cw="midnight"]) .dashgrid:has(.donutcard){grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) minmax(250px,.95fr)}
+  :root:not([data-cw="midnight"]) .dashgrid:has(.donutcard)>section:not(.chartcard):not(.donutcard){grid-column:auto}
+}
+[data-cw="midnight"] .dashgrid:has(.donutcard) .chartcard .chart{max-height:none}
+
+/* Donut */
+.donutcard{--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--cx:#a3adb8}
+[data-cw="midnight"] .donutcard{--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23;--cx:#5b6478}
+.donutcard .panelhead .seg{margin-left:auto}
+.seg.small button{all:unset;cursor:pointer;padding:5px 11px;font-size:12px;color:var(--muted);border-right:1px solid var(--line)}
+.seg.small button:last-child{border-right:0}
+.seg.small button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.seg.small button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.donutpane{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;align-items:center;padding-top:6px}
+.donutwrap{position:relative;width:150px;height:150px}
+.donut{width:100%;height:100%;transform:rotate(0deg);overflow:visible}
+.donut .track{fill:none;stroke:var(--surface-2);stroke-width:5}
+.donut .slice{fill:none;stroke-width:5;stroke-linecap:butt;transition:stroke-width .18s ease,opacity .18s ease}
+.donut .slice.c1{stroke:var(--c1)}.donut .slice.c2{stroke:var(--c2)}.donut .slice.c3{stroke:var(--c3)}
+.donut .slice.c4{stroke:var(--c4)}.donut .slice.c5{stroke:var(--c5)}.donut .slice.c6{stroke:var(--c6)}.donut .slice.cx{stroke:var(--cx)}
+.donutpane.focus .slice{opacity:.35}.donutpane.focus .slice.lit{opacity:1;stroke-width:6.5}
+.donutmid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;padding:0 22px}
+.donutmid b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.donutmid small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:96px}
+.donutkey{list-style:none;margin:0;padding:0;display:grid;gap:2px;min-width:0}
+.donutkey li{display:grid;grid-template-columns:10px minmax(0,1fr) auto 38px;align-items:center;gap:8px;font-size:13px;padding:5px 6px;border-radius:7px;outline:none}
+.donutkey li.lit,.donutkey li:focus-visible{background:var(--surface-2)}
+.donutkey .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.donutkey .nm a{color:inherit;text-decoration:none}.donutkey .nm a:hover{text-decoration:underline}
+.donutkey .vol{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.donutkey b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.donutkey .sw{width:10px;height:10px;border-radius:50%}
+.sw.c1{background:var(--c1)}.sw.c2{background:var(--c2)}.sw.c3{background:var(--c3)}.sw.c4{background:var(--c4)}.sw.c5{background:var(--c5)}.sw.c6{background:var(--c6)}.sw.cx{background:var(--cx)}
+.donutempty{margin:24px 0}
+@media (max-width:520px){.donutpane{grid-template-columns:1fr;justify-items:center}.donutkey{width:100%}}
+
+/* The premium glow: soft, in the accent colour only. Midnight gets a gentle lit edge on cards and a halo
+   on the highlighted tile; Harbour gets a faint accent-tinted lift. */
+:root:not([data-cw="midnight"]) .chartcard,:root:not([data-cw="midnight"]) .donutcard{box-shadow:0 1px 2px rgba(16,33,43,.04),0 10px 30px -18px color-mix(in srgb,var(--accent) 45%,transparent)}
+[data-cw="midnight"] .card{background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0) 120px),var(--surface);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 40px -28px rgba(91,140,255,.45)}
+[data-cw="midnight"] .chartcard,[data-cw="midnight"] .donutcard{border-color:color-mix(in srgb,var(--accent) 22%,var(--line))}
+[data-cw="midnight"] .chart.wave .line.in{filter:drop-shadow(0 0 6px rgba(107,151,255,.75))}
+[data-cw="midnight"] .chart.wave .s-in-top{stop-opacity:.32}
+[data-cw="midnight"] .stat.accent{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 32px -6px rgba(91,140,255,.45)}
+.donutcard{container-type:inline-size}
+@container (max-width:430px){
+  .donutpane{grid-template-columns:1fr;justify-items:center;gap:12px}
+  .donutwrap{width:136px;height:136px}
+  .donutkey{width:100%}
+}

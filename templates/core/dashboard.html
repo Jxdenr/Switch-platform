@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load guide switch humanize %}
+{% extends "base.html" %}{% load guide switch humanize static %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 <div class="pagehead"><div><h1>Dashboard</h1><div class="sub">{{ period_label }} · {% for k, l in channels %}{% if k == channel %}{{ l }}{% endif %}{% endfor %} · compared with the period before</div></div>
@@ -21,8 +21,8 @@
 
 <div class="statrow">
   {% if not is_client %}{% if can_money %}
-  <div class="stat accent"><b>Due in <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_in|money }}</span>{% include "core/_delta.html" with v=delta.due_in %}<small>Owed by suppliers · you keep <strong>{{ sym }}{{ t.margin|money }}</strong> ({{ t.margin_pct|floatformat:0 }}%)</small></div>
-  <div class="stat"><b>Due out <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_out|money }}</span>{% include "core/_delta.html" with v=delta.due_out neutral=1 %}<small>Owed to clients</small></div>{% endif %}
+  <div class="stat accent"><b>Money in <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_in|money }}</span>{% include "core/_delta.html" with v=delta.due_in %}<small>Owed by suppliers · you keep <strong>{{ sym }}{{ t.margin|money }}</strong> ({{ t.margin_pct|floatformat:0 }}%)</small></div>
+  <div class="stat"><b>Money out <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_out|money }}</span>{% include "core/_delta.html" with v=delta.due_out neutral=1 %}<small>Owed to clients</small></div>{% endif %}
   {% else %}
   <div class="stat accent"><b>Earned <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_out|money }}</span>{% include "core/_delta.html" with v=delta.due_out %}<small>For traffic delivered to you</small></div>
   {% endif %}
@@ -38,23 +38,15 @@
 </div>
 {% if other_currencies and can_money %}<div class="infostrip" role="note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.8v.1"/></svg>
   <span>Also this period, shown separately because currencies are not added together:
-  {% for c, s, i, o in other_currencies %}<b>{{ c }}</b> due in {{ s }}{{ i|money }}{% if not is_client %}, due out {{ s }}{{ o|money }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
+  {% for c, s, i, o in other_currencies %}<b>{{ c }}</b> money in {{ s }}{{ i|money }}{% if not is_client %}, money out {{ s }}{{ o|money }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
   <span class="infostrip-end">Chart and top lists in {{ cur }}</span></div>{% endif %}
 
 <div class="dashgrid">
-  {% if can_money %}<section class="card chartcard"><div class="panelhead"><h2>{% if is_client %}Earnings{% else %}Due in and margin kept{% endif %} ({{ cur }}) by {{ chart.unit|default:"day" }}</h2>
-    {% if not is_client %}<div class="legend"><span><i class="sw in"></i>Due in</span><span><i class="sw m"></i>Margin kept</span></div>{% endif %}</div>
-    {% if chart %}<svg class="chart" viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="Due in by {{ chart.unit }}">
-      <defs><linearGradient id="g-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s-in-top"/><stop offset="1" class="s-in-bot"/></linearGradient><linearGradient id="g-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s-m-top"/><stop offset="1" class="s-m-bot"/></linearGradient></defs>
-      {% for g in chart.grid %}<line x1="{{ chart.pad_l }}" x2="{{ chart.w }}" y1="{{ g.y }}" y2="{{ g.y }}" class="gridline"/><text x="{{ chart.gx }}" y="{{ g.y }}" dy="3" text-anchor="end">{{ g.label }}</text>{% endfor %}
-      <line x1="{{ chart.pad_l }}" x2="{{ chart.w }}" y1="{{ chart.base }}" y2="{{ chart.base }}" class="axis"/>
-      {% for b in chart.bars %}<g class="col" tabindex="0" data-tip="{{ b.label }}: due in {{ sym }}{{ b.due_in|money }}{% if not is_client %}, margin {{ sym }}{{ b.margin|money }}{% endif %}" aria-label="{{ b.label }}: due in {{ b.due_in|money }}{% if not is_client %}, margin {{ b.margin|money }}{% endif %}">
-        <rect class="hit" x="{{ b.slot_x }}" y="0" width="{{ b.slot_w }}" height="{{ chart.base }}"/>
-        <rect x="{{ b.x }}" y="{{ b.y_in }}" width="{{ b.w }}" height="{{ b.h_in }}" rx="4" class="{% if is_client %}m{% else %}in{% endif %}"/>
-        {% if not is_client %}<rect x="{{ b.x }}" y="{{ b.y_m }}" width="{{ b.w }}" height="{{ b.h_m }}" rx="4" class="m"/>{% endif %}
-        {% if b.show_label %}<text x="{{ b.lx }}" y="{{ chart.ly }}" text-anchor="middle">{{ b.label }}</text>{% endif %}</g>{% endfor %}
-    </svg><div class="charttip" hidden></div>{% endif %}
-  </section>{% endif %}
+  {% if can_money %}<section class="card chartcard"><div class="panelhead"><h2>{% if is_client %}Earned{% else %}Money in and out{% endif %} <span class="h2sub">({{ cur }}, by {{ chart.unit|default:"day" }})</span></h2>
+    {% if not is_client %}<div class="legend"><span title="What suppliers owe us for the traffic they sent."><i class="sw ln in"></i>Money in</span><span title="What we owe clients for that traffic."><i class="sw ln out"></i>Money out</span><span title="The gap between the two lines: what we keep."><i class="sw band"></i>Margin kept</span></div>{% endif %}</div>
+    {% if chart %}{% include "partials/wave_chart.html" with c=chart one=is_client label_in="Money in" label_out=is_client|yesno:"Earned,Money out" %}{% endif %}
+  </section>
+  {% if not is_client %}{% include "partials/volume_donut.html" %}{% endif %}{% endif %}
 
   {% if is_client %}<section class="card"><h2>Your account</h2>
     <ul class="checklist">
@@ -79,11 +71,11 @@
 {% if not is_client %}
 {% if can_money %}<div class="grid2">
   <section class="card"><div class="panelhead"><h2>Top suppliers</h2><a class="textlink" href="/sms/stats/?by=supplier">All</a></div>
-    <table class="rank"><thead><tr><th>Supplier</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Due in ({{ cur }})</th></tr></thead><tbody>
+    <table class="rank"><thead><tr><th>Supplier</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Money in ({{ cur }})</th></tr></thead><tbody>
     {% for r in top_suppliers %}<tr><td>{% if see.customers or see.money %}<a href="/accounts/{{ r.id }}/?tab=statement">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}<div class="bar thin"><i style="width:{{ r.share|floatformat:0 }}%"></i></div></td>{% if channel != "voice" %}<td class="num">{{ r.sms|intcomma }}</td>{% endif %}{% if channel != "sms" and has_voice %}<td class="num">{{ r.minutes|floatformat:0 }}</td>{% endif %}<td class="num"><b>{{ r.amount|money }}</b></td></tr>
     {% empty %}<tr><td colspan="4" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></section>
   <section class="card"><div class="panelhead"><h2>Top clients</h2><a class="textlink" href="/sms/stats/?by=client">All</a></div>
-    <table class="rank"><thead><tr><th>Client</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Due out ({{ cur }})</th></tr></thead><tbody>
+    <table class="rank"><thead><tr><th>Client</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Money out ({{ cur }})</th></tr></thead><tbody>
     {% for r in top_clients %}<tr><td>{% if see.customers or see.money %}<a href="/accounts/{{ r.id }}/?tab=statement">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}<div class="bar thin"><i style="width:{{ r.share|floatformat:0 }}%"></i></div></td>{% if channel != "voice" %}<td class="num">{{ r.sms|intcomma }}</td>{% endif %}{% if channel != "sms" and has_voice %}<td class="num">{{ r.minutes|floatformat:0 }}</td>{% endif %}<td class="num"><b>{{ r.amount|money }}</b></td></tr>
     {% empty %}<tr><td colspan="4" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></section>
 </div>{% endif %}
@@ -92,12 +84,4 @@
   {% if see.sms %}<p style="margin:10px 0 0"><a href="/sms/records/?status=failed">See all failed SMS</a></p>{% endif %}</details>{% endif %}
 {% endif %}
 {% endblock %}
-{% block scripts %}<script>
-/* Chart: a small label above the bar you point at (or tab to). */
-(function(){const svg=document.querySelector('.chart');if(!svg)return;const tip=document.querySelector('.charttip'),card=svg.closest('.card');
- function show(g){const r=g.querySelector('rect:not(.hit)');const br=r.getBoundingClientRect(),cr=card.getBoundingClientRect();
-  tip.textContent=g.dataset.tip;tip.hidden=false;tip.style.left=(br.left-cr.left+br.width/2)+'px';tip.style.top=(br.top-cr.top-8)+'px';}
- svg.querySelectorAll('g.col').forEach(g=>{g.addEventListener('mouseenter',()=>show(g));g.addEventListener('focus',()=>show(g));
-  g.addEventListener('mouseleave',()=>tip.hidden=true);g.addEventListener('blur',()=>tip.hidden=true);});
-})();
-</script>{% endblock %}
+{% block scripts %}<script src="{% static 'js/charts.js' %}" defer></script>{% endblock %}

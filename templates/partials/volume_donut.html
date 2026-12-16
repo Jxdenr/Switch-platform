@@ -1,0 +1,27 @@
+{% load switch guide humanize %}
+{% comment %} Traffic volume split as a donut, switchable between suppliers and clients without reloading.
+   split = {"supplier": volume_split(...), "client": volume_split(...)}. {% endcomment %}
+<section class="card donutcard" data-donut>
+  <div class="panelhead"><h2>Volume by <span data-donut-name>supplier</span> {% tip "Share of this period's traffic. SMS are counted as messages; on the Voice view it's minutes of answered calls. The five biggest are named, everyone else is grouped as Others." %}</h2>
+    <div class="seg small" role="tablist" aria-label="Show volume by">
+      <button type="button" role="tab" class="on" aria-selected="true" data-show="supplier" title="Split the traffic by the supplier that sent it to us." data-help="Split the traffic by the supplier that sent it to us.">Supplier</button>
+      <button type="button" role="tab" aria-selected="false" data-show="client" title="Split the traffic by the client we passed it to." data-help="Split the traffic by the client we passed it to.">Client</button>
+    </div></div>
+  {% for key, s in split.items %}
+  <div class="donutpane" data-pane="{{ key }}"{% if key != "supplier" %} hidden{% endif %}>
+    {% if s.slices %}
+    <div class="donutwrap">
+      <svg class="donut" viewBox="0 0 42 42" role="img" aria-label="Volume by {{ key }}: {% for x in s.slices %}{{ x.title }} {{ x.pct|floatformat:0 }}%{% if not forloop.last %}, {% endif %}{% endfor %}">
+        <circle class="track" cx="21" cy="21" r="15.915"/>
+        {% for x in s.slices %}<circle class="slice c{{ x.slot }}" cx="21" cy="21" r="15.915" pathLength="100" stroke-dasharray="{{ x.dash }} 100" stroke-dashoffset="{{ x.offset }}" data-i="{{ forloop.counter0 }}"/>{% endfor %}
+      </svg>
+      <div class="donutmid"><b data-mid-v>{{ s.total|floatformat:0|intcomma }}</b><small data-mid-l>{{ s.unit }} in total</small></div>
+    </div>
+    <ul class="donutkey">
+      {% for x in s.slices %}<li data-i="{{ forloop.counter0 }}" tabindex="0" data-v="{{ x.v|floatformat:0|intcomma }}" data-t="{{ x.title }}" data-p="{{ x.pct|floatformat:0 }}%"><i class="sw c{{ x.slot }}"></i>
+        <span class="nm">{% if x.id and see.customers %}<a href="/accounts/{{ x.id }}/">{{ x.title }}</a>{% else %}{{ x.title }}{% endif %}</span>
+        <span class="vol">{{ x.v|floatformat:0|intcomma }}</span><b>{{ x.pct|floatformat:0 }}%</b></li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted donutempty">No {{ s.unit }} traffic {% if key == "supplier" %}from suppliers{% else %}to clients{% endif %} in this period.</p>{% endif %}
+  </div>{% endfor %}
+</section>
