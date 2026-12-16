@@ -29,7 +29,16 @@ _prefixes = (0.0, {})  # (when read, {dial prefix: ISO code})
 
 
 def smpp_code(supplier):
-    return f"smpp:{getattr(supplier, 'send_back_smpp', '') or '0x0B'}"
+    """e.g. "smpp:0x0B". A custom code is the supplier's own hex value; anything unreadable falls back to 0x0B."""
+    from core.codes import smpp_key
+    value = getattr(supplier, "send_back_smpp", "") or "0x0B"
+    if value == "custom":
+        value = (getattr(supplier, "send_back_smpp_custom", "") or "").strip()
+    try:
+        n = int(value, 16)
+    except ValueError:
+        n = 0
+    return smpp_key(n if 0 < n <= 0xFFFFFFFF else 0x0B)
 
 
 def http_code(supplier):

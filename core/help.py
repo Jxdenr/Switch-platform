@@ -1278,6 +1278,9 @@ OPTIONS["*"]["send_back_smpp"] = {
     "0x08": "Something went wrong on our side. Some systems retry us, others move on.",
     "0x14": "We're full right now. Most systems hold the message and resend it to us later.",
     "0x58": "Slow down. Systems resend to us later at a lower speed, so traffic isn't re-routed. Rarely right here.",
+    "0x1F7": "503 as a number (0x000001F7). Not a standard SMPP code: systems that map SMPP answers to \"503\" read it as try elsewhere.",
+    "0x503": "503 written as hex digits (0x00000503). Not a standard SMPP code: for systems that expect the digits 503.",
+    "custom": "Send back any code you type in the box below, e.g. one the supplier asks for.",
 }
 OPTIONS["*"]["send_back_http"] = {
     "404": "Not found: this number isn't here. The usual answer.",

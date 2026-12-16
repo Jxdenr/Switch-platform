@@ -9,6 +9,20 @@ from core.iplock import validate_ip_list
 from core.tenancy import TenantOwned
 
 
+def validate_smpp_status(value):
+    """An SMPP command_status written in hex: 0x0 to 0xFFFFFFFF."""
+    from django.core.exceptions import ValidationError
+    v = (value or "").strip()
+    if not v:
+        return
+    try:
+        n = int(v, 16)
+    except ValueError:
+        n = -1
+    if not v.lower().startswith("0x") or not 0 < n <= 0xFFFFFFFF:
+        raise ValidationError("Write it in hex starting with 0x, e.g. 0x45 or 0x00000400 (not 0x0: that means accepted).")
+
+
 class Account(TenantOwned):
     title = models.CharField(max_length=120)
     is_supplier = models.BooleanField(default=False)
@@ -38,16 +52,23 @@ class Account(TenantOwned):
         ("0x08", "0x08 System error (ESME_RSYSERR)"),
         ("0x14", "0x14 Message queue full (ESME_RMSGQFUL)"),
         ("0x58", "0x58 Throttled, slow down (ESME_RTHROTTLED)"),
+        ("0x1F7", "503, sent as 0x000001F7 (503 counted in decimal)"),
+        ("0x503", "503, sent as 0x00000503 (503 written in hex)"),
+        ("custom", "Custom code (type it below)"),
     ]
     HTTP_SEND_BACK = [(404, "404 Not Found"), (400, "400 Bad Request"), (503, "503 Service Unavailable")]
     SIP_SEND_BACK = [(404, "404 Not Found"), (503, "503 Service Unavailable"), (480, "480 Temporarily Unavailable"),
                      (403, "403 Forbidden"), (502, "502 Bad Gateway"), (604, "604 Does Not Exist Anywhere")]
     send_back_smpp = models.CharField(
-        "SMS over SMPP: send back with", max_length=4, choices=SMPP_SEND_BACK, default="0x0B",
+        "SMS over SMPP: send back with", max_length=6, choices=SMPP_SEND_BACK, default="0x0B",
         help_text="Suppliers only. The code we answer (submit_sm_resp) when they send an SMS to a number that "
                   "isn't ours. Their system decides from this code whether to try their next route, so use the "
                   "one they tell you. Invalid destination number is the usual one. Throttled makes most systems "
                   "resend to us later instead of moving on.")
+    send_back_smpp_custom = models.CharField(
+        "Custom SMPP code", max_length=10, blank=True, validators=[validate_smpp_status],
+        help_text="Only used when \"Custom code\" is picked above. The exact command_status we answer, in hex, "
+                  "e.g. 0x00000400 or 0x400. Use the code the supplier gives you.")
     send_back_http = models.PositiveSmallIntegerField(
         "SMS over HTTP: send back with", choices=HTTP_SEND_BACK, default=404,
         help_text="Suppliers only. The HTTP status we answer when they post an SMS for a number that isn't ours.")
