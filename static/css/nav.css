@@ -1,0 +1,39 @@
+/* Folding sidebar sections (Dec 2026, thread "Tidy the left sidebar menu"). Rules from the two skills
+   Jaden chose: UI UX Pro Max (github.com/nextlevelbuilder/ui-ux-pro-max-skill) and Unslop
+   (github.com/heydamir/unslop, CC BY 4.0, by Damir Sokolovsky). Behaviour is in partials/nav_state.js.
+   Kept in its own file so other work on app.css doesn't collide. */
+
+/* The section title becomes a button. Unslop "quiet chrome": same muted text as the old label, no box,
+   sentence case; the chevron is the only new mark. UI UX Pro Max: pointer, hover and visible focus. */
+.navhead{display:flex;align-items:center;gap:6px;width:100%;min-height:30px;margin:0 0 2px;padding:4px 10px;border:0;border-radius:6px;
+  background:transparent;color:var(--nav-muted);font:500 12px/1.2 var(--font-ui);text-align:left;cursor:pointer;
+  transition:color var(--t-fast,150ms) var(--ease),background-color var(--t-fast,150ms) var(--ease)}
+.navhead:hover{color:var(--nav-fg);background:var(--nav-active)}
+.navhead:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.navhead .chev{width:14px;height:14px;margin-left:auto;flex:none;opacity:.7;transition:transform 200ms var(--ease)}
+.navgroup.shut .navhead .chev{transform:rotate(-90deg)}
+.navhead .navdot{margin-left:0}
+.navhead .navdot[hidden]{display:none}
+
+/* Folded: the links are removed, not squashed (UI UX Pro Max "never animate height"). Opening fades the
+   links in with the portal's existing fade-up, one easing curve (Unslop), 150-300ms. */
+.navgroup.shut .navitems{display:none}
+.navgroup.opening .navitems{animation:fade-up 200ms var(--ease) both}
+
+/* Sidebar spacing: sections sit closer now that most are one line (Unslop "space inside a group smaller
+   than between groups"). */
+.shell[data-layout="sidebar"] .nav{gap:6px}
+.shell[data-layout="sidebar"] .nav .brand{margin-bottom:10px}
+.shell[data-layout="sidebar"] .navgroup:not(.shut){margin-bottom:8px}
+
+/* Icon rail has no room for titles: every link stays showing, as before. Top menus use their own drop-downs. */
+.shell[data-layout="rail"] .navhead{display:none}
+.shell[data-layout="rail"] .navgroup.shut .navitems{display:block}
+.shell[data-layout="rail"] .navitems{display:flex;flex-direction:column;gap:2px}
+
+/* Phones: the opened menu folds the same way; titles get a 44px tap height (UI UX Pro Max "touch targets"). */
+@media (max-width:760px){
+  .shell[data-layout] .nav.open .navhead{display:flex;min-height:44px;margin-top:4px}
+  .shell[data-layout="rail"] .nav.open .navgroup.shut .navitems{display:none}
+}
+@media (prefers-reduced-motion:reduce){.navgroup.opening .navitems{animation:none}.navhead .chev{transition:none}}

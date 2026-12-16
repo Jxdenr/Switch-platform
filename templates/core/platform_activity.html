@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load guide humanize switch %}
+{% extends "base.html" %}{% load guide humanize switch static %}
 {% block title %}{{ t.name }}{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="/platform/">Master admin</a></div>
@@ -20,17 +20,9 @@
   <span class="infostrip-end">Chart and top customers in {{ d.main }}</span></div>{% endif %}
 
 <div class="grid2">
-<section class="card chartcard"><div class="panelhead"><h2>Money in and margin ({{ d.main }}) by {{ d.chart.unit|default:"day" }}</h2>
-  <div class="legend"><span><i class="sw in"></i>Money in</span><span><i class="sw m"></i>Margin kept</span></div></div>
-  {% if d.chart %}<svg class="chart" viewBox="0 0 {{ d.chart.w }} {{ d.chart.h }}" role="img" aria-label="Money in by {{ d.chart.unit }}">
-    {% for g in d.chart.grid %}<line x1="{{ d.chart.pad_l }}" x2="{{ d.chart.w }}" y1="{{ g.y }}" y2="{{ g.y }}" class="gridline"/><text x="{{ d.chart.gx }}" y="{{ g.y }}" dy="3" text-anchor="end">{{ g.label }}</text>{% endfor %}
-    <line x1="{{ d.chart.pad_l }}" x2="{{ d.chart.w }}" y1="{{ d.chart.base }}" y2="{{ d.chart.base }}" class="axis"/>
-    {% for b in d.chart.bars %}<g class="col" tabindex="0" data-tip="{{ b.label }}: revenue {{ d.sym }}{{ b.due_in|money }}, margin {{ d.sym }}{{ b.margin|money }}" aria-label="{{ b.label }}: revenue {{ b.due_in|money }}, margin {{ b.margin|money }}">
-      <rect class="hit" x="{{ b.slot_x }}" y="0" width="{{ b.slot_w }}" height="{{ d.chart.base }}"/>
-      <rect x="{{ b.x }}" y="{{ b.y_in }}" width="{{ b.w }}" height="{{ b.h_in }}" rx="2" class="in"/>
-      <rect x="{{ b.x }}" y="{{ b.y_m }}" width="{{ b.w }}" height="{{ b.h_m }}" rx="2" class="m"/>
-      {% if b.show_label %}<text x="{{ b.lx }}" y="{{ d.chart.ly }}" text-anchor="middle">{{ b.label }}</text>{% endif %}</g>{% endfor %}
-  </svg><div class="charttip" hidden></div>{% endif %}
+<section class="card chartcard"><div class="panelhead"><h2>Money in and out <span class="h2sub">({{ d.main }}, by {{ d.chart.unit|default:"day" }})</span></h2>
+  <div class="legend"><span title="What this portal's suppliers owe it."><i class="sw ln in"></i>Money in</span><span title="What this portal owes its clients."><i class="sw ln out"></i>Money out</span><span title="The gap between the two lines: what the portal keeps."><i class="sw band"></i>Margin kept</span></div></div>
+  {% if d.chart %}{% include "partials/wave_chart.html" with c=d.chart sym=d.sym label_in="Money in" label_out="Money out" %}{% endif %}
 </section>
 
 <section class="card"><h2>Top customers ({{ d.main }})</h2>
@@ -92,3 +84,4 @@
 </tbody></table></div></section>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/charts.js' %}" defer></script>{% endblock %}
