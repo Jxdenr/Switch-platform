@@ -532,7 +532,8 @@ def account_detail(request, pk):
         cols = [f for f in fields if f not in SECRET_FIELDS][:5]
         title, sub, direction = PANEL_LOOK.get(kind, (label, "", ""))
         panels.append({"kind": kind, "label": label, "group": group, "rows": rows,
-                       "title": title, "sub": sub, "dir": direction,
+                       "title": title, "sub": sub, "dir": direction, "compact": kind in CONNECTION_PANELS,
+                       "has_enabled": "enabled" in fields,
                        "cols": [panel_label(kind, c, model) for c in cols], "fields": cols})
     from inventory.models import Allocation, BillingGroup
     ctx = {"acc": acc, "tab": tab, "panels": panels, "nav": acc.nav_key,
@@ -678,6 +679,41 @@ def _route_strip(kind, head):
     ours = settings.SHOWN_SERVER_IP + ("" if http else f" : {5060 if voice else settings.SHOWN_SMPP_PORT}")
     return {"way": way, "host": host_f, "port": port_f, "link": link, "ours": ours,
             "placeholder": "their web address" if kind == "http-endpoint" else "their address"}
+
+
+# Connection panels shown compactly on the account page (name, status, actions); the row opens panel_view.
+CONNECTION_PANELS = {"smpp-user", "http-user", "smsc", "client-smsc", "http-endpoint", "origination-ip",
+                     "termination-ip"}
+BIND_KINDS = {"smpp-user": BindEvent.SMPP_USER, "smsc": BindEvent.SMSC, "client-smsc": BindEvent.CLIENT_SMSC}
+
+
+@require("customers")
+def panel_view(request, pk, kind, item):
+    """One connection's full details, read-only, with Test / Capture / Edit."""
+    if kind not in PANELS:
+        raise Http404
+    acc = get_object_or_404(m.Account, pk=pk)
+    model, _, label, group = PANELS[kind]
+    obj = get_object_or_404(model, pk=item, account=acc)
+    form = panel_form(kind)(instance=obj)
+    details = []
+    for n, f in form.fields.items():
+        if is_secret(n):
+            v = "Set (hidden)" if getattr(obj, n, "") else "Not set"
+        else:
+            v = plain(f, form.initial.get(n))
+            if v in (None, "", "(empty)"):
+                v = "Any IP" if n == "ip" else "—"
+        details.append({"label": f.label or n, "value": "" if v in (None, "") else v, "help": f.help_text,
+                        "mono": n in ("ip", "host", "port", "username", "url", "api_key", "system_type")})
+    history = (BindEvent.objects.filter(account=acc, kind=BIND_KINDS[kind], bind_id=obj.pk)[:10]
+               if kind in BIND_KINDS else None)
+    title, sub, direction = PANEL_LOOK.get(kind, (label, "", ""))
+    return render(request, "crm/panel_view.html", {
+        "acc": acc, "obj": obj, "kind": kind, "group": group, "label": label, "title": title, "sub": sub,
+        "dir": direction, "details": details, "history": history, "is_bind": kind in BIND_KINDS,
+        "can_test": kind in ("client-smsc", "http-endpoint") or kind == "smpp-user" and obj.role == "client",
+        "can_capture": kind in BIND_KINDS, "nav": acc.nav_key})
 
 
 @require("customers")
