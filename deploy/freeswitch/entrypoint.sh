@@ -81,6 +81,10 @@ echo "Voice switch: SIP on $SIP_IP:$SIP_PORT (tells others $PUBLIC_IP), audio po
 touch /var/log/freeswitch/freeswitch.log && chown freeswitch:freeswitch /var/log/freeswitch/freeswitch.log
 tail -n 0 -F /var/log/freeswitch/freeswitch.log 2>/dev/null &
 
+# Phone menu greetings (written by the web app) and voicemails (recorded here) live in a shared folder.
+mkdir -p /voicemedia/voicemail /voicemedia/ivr
+chown freeswitch:freeswitch /voicemedia/voicemail
+
 # "Place test call" in the portal: places calls the web app leaves in the shared folder.
 /usr/local/bin/switch-calltests &
 

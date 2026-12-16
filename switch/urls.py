@@ -19,6 +19,7 @@ from monitor import views as mon
 from reconcile import views as rec
 from sms import views as sms
 from voice import views as voice
+from voice import ivr_views as voice_ivr
 from inventory import ratecard_views
 from wholesale import api as wapi
 from wholesale import views as ws
@@ -140,6 +141,12 @@ urlpatterns = [
     # Voice
     path("voice/cdrs/", voice.cdrs, name="cdrs"),
     path("voice/stats/", voice.stats, name="voice_stats"),
+    path("voice/menus/", voice_ivr.menu_list, name="ivr_list"),
+    path("voice/menus/new/", voice_ivr.menu_edit, name="ivr_new"),
+    path("voice/menus/<int:pk>/", voice_ivr.menu_edit, name="ivr_edit"),
+    path("voice/menus/<int:pk>/audio/<str:which>/", voice_ivr.menu_audio, name="ivr_audio"),
+    path("voice/voicemail/", voice_ivr.voicemail_list, name="voicemail"),
+    path("voice/voicemail/<int:pk>.wav", voice_ivr.voicemail_audio, name="voicemail_audio"),
     path("ingest/freeswitch/", voice.ingest_freeswitch, name="ingest_freeswitch"),
     path("api/voice/route/", voice.route_call, name="voice_route"),
     path("api/voice/hangup/", voice.call_ended, name="voice_hangup"),

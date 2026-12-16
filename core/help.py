@@ -303,6 +303,26 @@ PAGES = {
                 ("Hangup cause", "Why the call ended, as a Q.850 cause (e.g. 17 USER_BUSY), then the final SIP answer "
                                  "(e.g. SIP 486 Busy Here, SIP 503 Service Unavailable). Hover either for what it means.")],
                [("Status codes", "/codes/")]),
+    "ivrs": _p(
+        "Phone menus",
+        "Your own IVRs: a greeting and a choice per key, put on any of your numbers for calls.",
+        [("Greeting", "Typed words read by the computer voice, or a recording you upload (WAV or MP3)."),
+         ("Keys", "What each key does: send the call to a Client or a SIP address, another menu, a message, "
+                  "a voicemail, or hang up."),
+         ("Numbers", "A number with a menu is answered by it instead of going straight to its Client."),
+         ("Money", "Money in (from the Supplier) counts the whole call from when the menu answers. Money out (to a "
+                   "Client) counts only the time they have the call after a key sends it to them.")]),
+    "ivr_form": _p(
+        "Phone menu",
+        "Set the greeting, what each key does, and which numbers this menu answers. Save, then listen back.",
+        [("No key pressed", "What happens when the caller presses nothing (or only wrong keys) after the greeting "
+                            "has played the set number of times. Without one, the call is hung up."),
+         ("Send the call to the number's Client", "The Client the number is given to for calls, tried at their "
+                                                   "termination IPs in order, like a call with no menu.")]),
+    "voicemail": _p(
+        "Voicemail",
+        "Messages callers left through a phone menu. Play them here or download the WAV.",
+        [("New", "Not marked as heard yet."), ("From", "The caller ID their carrier sent. Withheld if none.")]),
     "voicestats": _p("Voice stats", "Call totals by supplier, client or day.",
                      [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]), ("Margin", GLOSSARY["margin"]),
                       ("Hang-up causes", "How often each Q.850 cause and SIP answer came up. Pick one to see those calls.")]),
@@ -520,6 +540,8 @@ EMPTY = {
     "stats": ("No traffic in this range", "Try a wider date range.", "", ""),
     "blocking": ("No rules yet", "Add one below to stop spam senders, keywords or floods.", "", ""),
     "cdrs": ("No calls in this range", "Try a wider date range.", "", ""),
+    "ivrs": ("No phone menus yet", "Make one, then put it on your numbers for calls.", "New menu", "/voice/menus/new/"),
+    "voicemail": ("No voicemails", "They appear here when a caller leaves one through a phone menu.", "", ""),
     "ws_customers": ("No outbound suppliers yet",
                      "Open any account, choose the Outbound SMS tab and press “Make outbound supplier”.",
                      "Choose an account", "/suppliers/"),

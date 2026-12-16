@@ -84,6 +84,10 @@ class Number(TenantOwned):
     number = models.CharField(max_length=20, unique=True, help_text="E.164 digits, no +")
     billing_group = models.ForeignKey(BillingGroup, on_delete=models.PROTECT, related_name="numbers")
     blocked = models.BooleanField(default=False)
+    ivr = models.ForeignKey(
+        "voice.Ivr", null=True, blank=True, on_delete=models.SET_NULL, related_name="numbers",
+        verbose_name="Phone menu",
+        help_text="Calls to this number are answered by this menu (IVR) instead of going straight to the Client.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -157,7 +161,9 @@ class RateCard(TenantOwned):
 
     account = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="rate_cards")
     side = models.CharField(max_length=3, choices=SIDES)
-    channel = models.CharField(max_length=5, default="sms", choices=[("sms", "SMS")])
+    SMS, VOICE = "sms", "voice"
+    CHANNELS = [(SMS, "SMS (price per message)"), (VOICE, "Calls (price per minute)")]
+    channel = models.CharField(max_length=5, default=SMS, choices=CHANNELS)
     version = models.PositiveIntegerField(null=True, blank=True, help_text="1, 2, 3... given when published.")
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT, db_index=True)
     effective_from = models.DateTimeField(null=True, blank=True, db_index=True,

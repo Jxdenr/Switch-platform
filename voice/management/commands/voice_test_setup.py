@@ -6,6 +6,8 @@ Ofcom's drama range (+44 20 7946 0xxx, never given to real phones):
   442079460990  allocated to the pretend client, whose termination IP is the switch's pretend
                 client on 127.0.0.1 (it answers, talks for 3 seconds and hangs up)
   442079460991  not allocated, so the switch must refuse it with SIP 404
+  442079460992  has a phone menu (IVR): key 1 sends the call to the pretend client, key 9 takes a voicemail
+  442079469999  not ours at all: the pretend carrier (origination IP 127.0.0.1, send-back code 503) gets 503
 """
 from datetime import timedelta
 from decimal import Decimal
@@ -15,7 +17,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone, dateparse
 
 PORTAL = "Voice switch test"
-ANSWERED, REFUSED = "442079460990", "442079460991"
+ANSWERED, REFUSED, MENU, NOT_OURS = "442079460990", "442079460991", "442079460992", "442079469999"
 
 
 class Command(BaseCommand):
@@ -39,11 +41,11 @@ class Command(BaseCommand):
             if opts["check"]:
                 return self.verify(opts["check"])
             self.setup(opts["client_port"])
-        self.stdout.write(f"ANSWERED={ANSWERED} REFUSED={REFUSED}")
+        self.stdout.write(f"ANSWERED={ANSWERED} REFUSED={REFUSED} MENU={MENU} NOT_OURS={NOT_OURS}")
 
     def setup(self, port):
         from core.models import Country, Currency, PaymentTerms
-        from crm.models import Account, TerminationIp
+        from crm.models import Account, OriginationIp, TerminationIp
         from inventory import services
         from inventory.models import BillingGroup, BillingGroupRate, Number
         terms = PaymentTerms.objects.order_by("pk").first()
@@ -56,12 +58,42 @@ class Command(BaseCommand):
         if made:
             BillingGroupRate.objects.create(billing_group=g, channel="voice", slot=1, payment_terms=terms,
                                             rate_in=Decimal("0.06"), rate_out=Decimal("0.04"))
-        services.add_numbers(g, [ANSWERED, REFUSED])
-        n = Number.objects.filter(number=ANSWERED)
-        if not n.filter(allocations__channel="voice", allocations__ends_at__isnull=True).exists():
-            services.allocate(n, cli, terms, channels=["voice"])
+        services.add_numbers(g, [ANSWERED, REFUSED, MENU])
+        for num in (ANSWERED, MENU):
+            n = Number.objects.filter(number=num)
+            if not n.filter(allocations__channel="voice", allocations__ends_at__isnull=True).exists():
+                services.allocate(n, cli, terms, channels=["voice"])
+        # Full stream: calls for numbers that aren't ours go back with the carrier's 503, and are kept.
+        Account.objects.filter(pk=sup.pk).update(send_back_sip=503, record_sent_back=True)
+        OriginationIp.objects.get_or_create(account=sup, ip="127.0.0.1", defaults={"title": "Pretend carrier"})
+        self.menu(Number.objects.get(number=MENU))
         TerminationIp.objects.filter(account=cli).delete()
         TerminationIp.objects.create(account=cli, title="Pretend client on this server", ip=f"127.0.0.1:{port}")
+
+    def menu(self, number):
+        """The test phone menu: typed greeting (the computer voice must work), key 1 = the number's
+        client, key 9 = voicemail of up to 10 seconds."""
+        from voice import ivr
+        from voice.models import Ivr, IvrOption
+        m = Ivr.objects.filter(title="Test menu").first()
+        if not m:
+            m = Ivr(title="Test menu", greeting_text="Press 1 for the client, or 9 to leave a message.",
+                    invalid_text="")
+            m.greeting_file = ivr.speak(m.greeting_text, m.voice, self.tenant_id())
+            m.save()
+            IvrOption.objects.create(ivr=m, key="1", action=IvrOption.CLIENT, label="Client")
+            vm = IvrOption(ivr=m, key="9", action=IvrOption.VOICEMAIL, max_seconds=10,
+                           message_text="Leave a message after the tone.")
+            vm.message_file = ivr.speak(vm.message_text, m.voice, self.tenant_id())
+            vm.save()
+            IvrOption.objects.create(ivr=m, key="none", action=IvrOption.HANGUP)
+        number.ivr = m
+        number.save(update_fields=["ivr"])
+
+    @staticmethod
+    def tenant_id():
+        from core.tenancy import current_id
+        return current_id()
 
     def verify(self, since):
         from voice.models import Call
@@ -87,6 +119,37 @@ class Command(BaseCommand):
             self.stdout.write(f"{REFUSED}: refused with SIP {bad.sip_code}, cause {bad.hangup_cause}")
             if bad.sip_code != 404 or bad.billsec:
                 problems.append(f"{REFUSED} should be refused with SIP 404, got {bad.sip_code}.")
+        # Full stream: a number that isn't ours goes back with the carrier's own code, 503, and is kept.
+        sb = Call.objects.filter(number_called=NOT_OURS, start_stamp__gte=start).order_by("-start_stamp").first()
+        if not sb:
+            problems.append(f"No call record for {NOT_OURS} (not ours: should be sent back with 503 and kept).")
+        else:
+            self.stdout.write(f"{NOT_OURS}: sent back with SIP {sb.sip_code} to {sb.supplier}")
+            if sb.sip_code != 503 or sb.billsec:
+                problems.append(f"{NOT_OURS} should be sent back with SIP 503, got {sb.sip_code}.")
+        # Phone menu: key 1 reaches the client (paid only for their part), key 9 leaves a voicemail.
+        from voice.models import Voicemail
+        menu_calls = list(Call.objects.filter(number_called=MENU, start_stamp__gte=start))
+        k1 = next((c for c in menu_calls if c.ivr_key == "1"), None)
+        k9 = next((c for c in menu_calls if c.ivr_key == "9"), None)
+        if not k1:
+            problems.append(f"No phone menu call to {MENU} where key 1 was pressed "
+                            f"(keys seen: {[c.ivr_key for c in menu_calls]}).")
+        else:
+            self.stdout.write(f"{MENU} key 1: {k1.billsec}s answered by the menu, client {k1.client} had "
+                              f"{k1.client_seconds}s, due in {k1.due_in}, due out {k1.due_out}")
+            if not k1.client or not k1.client_seconds or k1.client_seconds >= k1.billsec or k1.due_out <= 0:
+                problems.append(f"{MENU} key 1 wasn't passed to the pretend client and billed for its part only.")
+        if not k9:
+            problems.append(f"No phone menu call to {MENU} where key 9 (voicemail) was pressed.")
+        else:
+            vm = Voicemail.objects.filter(call_uuid=k9.uuid).first()
+            self.stdout.write(f"{MENU} key 9: {k9.billsec}s, voicemail {'saved, ' + str(vm.seconds) + 's' if vm else 'MISSING'}")
+            if not vm:
+                problems.append(f"{MENU} key 9 didn't leave a voicemail.")
+            if k9.client or k9.due_out:
+                problems.append(f"{MENU} key 9 never reached a client, so nothing should be paid out.")
         if problems:
             raise CommandError("Test call failed:\n  " + "\n  ".join(problems))
-        self.stdout.write("Test call passed: answered, routed, billed, and the unknown number refused with 404.")
+        self.stdout.write("Test call passed: answered, routed, billed; unknown number refused with 404; number "
+                          "that isn't ours sent back with 503; phone menu keys and voicemail work.")

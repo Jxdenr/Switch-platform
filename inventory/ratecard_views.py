@@ -23,6 +23,17 @@ def _side(request, acc):
     return s if s in sides else sides[0]
 
 
+def _channel(request):
+    c = request.GET.get("ch") or request.POST.get("ch")
+    return c if c in (rc.SMS, rc.VOICE) else rc.SMS
+
+
+WORDS = {  # what the page says for each kind of card
+    rc.SMS: {"unit": "SMS", "what": "SMS", "what_plural": "SMS", "what_cap_plural": "SMS", "example": "0.03"},
+    rc.VOICE: {"unit": "minute", "what": "call", "what_plural": "calls", "what_cap_plural": "Calls", "example": "0.012"},
+}
+
+
 def _start(text):
     """A start date from the form: today (or blank) means now; a later day means the start of that day in
     the portal's time zone."""
@@ -48,23 +59,25 @@ def _network(text, country):
     return net
 
 
-def _rate(text):
+def _rate(text, ch=None):
     v = rc.parse_rate(text)
     if v is None:
-        raise ValueError("Type the price per SMS, e.g. 0.03.")
+        w = WORDS[ch or rc.SMS]
+        raise ValueError(f"Type the price per {w['unit']}, e.g. {w['example']}.")
     return v
 
 
 def _filename(card, ext):
     v = f"v{card.version}" if card.version else "draft"
     side = "" if len(rc.sides(card.account)) < 2 else f" {card.side_word}"
-    return f"{card.account} SMS rate card{side} {v}.{ext}".replace("/", "-")
+    kind = "Voice" if card.channel == rc.VOICE else "SMS"
+    return f"{card.account} {kind} rate card{side} {v}.{ext}".replace("/", "-")
 
 
-def _history(acc, side, current):
+def _history(acc, side, current, ch=rc.SMS):
     now = timezone.now()
     out = []
-    for c in (RateCard.objects.filter(account=acc, side=side, status__in=[RateCard.PUBLISHED, RateCard.CANCELLED])
+    for c in (RateCard.objects.filter(account=acc, side=side, channel=ch, status__in=[RateCard.PUBLISHED, RateCard.CANCELLED])
               .select_related("created_by").order_by("-version")):
         if c.status == RateCard.CANCELLED:
             c.state, c.tone = "Cancelled", "free"
@@ -83,38 +96,39 @@ def _history(acc, side, current):
 @require_any("customers", "money")
 def rate_card(request, pk):
     acc = get_object_or_404(Account, pk=pk)
-    side = _side(request, acc)
+    side, ch = _side(request, acc), _channel(request)
     if request.method == "POST" and side:
-        return _post(request, acc, side)
-    ctx = {"acc": acc, "tab": "ratecard", "nav": acc.nav_key, "side": side, "sides": rc.sides(acc),
-           "countries": Country.objects.order_by("name"), "today": timezone.localdate()}
+        return _post(request, acc, side, ch)
+    ctx = {"acc": acc, "tab": "ratecard", "nav": acc.nav_key, "side": side, "sides": rc.sides(acc), "ch": ch,
+           "countries": Country.objects.order_by("name"), "today": timezone.localdate(), **WORDS[ch]}
     if side:
-        draft = rc.draft_for(acc, side, create=False)
+        draft = rc.draft_for(acc, side, create=False, channel=ch)
         if draft:
             rc.refresh(draft)
-        current = rc.in_use(acc, side)
+        current = rc.in_use(acc, side, channel=ch)
         ctx.update({
-            "current": current, "upcoming": rc.upcoming(acc, side), "draft": draft,
+            "current": current, "upcoming": rc.upcoming(acc, side, channel=ch), "draft": draft,
             "current_rows": rc.export_rows(current) if current else [],
             "draft_lines": draft.lines.select_related("country", "network") if draft else [],
             "draft_counts": rc.counts(draft) if draft else None,
             "draft_warnings": rc.warnings(draft, timezone.now()) if draft else [],
-            "history": _history(acc, side, current),
+            "history": _history(acc, side, current, ch),
             "full_streams": [r for r in (rc.export_rows(current) if current else []) if r["full_stream"]],
             "currency": (draft or current).currency if (draft or current) else rc.default_currency(acc),
         })
     return render(request, "inventory/rate_card.html", ctx)
 
 
-def _post(request, acc, side):
+def _post(request, acc, side, ch=rc.SMS):
     a = request.POST.get("action")
-    url = f"/accounts/{acc.pk}/rate-card/?side={side}"
+    url = f"/accounts/{acc.pk}/rate-card/?side={side}&ch={ch}"
+    w = WORDS[ch]
     try:
         if a == "start":
-            rc.draft_for(acc, side, request.user)
+            rc.draft_for(acc, side, request.user, channel=ch)
             messages.success(request, "New version started from the prices agreed now. Change what you need, then publish it.")
         elif a == "save":
-            card = rc.draft_for(acc, side, request.user)
+            card = rc.draft_for(acc, side, request.user, channel=ch)
             changed = 0
             for line in card.lines.all():
                 raw = request.POST.get(f"rate_{line.pk}")
@@ -126,21 +140,21 @@ def _post(request, acc, side):
                     changed += 1
             messages.success(request, f"Saved {changed} change{'s' if changed != 1 else ''} to the draft.")
         elif a == "add":
-            card = rc.draft_for(acc, side, request.user)
+            card = rc.draft_for(acc, side, request.user, channel=ch)
             country = get_object_or_404(Country, pk=request.POST.get("country"))
             net = _network(request.POST.get("mccmnc"), country)
-            rc.set_line(card, country, net, _rate(request.POST.get("rate")),
+            rc.set_line(card, country, net, _rate(request.POST.get("rate"), ch),
                         full_stream=bool(request.POST.get("full_stream")) and side == rc.IN)
             messages.success(request, f"Added {net or country} to the draft.")
         elif a == "currency":
-            card = rc.draft_for(acc, side, request.user)
+            card = rc.draft_for(acc, side, request.user, channel=ch)
             code = (request.POST.get("currency") or "").strip().upper()[:3]
             if len(code) == 3:
                 card.currency = code
                 card.save(update_fields=["currency"])
         elif a == "upload" and request.FILES.get("file"):
             from imports import reader
-            card = rc.draft_for(acc, side, request.user)
+            card = rc.draft_for(acc, side, request.user, channel=ch)
             try:
                 sheets = reader.read(request.FILES["file"])
             except reader.FileProblem as e:
@@ -156,33 +170,34 @@ def _post(request, acc, side):
             if len(problems) > 15:
                 messages.error(request, f"…and {len(problems) - 15} more rows we couldn't read.")
         elif a == "publish":
-            card = rc.draft_for(acc, side, create=False)
+            card = rc.draft_for(acc, side, create=False, channel=ch)
             if not card:
                 raise ValueError("There's no draft to publish.")
-            if not card.lines.exclude(change=RateCardLine.REMOVED).exists() and not rc.latest(acc, side):
+            if not card.lines.exclude(change=RateCardLine.REMOVED).exists() and not rc.latest(acc, side, ch):
                 raise ValueError("Add at least one price first.")
             start = _start(request.POST.get("effective_from"))
             rc.publish(card, start, request.user, note=request.POST.get("note", "")[:300])
-            log(request.user, "ratecard.publish", acc, side=side, version=card.version,
+            log(request.user, "ratecard.publish", acc, side=side, channel=ch, version=card.version,
                 effective_from=start.isoformat())
             when = "now" if start <= timezone.now() else f"on {timezone.localtime(start):%d %b %Y}"
             messages.success(request, f"Published version {card.version}. It's used {when}. Download it below to send "
                                       f"to {acc} to confirm.")
         elif a == "discard":
-            card = rc.draft_for(acc, side, create=False)
+            card = rc.draft_for(acc, side, create=False, channel=ch)
             if card:
                 card.delete()
             messages.success(request, "Draft thrown away. The prices in use haven't changed.")
         elif a == "full_stream" and side == rc.IN:
             country = get_object_or_404(Country, pk=request.POST.get("country"))
-            rate = _rate(request.POST.get("rate"))
+            rate = _rate(request.POST.get("rate"), ch)
             start = _start(request.POST.get("effective_from"))
-            card = rc.add_full_stream(acc, country, rate, start, request.user)
-            log(request.user, "ratecard.full_stream", acc, country=country.name, rate=str(rate), version=card.version)
-            messages.success(request, f"{country} registered as a full stream at {rate} {card.currency} per SMS "
-                                      f"(version {card.version}). SMS on our {country} numbers are priced at this "
-                                      "rate unless their billing group has its own; the rest go back with this "
-                                      "Supplier's send-back code.")
+            card = rc.add_full_stream(acc, country, rate, start, request.user, channel=ch)
+            log(request.user, "ratecard.full_stream", acc, country=country.name, rate=str(rate), version=card.version,
+                channel=ch)
+            messages.success(request, f"{country} registered as a full stream at {rate} {card.currency} per "
+                                      f"{w['unit']} (version {card.version}). {w['what_cap_plural']} on our "
+                                      f"{country} numbers are priced at this rate unless their billing group has its "
+                                      "own; the rest go back with this Supplier's send-back code.")
         elif a in ("cancel", "confirm"):
             card = get_object_or_404(RateCard, pk=request.POST.get("card"), account=acc)
             if a == "cancel":
@@ -227,8 +242,10 @@ def rate_card_download(request, pk, card_pk, fmt):
 def rate_card_blank(request, pk):
     """The blank card in the usual layout, to send a carrier to fill in."""
     acc = get_object_or_404(Account, pk=pk)
-    card = RateCard(account=acc, side=_side(request, acc) or rc.IN, currency=rc.default_currency(acc))
+    ch = _channel(request)
+    card = RateCard(account=acc, side=_side(request, acc) or rc.IN, channel=ch, currency=rc.default_currency(acc))
     resp = HttpResponse(rc.to_xlsx(card, blank=True),
                         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    resp["Content-Disposition"] = f'attachment; filename="{acc} SMS rate card (blank).xlsx"'.replace("/", "-")
+    kind = "Voice" if ch == rc.VOICE else "SMS"
+    resp["Content-Disposition"] = f'attachment; filename="{acc} {kind} rate card (blank).xlsx"'.replace("/", "-")
     return resp

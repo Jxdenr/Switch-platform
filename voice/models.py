@@ -35,6 +35,12 @@ class Call(TenantOwned):
     supplier = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     client = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     service = models.CharField(max_length=30, blank=True)
+    # phone menu (IVR): which one answered, the key pressed, and how long the Client then had the call
+    ivr = models.ForeignKey("voice.Ivr", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    ivr_key = models.CharField(max_length=4, blank=True)
+    client_seconds = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Calls through a phone menu: answered seconds after it was passed to the "
+                                         "Client (what Money out is worked out on). Blank = same as billsec.")
     # billing, copied in when the CDR arrives (per minute rates)
     currency = models.CharField(max_length=3, blank=True)
     payment_terms = models.CharField(max_length=30, blank=True)
@@ -66,3 +72,109 @@ class ActiveCall(TenantOwned):
 
     def __str__(self):
         return f"{self.uuid} {self.number}"
+
+
+# ---------- IVRs: our own phone menus ----------
+
+VOICES = [("slt", "Woman, American"), ("rms", "Man, American"), ("awb", "Man, Scottish"), ("kal", "Man, robotic")]
+
+
+class Ivr(TenantOwned):
+    """A phone menu ("Press 1 for sales...") that answers calls to the numbers it is put on.
+
+    The greeting is either words typed in (read out by the switch's computer voice) or an uploaded
+    recording. Each key does one thing (IvrOption). Nothing changes for a number until a menu is put on it."""
+
+    TEXT, UPLOAD = "text", "upload"
+    SOURCES = [(TEXT, "Type the words (computer voice reads them)"), (UPLOAD, "Upload a recording (WAV or MP3)")]
+
+    title = models.CharField("Name", max_length=80, help_text="Only you see this, e.g. 'Main menu' or 'Out of hours'.")
+    greeting_source = models.CharField("Greeting", max_length=6, choices=SOURCES, default=TEXT)
+    greeting_text = models.TextField(
+        "Words to say", blank=True, max_length=1000,
+        help_text="What callers hear first, e.g. 'Thanks for calling. Press 1 for sales, 2 for support.' Say "
+                  "every key yourself: the switch doesn't add anything.")
+    greeting_file = models.CharField(max_length=200, blank=True, editable=False,
+                                     help_text="Path of the audio file under VOICE_MEDIA_DIR.")
+    voice = models.CharField(
+        "Computer voice", max_length=4, choices=VOICES, default="slt",
+        help_text="Which voice reads typed words, here and in this menu's messages.")
+    wait_seconds = models.PositiveSmallIntegerField(
+        "Wait for a key", default=5,
+        help_text="Seconds we wait for a key after the greeting ends.")
+    tries = models.PositiveSmallIntegerField(
+        "Times to play it", default=3,
+        help_text="How many times the greeting is played when nobody presses a key or the key isn't a choice. "
+                  "After that, the 'No key pressed' choice happens (hang up if there isn't one).")
+    invalid_text = models.CharField(
+        "Wrong key message", max_length=200, blank=True, default="Sorry, that isn't one of the choices.",
+        help_text="Said when someone presses a key that isn't a choice, before the greeting plays again. "
+                  "Leave blank to just play the greeting again.")
+    invalid_file = models.CharField(max_length=200, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["title"]
+
+    def __str__(self):
+        return self.title
+
+
+class IvrOption(TenantOwned):
+    """What one key does in a menu. Key "none" is what happens when nobody presses anything."""
+
+    KEYS = [(k, k) for k in "1234567890"] + [("*", "*"), ("#", "#"), ("none", "No key pressed")]
+    CLIENT, OTHER_CLIENT, SIP, MENU, MESSAGE, VOICEMAIL, REPEAT, HANGUP = (
+        "client", "account", "sip", "menu", "message", "voicemail", "repeat", "hangup")
+    ACTIONS = [
+        (CLIENT, "Send the call to the number's Client"),
+        (OTHER_CLIENT, "Send the call to another Client"),
+        (SIP, "Send the call to a SIP address"),
+        (MENU, "Go to another menu"),
+        (MESSAGE, "Play a message, then hang up"),
+        (VOICEMAIL, "Take a voicemail"),
+        (REPEAT, "Play this menu again"),
+        (HANGUP, "Hang up"),
+    ]
+
+    ivr = models.ForeignKey(Ivr, on_delete=models.CASCADE, related_name="options")
+    key = models.CharField(max_length=4, choices=KEYS)
+    label = models.CharField(max_length=60, blank=True, help_text="What the key is for, e.g. 'Sales'. Only you see it.")
+    action = models.CharField(max_length=10, choices=ACTIONS, default=CLIENT)
+    target_client = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name="+")
+    target_menu = models.ForeignKey(Ivr, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    target_address = models.CharField(max_length=120, blank=True,
+                                      help_text="IP or host name, with :port if it isn't 5060.")
+    target_number = models.CharField(max_length=32, blank=True,
+                                     help_text="The number to ask for there. Blank = the number the caller dialled.")
+    message_text = models.CharField(max_length=500, blank=True)
+    message_file = models.CharField(max_length=200, blank=True, editable=False)
+    max_seconds = models.PositiveSmallIntegerField(default=120, help_text="Voicemail: longest message, in seconds.")
+
+    class Meta:
+        ordering = ["ivr", "key"]
+        constraints = [models.UniqueConstraint(fields=["ivr", "key"], name="one_choice_per_key")]
+
+    def __str__(self):
+        return f"{self.ivr}: {self.key}"
+
+
+class Voicemail(TenantOwned):
+    """A message left through a menu's "Take a voicemail" choice. The audio is a WAV file on the switch."""
+
+    call_uuid = models.CharField(max_length=64, unique=True)
+    number = models.ForeignKey("inventory.Number", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    ivr = models.ForeignKey(Ivr, null=True, blank=True, on_delete=models.SET_NULL, related_name="voicemails")
+    caller_id = models.CharField(max_length=64, blank=True)
+    seconds = models.PositiveIntegerField(default=0)
+    file = models.CharField(max_length=200)
+    created_at = models.DateTimeField(db_index=True)
+    heard = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Voicemail from {self.caller_id or 'unknown'}"

@@ -58,7 +58,28 @@ changed with the `VOICE_*` lines in `.env.example`.
   the switch. A pretend carrier calls 442079460990, the switch sends it to a pretend client that
   answers for 3 seconds; then 442079460991, which must be refused with 404. It checks both call
   records, the routing and the billing. They appear in the "Voice switch test" portal.
+  It also calls 442079469999 (not ours: the pretend carrier's send-back code is 503, so it must get
+  503, kept in Call records) and 442079460992 twice, which has a phone menu: the caller presses 1
+  (passed to the pretend client, paid only for their part) and 9 (leaves a voicemail).
 * GitHub runs the same script on every pull request ("Voice switch makes a real test call").
+
+## Phone menus (IVRs)
+
+Voice > Phone menus. A menu has a greeting (typed words read by the computer voice, flite, in the web
+image; or an uploaded WAV/MP3), and a choice per key 0-9, *, # and "No key pressed": send to the
+number's Client, another Client, a SIP address, another menu, a message then hang up, a voicemail, or
+hang up. Put it on numbers (billing groups for Voice or Both). How a call flows: voice/ivr.py.
+
+* Audio and voicemails are in the `voicemedia` docker volume, at /voicemedia in both the web and the
+  freeswitch containers. Voicemails aren't in the database backup.
+* Money in (Supplier) counts the whole call from when the menu answers. Money out (Client) counts from
+  when a key passed the call to them (FreeSWITCH's bridge time), so time in the menu is margin.
+* A menu call ends after an hour at most (or the range's Max duration), so a loop can't run forever.
+
+## Voice rate cards
+
+Each account's Rate card tab has SMS and Calls. The Calls card is per minute and prices calls whose
+billing group has no voice rate (a full-stream country), the same way the SMS card does for SMS.
 
 ## Going live with a real carrier
 
@@ -73,8 +94,10 @@ The first real call needs, from the carrier (supplier) side:
 From the client side: their **termination IP** (and port, if it isn't 5060), and that they accept
 calls from 15.235.120.18.
 
-On our server, the firewall must let in SIP 5060 and audio 16384-32767 (UDP). Best: only from the
-carriers' and clients' IPs.
+On our server, the firewall must let in SIP 5060 and audio 16384-32767 (UDP). `python manage.py
+voice_firewall` (in the web container) prints the ufw lines: SIP only from every account's Origination
+and Termination IPs, audio from anywhere (carriers often send audio from other IPs; the switch only
+takes audio on ports it gave out). Run it again whenever a carrier's IPs change.
 
 ## Handy commands (on the server, in the copy's folder)
 

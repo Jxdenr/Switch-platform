@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% load guide switch %}
+{% block title %}Voicemail{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/voice/menus/">Phone menus</a> / Voicemail</div>
+<div class="pagehead"><div><h1>Voicemail</h1><div class="sub">Messages callers left through a phone menu's "Take a voicemail" choice.</div></div></div>
+{% page_help "voicemail" %}
+<div class="tablewrap"><table><thead><tr><th>When</th><th>From {% tip "The caller's number (caller ID), as their carrier sent it." %}</th><th>Number called</th><th>Menu</th><th class="num">Length</th><th>Listen</th><th></th></tr></thead><tbody>
+{% for v in items %}<tr{% if v.heard %} class="muted"{% endif %}><td class="mono">{{ v.created_at|date:"j M Y H:i" }}{% if not v.heard %} <span class="pill warn">New</span>{% endif %}</td>
+<td class="mono">{{ v.caller_id|default:"Withheld" }}</td><td class="mono">{{ v.number|default:"—" }}</td><td>{{ v.ivr|default:"—" }}</td><td class="num mono">{{ v.seconds }}s</td>
+<td><audio controls preload="none" src="/voice/voicemail/{{ v.pk }}.wav" aria-label="Play the voicemail from {{ v.caller_id|default:'a withheld number' }}" style="height:28px"></audio></td>
+<td class="rowacts"><a href="/voice/voicemail/{{ v.pk }}.wav" title="Download the WAV file">Download</a>
+{% if can_edit %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="vm" value="{{ v.pk }}"><button class="btn sm" name="action" value="heard" title="{% if v.heard %}Mark it new again{% else %}Mark it as listened to{% endif %}">{% if v.heard %}Mark new{% else %}Mark heard{% endif %}</button>
+<button class="btn sm" name="action" value="delete" title="Delete the message and its recording for good">Delete</button></form>{% endif %}</td></tr>
+{% empty %}{% empty_row 7 "voicemail" %}{% endfor %}
+</tbody></table></div>
+{% endblock %}
