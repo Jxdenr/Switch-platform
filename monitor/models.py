@@ -39,6 +39,15 @@ class AlertSettings(models.Model):
         "Webhook address", max_length=400, blank=True,
         help_text="Optional. An https address we post each alert to, such as a Slack, Discord or Teams incoming "
                   "webhook, so alerts can reach a chat channel or phone app. Leave blank for email only.")
+    telegram_bot_token = models.CharField(
+        "Telegram bot token", max_length=100, blank=True,
+        help_text="Optional. Alerts straight to a Telegram chat, no email account needed. Make a bot by messaging "
+                  "@BotFather in Telegram (/newbot) and paste the token it gives you, like 123456789:AAE... "
+                  "Kept secret: it's never shown again. Leave blank to keep the saved one.")
+    telegram_chat_id = models.CharField(
+        "Telegram chat ID", max_length=40, blank=True,
+        help_text="Where the bot posts: your chat or group's ID (a number, groups start with -) or a public "
+                  "channel's @name. Add the bot to the group first. Send a test alert below to check.")
     down_after = models.PositiveSmallIntegerField(
         "Alert when down for", default=3, choices=DELAYS,
         help_text="How long a connection must stay down before we alert. Short drops that fix themselves "

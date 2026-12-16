@@ -1,4 +1,4 @@
-"""Send alerts by email and webhook. One message per audience per check, however many binds changed,
+"""Send alerts by email, Telegram and webhook. One message per audience per check, however many binds changed,
 so a carrier outage that drops 20 binds sends one email, not 20.
 
 Costs nothing to run: email goes through the SMTP account in .env (EMAIL_HOST...), webhooks are a
@@ -98,6 +98,13 @@ def deliver(cfg, events, with_portal=False, emails=(), page="/binds/"):
             sent += to
         else:
             errors.append(f"Email not sent: {result.error}"[:150])
+    if cfg.telegram_bot_token and cfg.telegram_chat_id:
+        text = "\n".join(line(e, with_portal) for e in events)
+        ok, err = telegram(cfg.telegram_bot_token, cfg.telegram_chat_id, text)
+        if ok:
+            sent.append("Telegram")
+        else:
+            errors.append(f"Telegram not sent: {err}"[:150])
     if cfg.webhook_url:
         problem = webhook_problem(cfg.webhook_url)
         if problem:
@@ -117,6 +124,33 @@ def deliver(cfg, events, with_portal=False, emails=(), page="/binds/"):
             except requests.RequestException as ex:
                 errors.append(f"Webhook failed: {type(ex).__name__}"[:150])
     return sent, errors
+
+
+TELEGRAM_API = "https://api.telegram.org"
+
+
+def telegram(token, chat_id, text):
+    """Post one message to a Telegram chat through the portal's own bot. (ok, error in words)."""
+    from core.environment import blocked_reason, outbound_allowed
+    url = f"{TELEGRAM_API}/bot{token}/sendMessage"
+    if not outbound_allowed(url):
+        return False, blocked_reason(url)
+    try:
+        r = requests.post(url, json={"chat_id": chat_id, "text": text[:4000], "disable_web_page_preview": True},
+                          timeout=WEBHOOK_TIMEOUT, allow_redirects=False)
+    except requests.RequestException as ex:
+        return False, f"couldn't reach Telegram ({type(ex).__name__})"
+    if r.status_code == 200:
+        return True, ""
+    try:
+        why = r.json().get("description", "")
+    except ValueError:
+        why = ""
+    if r.status_code == 401:
+        return False, "Telegram says the bot token is wrong."
+    if r.status_code in (400, 403):
+        return False, f"Telegram refused it: {why or r.status_code}. Check the chat ID and that the bot is in the chat."
+    return False, f"Telegram answered {r.status_code} {why}".strip()
 
 
 def dispatch(events):
@@ -162,6 +196,6 @@ def send_test(tenant):
         sent, errs = deliver(cfg, [e], with_portal=False, emails=emails,
                              page="/platform/alerts/" if tenant is None else "/binds/")
         e.sent_to = ", ".join(sent)[:600]
-        e.error = (" ".join(errs) or ("" if sent else "Nobody to send to: add an email address or webhook."))[:300]
+        e.error = (" ".join(errs) or ("" if sent else "Nobody to send to: add an email address, Telegram chat or webhook."))[:300]
     e.save(update_fields=["sent_to", "error"])
     return e

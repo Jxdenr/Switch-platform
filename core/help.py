@@ -158,6 +158,7 @@ PAGES = {
          ("Steady again", "A connection that kept dropping has stayed the same way for 30 minutes."),
          ("New logins", "We don't alert about a bind that has never connected, so setting up a new customer "
                         "doesn't set off alarms."),
+         ("Telegram", "Your own Telegram bot posts each alert to your chat or group. Works without any email account."),
          ("Webhook", "An address we post each alert to, so it lands in Slack, Discord, Teams or a phone app."),
          ("Flag a drop of", "How much lower a company's last 24 hours must be, against the 24 hours before or the "
                             "same day last week, before the dashboard lists it."),
