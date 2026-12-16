@@ -238,3 +238,33 @@ class ImportTests(PortalMixin, TestCase):
         if found:
             problems["after import"] = found
         self.assertEqual(problems, {})
+
+
+class ImportSummaryReadsAsOneImport(PortalMixin, TestCase):
+    """Jaden, 2026-12-16: 10 billing groups x 10 numbers showed "Billing groups 10" and "Numbers 10" as if unrelated.
+    The numbers must be counted in full and shown inside the groups they went into."""
+
+    def setUp(self):
+        call_command("seed_lookups", verbosity=0)
+        self.owner = make_login("owner", self.tenant)
+        Account.objects.create(title="Core", is_supplier=True)
+
+    def test_ten_groups_of_ten_numbers(self):
+        from assistant.tools import Ctx
+        from connector import tools as ct
+        groups = [{"supplier": "Core", "title": f"UK Range {i}", "country": "GB", "rate_in": "0.01"} for i in range(10)]
+        ranges = [{"from": f"4477009{i:02d}000", "to": f"4477009{i:02d}009", "billing_group": f"UK Range {i}"}
+                  for i in range(10)]
+        res = ct.prepare_import(Ctx(self.owner), rows={"billing_groups": groups}, number_ranges=ranges)
+        self.assertEqual(res["check"]["summary"], "10 new billing groups, with 100 new numbers in them (10 in each).")
+        done = ct.confirm_import(Ctx(self.owner), res["import_id"])
+        self.assertEqual(done["result"]["would_add_or_update"]["Numbers, inside those billing groups"]["new"], 100)
+        self.assertEqual(Number.objects.count(), 100)
+        self.assertEqual(set(done["result"]["numbers_per_billing_group"].values()), {10})
+        self.client.force_login(self.owner)
+        page = self.client.get(f"/import/{res['import_id']}/")
+        self.assertContains(page, "10 new billing groups, with 100 new numbers in them (10 in each).")
+        self.assertContains(page, "Numbers in each billing group")
+        self.assertContains(page, "↳ Numbers, inside those billing groups")
+        self.assertEqual(page.content.decode().count("<td>UK Range "), 10)
+        self.assertEqual(missing(page.content.decode(), "import_check"), [])

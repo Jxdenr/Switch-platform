@@ -203,7 +203,10 @@ def _short_report(r):
                                                  "problems": k["problems"]} for k in r["kinds"]},
             "problems": [f"{p['sheet']} row {p['row'] - 1}: {p['msg']}" for p in r["problems"][:60]],
             "problem_total": r["problem_total"], "notes": r["notes"],
-            "connections_to_switch_over": r["connections"]}
+            "connections_to_switch_over": r["connections"],
+            **({"summary": r["headline"]} if r.get("headline") else {}),
+            **({"numbers_per_billing_group": {g["title"]: g["new"] + g["updated"] for g in r["groups"][:50]}}
+               if r.get("groups") else {})}
 
 
 def prepare_import(ctx, rows=None, number_ranges=None, update_existing=False, switch_connections_on=False,
