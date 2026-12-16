@@ -157,7 +157,8 @@ class PasswordResetGoesThroughSender(TestCase):
 class AlertsGoThroughSender(TestCase):
     def test_alert_email_is_logged_with_alert_address(self):
         from monitor import notify
-        cfg = mock.Mock(send_recovered=True, enabled=True, webhook_url="", addresses=lambda: ["ops@example.com"])
+        cfg = mock.Mock(send_recovered=True, enabled=True, webhook_url="", telegram_bot_token="", telegram_chat_id="",
+                        addresses=lambda: ["ops@example.com"])
         ev = mock.Mock(kind="down", tenant_id=None, tenant=None, label="Core bind", detail="closed",
                        get_kind_display=lambda: "Down")
         with override_settings(ALERT_FROM_EMAIL="Alerts <alerts@example.net>"):
