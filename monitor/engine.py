@@ -149,3 +149,42 @@ def run(now=None, send=True):
 def _parse(s):
     from datetime import datetime
     return datetime.fromisoformat(s)
+
+
+TRAFFIC_REPEAT_HOURS = 24
+
+
+def traffic(now=None, send=True):
+    """Traffic drops and delivery error spikes (the dashboard's Needs attention items, money left out),
+    alerted to portals that switched on "Also alert on traffic drops and delivery errors". Each problem is
+    alerted once, then again only if it's still there a day later. Returns the AlertEvents made."""
+    import hashlib
+    from datetime import timedelta
+    from django.utils import timezone
+    from core import attention
+    from core.tenancy import use_tenant
+    from .models import AlertEvent, AlertSettings, Watch
+    from .notify import dispatch
+    now = now or timezone.now()
+    created = []
+    for cfg in AlertSettings.objects.filter(tenant__isnull=False, enabled=True, traffic_alerts=True).select_related("tenant"):
+        with use_tenant(cfg.tenant):
+            w = attention.windows(now)
+            found = attention._drop_items(w, cfg) + attention._error_items(w)
+        prefix = f"traffic:{cfg.tenant_id}:"
+        seen = set()
+        for item in found:
+            key = prefix + hashlib.sha1(f"{item['kind']}|{item['href']}|{item['title'].split(':')[0]}".encode()).hexdigest()[:16]
+            seen.add(key)
+            watch = Watch.objects.filter(key=key).first()
+            if watch and watch.checked_at and watch.checked_at > now - timedelta(hours=TRAFFIC_REPEAT_HOURS):
+                continue
+            Watch.objects.update_or_create(key=key, defaults=dict(
+                tenant=cfg.tenant, label=item["title"][:300], up=False, since=watch.since if watch else now,
+                alerted=True, checked_at=now))
+            created.append(AlertEvent.objects.create(tenant=cfg.tenant, kind=AlertEvent.TRAFFIC,
+                                                     label=item["title"][:300], detail=item["detail"][:300]))
+        Watch.objects.filter(key__startswith=prefix).exclude(key__in=seen).delete()  # cleared: alert afresh next time
+    if created and send:
+        dispatch(created)
+    return created

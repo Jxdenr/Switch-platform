@@ -17,7 +17,7 @@ from .models import AlertEvent, AlertSettings
 
 logger = logging.getLogger(__name__)
 WEBHOOK_TIMEOUT = 5
-ICONS = {"down": "🔴", "up": "🟢", "flapping": "🟠", "steady": "🔵", "test": "⚪"}
+ICONS = {"down": "🔴", "up": "🟢", "flapping": "🟠", "steady": "🔵", "test": "⚪", "traffic": "🟡"}
 
 
 def email_ready():

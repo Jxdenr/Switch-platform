@@ -388,3 +388,40 @@ class TelegramTests(PortalMixin, TestCase):
             self.client.post("/settings/alerts/", {"action": "test"})
         post.assert_not_called()
         self.assertIn("Telegram not sent", AlertEvent.objects.get().error)
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", EMAIL_HOST="smtp.test")
+class TrafficAlertTests(PortalMixin, TestCase):
+    """Traffic drops and error spikes from Needs attention, alerted only when the portal asks."""
+
+    def setUp(self):
+        self.owner = make_login("owner", self.tenant)
+        self.item = {"kind": "drop", "href": "/accounts/7/", "title": "MMD (Supplier): SMS stopped",
+                     "detail": "0 SMS in the last 24 hours, down 100% on the day before (5,000)."}
+
+    def run_check(self, items, now=None):
+        with mock.patch("core.attention._drop_items", return_value=items), \
+                mock.patch("core.attention._error_items", return_value=[]):
+            return engine.traffic(now=now)
+
+    def test_off_by_default(self):
+        AlertSettings.for_tenant(self.tenant)
+        self.assertEqual(self.run_check([self.item]), [])
+
+    def test_once_a_day_while_it_lasts_then_again_after_it_clears(self):
+        AlertSettings.objects.create(tenant=self.tenant, traffic_alerts=True)
+        [e] = self.run_check([self.item])
+        self.assertEqual((e.kind, e.label), ("traffic", "MMD (Supplier): SMS stopped"))
+        self.assertEqual(mail.outbox[-1].to, ["owner@example.com"])
+        self.assertEqual(self.run_check([self.item]), [])  # 15 minutes later: still there, already told
+        later = timezone.now() + timedelta(hours=25)
+        self.assertEqual(len(self.run_check([self.item], now=later)), 1)  # a day on and still there
+        self.assertEqual(self.run_check([], now=later), [])  # cleared
+        self.assertEqual(len(self.run_check([self.item], now=later)), 1)  # back again: told again
+
+    def test_setting_on_the_page(self):
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get("/settings/alerts/"), "Also alert on traffic drops")
+        self.client.post("/settings/alerts/", {"action": "save", "enabled": "on", "down_after": "3",
+                                               "traffic_alerts": "on"})
+        self.assertTrue(AlertSettings.objects.get(tenant=self.tenant).traffic_alerts)

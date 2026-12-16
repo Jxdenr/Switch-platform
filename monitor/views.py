@@ -17,8 +17,8 @@ from .notify import admin_emails, email_ready, owner_emails, send_test, webhook_
 class AlertSettingsForm(forms.ModelForm):
     class Meta:
         model = AlertSettings
-        fields = ["enabled", "email_owners", "extra_emails", "down_after", "send_recovered", "telegram_bot_token",
-                  "telegram_chat_id", "webhook_url"]
+        fields = ["enabled", "email_owners", "extra_emails", "down_after", "send_recovered", "traffic_alerts",
+                  "telegram_bot_token", "telegram_chat_id", "webhook_url"]
         widgets = {"extra_emails": forms.TextInput(attrs={"placeholder": "noc@yourcompany.com, on-call@yourcompany.com"}),
                    "webhook_url": forms.URLInput(attrs={"placeholder": "https://hooks.slack.com/services/..."}),
                    "telegram_bot_token": forms.PasswordInput(render_value=False, attrs={"autocomplete": "off"}),

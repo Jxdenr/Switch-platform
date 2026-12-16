@@ -48,6 +48,12 @@ class AlertSettings(models.Model):
         "Telegram chat ID", max_length=40, blank=True,
         help_text="Where the bot posts: your chat or group's ID (a number, groups start with -) or a public "
                   "channel's @name. Add the bot to the group first. Send a test alert below to check.")
+    traffic_alerts = models.BooleanField(
+        "Also alert on traffic drops and delivery errors", default=False,
+        help_text="Optional. Off: only connections that drop are alerted. On: we also tell you (at most once a day "
+                  "each) when a Supplier's or Client's traffic falls by the amount chosen under Needs attention, "
+                  "or when far more SMS than usual fail. Checked every 15 minutes. Money and margins are never "
+                  "sent.")
     down_after = models.PositiveSmallIntegerField(
         "Alert when down for", default=3, choices=DELAYS,
         help_text="How long a connection must stay down before we alert. Short drops that fix themselves "
@@ -111,9 +117,9 @@ class Watch(models.Model):
 
 
 class AlertEvent(models.Model):
-    DOWN, UP, FLAPPING, STEADY, TEST = "down", "up", "flapping", "steady", "test"
+    DOWN, UP, FLAPPING, STEADY, TEST, TRAFFIC = "down", "up", "flapping", "steady", "test", "traffic"
     KINDS = [(DOWN, "Down"), (UP, "Back up"), (FLAPPING, "Keeps dropping"), (STEADY, "Steady again"),
-             (TEST, "Test")]
+             (TEST, "Test"), (TRAFFIC, "Traffic")]
 
     at = models.DateTimeField(auto_now_add=True, db_index=True)
     tenant = models.ForeignKey("core.Tenant", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
