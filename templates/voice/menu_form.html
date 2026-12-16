@@ -1,0 +1,78 @@
+{% extends "base.html" %}{% load guide switch %}
+{% block title %}{% if obj %}{{ obj.title }}{% else %}New phone menu{% endif %}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/voice/menus/">Phone menus</a> / {% if obj %}{{ obj.title }}{% else %}New{% endif %}</div>
+<div class="pagehead"><div><h1>{% if obj %}{{ obj.title }}{% else %}New phone menu{% endif %}</h1>
+<div class="sub">What callers hear, what each key does, and which numbers it answers.</div></div></div>
+{% page_help "ivr_form" %}
+<form method="post" enctype="multipart/form-data" class="stack" style="max-width:1100px">{% csrf_token %}
+{% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+<fieldset class="fs card"><legend>1. Greeting</legend>
+<div class="grid-form">
+<div class="field"><label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>{{ form.title }}<span class="help">{{ form.title.help_text }}</span>{% for e in form.title.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+<div class="field"><span class="label">{{ form.greeting_source.label }} {% tip "Typed words are read out by the switch's computer voice, so you can change them any time. A recording sounds more natural: record it on a phone and upload it." %}</span>
+<div class="seg seg-radio" id="g-source">{% for r in form.greeting_source %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div></div>
+</div>
+<div class="field" data-when="text"><label for="{{ form.greeting_text.id_for_label }}">{{ form.greeting_text.label }}</label>{{ form.greeting_text }}<span class="help">{{ form.greeting_text.help_text }}</span>{% for e in form.greeting_text.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+<div class="grid-form">
+<div class="field" data-when="text"><label for="{{ form.voice.id_for_label }}">{{ form.voice.label }}</label>{{ form.voice }}<span class="help">{{ form.voice.help_text }}{% if not flite %} The computer voice isn't installed on this copy, so typed words can't be turned into audio here: upload recordings instead.{% endif %}</span></div>
+<div class="field" data-when="upload"><label for="{{ form.greeting_upload.id_for_label }}">{{ form.greeting_upload.label }}</label>{{ form.greeting_upload }}<span class="help">{{ form.greeting_upload.help_text }}{% if obj.greeting_source == "upload" and obj.greeting_file %} Leave empty to keep the one you uploaded before.{% endif %}</span>{% for e in form.greeting_upload.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
+{% if obj.greeting_file %}<div class="field"><span class="label">Listen to it {% tip "Exactly what callers hear, as saved. Save the page again to hear a change." %}</span><audio controls preload="none" src="/voice/menus/{{ obj.pk }}/audio/greeting/" aria-label="Play the saved greeting"></audio></div>{% endif %}
+</div>
+</fieldset>
+
+<fieldset class="fs card"><legend>2. Keys {% tip "Pick what each key does. Leave a key on 'Nothing' if it isn't a choice: pressing it plays the wrong-key message and the greeting again." %}</legend>
+<div class="tablewrap"><table class="ivr-keys"><thead><tr><th>Key</th><th>Does {% tip "Send the call to the number's Client: to the Client the number is given to for calls, at their termination IPs. Another Client: to any Client's termination IPs. SIP address: to a phone system (PBX) or carrier by IP. Another menu: plays that menu. Message: plays words, then hangs up. Voicemail: a beep, then records up to the length you set; listen on the Voicemail page." %}</th><th>Where to / what to say</th><th>For {% tip "A note for you, e.g. Sales. Callers don't hear it." %}</th></tr></thead><tbody>
+{% for r in rows %}<tr data-row="{{ r.id }}"><td class="mono"><b>{{ r.label_key }}</b></td>
+<td><select name="act_{{ r.id }}" aria-label="What key {{ r.label_key }} does" class="ivr-act">
+<option value="">Nothing</option>{% for v, l in actions %}<option value="{{ v }}"{% if r.action == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></td>
+<td class="ivr-target">
+<span data-for="account"><select name="client_{{ r.id }}" aria-label="Client for key {{ r.label_key }}"><option value="">Pick a Client</option>{% for c in clients %}<option value="{{ c.pk }}"{% if r.target_client|stringformat:"s" == c.pk|stringformat:"s" %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></span>
+<span data-for="menu"><select name="menu_{{ r.id }}" aria-label="Menu for key {{ r.label_key }}"><option value="">Pick a menu</option>{% for m in menus %}<option value="{{ m.pk }}"{% if r.target_menu|stringformat:"s" == m.pk|stringformat:"s" %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></span>
+<span data-for="sip"><input name="addr_{{ r.id }}" value="{{ r.target_address }}" placeholder="203.0.113.20:5060" size="20" aria-label="SIP address for key {{ r.label_key }}" title="IP or host name of the phone system, with :port if it isn't 5060">
+<input name="num_{{ r.id }}" value="{{ r.target_number }}" placeholder="Number (blank = dialled)" size="18" inputmode="numeric" aria-label="Number to ask for, key {{ r.label_key }}" title="The number to ask for there. Blank sends the number the caller dialled."></span>
+<span data-for="message voicemail"><input name="msg_{{ r.id }}" value="{{ r.message_text }}" maxlength="500" size="40" placeholder="Words to say" aria-label="Words to say for key {{ r.label_key }}" title="Read out by the computer voice. For voicemail it plays before the beep, e.g. 'Leave a message after the tone.'">
+{% if r.message_file and r.pk %}<audio controls preload="none" src="/voice/menus/{{ obj.pk }}/audio/{{ r.pk }}/" aria-label="Play the message for key {{ r.label_key }}" style="height:28px;vertical-align:middle"></audio>{% endif %}</span>
+<span data-for="voicemail"><input name="max_{{ r.id }}" value="{{ r.max_seconds }}" size="4" inputmode="numeric" aria-label="Longest voicemail in seconds, key {{ r.label_key }}" title="Longest message, 10 to 600 seconds. It also stops after 4 seconds of silence."> s max</span>
+<span data-for="client" class="muted small">The Client the number is given to for calls</span>
+<span data-for="repeat hangup" class="muted small">Nothing else to set</span>
+</td>
+<td><input name="label_{{ r.id }}" value="{{ r.label }}" maxlength="60" size="14" aria-label="Note for key {{ r.label_key }}"></td></tr>{% endfor %}
+</tbody></table></div>
+</fieldset>
+
+<fieldset class="fs card"><legend>3. Waiting and wrong keys</legend>
+<div class="grid-form">
+{% for field in form %}{% if field.name == "wait_seconds" or field.name == "tries" or field.name == "invalid_text" %}
+<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}<span class="help">{{ field.help_text }}</span>{% for e in field.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>{% endif %}{% endfor %}
+</div>
+</fieldset>
+
+<fieldset class="fs card"><legend>4. Numbers it answers {% tip "Only numbers in billing groups used for calls (Voice or Both). A number can have one menu. Money in from the Supplier counts the whole call from when the menu answers. Money out to a Client counts only the time they have the call after a key sends it to them." %}</legend>
+{% if numbers %}<div class="checks" style="max-height:280px;overflow:auto">{% for n in numbers %}<label><input type="checkbox" name="numbers" value="{{ n.pk }}"{% if n.pk in picked %} checked{% endif %}> <span class="mono">{{ n }}</span> <span class="muted small">{{ n.billing_group.title }}{% if n.ivr and n.ivr.pk != obj.pk %} · now on {{ n.ivr }}{% endif %}</span></label>{% endfor %}</div>
+{% else %}<p class="muted" style="margin:0">No numbers for calls yet. <a href="/numbers/add/">Add numbers</a> to a billing group used for Voice or Both.</p>{% endif %}
+</fieldset>
+
+<div><button class="btn primary">Save menu</button> <a class="btn" href="/voice/menus/">Cancel</a>
+{% if obj %}<button class="btn" name="action" value="delete" formnovalidate title="Delete this menu. Its numbers go straight to their Client again.">Delete menu</button>{% endif %}</div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  function sync(sel) {
+    var row = sel.closest("tr"), v = sel.value;
+    row.querySelectorAll("[data-for]").forEach(function (el) {
+      el.hidden = el.getAttribute("data-for").split(" ").indexOf(v) < 0;
+    });
+  }
+  document.querySelectorAll(".ivr-act").forEach(function (s) { sync(s); s.addEventListener("change", function () { sync(s); }); });
+  function source() {
+    var picked = document.querySelector("#g-source input:checked");
+    var v = picked ? picked.value : "text";
+    document.querySelectorAll("[data-when]").forEach(function (el) { el.hidden = el.getAttribute("data-when") !== v; });
+  }
+  document.querySelectorAll("#g-source input").forEach(function (i) { i.addEventListener("change", source); });
+  source();
+})();
+</script>{% endblock %}

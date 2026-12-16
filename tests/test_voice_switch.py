@@ -120,15 +120,22 @@ class DialplanTests(PortalMixin, TestCase):
 class VoiceTestSetupTests(TestCase):
     @override_settings(APP_ENV="staging")
     def test_pretend_carrier_and_client(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        media = tempfile.mkdtemp()
+        fake = lambda text, voice, tenant: str(Path(media) / f"{abs(hash(text))}.wav")  # noqa: E731
         out = StringIO()
-        call_command("voice_test_setup", "--client-port", "5092", stdout=out)
-        call_command("voice_test_setup", "--client-port", "5092", stdout=out)  # safe to run twice
+        with override_settings(VOICE_MEDIA_DIR=media), mock.patch("voice.ivr.speak", side_effect=fake):
+            call_command("voice_test_setup", "--client-port", "5092", stdout=out)
+            call_command("voice_test_setup", "--client-port", "5092", stdout=out)  # safe to run twice
+        self.assertIn("MENU=442079460992", out.getvalue())
         self.assertIn("ANSWERED=442079460990", out.getvalue())
         with tenancy.all_tenants():
             from voice.routing import authorise
             d = authorise(uuid="x", to="442079460990", from_ip="127.0.0.1")
             self.assertEqual((d.allow, d.targets), (True, ["127.0.0.1:5092"]))
-            self.assertEqual(authorise(uuid="y", to="442079460991").sip_code, 404)
+            self.assertEqual(authorise(uuid="y", to="442079460991", from_ip="127.0.0.1").sip_code, 404)
         since = timezone.now().isoformat()
         with self.assertRaises(CommandError):
             call_command("voice_test_setup", "--check", since, stdout=StringIO())
@@ -141,10 +148,36 @@ class VoiceTestSetupTests(TestCase):
             record_call(**from_freeswitch_json({"variables": {
                 "uuid": "b", "destination_number": "442079460991", "start_uepoch": str(now),
                 "end_uepoch": str(now), "billsec": "0", "switch_sip_code": "404", "sip_network_ip": "127.0.0.1"}}))
+            # not ours: sent back with the pretend carrier's 503, and kept
+            d = authorise(uuid="z", to="442079469999", from_ip="127.0.0.1")
+            self.assertEqual((d.allow, d.sip_code), (False, 503))
+            record_call(**from_freeswitch_json({"variables": {
+                "uuid": "c", "destination_number": "442079469999", "start_uepoch": str(now),
+                "end_uepoch": str(now), "billsec": "0", "switch_sip_code": "503", "sip_network_ip": "127.0.0.1"}}))
+            # the phone menu: key 1 to the client, key 9 a voicemail
+            from voice.models import Ivr
+            from crm.models import Account
+            menu = Ivr.unscoped.get(title="Test menu")
+            cli = Account.unscoped.get(title="Pretend client")
+            self.assertEqual(authorise(uuid="m", to="442079460992", from_ip="127.0.0.1").ivr, menu.pk)
+            record_call(**from_freeswitch_json({"variables": {
+                "uuid": "d", "destination_number": "442079460992", "start_uepoch": str(now),
+                "answer_uepoch": str(now), "bridge_uepoch": str(now + 4_000_000), "end_uepoch": str(now + 7_000_000),
+                "billsec": "7", "switch_ivr": str(menu.pk), "switch_ivr_key": "1", "switch_ivr_client": str(cli.pk),
+                "sip_network_ip": "127.0.0.1"}}))
+            folder = Path(media) / "voicemail"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "e.wav").write_bytes(b"RIFF" + b"\x00" * 2000)
+            with override_settings(VOICE_MEDIA_DIR=media):
+                record_call(**from_freeswitch_json({"variables": {
+                    "uuid": "e", "destination_number": "442079460992", "start_uepoch": str(now),
+                    "answer_uepoch": str(now), "end_uepoch": str(now + 9_000_000), "billsec": "9",
+                    "switch_ivr": str(menu.pk), "switch_ivr_key": "9", "switch_voicemail": str(folder / "e.wav"),
+                    "sip_network_ip": "127.0.0.1"}}))
         out = StringIO()
         call_command("voice_test_setup", "--check", since, stdout=out)
         self.assertIn("Test call passed", out.getvalue())
-        self.assertEqual(Call.unscoped.count(), 2)
+        self.assertEqual(Call.unscoped.count(), 5)
 
     @override_settings(APP_ENV="production")
     def test_refused_on_live(self):

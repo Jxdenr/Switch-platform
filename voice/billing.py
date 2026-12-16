@@ -50,19 +50,65 @@ def _ts(v):
 def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, end=None, duration=0, billsec=0,
                 **extra):
     dest = normalise(number_called)
+    ivr_client = extra.pop("ivr_client", None)
+    voicemail = extra.pop("voicemail", "")
+    ivr_id = extra.pop("ivr_id", None)
     call = Call(uuid=uuid, number_called=dest, caller_id=caller_id[:64], start_stamp=start, answer_stamp=answer,
                 end_stamp=end, duration=duration, billsec=billsec,
                 **{k: v for k, v in extra.items() if v not in (None, "")})
+    call._ivr = (ivr_id, ivr_client)
+    call._voicemail = voicemail
     from .models import ActiveCall
     from .routing import identify
     ActiveCall.unscoped.filter(uuid=uuid).delete()  # the call has ended
     number = identify(number_called, caller_id, extra.get("from_ip") or "")
     if not number:
-        # A call to a number no portal has: nobody to bill or show it to.
-        logger.warning("Dropped CDR %s to unknown number %s", uuid, dest)
-        return call
+        return _sent_back(call, extra.get("from_ip") or "")
     with use_tenant(number.tenant_id):
-        return _bill(call, number, billsec)
+        call = _bill(call, number, billsec)
+        _voicemail(call, number)
+        return call
+
+
+def _sent_back(call, from_ip):
+    """A call to a number no portal has. If it came from a Supplier's origination IP and that Supplier keeps
+    a record of what we send back, it is listed in their portal's Call records (no money). Otherwise
+    there is nobody to show it to: it's only counted on the stats page."""
+    from crm.models import OriginationIp
+    o = OriginationIp.unscoped.select_related("account").filter(ip=from_ip).first() if from_ip else None
+    if not o or not o.account.record_sent_back:
+        logger.info("CDR %s to %s isn't one of our numbers; not kept", call.uuid, call.number_called)
+        return call
+    call.tenant_id, call.supplier = o.tenant_id, o.account
+    call.save()
+    return call
+
+
+def _voicemail(call, number):
+    """A voicemail left through a phone menu: listed on the Voicemail page."""
+    from django.conf import settings
+    from pathlib import Path
+    from .models import Voicemail
+    path = call._voicemail if hasattr(call, "_voicemail") else ""
+    if not path or call.ivr_id is None:
+        return
+    p = Path(path)
+    root = Path(settings.VOICE_MEDIA_DIR) / "voicemail"
+    if p.parent != root or p.name != f"{call.uuid}.wav":
+        logger.warning("Ignored voicemail path %s on call %s", path, call.uuid)
+        return
+    try:
+        if p.stat().st_size <= 44:  # a WAV header and nothing else: they hung up before talking
+            return
+    except OSError:
+        logger.warning("Voicemail file for call %s isn't there", call.uuid)
+        return
+    seconds = 0
+    if call.end_stamp and call.answer_stamp:
+        seconds = int((call.end_stamp - call.answer_stamp).total_seconds())
+    Voicemail.objects.get_or_create(call_uuid=call.uuid, defaults=dict(
+        number=number, ivr_id=call.ivr_id, caller_id=call.caller_id, file=str(p),
+        created_at=call.end_stamp or call.start_stamp, seconds=seconds))
 
 
 def _bill(call, number, billsec):
@@ -73,11 +119,40 @@ def _bill(call, number, billsec):
                  .select_related("client", "payment_terms").first())
         if alloc and not number.blocked and g.routing_type in ("voice", "both"):
             call.client, call.service = alloc.client, alloc.service
+        ivr_id, ivr_client = getattr(call, "_ivr", (None, None))
+        if ivr_id:
+            # Answered by one of our phone menus. The Client is whoever the pressed key sent the call to
+            # (none if it never left the menu), and Money out counts only the time they had it.
+            from crm.models import Account
+            from .models import Ivr
+            call.ivr = Ivr.objects.filter(pk=ivr_id).first()
+            other = Account.objects.filter(pk=ivr_client).first() if ivr_client else None
+            if other is None:
+                call.client, call.service = None, ""
+            elif not alloc or other.pk != alloc.client_id:
+                call.client, call.service = other, ""
+                alloc = None  # the number's allocation rate is for its own Client
+            if call.client_seconds is None:
+                call.client_seconds = billsec if call.client else 0
         terms = alloc.payment_terms if alloc else None
         gr = _pick(list(g.rates.filter(channel="voice")), terms)
         ar = _pick(list(alloc.rates.all()), terms) if alloc else None
         call.rate_in = gr.rate_in if gr else Decimal(0)
         call.rate_out = (ar.rate_out if ar else (gr.rate_out if gr else Decimal(0))) if call.client else Decimal(0)
+        if not gr:
+            # No per-minute rate on the billing group: use the agreed voice rate cards (the Supplier's for
+            # money in, the Client's for money out), so a full-stream country is priced from the first call.
+            from inventory import ratecards
+            at = call.start_stamp
+            card_in = ratecards.price(g.supplier_id, ratecards.IN, g.country_id, number.number, at=at,
+                                      channel=ratecards.VOICE)
+            if card_in:
+                call.rate_in, call.currency = card_in
+            if call.client and not ar:
+                card_out = ratecards.price(call.client.pk, ratecards.OUT, g.country_id, number.number, at=at,
+                                           channel=ratecards.VOICE)
+                if card_out and (not card_in or card_out[1] == call.currency):
+                    call.rate_out = card_out[0]
         t = terms or (gr.payment_terms if gr else None)
         call.payment_terms = t.title if t else ""  # the short name, e.g. 30/45
         # The allocation's min/max duration (if set) overrides the billing group's.
@@ -86,9 +161,14 @@ def _bill(call, number, billsec):
         call.billable_seconds = billable_seconds(billsec, g.billing_increment_first, g.billing_increment_next, min_d)
         if max_d:
             call.billable_seconds = min(call.billable_seconds, max_d)
-        minutes = Decimal(call.billable_seconds) / 60
-        call.due_in = (call.rate_in * minutes).quantize(Decimal("0.00001"))
-        call.due_out = (call.rate_out * minutes).quantize(Decimal("0.00001"))
+        out_seconds = call.billable_seconds
+        if call.client_seconds is not None:
+            out_seconds = billable_seconds(call.client_seconds, g.billing_increment_first, g.billing_increment_next,
+                                           min_d)
+            if max_d:
+                out_seconds = min(out_seconds, max_d)
+        call.due_in = (call.rate_in * Decimal(call.billable_seconds) / 60).quantize(Decimal("0.00001"))
+        call.due_out = (call.rate_out * Decimal(out_seconds) / 60).quantize(Decimal("0.00001"))
     call.save()
     return call
 
@@ -117,9 +197,21 @@ def from_freeswitch_json(cdr: dict):
                or sip_from_cause(v.get("last_bridge_proto_specific_hangup_cause")))
     if sip is None and i(v.get("billsec")):
         sip = 200
+    # Phone menus: when the call was passed on to a Client (bridge time), so they're paid only from then.
+    client_seconds = None
+    if v.get("switch_ivr"):
+        bridged = _ts(v.get("bridge_uepoch") or v.get("bridge_epoch"))
+        ended = _ts(v.get("end_uepoch") or v.get("end_epoch"))
+        if v.get("switch_ivr_client") and bridged and ended:
+            client_seconds = max(0, round((ended - bridged).total_seconds()))
+        elif not v.get("switch_ivr_client"):
+            client_seconds = 0
     return dict(
         uuid=v.get("uuid") or cdr.get("core-uuid", ""),
-        number_called=v.get("destination_number") or profile.get("destination_number", ""),
+        # A phone menu moves the call between its own steps ("menu_1_3", "ivr_1_3_9"), which become the
+        # call's destination_number; the number the caller dialled is kept in switch_route_number.
+        number_called=((v.get("switch_ivr") and v.get("switch_route_number")) or v.get("destination_number")
+                       or profile.get("destination_number", "")),
         caller_id=v.get("caller_id_number") or profile.get("caller_id_number", ""),
         cnam=v.get("caller_id_name") or profile.get("caller_id_name", ""),
         start=_ts(v.get("start_uepoch") or v.get("start_epoch")),
@@ -136,4 +228,9 @@ def from_freeswitch_json(cdr: dict):
         sip_hangup_disposition=v.get("sip_hangup_disposition", ""),
         sip_code=sip if sip is not None and 100 <= sip <= 699 else None,
         mos_in=Decimal(mos) if mos else None,
+        ivr_id=i(v.get("switch_ivr")),
+        ivr_key=(v.get("switch_ivr_key") or "")[:4],
+        ivr_client=i(v.get("switch_ivr_client")),
+        client_seconds=client_seconds,
+        voicemail=v.get("switch_voicemail", ""),
     )

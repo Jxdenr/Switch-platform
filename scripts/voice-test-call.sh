@@ -6,6 +6,10 @@
 #      to the pretend client, which answers and talks for 3 seconds. Must be answered, routed to
 #      the pretend client and billed.
 #   2. A call to 442079460991: not allocated to anyone, so it must be refused with SIP 404.
+#   3. A call to 442079469999: not one of our numbers. The pretend carrier sends us full streams and its
+#      send-back code is 503, so it must get 503 (and the refusal is kept in Call records).
+#   4. Two calls to 442079460992, which has a phone menu (IVR). The caller presses 1 (passed to the
+#      pretend client, who is paid only for their part) and then 9 (leaves a voicemail).
 #
 # Both show up in Call records in the "Voice switch test" portal. Nothing leaves the server.
 set -euo pipefail
@@ -36,6 +40,14 @@ echo "Call 1: pretend carrier -> switch ($sip_ip:$sip_port) -> pretend client (1
 fs "originate {origination_caller_id_number=447700900123,process_cdr=false,originate_timeout=15}sofia/testclient/442079460990@$sip_ip:$sip_port &sleep(10000)"
 echo "Call 2: a number nobody has (expect it to be refused)"
 fs "originate {origination_caller_id_number=447700900123,process_cdr=false,originate_timeout=15}sofia/testclient/442079460991@$sip_ip:$sip_port &sleep(1000)" || true
+
+echo "Call 3: a number that isn't ours (expect the pretend carrier's send-back code, 503)"
+fs "originate {origination_caller_id_number=447700900123,process_cdr=false,originate_timeout=15}sofia/testclient/442079469999@$sip_ip:$sip_port &sleep(1000)" || true
+echo "Call 4: phone menu, caller presses 1 (expect the pretend client)"
+fs "originate {origination_caller_id_number=447700900123,process_cdr=false,originate_timeout=15}sofia/testclient/442079460992@$sip_ip:$sip_port press_1 XML testclient"
+echo "Call 5: phone menu, caller presses 9 (expect a voicemail)"
+fs "originate {origination_caller_id_number=447700900124,process_cdr=false,originate_timeout=15}sofia/testclient/442079460992@$sip_ip:$sip_port press_9 XML testclient"
+sleep 16  # both menu calls run on their own for about 15 seconds
 
 echo -n "Waiting for the call records"
 for i in $(seq 1 20); do

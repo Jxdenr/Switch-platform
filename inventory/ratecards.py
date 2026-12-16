@@ -1,4 +1,5 @@
-"""Rate cards: the SMS price list agreed with each Supplier (Money in) and each Client (Money out).
+"""Rate cards: the price lists agreed with each Supplier (Money in) and each Client (Money out), one for SMS
+(per message) and one for calls (per minute).
 
 A card is a full list of prices per country (or one network in it). Versions: a draft is edited, then
 published with the date it starts. The version in use at any moment is the latest published one whose
@@ -24,6 +25,7 @@ from .models import RateCard, RateCardLine
 
 NOTICE_DAYS = 7  # the usual notice a carrier gets before a price goes up
 IN, OUT = RateCard.MONEY_IN, RateCard.MONEY_OUT
+SMS, VOICE = RateCard.SMS, RateCard.VOICE
 
 
 def sides(acc):
@@ -40,23 +42,23 @@ def default_currency(acc):
 
 # ---------- which version is in use ----------
 
-def published(acc, side):
-    return RateCard.objects.filter(account=acc, side=side, status=RateCard.PUBLISHED)
+def published(acc, side, channel=SMS):
+    return RateCard.objects.filter(account=acc, side=side, channel=channel, status=RateCard.PUBLISHED)
 
 
-def in_use(acc, side, at=None):
+def in_use(acc, side, at=None, channel=SMS):
     at = at or timezone.now()
-    return published(acc, side).filter(effective_from__lte=at).order_by("-effective_from", "-version").first()
+    return published(acc, side, channel).filter(effective_from__lte=at).order_by("-effective_from", "-version").first()
 
 
-def upcoming(acc, side, at=None):
+def upcoming(acc, side, at=None, channel=SMS):
     at = at or timezone.now()
-    return list(published(acc, side).filter(effective_from__gt=at).order_by("effective_from", "version"))
+    return list(published(acc, side, channel).filter(effective_from__gt=at).order_by("effective_from", "version"))
 
 
-def latest(acc, side):
+def latest(acc, side, channel=SMS):
     """The newest agreement (highest version), whether or not its date has come. Drafts start from it."""
-    return published(acc, side).order_by("-version").first()
+    return published(acc, side, channel).order_by("-version").first()
 
 
 _cache = {}
@@ -67,15 +69,15 @@ def clear_cache():
     _cache.clear()
 
 
-def _prices(account_id, side, at):
+def _prices(account_id, side, at, channel=SMS):
     """{(country_id, network_id): (rate, currency, full_stream)} of the version in use. Cached briefly
     for the live SMS path; looked up fresh for any time other than now."""
     fresh = abs((timezone.now() - at).total_seconds()) < 5
-    key = (account_id, side)
+    key = (account_id, side, channel)
     hit = _cache.get(key) if fresh else None
     if hit and hit[0] > time.monotonic():
         return hit[1]
-    card = (RateCard.objects.filter(account_id=account_id, side=side, status=RateCard.PUBLISHED,
+    card = (RateCard.objects.filter(account_id=account_id, side=side, channel=channel, status=RateCard.PUBLISHED,
                                     effective_from__lte=at).order_by("-effective_from", "-version").first())
     prices = {}
     if card:
@@ -87,12 +89,12 @@ def _prices(account_id, side, at):
     return prices
 
 
-def price(account_id, side, country_id, number="", at=None):
+def price(account_id, side, country_id, number="", at=None, channel=SMS):
     """(rate, currency) from the card in use for this account, or None. A network line beats the country
     line when the number's network is known from the shared prefix list."""
     if not account_id or not country_id:
         return None
-    prices = _prices(account_id, side, at or timezone.now())
+    prices = _prices(account_id, side, at or timezone.now(), channel)
     if not prices:
         return None
     if number and any(c == country_id and n for c, n in prices):
@@ -107,19 +109,20 @@ def price(account_id, side, country_id, number="", at=None):
 
 # ---------- drafts ----------
 
-def _baseline(acc, side):
-    card = latest(acc, side)
+def _baseline(acc, side, channel=SMS):
+    card = latest(acc, side, channel)
     if not card:
         return {}
     return {(l.country_id, l.network_id): l.rate for l in card.lines.filter(rate__isnull=False)}
 
 
-def draft_for(acc, side, user=None, create=True):
-    card = RateCard.objects.filter(account=acc, side=side, status=RateCard.DRAFT).first()
+def draft_for(acc, side, user=None, create=True, channel=SMS):
+    card = RateCard.objects.filter(account=acc, side=side, channel=channel, status=RateCard.DRAFT).first()
     if card or not create:
         return card
-    card = RateCard.objects.create(account=acc, side=side, created_by=user, currency=default_currency(acc))
-    base = latest(acc, side)
+    card = RateCard.objects.create(account=acc, side=side, channel=channel, created_by=user,
+                                   currency=default_currency(acc))
+    base = latest(acc, side, channel)
     if base:
         card.currency = base.currency or card.currency
         card.save(update_fields=["currency"])
@@ -149,7 +152,7 @@ def classify(line, base):
 def refresh(card):
     """Compare a draft with the latest published version again (it may have changed since the draft began).
     A price that was in the latest version but isn't on the draft comes back as Removed."""
-    base = _baseline(card.account, card.side)
+    base = _baseline(card.account, card.side, card.channel)
     lines = list(card.lines.all())
     have = {(l.country_id, l.network_id) for l in lines}
     drop = []
@@ -173,7 +176,7 @@ def set_line(card, country, network, rate, full_stream=None):
     line.rate = rate
     if full_stream is not None:
         line.full_stream = full_stream
-    classify(line, _baseline(card.account, card.side))
+    classify(line, _baseline(card.account, card.side, card.channel))
     if line.change == RateCardLine.REMOVED and line.previous_rate is None:
         if line.pk:
             line.delete()
@@ -243,15 +246,15 @@ def cancel(card):
     return True
 
 
-def add_full_stream(acc, country, rate, effective_from, user=None, network=None):
+def add_full_stream(acc, country, rate, effective_from, user=None, network=None, channel=SMS):
     """Register a country the Supplier sends us in full, at the agreed price, as a new published version.
     An open draft gets the same line, so publishing it later doesn't undo this."""
     with transaction.atomic():
-        draft = RateCard.objects.filter(account=acc, side=IN, status=RateCard.DRAFT).first()
+        draft = RateCard.objects.filter(account=acc, side=IN, channel=channel, status=RateCard.DRAFT).first()
         if draft:  # park it so the new version starts from the latest published one
             draft.status = "parked"
             draft.save(update_fields=["status"])
-        card = draft_for(acc, IN, user)
+        card = draft_for(acc, IN, user, channel=channel)
         set_line(card, country, network, rate, full_stream=True)
         publish(card, effective_from, user, note=f"Full stream: {network or country}")
         if draft:
@@ -278,6 +281,7 @@ COLUMNS = {  # names we recognise in the header row, best first
     "mcc": ("mcc",),
     "mnc": ("mnc",),
     "rate": ("payout", "new rate", "new price", "rate", "price", "sms rate", "price per sms", "rate per sms",
+             "rate per minute", "price per minute", "per minute", "rate min", "rate per min",
              "cost", "sell rate", "buy rate", "amount", "tariff"),
 }
 NOT_RATE = ("old", "previous", "prev", "current", "last")
@@ -411,7 +415,7 @@ def read_rows(sheets):
 @transaction.atomic
 def merge(card, rows, whole_card=False):
     """Put uploaded prices on a draft. whole_card: a price not in the file is removed."""
-    base = _baseline(card.account, card.side)
+    base = _baseline(card.account, card.side, card.channel)
     existing = {(l.country_id, l.network_id): l for l in card.lines.all()}
     seen = set()
     for _, country, net, rate in rows:
@@ -434,6 +438,10 @@ def merge(card, rows, whole_card=False):
                     line.save()
                     removed += 1
     return len(seen), removed
+
+
+def _kind(card):
+    return "Voice" if card.channel == VOICE else "SMS"
 
 
 # ---------- export, in the layout of a normal carrier rate card ----------
@@ -534,12 +542,12 @@ def to_pdf(card, company=""):
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm,
-                            bottomMargin=15 * mm, title=f"{card.account} SMS rate card")
+                            bottomMargin=15 * mm, title=f"{card.account} {_kind(card)} rate card")
     st = getSampleStyleSheet()
     when = timezone.localtime(card.effective_from).strftime("%d %b %Y") if card.effective_from else "not set"
-    story = [Paragraph(f"{card.account} SMS rate card", st["Title"]),
+    story = [Paragraph(f"{card.account} {_kind(card)} rate card", st["Title"]),
              Paragraph(f"{company + ' · ' if company else ''}Version {card.version or 'draft'} · effective {when}"
-                       f" · prices per SMS in {card.currency}", st["Normal"])]
+                       f" · prices per {'minute' if card.channel == VOICE else 'SMS'} in {card.currency}", st["Normal"])]
     if card.note:
         story.append(Paragraph(card.note, st["Normal"]))
     story.append(Spacer(1, 6 * mm))

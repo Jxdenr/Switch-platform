@@ -36,7 +36,16 @@
         <load module="mod_commands"/>
         <load module="mod_dptools"/>
         <load module="mod_dialplan_xml"/>
+        <!-- Phone menus (IVRs): play WAV and MP3 greetings, beeps and silence, record voicemails. -->
+        <load module="mod_sndfile"/>
+        <load module="mod_shout"/>
+        <load module="mod_tone_stream"/>
       </modules>
+    </configuration>
+
+    <!-- MP3 playback for uploaded phone menu greetings. mod_shout won't start without this file. -->
+    <configuration name="shout.conf" description="MP3 files">
+      <settings/>
     </configuration>
 
     <!-- The log. entrypoint.sh prints it, so `docker compose logs freeswitch` shows it. -->
@@ -155,8 +164,30 @@
         </condition>
       </extension>
     </context>
+    <!-- Steps inside our phone menus (voice/ivr.py). Only reached by our own "transfer"; used only when
+         the web app didn't answer for a step, so the caller isn't left in silence. -->
+    <context name="ivr">
+      <extension name="app-did-not-answer">
+        <condition field="destination_number" expression="^.*$">
+          <action application="log" data="ERR Phone menu: the web app didn't answer for ${destination_number}, hanging up"/>
+          <action application="hangup" data="TEMPORARY_FAILURE"/>
+        </condition>
+      </extension>
+    </context>
     <!-- The pretend client (test and local copies only): answer, talk for 3 seconds, hang up. -->
     <context name="testclient">
+      <!-- The pretend carrier's caller in a phone menu test (scripts/voice-test-call.sh): once the menu
+           answers, press a key, play a tone (so a voicemail has something on it), then hang up. -->
+      <extension name="caller-presses-a-key">
+        <condition field="destination_number" expression="^press_([0-9])$">
+          <action application="sleep" data="3000"/>
+          <action application="send_dtmf" data="$1"/>
+          <action application="sleep" data="3500"/>
+          <action application="playback" data="tone_stream://%(1500,0,440)"/>
+          <action application="sleep" data="6000"/>
+          <action application="hangup"/>
+        </condition>
+      </extension>
       <extension name="answer-like-a-client">
         <condition field="destination_number" expression="^.*$">
           <action application="set" data="process_cdr=false"/>

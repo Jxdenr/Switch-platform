@@ -66,6 +66,11 @@ def answer(post):
     if post.get("section", "dialplan") != "dialplan":
         return NOT_FOUND
     q = call_details(post)
+    if q["context"] == "ivr" and q["uuid"]:
+        # A step inside one of our phone menus (voice/ivr.py).
+        from . import ivr
+        acts = ivr.step(q["to"])
+        return document("ivr", _actions(*acts)) if acts is not None else NOT_FOUND
     if q["context"] != "public" or not q["uuid"] or not q["to"]:
         return NOT_FOUND
     d = authorise(uuid=q["uuid"], to=q["to"], caller=q["caller"], from_ip=q["from_ip"])
@@ -80,8 +85,19 @@ def answer(post):
             ("set", f"switch_refused={_safe(d.reason)}"),
             ("respond", f"{d.sip_code} {phrase}".strip()),
         ))
+    limit = []
+    if d.max_seconds:
+        # The range's Max duration: hang up when it's reached (counted from when the call is answered).
+        limit = [("set", f"execute_on_answer=sched_hangup +{int(d.max_seconds)} ALLOTTED_TIMEOUT")]
+    if d.ivr:
+        from . import ivr
+        return document("public", _actions(
+            ("set", f"switch_route_number={d.number}"),
+            ("set", "media_timeout=300000"),
+            *ivr.entry_actions(d.ivr, d.number_pk, d.max_seconds)))
     return document("public", _actions(
         ("set", f"switch_route_number={d.number}"),
+        *limit,
         ("set", "hangup_after_bridge=true"),
         ("set", f"call_timeout={RING_TIMEOUT}"),
         ("set", "inherit_codec=true"),
