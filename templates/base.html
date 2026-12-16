@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% if not app_env_live %}[{{ app_env_label }}] {% endif %}{% block title %}{{ brand }}{% endblock %} · {{ brand }}</title>
-{% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/motion.css' %}"><link rel="stylesheet" href="{% static 'css/theme.css' %}">
+{% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/motion.css' %}"><link rel="stylesheet" href="{% static 'css/theme.css' %}"><link rel="stylesheet" href="{% static 'css/nav.css' %}">
 <script>/* UI UX Pro Max "navigation direction": a Back/Forward page change slides the other way (see motion.css). */
 addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation.navigationType==='traverse')e.viewTransition.types.add('back')}catch(_){}});</script>
 {% block extrahead %}{% endblock %}
@@ -15,10 +15,12 @@ addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation
   <nav class="nav" aria-label="Main">
     <a class="brand" href="{% if user.is_superuser %}/platform/{% else %}/{% endif %}"><i>{{ brand_initials|default:"SW" }}</i><span>{{ brand }}</span></a>
     <button type="button" class="btn sm navtoggle" aria-expanded="false" aria-controls="navgroups" onclick="const n=this.closest('.nav');n.classList.toggle('open');this.setAttribute('aria-expanded',n.classList.contains('open'))">Menu</button>
-    {% for g in nav_groups %}<div class="navgroup"><b>{{ g.title }}</b>
-      {% for i in g.items %}<a class="navlink{% if i.key == nav %} on{% endif %}" href="{{ i.url }}" title="{{ i.label }}">{{ i.icon }}<span>{{ i.label }}</span>{% if i.key == "binds" or i.key == "platform_binds" %}{% if binds_down %}<em class="navdot" title="{{ binds_down }} down"></em>{% endif %}{% endif %}</a>{% endfor %}
+    {% for g in nav_groups %}<div class="navgroup" data-g="{{ g.title|slugify }}">
+      <button type="button" class="navhead" aria-expanded="true" aria-controls="ng-{{ g.title|slugify }}" title="Show or hide the {{ g.title }} pages. The menu remembers what you leave open.">{{ g.title }}<em class="navdot" title="Something in here needs attention" hidden></em><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button>
+      <div class="navitems" id="ng-{{ g.title|slugify }}">{% for i in g.items %}<a class="navlink{% if nav_exact %}{% if i.key == nav_exact %} on{% endif %}{% elif i.key == nav %} on{% endif %}" href="{{ i.url }}" title="{{ i.label }}"{% if nav_exact and i.key == nav_exact or not nav_exact and i.key == nav %} aria-current="page"{% endif %}>{{ i.icon }}<span>{{ i.label }}</span>{% if i.key == "binds" or i.key == "platform_binds" %}{% if binds_down %}<em class="navdot" title="{{ binds_down }} down"></em>{% endif %}{% endif %}</a>{% endfor %}</div>
     </div>{% endfor %}
-    <div class="topnav">{% for g in nav_groups %}<details><summary{% for i in g.items %}{% if i.key == nav %} class="on"{% endif %}{% endfor %}>{{ g.title }} ▾</summary>
+    <script>{% include "partials/nav_state.js" %}</script>
+    <div class="topnav">{% for g in nav_groups %}<details><summary{% for i in g.items %}{% if nav_exact %}{% if i.key == nav_exact %} class="on"{% endif %}{% elif i.key == nav %} class="on"{% endif %}{% endfor %}>{{ g.title }} ▾</summary>
       <div class="drop">{% for i in g.items %}<a href="{{ i.url }}">{{ i.label }}</a>{% endfor %}</div></details>{% endfor %}</div>
   </nav>
   <div class="main">

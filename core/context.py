@@ -142,6 +142,9 @@ def nav(request):
             visible = [i for i in visible if i["key"] not in ("numbers", "records", "ticker", "cdrs")]
         if visible:
             groups.append({"title": title, "items": visible})
+    # The menu item whose address is exactly this page wins over the page's own "nav" hint, so the
+    # highlight always matches where you are (e.g. Add numbers, not Numbers, on /numbers/add/).
+    nav_exact = next((i["key"] for g in groups for i in g["items"] if i["url"] == request.path), "")
     binds_down = 0
     if can(user, "customers"):
         from crm.models import SmppUser, Smsc
@@ -153,7 +156,7 @@ def nav(request):
         from .monitor import binds_down_count
         binds_down = binds_down_count()
     brand = tenant.name if tenant else "Switch platform"
-    return {"nav_groups": groups, "binds_down": binds_down, "is_client_user": is_client, "is_sender": is_sender,
+    return {"nav_groups": groups, "nav_exact": nav_exact, "binds_down": binds_down, "is_client_user": is_client, "is_sender": is_sender,
             "show_binds": can(user, "customers"),
             # Which areas this login can open, so pages only link to places it's allowed in.
             "see": {k: is_client and k in ("numbers", "sms", "voice", "money") or can(user, k) for k in SECTION_KEYS}, "can_money": is_client or can(user, "money"),
