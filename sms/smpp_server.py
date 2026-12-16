@@ -13,8 +13,8 @@ Run with `manage.py smpp_server`. Bind status shown in the app is kept up to dat
   is answered with our message ID; the vendor's real receipt comes back to them as deliver_sm
   (see wholesale/). Each bind has a messages-per-second limit; over it they get ESME_RTHROTTLED.
 
-Known limits (v1): long messages split in parts (UDH) are stored one record per part, and we
-do not send delivery receipts back to suppliers yet.
+Long messages sent in parts (UDH or sar_ TLVs) are stored one record per part (billed per part) and
+passed on to the client as one message once every part is in (sms/parts.py).
 """
 import hmac
 import asyncio
@@ -37,6 +37,8 @@ logger = logging.getLogger("smpp")
 BIND_RX, BIND_TX, BIND_TRX = 0x01, 0x02, 0x09
 BIND_NAMES = {BIND_RX: "receiver", BIND_TX: "transmitter", BIND_TRX: "transceiver"}
 SUBMIT_SM, DELIVER_SM, UNBIND, ENQUIRE_LINK, GENERIC_NACK = 0x04, 0x05, 0x06, 0x15, 0x80000000
+QUERY_SM, REPLACE_SM, CANCEL_SM, DATA_SM, SUBMIT_MULTI = 0x03, 0x07, 0x08, 0x103, 0x21
+RCANCELFAIL, RREPLACEFAIL, RQUERYFAIL = 0x11, 0x13, 0x67
 RESP = 0x80000000
 ROK, RINVCMDID, RALYBND, RINVBNDSTS, RSYSERR, RBINDFAIL, RINVPASWD, RINVSYSID, RSUBMITFAIL = (
     0x00, 0x03, 0x05, 0x04, 0x08, 0x0D, 0x0E, 0x0F, 0x45)
@@ -142,8 +144,15 @@ def parse_submit(body):
         if tag == 0x0424 and not sm:
             sm = body[pos + 4:pos + 4 + length]
         pos += 4 + length
+    from wholesale.pdu import parse_submit_raw
+    try:
+        raw = parse_submit_raw(body)  # which part of a long SMS this is (UDH or sar_ TLVs), if any
+        part = dict(part_ref=raw["part_ref"], part_num=raw["part_num"], part_total=raw["part_total"])
+    except (ValueError, IndexError):
+        part = {}
     return dict(source=src, destination=dst, body=decode_text(sm, coding, esm_class), source_ton=src_ton,
-                source_npi=src_npi, dest_ton=dst_ton, dest_npi=dst_npi, registered_delivery=bool(registered & 1))
+                source_npi=src_npi, dest_ton=dst_ton, dest_npi=dst_npi, registered_delivery=bool(registered & 1),
+                **part)
 
 
 def build_deliver(source, destination, text):
@@ -155,6 +164,33 @@ def build_deliver(source, destination, text):
     if len(payload) <= 254:
         return head + bytes([len(payload)]) + payload
     return head + b"\0" + struct.pack(">HH", 0x0424, len(payload)) + payload
+
+
+def data_sm_as_submit(body):
+    """A data_sm turned into the submit_sm it stands for (same addresses, coding and TLVs; the text is in
+    message_payload). Some carriers send with data_sm instead of submit_sm."""
+    pos = 0
+    _service, pos = cstr(body, pos)
+    src_start = pos
+    _src, pos = cstr(body, pos + 2)
+    _dst, pos = cstr(body, pos + 2)
+    addresses = body[src_start:pos]
+    esm_class, registered, coding = body[pos], body[pos + 1], body[pos + 2]
+    tlvs = body[pos + 3:]
+    return (b"\0" + addresses + bytes([esm_class, 0, 0]) + b"\0\0" + bytes([registered, 0, coding, 0, 0]) + tlvs)
+
+
+def smpp_time(when):
+    """SMPP absolute time (YYMMDDhhmmsstnnp), in UTC."""
+    if not when:
+        return ""
+    from datetime import timezone as _tz
+    return when.astimezone(_tz.utc).strftime("%y%m%d%H%M%S") + "000+"
+
+
+def query_answer(message_id, final, state, error=0):
+    """query_sm_resp body: message_id, final_date (blank while not final), message_state, error_code."""
+    return message_id.encode()[:64] + b"\0" + (final.encode() if final else b"") + b"\0" + bytes([state, error])
 
 
 # ---- database helpers (run in a worker thread) ----
@@ -335,9 +371,10 @@ def due_for(user_id, exclude):
     # Route tests ("Send test SMS" on this client's bind) go first; their keys are "t<id>" strings.
     out = claim("smpp-user", user_id)
     exclude = [e for e in exclude if isinstance(e, int)]
+    from .parts import deliverable
     qs = (Message.objects.filter(client_bind_id=user_id, http_endpoint__isnull=True,
                                  forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
-          .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).exclude(pk__in=exclude)
+          .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now)).exclude(pk__in=exclude)
           .order_by("received_at")[:50])
     for m in qs:
         last = m.last_attempt_at or m.received_at
@@ -352,6 +389,57 @@ def due_for(user_id, exclude):
 
 
 @sync_to_async
+def query_state(user_id, message_id):
+    """(command_status, query_sm_resp body) for a query_sm: what happened to one SMS this login sent us."""
+    from crm.models import SmppUser
+    from wholesale.pdu import STAT_TO_STATE
+    u = SmppUser.objects.select_related("account").filter(pk=user_id).first()
+    if not u or not message_id:
+        return RQUERYFAIL, b""
+    if u.role == u.WHOLESALE:
+        from wholesale.models import OutboundMessage as O
+        m = O.unscoped.filter(customer_id=u.account_id, message_id=message_id).first()
+        if not m:
+            return RQUERYFAIL, b""
+        if m.status in O.FINAL:
+            stat = m.stat or {O.DELIVERED: "DELIVRD", O.EXPIRED: "EXPIRED", O.REJECTED: "REJECTD"}.get(m.status, "UNDELIV")
+            return ROK, query_answer(message_id, smpp_time(m.done_at or m.dlr_received_at or m.created_at),
+                                     STAT_TO_STATE.get(stat, 7))
+        if m.status == O.REFUSED:
+            return ROK, query_answer(message_id, smpp_time(m.created_at), 8)
+        return ROK, query_answer(message_id, "", 1)
+    from .models import Message
+    from .receipts import final_q
+    import uuid as _uuid
+    try:
+        key = _uuid.UUID(message_id)
+    except ValueError:
+        return RQUERYFAIL, b""
+    m = Message.unscoped.filter(uuid=key, supplier_id=u.account_id).first()
+    if not m:
+        return RQUERYFAIL, b""
+    if m.status == Message.FORWARDED:
+        return ROK, query_answer(message_id, smpp_time(m.forwarded_at or m.received_at), 2)
+    if Message.unscoped.filter(pk=m.pk).filter(final_q()).exists():
+        return ROK, query_answer(message_id, smpp_time(m.last_attempt_at or m.received_at), 5)
+    return ROK, query_answer(message_id, "", 1)
+
+
+@sync_to_async
+@_retry
+def supplier_receipts(user_id):
+    from . import receipts
+    return receipts.claim(user_id)
+
+
+@sync_to_async
+@_retry
+def supplier_receipt_result(msg_pk, ok, error="", code=""):
+    from . import receipts
+    receipts.result(msg_pk, ok)
+
+
+@sync_to_async
 @_retry
 def delivery_result(msg_id, ok, error="", code=""):
     from routetests import service as route_tests
@@ -362,6 +450,8 @@ def delivery_result(msg_id, ok, error="", code=""):
     if ok:
         fields["forwarded_at"] = timezone.now()
     Message.objects.filter(pk=msg_id).update(**fields)
+    from .parts import copy_result
+    copy_result(msg_id, fields)
 
 
 class Session:
@@ -371,6 +461,7 @@ class Session:
         self.inflight = {}  # seq -> (message id, sent at)
         self.dlr_inflight = {}  # seq -> (wholesale message pk, sent at)
         self.reply_inflight = {}  # seq -> (wholesale reply pk, sent at)
+        self.receipt_inflight = {}  # seq -> (sms message pk, sent at): receipts to a supplier
         self.late = {}  # seq -> (kind, id, timed out at): answers that came after DELIVERY_TIMEOUT
         self.tps = 0
         self.ip = (writer.get_extra_info("peername") or ("?",))[0]
@@ -427,12 +518,17 @@ class Session:
             await wholesale_reply_result(rid, status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
                                          smpp_key(status))
             return True
+        if cmd == DELIVER_SM | RESP and seq in self.receipt_inflight:
+            mid, _ = self.receipt_inflight.pop(seq)
+            await supplier_receipt_result(mid, status == ROK)
+            return True
         if cmd == DELIVER_SM | RESP and seq in self.late:
             # They answered after we gave up waiting (we were busy, or they were slow). If they took it,
             # record that now, so the receipt or reply isn't sent to them a second time.
             kind, key, _ = self.late.pop(seq)
             if status == ROK:
-                done = {"dlr": wholesale_dlr_result, "reply": wholesale_reply_result, "sms": delivery_result}[kind]
+                done = {"dlr": wholesale_dlr_result, "reply": wholesale_reply_result, "sms": delivery_result,
+                        "receipt": supplier_receipt_result}[kind]
                 await done(key, True, "", smpp_key(status))
             return True
         if cmd == DELIVER_SM | RESP:
@@ -448,6 +544,25 @@ class Session:
             return True
         if cmd == SUBMIT_SM:
             return await self.submit(seq, body)
+        if cmd == DATA_SM:
+            try:
+                submit_body = data_sm_as_submit(body)
+            except (ValueError, IndexError):
+                await self.send(pdu(DATA_SM | RESP, RSYSERR, seq, b"\0"))
+                return True
+            return await self.submit(seq, submit_body, resp_cmd=DATA_SM | RESP)
+        if cmd == QUERY_SM:
+            try:
+                message_id, _ = cstr(body, 0)
+                status, answer = await query_state(self.user.pk, message_id.strip())
+            except (ValueError, IndexError):
+                status, answer = RQUERYFAIL, b""
+            await self.send(pdu(QUERY_SM | RESP, status, seq, answer))
+            return True
+        if cmd in (CANCEL_SM, REPLACE_SM):
+            # A message we've taken is passed on straight away, so it can't be cancelled or changed.
+            await self.send(pdu(cmd | RESP, RCANCELFAIL if cmd == CANCEL_SM else RREPLACEFAIL, seq))
+            return True
         await self.send(pdu(GENERIC_NACK, RINVCMDID, seq))
         return True
 
@@ -510,28 +625,29 @@ class Session:
         self.server.buckets[self.user.pk] = (tokens - 1, now)
         return False
 
-    async def submit(self, seq, body):
+    async def submit(self, seq, body, resp_cmd=SUBMIT_SM | RESP):
+        """A submit_sm (or a data_sm turned into one; resp_cmd is then data_sm_resp)."""
         if self.user.role == self.user.WHOLESALE and self.mode != BIND_RX:
             if self.throttled():
-                await self.send(pdu(SUBMIT_SM | RESP, RTHROTTLED, seq, b"\0"))
+                await self.send(pdu(resp_cmd, RTHROTTLED, seq, b"\0"))
                 return True
             try:
                 status, msg_id = await wholesale_submit(self.user.pk, body)
             except Exception:
                 logger.exception("wholesale submit_sm from %s failed", self.user.username)
                 status, msg_id = RSYSERR, ""
-            await self.send(pdu(SUBMIT_SM | RESP, status, seq, msg_id.encode() + b"\0"))
+            await self.send(pdu(resp_cmd, status, seq, msg_id.encode() + b"\0"))
             return True
         if self.user.role != self.user.SUPPLIER or self.mode == BIND_RX:
-            await self.send(pdu(SUBMIT_SM | RESP, RSUBMITFAIL, seq, b"\0"))
+            await self.send(pdu(resp_cmd, RSUBMITFAIL, seq, b"\0"))
             return True
         try:
             status, msg_id = await store_submit(self.user.username, parse_submit(body))
         except Exception:
             logger.exception("submit_sm from %s failed", self.user.username)
-            await self.send(pdu(SUBMIT_SM | RESP, RSYSERR, seq, b"\0"))
+            await self.send(pdu(resp_cmd, RSYSERR, seq, b"\0"))
             return True
-        await self.send(pdu(SUBMIT_SM | RESP, status, seq, msg_id.encode() + b"\0"))
+        await self.send(pdu(resp_cmd, status, seq, msg_id.encode() + b"\0"))
         return True
 
     async def deliver_pending(self):
@@ -542,7 +658,8 @@ class Session:
         # An answer can arrive (and remove the entry) while we await below, so pop with a default.
         for kind, inflight, give_up, who in (("sms", self.inflight, delivery_result, "client"),
                                              ("dlr", self.dlr_inflight, wholesale_dlr_result, "supplier"),
-                                             ("reply", self.reply_inflight, wholesale_reply_result, "supplier")):
+                                             ("reply", self.reply_inflight, wholesale_reply_result, "supplier"),
+                                             ("receipt", self.receipt_inflight, supplier_receipt_result, "supplier")):
             for s, (key, sent) in list(inflight.items()):
                 if now - sent > DELIVERY_TIMEOUT and inflight.pop(s, None) is not None:
                     self.late[s] = (kind, key, now)
@@ -555,6 +672,13 @@ class Session:
             for rid, body in await wholesale_replies(self.user.account_id):
                 seq = self.next_seq()
                 self.reply_inflight[seq] = (rid, now)
+                await self.send(pdu(DELIVER_SM, ROK, seq, body))
+            return
+        if self.user and self.user.role == self.user.SUPPLIER and self.can_receive:
+            # Receipts for SMS they sent us, if they asked and their account says so (sms/receipts.py).
+            for mid, body in await supplier_receipts(self.user.pk):
+                seq = self.next_seq()
+                self.receipt_inflight[seq] = (mid, now)
                 await self.send(pdu(DELIVER_SM, ROK, seq, body))
             return
         if not (self.user and self.user.role == self.user.CLIENT and self.can_receive):
@@ -575,6 +699,9 @@ class Session:
         for rid, _ in self.reply_inflight.values():
             await wholesale_reply_result(rid, False, "Customer disconnected before confirming", "net:disconnect")
         self.reply_inflight.clear()
+        for mid, _ in self.receipt_inflight.values():
+            await supplier_receipt_result(mid, False)
+        self.receipt_inflight.clear()
         if self.user:
             await session_closed(self.user.pk, getattr(self, "close_reason", "") or "Connection closed.", self.ip)
         try:

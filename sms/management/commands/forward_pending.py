@@ -10,6 +10,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from sms.models import Message
+from sms.parts import deliverable
 from sms.routing import forward
 
 logger = logging.getLogger("sms.worker")
@@ -45,7 +46,7 @@ class Command(BaseCommand):
     def run_once(self):
         now = timezone.now()
         qs = (Message.objects.filter(http_endpoint__isnull=False, forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
-              .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED))
+              .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now))
               .select_related("http_endpoint").order_by("received_at")[:200])
         done = 0
         for m in qs:
