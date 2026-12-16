@@ -28,7 +28,7 @@
   {% if k == "received_at" %}<td class="mono">{{ m.received_at|date:"Y-m-d H:i:s" }}</td>
   {% elif k == "status" %}<td>{% sms_status m %}</td>
   {% elif k == "status_code" %}<td>{% sms_status_code m %}</td>
-  {% elif k == "supplier_code" %}<td>{% code m.supplier_code %}</td>
+  {% elif k == "supplier_code" %}<td>{% code m.supplier_code "text" %}</td>
   {% elif k == "client_code" %}<td>{% code m.client_code %}</td>
   {% elif k == "body" %}<td class="wrap muted">{{ m.body|truncatechars:120 }}</td>
   {% elif k == "destination" %}<td class="mono">{{ m.destination|e164 }}</td>
