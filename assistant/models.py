@@ -100,6 +100,8 @@ class Conversation(TenantOwned):
     updated_at = models.DateTimeField(default=timezone.now)
     status = models.CharField(max_length=8, choices=STATUSES, default=READY, db_index=True)
     error = models.CharField(max_length=300, blank=True)
+    # What it's doing right now while thinking ("Checking your binds"), shown under the loading dots.
+    step = models.CharField(max_length=60, blank=True)
     # The conversation exactly as sent to the model (content blocks), so it can be continued.
     history = models.JSONField(default=list, blank=True)
     rating = models.SmallIntegerField(null=True, blank=True, help_text="1 helpful, -1 not helpful")
