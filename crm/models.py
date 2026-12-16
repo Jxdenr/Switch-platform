@@ -90,6 +90,41 @@ class Account(TenantOwned):
         help_text="Suppliers only. On: every SMS we send back is listed in SMS records as No route. Off: it isn't "
                   "stored at all, only counted per country on the SMS stats page. Turn off for suppliers that "
                   "send us a whole country's traffic, so the records hold only real messages.")
+    # Calls to any number (termination). A Supplier with voice_onward on gets the calls it sends us for
+    # numbers that aren't ours carried on to Clients that take calls to any number, cheapest first, instead
+    # of sending them back. See voice/onward.py.
+    INCREMENTS = [("1/1", "1/1: per second"), ("6/6", "6/6: per 6 seconds"), ("30/30", "30/30: per half minute"),
+                  ("60/60", "60/60: per whole minute")]
+    voice_onward = models.BooleanField(
+        "Carry their calls to numbers that aren't ours", default=False,
+        help_text="Suppliers only. Off: a call to a number that isn't ours is sent back with the code above. On: "
+                  "we carry it to a Client that takes calls to any number, cheapest first, and try the next "
+                  "Client if one fails. Needs a Calls rate card (Money in) for this Supplier with the country "
+                  "on it; countries not on it are still sent back.")
+    voice_allow_loss = models.BooleanField(
+        "Also use Clients that cost more than they pay", default=False,
+        help_text="Suppliers only, for calls we carry on. Off: a Client is used only if their price per minute is "
+                  "at or below what this Supplier pays us for that country. On: dearer Clients are used too, "
+                  "after the cheaper ones, e.g. to keep a route open on purpose.")
+    voice_increment = models.CharField(
+        "Billing increment for calls we carry on", max_length=5, choices=INCREMENTS, default="1/1",
+        help_text="Suppliers only. How call time is rounded up for calls we carry on to Clients, for Money in "
+                  "and Money out alike. 1/1 = charged per second, 60/60 = every started minute counts as a full "
+                  "one. Calls to our own numbers use their billing group's increment instead.")
+    voice_cps = models.PositiveSmallIntegerField(
+        "Max new calls per second", null=True, blank=True,
+        help_text="Suppliers only. Optional. New calls from this Supplier above this many in one second are "
+                  "refused with SIP 503, so a burst can't swamp the switch. Blank = no limit.")
+    voice_termination = models.BooleanField(
+        "Takes calls to any number", default=False,
+        help_text="Clients only. On: this Client can be sent calls to any number (termination), not only calls "
+                  "to our numbers given to them. Which countries and at what price come from their Calls rate "
+                  "card (Money out). Leave off for Clients who only take calls to the numbers they were given.")
+    voice_channels = models.PositiveIntegerField(
+        "Max calls at once", null=True, blank=True,
+        help_text="Clients only. Optional. The most calls we send them at the same time, counting every call "
+                  "(to our numbers and carried on). Above it, a carried-on call tries the next Client and a call "
+                  "to our number is refused with SIP 503. Blank = no limit.")
     process_insights = models.BooleanField(default=True)
     active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)

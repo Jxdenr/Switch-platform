@@ -63,11 +63,17 @@ class Call(TenantOwned):
 
 class ActiveCall(TenantOwned):
     """A call we said yes to at call setup and haven't had the CDR (or hang-up) for yet.
-    Used only by the optional per-range limits: max concurrent calls and overlapping calls."""
+    Used by the optional limits: a range's max concurrent and overlapping calls, a Client's max calls at
+    once (Account.voice_channels)."""
 
     uuid = models.CharField(max_length=64, unique=True)
-    number = models.ForeignKey("inventory.Number", on_delete=models.CASCADE, related_name="+")
-    billing_group = models.ForeignKey("inventory.BillingGroup", on_delete=models.CASCADE, related_name="+")
+    number = models.ForeignKey("inventory.Number", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    billing_group = models.ForeignKey("inventory.BillingGroup", null=True, blank=True, on_delete=models.CASCADE,
+                                      related_name="+")
+    # Calls we carry on to Clients (no number of ours). client = the Client tried first, whose "Max calls at
+    # once" the call counts towards.
+    supplier = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    client = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     started_at = models.DateTimeField(db_index=True)
 
     def __str__(self):
@@ -178,3 +184,12 @@ class Voicemail(TenantOwned):
 
     def __str__(self):
         return f"Voicemail from {self.caller_id or 'unknown'}"
+
+
+class CallSetupRate(models.Model):
+    """How many new calls a Supplier sent us in the current second (Account.voice_cps). Platform level:
+    one row per Supplier, read and written inside one locked update."""
+
+    account = models.OneToOneField("crm.Account", on_delete=models.CASCADE, related_name="+")
+    second = models.BigIntegerField(default=0)
+    count = models.PositiveIntegerField(default=0)

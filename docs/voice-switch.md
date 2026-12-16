@@ -81,6 +81,28 @@ hang up. Put it on numbers (billing groups for Voice or Both). How a call flows:
 Each account's Rate card tab has SMS and Calls. The Calls card is per minute and prices calls whose
 billing group has no voice rate (a full-stream country), the same way the SMS card does for SMS.
 
+## Calls to any number (carrying calls on)
+
+A Supplier that sends a full stream also sends calls for numbers that aren't ours. By default they go
+back with the Supplier's send-back code. Tick **Carry their calls to numbers that aren't ours** on the
+Supplier and they are carried on instead (`voice/onward.py`):
+
+* Money in comes from the Supplier's **Calls rate card (Money in)**. A country not on it is sent back.
+* Clients with **Takes calls to any number** on, a **Calls rate card (Money out)** price for that country
+  in the same currency, and a usable termination IP are tried cheapest first (up to 4 Clients, 3 IPs each).
+  A Client dearer than the Money in is left out unless the Supplier has **Also use Clients that cost more
+  than they pay** on (then they go last). A Client at **Max calls at once** is skipped.
+* The switch tries the next Client only on failures that mean "try elsewhere" (503, 404, 408, 480, timeouts,
+  codec mismatch...). Busy (486), rang out with no answer, or the caller hanging up end the call there.
+  If every Client fails, the Supplier gets 503 so they can try their next route.
+* The call record names the Client that took it (service "Carried on"), priced from both cards and
+  rounded by the Supplier's **Billing increment for calls we carry on** (1/1 by default).
+* **Max new calls per second** on a Supplier refuses calls above it with 503 (counted across all app
+  processes). **Max calls at once** on a Client counts every call we send them.
+
+The GitHub "voice" job makes a real call to France through it: the cheapest Client is a dead address,
+so it must fail over to the pretend client and be billed.
+
 ## Going live with a real carrier
 
 The first real call needs, from the carrier (supplier) side:

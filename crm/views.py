@@ -81,7 +81,8 @@ class AccountForm(FoldMixin, forms.ModelForm):
         fields = ["title", "is_supplier", "is_client", "currency", "payment_terms", "account_manager",
                   "billing_email", "auto_statements", "billing_time_zone", "vat_rate", "tags", "active", "notes",
                   "send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip",
-                  "send_back_undeliverable", "record_sent_back"]
+                  "send_back_undeliverable", "record_sent_back", "voice_onward", "voice_allow_loss", "voice_increment",
+                  "voice_cps", "voice_termination", "voice_channels"]
         labels = {"is_supplier": "Supplier", "is_client": "Client", "account_manager": "Account manager",
                   "auto_statements": "Email statements / invoices automatically"}
         help_texts = {
@@ -112,7 +113,13 @@ class AccountForm(FoldMixin, forms.ModelForm):
         ("Numbers that aren't ours", "Suppliers only. Some suppliers send us all their traffic for a country and "
          "expect us to take only our numbers. We send the rest back straight away with the code below, so they "
          "can try their next route. Ask them which code makes their system do that.", send_back_fields),
+        ("Calls to any number", "Optional, all off unless set. Suppliers: carry their calls for numbers that "
+         "aren't ours on to Clients (cheapest first, the next one if a Client fails) instead of sending them "
+         "back, and cap how fast they send. Clients: take those calls, and cap how many at once.",
+         ["voice_onward", "voice_allow_loss", "voice_increment", "voice_cps", "voice_termination", "voice_channels"]),
     ]
+    supplier_voice_fields = ["voice_onward", "voice_allow_loss", "voice_increment", "voice_cps"]
+    client_voice_fields = ["voice_termination", "voice_channels"]
 
     def clean_billing_time_zone(self):
         # Left out of a post: keep what the account has, UTC for a new one.
@@ -130,7 +137,12 @@ class AccountForm(FoldMixin, forms.ModelForm):
         if not (self.instance.is_supplier or self.initial.get("is_supplier") or self.data.get("is_supplier")):
             for name in self.send_back_fields:  # a client-only account: nothing to send back
                 del self.fields[name]
-        for name in self.send_back_fields:
+            for name in self.supplier_voice_fields:
+                del self.fields[name]
+        if not (self.instance.is_client or self.initial.get("is_client") or self.data.get("is_client")):
+            for name in self.client_voice_fields:
+                del self.fields[name]
+        for name in self.send_back_fields + self.supplier_voice_fields + self.client_voice_fields:
             if name in self.fields:
                 self.fields[name].required = False  # left out of a post: keep what the account has
 
@@ -147,6 +159,10 @@ class AccountForm(FoldMixin, forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        for name in self.supplier_voice_fields + self.client_voice_fields:
+            # Left out of a post (e.g. the short form on another tab): keep what the account has.
+            if name in self.fields and name not in self.data and not isinstance(self.fields[name], forms.BooleanField):
+                data[name] = getattr(self.instance, name)
         for name in self.send_back_fields:
             if name in self.fields and name not in self.data and not isinstance(self.fields[name], forms.BooleanField):
                 data[name] = getattr(self.instance, name)
