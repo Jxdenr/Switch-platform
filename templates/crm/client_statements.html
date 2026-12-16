@@ -1,8 +1,8 @@
 {% extends "base.html" %}{% load guide switch humanize %}
 {% block title %}Statements{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% if doc_kind == "invoice" %}Invoices{% else %}Statements{% endif %}</h1><div class="sub">{% if doc_kind == "invoice" %}What {{ acc }} owes for traffic you sent us, and your invoices.{% else %}What {{ acc }} has earned for traffic delivered to you, and your statements.{% endif %}</div></div></div>
-{% if sides|length > 1 %}<nav class="tabs">{% for s in sides %}<a href="?side={{ s }}" class="{% if s == side %}on{% endif %}">{% if s == "supplier" %}Invoices (what you owe){% else %}Statements (what you earned){% endif %}</a>{% endfor %}</nav>{% endif %}
+<div class="pagehead"><div><h1>{% if doc_kind == "invoice" %}Invoices{% else %}Statements{% endif %}</h1><div class="sub">{% if doc_kind == "invoice" %}What {{ acc }} owes for traffic you sent us, and your invoices.{% else %}What {{ acc }} has earned for traffic delivered to you, and your statements.{% endif %}</div></div>{% if sides|length > 1 %}<nav class="tabs">{% for s in sides %}<a href="?side={{ s }}" class="{% if s == side %}on{% endif %}">{% if s == "supplier" %}Invoices (what you owe){% else %}Statements (what you earned){% endif %}</a>{% endfor %}</nav>{% endif %}</div>
+
 {% page_help "statements" %}
 <section class="card"><div class="panelhead"><h2>{% if weekly %}Weekly{% else %}Monthly{% endif %} {% if doc_kind == "invoice" %}invoices{% else %}statements{% endif %}</h2></div>
 <p class="muted" style="margin-top:0">{% if acc.auto_statements and recipients %}Emailed {% if weekly %}every Monday for the week before{% else %}at the start of each month{% endif %} to {{ recipients|join:", " }}.{% else %}Not emailed automatically. Get in touch with us to turn this on.{% endif %}</p>

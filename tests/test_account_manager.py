@@ -30,7 +30,7 @@ class AccountManagerTests(PortalMixin, TestCase):
         self.assertEqual(r.status_code, 302)
         acc.refresh_from_db()
         self.assertEqual(acc.account_manager, self.owner)
-        self.assertNotContains(self.client.get(f"/accounts/{acc.pk}/"), "managed by")
+        self.assertNotContains(self.client.get(f"/accounts/{acc.pk}/"), "<dt>Managed by</dt>")
 
     def test_team_portal_shows_optional_folded_field(self):
         mate = make_login("mate", self.tenant, role="member")
@@ -45,7 +45,7 @@ class AccountManagerTests(PortalMixin, TestCase):
         acc = Account.objects.create(title="With mgr", is_client=True, account_manager=mate)
         r = self.client.get(f"/accounts/{acc.pk}/edit/")
         self.assertContains(r, '<details class="fold advanced" open>')
-        self.assertContains(self.client.get(f"/accounts/{acc.pk}/"), "managed by mate")
+        self.assertContains(self.client.get(f"/accounts/{acc.pk}/"), "<dt>Managed by</dt><dd>mate</dd>", html=False)
 
     def test_every_field_explained_and_unused_field_gone(self):
         r = self.client.get("/accounts/new/?kind=supplier")

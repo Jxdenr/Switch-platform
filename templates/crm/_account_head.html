@@ -1,0 +1,20 @@
+{% comment %}The account page header: badge, name, what they are, key facts, buttons, and the tabs on its bottom edge.
+Shared by the account page and its Outbound SMS page so both look and switch the same way. `tab` = the open tab.{% endcomment %}
+<div class="pagehead acchead{% if acc.tone %} tone-{{ acc.tone }}{% endif %}">
+<span class="ph-mono" aria-hidden="true">{{ acc.initials }}</span>
+<div class="ph-text"><div class="ph-title"><h1>{{ acc }}</h1><span class="dchip {{ acc.tone|default:'in' }}">{{ acc.kind }}</span>{% if not acc.active %}<span class="pill">Paused</span>{% endif %}</div>
+<dl class="ph-facts">{% if acc.currency %}<div><dt>Currency</dt><dd>{{ acc.currency }}</dd></div>{% endif %}{% if acc.payment_terms %}<div><dt>Payment terms</dt><dd>{{ acc.payment_terms }}</dd></div>{% endif %}{% if show_manager %}<div><dt>Managed by</dt><dd>{{ acc.account_manager }}</dd></div>{% endif %}</dl></div>
+<div class="actions">{% if acc.is_supplier and see.numbers and can_change %}<a class="btn" href="/billing-groups/new/?supplier={{ acc.pk }}">+ Billing group</a>{% endif %}
+{% if acc.is_client and see.numbers %}<a class="btn" href="/numbers/?client={{ acc.pk }}">Allocated numbers</a>{% endif %}
+{% if see.sms %}<a class="btn" href="/sms/records/?{% if acc.is_client %}client{% else %}supplier{% endif %}={{ acc.pk }}">SMS records</a>{% endif %}
+{% if see.customers and can_change %}<a class="btn primary" href="/accounts/{{ acc.pk }}/edit/">Edit account</a>{% endif %}</div>
+<nav class="tabs" aria-label="Account sections">
+  {% if see.customers %}<a href="/accounts/{{ acc.pk }}/?tab=connections" class="{% if tab == 'connections' or tab == 'sms' %}on{% endif %}">SMS connections</a>
+  {% if acc.is_supplier %}<a href="/accounts/{{ acc.pk }}/?tab=groups" class="{% if tab == 'groups' %}on{% endif %}">Billing groups</a>{% endif %}
+  {% if acc.is_client %}<a href="/accounts/{{ acc.pk }}/?tab=numbers" class="{% if tab == 'numbers' %}on{% endif %}">Numbers</a>{% endif %}
+  {% if see.wholesale %}<a href="/wholesale/accounts/{{ acc.pk }}/" class="{% if tab == 'wholesale' %}on{% endif %}">Outbound SMS</a>{% endif %}
+  <a href="/accounts/{{ acc.pk }}/?tab=voice" class="{% if tab == 'voice' %}on{% endif %}">Voice</a>
+  <a href="/accounts/{{ acc.pk }}/?tab=details" class="{% if tab == 'details' %}on{% endif %}">Contacts &amp; details</a>{% endif %}
+  {% if can_money %}<a href="/accounts/{{ acc.pk }}/?tab=statement" class="{% if tab == 'statement' %}on{% endif %}">Statement</a>{% endif %}
+  {% if see.customers %}<a href="/accounts/{{ acc.pk }}/?tab=users" class="{% if tab == 'users' %}on{% endif %}">Portal users</a>{% endif %}
+</nav></div>

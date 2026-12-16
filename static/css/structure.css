@@ -1,0 +1,124 @@
+/* Page structure, Dec 2026 (Jaden's picks): every page header is a light card that stands apart from the page,
+   with the dashboard tiles' colour treatment (one colour, a line along the top that fades out, a faint wash
+   of that colour down into the card). Tabs sit on the header's bottom edge. Forms are split into numbered
+   section cards, and connection forms show a strip of how the connection goes. Small buttons in table rows
+   all look the same: icon + word, bordered. Rules from Unslop (one accent moment, quiet chrome, sentence
+   case) and UI UX Pro Max (visible labels, 4.5:1 text, focus rings, 32px+ targets). */
+
+/* ---------- Page header card ---------- */
+.pagehead{--tone:var(--accent);position:relative;overflow:hidden;align-items:center;gap:14px 16px;
+  padding:20px 24px;margin:2px 0 14px;border-radius:12px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--tone) 8%,var(--surface)),var(--surface) 75%);
+  border:1px solid color-mix(in srgb,var(--fg) 9%,transparent);box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.pagehead::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;
+  background:linear-gradient(90deg,var(--tone),color-mix(in srgb,var(--tone) 45%,transparent) 55%,transparent)}
+.pagehead.tone-out{--tone:var(--out)}.pagehead.tone-in{--tone:var(--in)}.pagehead.tone-set{--tone:var(--set)}
+.pagehead .sub{font-size:14px;margin-top:4px;max-width:75ch}
+.pagehead p.sub{margin:4px 0 0}
+[data-cw="midnight"] .pagehead{box-shadow:none;border-radius:14px}
+
+/* Icon tile, title + chip (forms and account pages) */
+.ph-icon,.ph-mono{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;flex:none;
+  background:color-mix(in srgb,var(--tone) 14%,var(--surface));color:var(--tone)}
+.ph-mono{width:52px;height:52px;border-radius:12px;background:var(--tone);color:#fff;font-weight:600;font-size:18px}
+[data-cw="midnight"] .ph-mono{color:#0b1020}
+.ph-text{flex:1;min-width:220px}
+.ph-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ph-title h1{margin:0}
+.ph-title .dchip,.dchip.plain{text-transform:none;letter-spacing:0;font-size:12px;font-weight:600}
+.ph-facts{display:flex;gap:6px 28px;margin:8px 0 0;flex-wrap:wrap}
+.ph-facts div{display:flex;flex-direction:column;gap:1px}
+.ph-facts dt{font-size:12px;color:var(--muted)}.ph-facts dd{margin:0;font-size:13.5px;font-weight:500}
+
+/* Tabs on the header's bottom edge */
+.pagehead>.tabs{flex-basis:calc(100% + 48px);display:flex;gap:4px;margin:6px -24px -20px;padding:0 16px;
+  border:0;border-top:1px solid var(--line);border-radius:0;background:var(--surface);max-width:none;box-sizing:border-box}
+.pagehead>.tabs a{border-radius:0;padding:12px 12px 13px;font-weight:500;color:var(--muted);position:relative;
+  background:transparent;box-shadow:none;margin:0}
+.pagehead>.tabs a:hover{color:var(--fg);background:transparent}
+.pagehead>.tabs a::after{display:block;content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;
+  border-radius:3px 3px 0 0;background:var(--tone);transform:scaleX(0);transition:transform var(--t-med,.2s) ease}
+.pagehead>.tabs a:hover::after{transform:scaleX(.35)}
+.pagehead>.tabs a.on{color:var(--fg);font-weight:600;background:transparent;box-shadow:none}
+.pagehead>.tabs a.on::after{transform:scaleX(1)}
+.pagehead>.tabs a:focus-visible{outline-offset:-2px}
+
+/* ---------- Forms in numbered section cards ---------- */
+form.card:has(> .fsecs){background:transparent;border:0;box-shadow:none;padding:0;gap:14px;max-width:780px}
+.fsecs{display:flex;flex-direction:column;gap:14px}
+.fsec{background:var(--surface);border:1px solid color-mix(in srgb,var(--fg) 9%,transparent);border-radius:10px;
+  padding:20px 22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+[data-cw="midnight"] .fsec{border-radius:14px;box-shadow:none}
+.fsec-head{display:flex;gap:12px;align-items:flex-start}
+.fsec-head h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.005em}
+.fsec-head p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.fsec-step{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;
+  flex:none;margin-top:1px;background:var(--accent-soft);color:var(--accent)}
+.pagehead.tone-out~form .fsec-step{background:color-mix(in srgb,var(--out) 14%,var(--surface));color:var(--out)}
+.fsec-body{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 16px;padding-left:36px}
+.fsec-body>*{grid-column:1/-1}
+.fsec-body .field>input:not([type=checkbox]):not([type=radio]),.fsec-body .field>select,.fsec-body .field>textarea{width:100%;box-sizing:border-box}
+/* address + port, login + password side by side */
+.fsec-body>.field:is([data-f=ip],[data-f=host]):has(+ .field[data-f=port]){grid-column:1/6}
+.fsec-body>.field[data-f=port]{grid-column:6/7}
+.fsec-body>.field[data-f=username]:has(+ .field[data-f=password]),.fsec-body>.field[data-f=first_name]{grid-column:1/4}
+.fsec-body>.field[data-f=username]+.field[data-f=password],.fsec-body>.field[data-f=first_name]+.field[data-f=surname]{grid-column:4/7}
+.fsec-body .fold.advanced[open]{display:flex;flex-direction:column;gap:14px}
+.fsave{display:flex;gap:8px;align-items:center}
+@media (max-width:640px){.fsec-body{padding-left:0}.fsec-body>.field{grid-column:1/-1!important}}
+
+/* ---------- Route strip on connection forms ---------- */
+.route{max-width:780px;box-sizing:border-box;display:flex;align-items:center;margin:0 0 14px;padding:16px 20px;
+  border-radius:12px;background:var(--surface);--c:var(--out);border:1px solid color-mix(in srgb,var(--c) 30%,var(--line))}
+.route.in{--c:var(--in);flex-direction:row-reverse}
+[data-cw="midnight"] .route{border-radius:14px}
+.route .node{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:8px;background:var(--surface-2);
+  border:1px solid var(--line);min-width:170px;max-width:42%}
+.route .node b{font-weight:600;font-size:13.5px}
+.route .node span{font-family:var(--font-mono,ui-monospace,monospace);font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.route .node.them{border-color:color-mix(in srgb,var(--c) 45%,var(--line));background:color-mix(in srgb,var(--c) 10%,var(--surface))}
+.route .wire{flex:1;position:relative;height:2px;background:var(--c);margin:0 12px;min-width:60px}
+.route .wire::after{content:"";position:absolute;right:-1px;top:-5px;border:6px solid transparent;border-left:8px solid var(--c);border-right:0}
+.route .wire span{position:absolute;left:50%;top:-24px;transform:translateX(-50%);font-size:12px;color:var(--c);font-weight:600;white-space:nowrap}
+@media (max-width:640px){.route .node{min-width:0}}
+
+/* ---------- Row buttons: one look for every small button in a table row ---------- */
+td.rowacts{white-space:nowrap;text-align:right}
+td.rowacts form{display:inline}
+td.rowacts a,td.rowacts .btn,td .btn.sm:not(.primary){display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;
+  padding:0 10px;margin:0 0 0 6px!important;border-radius:8px;box-sizing:border-box;vertical-align:middle;
+  border:1px solid color-mix(in srgb,var(--fg) 12%,transparent);background:var(--surface);color:var(--fg);
+  font-size:12.5px;font-weight:500;text-decoration:none!important;white-space:nowrap;box-shadow:0 1px 1px rgba(0,0,0,.03);
+  transition:background .15s ease,border-color .15s ease,color .15s ease}
+td.rowacts a:first-child,td.rowacts>form:first-child .btn{margin-left:0!important}
+td.rowacts a svg,td.rowacts .btn svg,td .btn.sm:not(.primary) svg{flex:none;color:var(--muted);transition:color .15s ease}
+td.rowacts a:hover,td.rowacts .btn:hover,td .btn.sm:not(.primary):hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));
+  color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+td.rowacts a:hover svg,td.rowacts .btn:hover svg,td .btn.sm:not(.primary):hover svg{color:var(--accent)}
+td.rowacts .btn.danger,td .btn.sm:not(.primary).danger{color:var(--bad)}
+td.rowacts .btn.danger:hover,td .btn.sm:not(.primary).danger:hover{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));
+  background:color-mix(in srgb,var(--bad) 6%,var(--surface));color:var(--bad)}
+td.rowacts .btn.danger svg,td .btn.sm:not(.primary).danger svg{color:var(--bad)}
+td.rowacts a:active,td.rowacts .btn:active,td .btn.sm:not(.primary):active{transform:scale(.97)}
+[data-cw="midnight"] td.rowacts a,[data-cw="midnight"] td.rowacts .btn,[data-cw="midnight"] td .btn.sm:not(.primary){box-shadow:none;background:transparent}
+
+/* ---------- Account page cards: quieter, so the header is the one coloured block ---------- */
+.dcard{position:relative}
+.dcard.in,.dcard.out,.dcard.set{--c:var(--in)}.dcard.out{--c:var(--out)}.dcard.set{--c:var(--set)}
+.dcard.in .dhead,.dcard.out .dhead,.dcard.set .dhead{background:transparent;border-bottom-color:var(--line)}
+.dcard:is(.in,.out,.set)::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;z-index:1;
+  background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 40%,transparent) 55%,transparent)}
+.dcard .dhead .dchip{background:transparent;padding:0;color:var(--c);font-size:12px;text-transform:none;letter-spacing:0;font-weight:600}
+
+/* The buttons column stays in view when a wide table scrolls sideways. */
+.tablewrap td.rowacts{position:sticky;right:0;background:var(--surface);z-index:1;
+  box-shadow:-12px 0 12px -10px color-mix(in srgb,var(--fg) 18%,transparent)}
+.tablewrap tr:hover td.rowacts{background:var(--surface-2)}
+.tablewrap thead th:last-child:empty{position:sticky;right:0;background:inherit;z-index:1}
+/* "+ Add" and similar small buttons in card headers match the row buttons. */
+.dhead .btn.sm,.panelhead .btn.sm{height:32px;padding:0 11px;border-radius:8px;font-size:13px;font-weight:500;
+  border:1px solid color-mix(in srgb,var(--fg) 12%,transparent)}
+.dhead .btn.sm:hover,.panelhead .btn.sm:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+/* Form pages: the header lines up with the form under it. */
+.pagehead:has(~ form .fsecs),.pagehead:has(~ .route){max-width:780px;box-sizing:border-box}

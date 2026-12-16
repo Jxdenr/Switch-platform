@@ -1,10 +1,17 @@
 {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
-{% if form.advanced_bound %}
+{% with secs=form.section_groups %}{% if secs %}
+<div class="fsecs">{% for sec in secs %}
+<section class="fsec"><div class="fsec-head"><span class="fsec-step">{{ forloop.counter }}</span><div><h2>{{ sec.title }}</h2>{% if sec.note %}<p>{{ sec.note }}</p>{% endif %}</div></div>
+<div class="fsec-body">{% for field in sec.fields %}{% include "partials/form_field.html" %}{% endfor %}
+{% if sec.more %}<details class="fold advanced"{% if sec.more_open %} open{% endif %}><summary>More options</summary>
+{% for field in sec.more %}{% include "partials/form_field.html" %}{% endfor %}</details>{% endif %}</div></section>
+{% endfor %}</div>
+{% elif form.advanced_bound %}
 {% for field in form.basic_bound %}{% include "partials/form_field.html" %}{% endfor %}
 <details class="fold advanced"{% if form.advanced_open %} open{% endif %}><summary>More options</summary>
 {% for field in form.advanced_bound %}{% include "partials/form_field.html" %}{% endfor %}
 </details>
 {% else %}
 {% for field in form.visible_fields %}{% include "partials/form_field.html" %}{% endfor %}
-{% endif %}
+{% endif %}{% endwith %}
 {% for h in form.hidden_fields %}{{ h }}{% endfor %}

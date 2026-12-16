@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -31,6 +32,30 @@ class FoldMixin:
 
     def basic_bound(self):
         return [b for b in self.visible_fields() if b.name not in self.advanced_fields]
+
+    # Optional: split the form into titled sections, e.g. [("Login", "The System ID they gave us.", ["username"])].
+    # partials/form.html then shows one numbered card per section. Fields left out go in the last section.
+    sections = []
+
+    def section_groups(self):
+        if not self.sections:
+            return []
+        bound = {b.name: b for b in self.visible_fields()}
+        used, out = set(), []
+        for title, note, names in self.sections:
+            fields = [bound[n] for n in names if n in bound]
+            used.update(b.name for b in fields)
+            if fields:
+                out.append({"title": title, "note": note, "fields": fields})
+        rest = [b for n, b in bound.items() if n not in used]
+        if not out:
+            return []
+        out[-1]["fields"] += rest
+        for sec in out:
+            sec["more"] = [b for b in sec["fields"] if b.name in self.advanced_fields]
+            sec["fields"] = [b for b in sec["fields"] if b.name not in self.advanced_fields]
+            sec["more_open"] = any(b.errors or self._changed_from_default(b) for b in sec["more"])
+        return out
 
     def advanced_open(self):
         """Unfold when an advanced field has an error or a non-default value, so nothing is hidden by surprise."""
@@ -353,6 +378,59 @@ PANEL_TEXT.update({
 })
 
 
+# Each connection form in titled sections (partials/form.html shows one numbered card per section).
+_ABOUT = ("About", "Your own name for this connection, so you can find it later.", ["title", "enabled"])
+_THEIR_SERVER = ("Their server", "Where we connect to. They send you this when they set up the route.")
+_THEIR_LOGIN = ("Login", "The System ID and password they created for us.", ["username", "password", "system_type"])
+_LINK = ("Connection", "How the link behaves. The defaults suit almost everyone.")
+PANEL_SECTIONS = {
+    "smpp-user": [_ABOUT,
+                  ("Login", "What they type into their SMPP software to log in to our server.",
+                   ["role", "username", "password"]),
+                  ("Security", "Optional. Lock the login to their addresses.", ["ip", "system_type"])],
+    "http-user": [_ABOUT, ("Key", "What they send with every message.", ["api_key", "ip"])],
+    "smsc": [_ABOUT, (*_THEIR_SERVER, ["ip", "port"]), _THEIR_LOGIN,
+             (*_LINK, ["transceiver", "src_ton", "dst_ton"])],
+    "client-smsc": [_ABOUT, (*_THEIR_SERVER, ["host", "port"]), ("Login", _THEIR_LOGIN[1], ["username", "password"]),
+                    (*_LINK, ["tps", "system_type", "transceiver"])],
+    "http-endpoint": [_ABOUT, ("Their web address", "Where we deliver each message.", ["url"]),
+                      ("Field names", "Only change these if their system expects different names.",
+                       ["method", "to_param", "from_param", "message_param", "uuid_param"])],
+    "wholesale-key": [_ABOUT, ("Key", "What they send with every message.", ["key", "tps", "ip"]),
+                      ("Where we send replies", "Optional web addresses of theirs.", ["dlr_url", "reply_url"]),
+                      ("Test login", "Optional. A login that sends nothing to any network.",
+                       ["test_mode", "test_delivered_pct", "test_price"])],
+    "vendor-bind": [_ABOUT, (*_THEIR_SERVER, ["host", "port"]), _THEIR_LOGIN,
+                    (*_LINK, ["bind_mode", "tps", "window", "src_ton", "src_npi"])],
+    "contact": [("Who", "The person you deal with.", ["title", "first_name", "surname"]),
+                ("How to reach them", "Fill in the ones they use.",
+                 ["email", "telephone", "skype", "telegram", "whatsapp"])],
+    "bank": [("About", "Your own name for this account.", ["title", "currency"]),
+             ("Bank details", "As printed on their invoice or bank letter.",
+              ["bank_name", "account_name", "iban", "swift", "account_number", "sort_code"])],
+}
+for _k, _s in PANEL_SECTIONS.items():
+    PANEL_TEXT.setdefault(_k, {})["sections"] = _s
+
+# The header of each connection form: title, one plain line, which way the connection goes, and for the
+# route strip, the form fields holding their address and port ("in" = they connect to us).
+FORM_HEAD = {
+    "smpp-user": ("SMPP user", "They log in to our SMPP server with these details.", "in", "ip", ""),
+    "http-user": ("HTTP user", "They send us SMS over HTTP with this key.", "in", "ip", ""),
+    "smsc": ("SMSC", "We connect to their SMPP server and log in with the details they gave you.", "out",
+             "ip", "port"),
+    "client-smsc": ("Client SMSC", "We connect to the client's SMPP server and send them their SMS.", "out",
+                    "host", "port"),
+    "http-endpoint": ("HTTP endpoint", "We push each SMS to the client's web address.", "out", "url", ""),
+    "wholesale-key": ("Wholesale HTTP key", "The supplier sends us traffic over HTTP with this key.", "in",
+                      "ip", ""),
+    "vendor-bind": ("Client bind", "We connect to the client's SMPP server and send them traffic.", "out",
+                    "host", "port"),
+    "origination-ip": ("Origination IP", "Calls come to us from this address.", "in", "ip", ""),
+    "termination-ip": ("Termination IP", "We send calls to this address.", "out", "ip", ""),
+}
+
+
 # Short column names for the account page's small tables. The (i) on each header gives the full meaning.
 PANEL_COLUMNS = {"title": "Name", "ip": "IP", "api_key": "API key", "url": "URL", "to_param": "Recipient field",
                  "from_param": "Sender field", "ip_type": "Match by", "priority": "Order", "address1": "Address",
@@ -387,7 +465,8 @@ def panel_form(kind):
     widgets = {f: forms.PasswordInput(render_value=True) for f in fields if f in SECRET_FIELDS}
     labels, helps = text.get("labels", {}), text.get("help", {})
     base = forms.modelform_factory(model, fields=fields, widgets=widgets, labels=labels, help_texts=helps)
-    attrs = {"advanced_fields": [f for f in text.get("advanced", []) if f in fields]}
+    attrs = {"advanced_fields": [f for f in text.get("advanced", []) if f in fields],
+             "sections": text.get("sections", [])}
     for f, choices in text.get("choices", {}).items():
         attrs[f] = forms.ChoiceField(choices=choices, label=labels.get(f), help_text=helps.get(f))
     for names, choices in ((text.get("ton", []), TON_CHOICES), (text.get("npi", []), NPI_CHOICES)):
@@ -581,8 +660,22 @@ def panel_edit(request, pk, kind, item=None):
         log(request.user, f"{kind}.{'save' if obj else 'add'}", f"{acc} / {o}", changes=changes)
         messages.success(request, f"Saved {label.split(' (')[0].lower()} “{o}”.")
         return redirect(f"/accounts/{acc.pk}/?tab={group}")
-    return render(request, "crm/panel_form.html", {"form": form, "acc": acc, "label": label, "obj": obj,
-                                                   "kind": kind, "group": group, "nav": acc.nav_key})
+    head = FORM_HEAD.get(kind)
+    return render(request, "crm/panel_form.html", {
+        "form": form, "acc": acc, "label": label, "obj": obj, "kind": kind, "group": group, "nav": acc.nav_key,
+        "head": head, "title": head[0] if head else label.split(" (")[0],
+        "route": _route_strip(kind, head) if head else None})
+
+
+def _route_strip(kind, head):
+    """What the strip under a connection form's title shows: our end, their end, and how they join."""
+    _, _, way, host_f, port_f = head
+    voice = kind in ("origination-ip", "termination-ip")
+    http = kind in ("http-user", "http-endpoint", "wholesale-key")
+    link = "SIP calls" if voice else ("HTTP" if http else "SMPP bind")
+    ours = settings.PUBLIC_IP + ("" if http else f" : {5060 if voice else settings.SMPP_PUBLIC_PORT}")
+    return {"way": way, "host": host_f, "port": port_f, "link": link, "ours": ours,
+            "placeholder": "their web address" if kind == "http-endpoint" else "their address"}
 
 
 @require("customers")
