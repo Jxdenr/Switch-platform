@@ -135,7 +135,7 @@ class VoiceTestSetupTests(TestCase):
             from voice.routing import authorise
             d = authorise(uuid="x", to="442079460990", from_ip="127.0.0.1")
             self.assertEqual((d.allow, d.targets), (True, ["127.0.0.1:5092"]))
-            self.assertEqual(authorise(uuid="y", to="442079460991").sip_code, 404)
+            self.assertEqual(authorise(uuid="y", to="442079460991", from_ip="127.0.0.1").sip_code, 404)
         since = timezone.now().isoformat()
         with self.assertRaises(CommandError):
             call_command("voice_test_setup", "--check", since, stdout=StringIO())

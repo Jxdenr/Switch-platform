@@ -208,7 +208,10 @@ def from_freeswitch_json(cdr: dict):
             client_seconds = 0
     return dict(
         uuid=v.get("uuid") or cdr.get("core-uuid", ""),
-        number_called=v.get("destination_number") or profile.get("destination_number", ""),
+        # A phone menu moves the call between its own steps ("menu_1_3", "ivr_1_3_9"), which become the
+        # call's destination_number; the number the caller dialled is kept in switch_route_number.
+        number_called=((v.get("switch_ivr") and v.get("switch_route_number")) or v.get("destination_number")
+                       or profile.get("destination_number", "")),
         caller_id=v.get("caller_id_number") or profile.get("caller_id_number", ""),
         cnam=v.get("caller_id_name") or profile.get("caller_id_name", ""),
         start=_ts(v.get("start_uepoch") or v.get("start_epoch")),

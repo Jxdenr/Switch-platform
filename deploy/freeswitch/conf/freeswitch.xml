@@ -43,6 +43,11 @@
       </modules>
     </configuration>
 
+    <!-- MP3 playback for uploaded phone menu greetings. mod_shout won't start without this file. -->
+    <configuration name="shout.conf" description="MP3 files">
+      <settings/>
+    </configuration>
+
     <!-- The log. entrypoint.sh prints it, so `docker compose logs freeswitch` shows it. -->
     <configuration name="logfile.conf" description="Log file">
       <settings>

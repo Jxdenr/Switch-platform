@@ -211,7 +211,8 @@ class IvrSwitchTests(Base):
         start = timezone.now() - timedelta(seconds=70)
         bridged = start + timedelta(seconds=10)
         end = start + timedelta(seconds=70)
-        c = self.cdr("iv1", "442079460000", 60, switch_ivr=str(self.m.pk), switch_ivr_key="1",
+        c = self.cdr("iv1", f"ivr_{self.m.pk}_{self.num.pk}_1", 60, switch_ivr=str(self.m.pk), switch_ivr_key="1",
+                     switch_route_number="442079460000",
                      switch_ivr_client=str(self.cli.pk), start_uepoch=usec(start),
                      answer_uepoch=usec(start), bridge_uepoch=usec(bridged), end_uepoch=usec(end))
         self.assertEqual((c.ivr, c.ivr_key, c.client, c.client_seconds), (self.m, "1", self.cli, 60))
