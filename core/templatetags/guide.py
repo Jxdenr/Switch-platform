@@ -96,17 +96,28 @@ def code(key, style="pill", prefix=""):
 
 @register.simple_tag
 def sms_status(m):
-    """An inbound SMS's status as its real code (the client's answer, or what we told the supplier),
-    with our own outcome and reason added to the hover text."""
+    """An inbound SMS's status in plain words (Accepted, Rejected or Routed). Our reason and
+    the real code (the Client's answer, or what we told the Supplier) are on hover and in the Status code column."""
     from core.codes import explain
-    key = m.status_code
+    tone = {"routed": "ok", "rejected": "bad", "accepted": "free"}[m.outcome]
+    if m.outcome == "accepted" and m.status == m.FAILED:
+        tone = "warn"
     reason = m.get_status_display() + (f": {m.last_error}" if m.last_error else "")
-    if not key:
-        return format_html('<span class="pill free" tabindex="0" data-tip="{}">—</span>',
-                           f"{reason}. No code was recorded for this message.")
-    c = explain(key)
-    return format_html('<span class="pill {} mono" tabindex="0" data-tip="{}">{}</span>', c.tone,
-                       f"{reason}. {c.tip}", c.label)
+    tip = f"{m.OUTCOME_TIPS[m.outcome]} Detail: {reason}."
+    if m.status_code:
+        c = explain(m.status_code)
+        tip += f" Code {c.label}: {c.tip}"
+    return format_html('<span class="pill {}" tabindex="0" data-tip="{}">{}</span>', tone, tip, m.get_outcome_display())
+
+
+@register.simple_tag
+def sms_status_code(m):
+    """The real code behind an inbound SMS's status, small, with its meaning on hover."""
+    from core.codes import explain
+    if not m.status_code:
+        return format_html('<span class="muted">—</span>')
+    c = explain(m.status_code)
+    return format_html('<span class="mono small" tabindex="0" data-tip="{}">{}</span>', c.tip, c.label)
 
 
 @register.simple_tag

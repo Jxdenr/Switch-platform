@@ -270,23 +270,27 @@ PAGES = {
     "records": _p(
         "SMS records",
         "Every inbound SMS. Filter by date, supplier, client or number. Export to CSV.",
-        [("Status", "The real code for where the SMS ended up. Once we tried the client, it's their answer "
-                    "(e.g. 200 OK, 503 Service Unavailable, 0x00 ESME_ROK). Before that, or if the number has no "
-                    "client, it's what we answered the supplier: 0x00 ESME_ROK accepted, 0x0B ESME_RINVDSTADR "
-                    "number not ours, or 200 / 404 on an HTTP bind. Hover it for the meaning and our reason."),
+        [("Status", "In plain words: Accepted (we took it from the Supplier, not passed on yet, or the Client "
+                    "didn't take it), Rejected (we refused it, e.g. number not ours, or a block rule stopped it) or "
+                    "Routed (passed on to a Client). Hover it for our reason and the real code."),
+         ("Status code", "The real telecom code behind the status. Once we tried the Client, it's their answer "
+                         "(e.g. 200 OK, 0x00 ESME_ROK, 503 Service Unavailable). Before that it's what we answered the "
+                         "Supplier: 0x00 ESME_ROK accepted, 0x0B ESME_RINVDSTADR number not ours, or 200 / 404 on an "
+                         "HTTP bind. Hover it for the meaning."),
          ("Our answer to supplier", "The code we sent back to the supplier when the SMS arrived (submit_sm_resp, "
                                     "or the HTTP status on an HTTP bind). Turn it on with Columns."),
          ("Client's answer", "The real code the client's system sent back: an HTTP status (e.g. 503 Service "
-                             "Unavailable) or an SMPP status (e.g. 0x58 ESME_RTHROTTLED). Hover it for what it means."),
+                             "Unavailable) or an SMPP status (e.g. 0x58 ESME_RTHROTTLED). Turn it on with Columns."),
          ("Columns", "Pick which columns to show with the Columns button.")],
         [("Blocking rules", "/sms/blocking/"), ("Live ticker", "/sms/ticker/"), ("Status codes", "/codes/")],
         client=_p("SMS records", "Every SMS to your numbers. Filter by date or number, export to CSV.",
-                  [("Status", "The real code for the SMS: your system's answer once we tried it, e.g. 200 OK. "
-                              "Hover it for what it means."),
+                  [("Status", "Routed means we passed it to your system; Accepted means we have it but your "
+                              "system hasn't taken it yet. Hover it for the reason."),
+                   ("Status code", "The real code your system sent back, e.g. 200 OK. Hover it for what it means."),
                    ("Client's answer", "The real code your system sent back, e.g. 200 OK or 503 Service Unavailable. "
                                        "Hover it for what it means.")])),
     "ticker": _p("Live ticker", "SMS as they arrive, newest at the top. Updates every 3 seconds.",
-                 [("Status", "Delivered, failed, blocked or unrouted, as on SMS records.")]),
+                 [("Status", "Accepted, Rejected or Routed, as on SMS records, with the real code beside it.")]),
     "stats": _p(
         "SMS stats",
         "Totals by supplier, client, bind or day, for the dates you pick.",
@@ -692,8 +696,11 @@ PICKERS = {"account", "billing_group", "client", "country", "currency", "custome
            "portal", "seconds", "time_zone", "billing_time_zone", "code", "cause", "sip", "connection"}  # code lists: each option carries its meaning as a title
 
 _G = GLOSSARY
-_SMS_STATUS = ("Received: waiting to be passed on. Forwarded: passed to the client. Forward failed: the "
-               "client's system refused it and we retry. Blocked: stopped by a rule. No route: the number has no client.")
+_SMS_STATUS = ("Accepted: we took it from the Supplier but it isn't passed on to a Client (yet). Rejected: we "
+               "refused it (e.g. the number isn't ours) or a block rule stopped it. Routed: passed on to a Client. "
+               "Hover it for our reason and the real code.")
+_SMS_STATUS_CODE = ("The real telecom code behind the status: the Client's answer once we tried them, otherwise "
+                    "what we answered the Supplier (0x00 accepted, 0x0B number not ours...). Hover it for the meaning.")
 _WS_STATUS = ("With client: waiting for its receipt. Delivered / Undelivered / Expired / Rejected: what the "
               "receipt said. Unknown: no receipt in time. Refused by us: never sent.")
 
@@ -953,7 +960,7 @@ TERMS = {
     "client_statements": {"Number": "The statement number, or one of your numbers when grouping by number.",
                           "Period": "The week or month the statement covers.",
                           "Total": "Everything you earned on this line."},
-    "sms_records": {"Status": _SMS_STATUS},
+    "sms_records": {"Status": _SMS_STATUS, "Status code": _SMS_STATUS_CODE},
     "sms_ticker": {"Status": _SMS_STATUS},
     "ws_messages": {"Status": _WS_STATUS, "Date": "When the supplier sent it."},
     "my_sent": {"Date": "When we accepted it from you.", "From": "The sender ID or number you sent from.",
@@ -1166,7 +1173,8 @@ CONTROLS = {
         "customer": "Only show this outbound supplier's messages.", "vendor": "Only show messages sent to this client.",
         "country": "Only show numbers in this country.", "group": "Only show this billing group.",
         "billing_group": "Only show this billing group.", "routing": "Only show numbers for SMS, or for calls.",
-        "status": "Only show rows with this status.", "blocked": "Show blocked ranges, unblocked ranges or both.",
+        "status": "Only show rows with this status.",
+        "outcome": "Only show SMS we accepted, rejected or routed on to a Client.", "blocked": "Show blocked ranges, unblocked ranges or both.",
         "source": "The sender number or name, or the start of it.",
         "destination": "One of our numbers, or the start of it.", "number": "Our number that was called, or the start of it.",
         "caller": "The caller's number, or the start of it.", "connected": "Only answered or only unanswered calls.",
@@ -1247,6 +1255,9 @@ OPTIONS = {
                    "submitted": _G["waiting"], "delivered": "The network confirmed it reached the phone.",
                    "undelivered": "The network couldn't deliver it.", "expired": "The network gave up before delivering it.",
                    "rejected": "The client or network refused it.", "unknown": "No final receipt came back in time."},
+        "outcome": {"accepted": "We took it from the Supplier but haven't passed it on to a Client (yet).",
+                    "rejected": "We refused it (e.g. number not ours) or a block rule stopped it.",
+                    "routed": "We passed it on to a Client."},
         "connected": {"1": "Calls that were answered.", "0": "Calls that weren't answered."},
         "test": {"0": "Real traffic only.", "1": "Test traffic only. It never reaches a phone."},
         "by": {"supplier_client": "One row per supplier and client pair.", "supplier": "One row per supplier.",

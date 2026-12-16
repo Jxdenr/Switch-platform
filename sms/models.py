@@ -69,6 +69,35 @@ class Message(TenantOwned):
             return self.client_code
         return self.supplier_code
 
+    # The simple outcome shown in the Status column. The real code stays beside it (status_code).
+    ACCEPTED, REJECTED, ROUTED = "accepted", "rejected", "routed"
+    OUTCOMES = [(ACCEPTED, "Accepted"), (REJECTED, "Rejected"), (ROUTED, "Routed")]
+    OUTCOME_TIPS = {
+        ACCEPTED: "We took this SMS from the Supplier but it has not been passed on to a Client (yet).",
+        REJECTED: "We refused this SMS, or a block rule stopped it. It was not passed on.",
+        ROUTED: "We took this SMS from the Supplier and passed it on to a Client.",
+    }
+    OK_SUPPLIER_CODES = ("smpp:0x00", "http:200")  # what we answer a Supplier when we take an SMS
+
+    @property
+    def outcome(self):
+        if self.status == self.FORWARDED:
+            return self.ROUTED
+        if self.status == self.BLOCKED or (self.supplier_code and self.supplier_code not in self.OK_SUPPLIER_CODES):
+            return self.REJECTED
+        return self.ACCEPTED
+
+    def get_outcome_display(self):
+        return dict(self.OUTCOMES)[self.outcome]
+
+    @classmethod
+    def outcome_q(cls, outcome):
+        """A filter for one outcome, matching the `outcome` property above."""
+        from django.db.models import Q
+        routed = Q(status=cls.FORWARDED)
+        rejected = ~routed & (Q(status=cls.BLOCKED) | (~Q(supplier_code="") & ~Q(supplier_code__in=cls.OK_SUPPLIER_CODES)))
+        return {cls.ROUTED: routed, cls.REJECTED: rejected, cls.ACCEPTED: ~routed & ~rejected}.get(outcome)
+
     @property
     def received_via(self):
         if self.http_user_id:

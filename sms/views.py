@@ -25,7 +25,8 @@ COLUMNS = [  # key, label, default on
     ("received_at", "Date", True), ("supplier", "Supplier", True), ("client", "Client", True),
     ("source", "Source", True), ("destination", "Destination", True),
     ("registered_delivery", "Receipt asked for", False), ("status", "Status", True),
-    ("supplier_code", "Our answer to supplier", False), ("client_code", "Client's answer", True),
+    ("status_code", "Status code", True),
+    ("supplier_code", "Our answer to supplier", False), ("client_code", "Client's answer", False),
     ("dest_ton", "Recipient number type", False), ("source_ton", "Sender number type", False),
     ("dest_npi", "Recipient number plan", False), ("source_npi", "Sender number plan", False),
     ("billing_group", "Billing group", False),
@@ -76,6 +77,8 @@ def _filtered(request):
                        ("code", "client_code"), ("supplier_code", "supplier_code")]:
         if f.get(key):
             qs = qs.filter(**{field: f[key]})
+    if f.get("outcome") and Message.outcome_q(f["outcome"]) is not None:
+        qs = qs.filter(Message.outcome_q(f["outcome"]))
     if f.get("source"):
         qs = qs.filter(source__icontains=f["source"])
     if f.get("destination"):
@@ -91,7 +94,9 @@ def _csv_value(m, k):
     if k in ("client_code", "supplier_code"):
         return explain(getattr(m, k)).label if getattr(m, k) else ""
     if k == "status":
-        return explain(m.status_code).label if m.status_code else m.get_status_display()
+        return m.get_outcome_display()
+    if k == "status_code":
+        return explain(m.status_code).label if m.status_code else ""
     return getattr(m, k)
 
 
@@ -128,7 +133,7 @@ def records(request):
         "clients": Account.objects.filter(is_client=True) if not is_client else [],
         "smpp_users": SmppUser.objects.all() if not is_client else [],
         "endpoints": HttpEndpoint.objects.all() if not is_client else [],
-        "statuses": Message.STATUSES,
+        "statuses": Message.STATUSES, "outcomes": [(v, l, Message.OUTCOME_TIPS[v]) for v, l in Message.OUTCOMES],
         "codes": codes_seen(_filtered_without(request, "code"), "client_code"),
     })
 
@@ -152,7 +157,8 @@ def ticker(request):
             qs = qs.filter(pk__gt=int(request.GET["after"]))
         rows = [{"id": m.pk, "at": timezone.localtime(m.received_at).strftime("%H:%M:%S"),
                  "client": str(m.client or "—"), "source": m.source, "destination": m.destination,
-                 "body": m.body[:160], "status": m.get_status_display(),
+                 "body": m.body[:160], "status": m.get_outcome_display(), "outcome": m.outcome,
+                 "outcome_tip": f"{Message.OUTCOME_TIPS[m.outcome]} Detail: {m.get_status_display()}.",
                  "status_code": explain(m.status_code).label if m.status_code else "",
                  "status_tip": (f"{m.get_status_display()}. {explain(m.status_code).tip}" if m.status_code else ""),
                  "code": explain(m.client_code).label if m.client_code else "",
