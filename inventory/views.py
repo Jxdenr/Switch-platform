@@ -303,7 +303,7 @@ def add_numbers(request):
                        f"(e.g. “{skipped[0]}”)."
             messages.success(request, msg)
             return redirect(f"/numbers/?group={d['billing_group'].pk}")
-    return render(request, "inventory/add_numbers.html", {"form": form, "nav": "numbers"})
+    return render(request, "inventory/add_numbers.html", {"form": form, "nav": "addnumbers"})
 
 
 PAGE_SIZES = [10, 50, 200, 500, 1000]
