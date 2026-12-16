@@ -313,17 +313,17 @@ class Volume:
         from inventory.models import Allocation, AllocationRate
         rates = {r.channel: r for r in g.rates.all()}
         nums = list(Number.objects.filter(billing_group=g).values_list("pk", "number"))
-        alloc = {}
-        for a in Allocation.objects.filter(number__billing_group=g, ends_at__isnull=True).select_related("client"):
-            alloc[(a.number_id, a.channel)] = a
-        ar = {r.allocation_id: r.rate_out for r in AllocationRate.objects.filter(
-            allocation__number__billing_group=g, allocation__ends_at__isnull=True)}
+        num_ids = [pk for pk, _n in nums]
+        alloc = {(n, ch): (pk, client) for pk, n, ch, client in Allocation.objects.filter(
+            number_id__in=num_ids, ends_at__isnull=True).values_list("pk", "number_id", "channel", "client_id")}
+        ar = dict(AllocationRate.objects.filter(allocation_id__in=[v[0] for v in alloc.values()])
+                  .values_list("allocation_id", "rate_out"))
         out = {"group": g, "supplier": s, "iso": g.country.iso2, "currency": g.currency.code, "rates": rates,
                "numbers": [], "voice": g.routing_type in ("voice", "both")}
         for pk, number in nums:
             sa, va = alloc.get((pk, "sms")), alloc.get((pk, "voice"))
-            out["numbers"].append((pk, number, sa.client_id if sa else None, ar.get(sa.pk) if sa else None,
-                                   va.client_id if va else None, ar.get(va.pk) if va else None))
+            out["numbers"].append((pk, number, sa[1] if sa else None, ar.get(sa[0]) if sa else None,
+                                   va[1] if va else None, ar.get(va[0]) if va else None))
         return out
 
     def outbound_side(self):
