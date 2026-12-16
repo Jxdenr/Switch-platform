@@ -14,7 +14,8 @@
   <label>SMPP bind<select name="smpp_bind" id="r-smpp"><option value="">Any</option>{% for u in smpp_users %}<option value="{{ u.pk }}" {% if f.smpp_bind == u.pk|stringformat:"s" %}selected{% endif %}>{{ u.title }}</option>{% endfor %}</select></label>
   <label>HTTP bind<select name="http_bind" id="r-http"><option value="">Any</option>{% for e in endpoints %}<option value="{{ e.pk }}" {% if f.http_bind == e.pk|stringformat:"s" %}selected{% endif %}>{{ e.account }} · {{ e.title }}</option>{% endfor %}</select></label>
   <label>Client<select name="client" id="r-client"><option value="">Any</option>{% for c in clients %}<option value="{{ c.pk }}" {% if f.client == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
-  <label>Status<select name="status" id="r-status"><option value="">Any</option>{% for v, l in statuses %}<option value="{{ v }}" {% if f.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>{% endif %}
+  {% endif %}
+  <label title="Accepted: we took it from the Supplier, not passed on (yet). Rejected: we refused it or a block rule stopped it. Routed: passed on to a Client.">Status<select name="outcome" id="r-outcome"><option value="">Any</option>{% for v, l, tip in outcomes %}<option value="{{ v }}" title="{{ tip }}" {% if f.outcome == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
   <label>Client's answer<select name="code" id="r-code"><option value="">Any</option>{% for k, l, tip in codes %}<option value="{{ k }}" title="{{ tip }}" {% if f.code == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
   <label>Source<input type="text" name="source" id="r-source" value="{{ f.source|default:'' }}"></label>
   <label>Destination<input type="text" name="destination" id="r-dest" value="{{ f.destination|default:'' }}"></label>
@@ -26,6 +27,7 @@
 {% for m in page %}<tr>{% for k, l, on in columns %}{% if k in cols %}
   {% if k == "received_at" %}<td class="mono">{{ m.received_at|date:"Y-m-d H:i:s" }}</td>
   {% elif k == "status" %}<td>{% sms_status m %}</td>
+  {% elif k == "status_code" %}<td>{% sms_status_code m %}</td>
   {% elif k == "supplier_code" %}<td>{% code m.supplier_code %}</td>
   {% elif k == "client_code" %}<td>{% code m.client_code %}</td>
   {% elif k == "body" %}<td class="wrap muted">{{ m.body|truncatechars:120 }}</td>

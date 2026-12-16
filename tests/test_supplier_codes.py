@@ -70,18 +70,29 @@ class SupplierCodeTests(PortalMixin, TestCase):
                          {"from": "X", "to": "447700900100", "coding": "8", "binary": text.encode("utf-8").hex()})
         self.assertEqual(Message.objects.get().body, text)
 
-    def test_status_column_shows_the_code_with_our_reason_on_hover(self):
-        self.submit("213558979375")
+    def test_status_column_is_a_plain_word_with_the_real_code_beside_it(self):
+        self.submit("213558979375")  # not ours: refused with 0x0B
         m = receive(source="X", destination="447700900100", body="hi", smpp_username="corebind")
         m.status, m.client_code = Message.FAILED, "http:503"
         m.save()
+        ok = receive(source="X", destination="447700900100", body="hi", smpp_username="corebind")
+        ok.status, ok.client_code = Message.FORWARDED, "http:200"
+        ok.save()
+        self.assertEqual({x.outcome for x in Message.objects.all()}, {"rejected", "accepted", "routed"})
         r = self.client.get("/sms/records/")
-        self.assertContains(r, "0x0B ESME_RINVDSTADR")
-        self.assertContains(r, "No route: Number not found.")
+        for word in (">Rejected</span>", ">Accepted</span>", ">Routed</span>"):
+            self.assertContains(r, word)
+        self.assertContains(r, "0x0B ESME_RINVDSTADR")  # real code kept, in the Status code column
         self.assertContains(r, "503 Service Unavailable")
-        self.assertNotContains(r, '>No route</span>')
-        r = self.client.get("/sms/records/", {"export": "csv"})
-        self.assertIn("0x0B ESME_RINVDSTADR", r.content.decode())
+        self.assertContains(r, "No route: Number not found.")  # our reason on hover
+        for outcome, n in (("rejected", 1), ("accepted", 1), ("routed", 1)):
+            r = self.client.get("/sms/records/", {"outcome": outcome})
+            self.assertEqual(r.context["page"].paginator.count, n, outcome)
+            self.assertEqual({x.outcome for x in r.context["page"]}, {outcome})
+        self.assertEqual(self.client.get("/sms/records/", {"status": "failed"}).context["page"].paginator.count, 1)
+        csv = self.client.get("/sms/records/", {"export": "csv"}).content.decode()
+        self.assertIn("Rejected", csv)
+        self.assertIn("0x0B ESME_RINVDSTADR", csv)
 
 
 class MislabelledUtf8Tests(TestCase):
