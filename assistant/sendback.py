@@ -164,6 +164,9 @@ def check(account, asked_for="", days=30):
         out["their_request_could_mean"] = read_request(asked_for)
     out["honesty"] = ("We can't see the Supplier's screen. Match the code they ask for; don't claim to have detected "
                       "what their system shows. If their words are ambiguous, ask them for the exact code.")
+    out["watch_for"] = ("A Supplier's screen can relabel our codes: MMD's showed our 0x0B as \"Route failed / SMS-69 "
+                        "ESME_RSUBMITFAIL\". If their words describe what they SAW for a code in what_we_actually_sent "
+                        "(not what they want), the code that produced it is the answer, not the reading of the words.")
     out["next"] = ("To change it: prepare_change kind set_send_back with id = supplier_id and smpp (hex like 0x45 "
                    "or an ESME_ name), http and/or sip. Show the before/after and wait for the person's yes.")
     return out

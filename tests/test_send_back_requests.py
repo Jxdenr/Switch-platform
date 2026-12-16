@@ -81,6 +81,7 @@ class SendBackChanges(PortalMixin, TestCase):
         self.assertEqual(res["what_we_actually_sent"][0]["count"], 42)
         self.assertEqual(res["their_request_could_mean"]["readings"][0]["value"], "0x45")
         self.assertIn("can't see the Supplier's screen", res["honesty"])
+        self.assertIn("relabel", res["watch_for"])
 
     def test_unknown_supplier_is_refused(self):
         res, err = assistant_run(Ctx(self.owner), "send_back_check", {"supplier_id": 99999})
