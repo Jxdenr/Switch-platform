@@ -20,6 +20,13 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--portal", default="Demo Telecom", help="Portal to fill (created if missing).")
+        parser.add_argument("--volume", action="store_true",
+                            help="Also add lots of realistic test traffic (see core/demo_volume.py): Suppliers, Clients, "
+                                 "22 countries and up to --days of SMS, calls and Outbound SMS. Run again to top up to now.")
+        parser.add_argument("--days", type=int, default=90, help="With --volume: how many days of history.")
+        parser.add_argument("--sms-per-day", type=int, default=6000, help="With --volume: SMS to numbers a day (today's level).")
+        parser.add_argument("--outbound-per-day", type=int, default=12000, help="With --volume: Outbound SMS a day.")
+        parser.add_argument("--calls-per-day", type=int, default=1500, help="With --volume: calls a day.")
         parser.add_argument("--allow-live", action="store_true",
                             help="Run even on the live copy (APP_ENV=production). Normally refused.")
 
@@ -35,6 +42,10 @@ class Command(BaseCommand):
             "company_details": "1 Example Street, London\nBank: Example Bank · 00-00-00 · 00000000"})
         with use_tenant(tenant):
             self._fill()
+            if opts["volume"]:
+                from core.demo_volume import Volume
+                Volume(self.stdout, days=opts["days"], sms_per_day=opts["sms_per_day"],
+                       out_per_day=opts["outbound_per_day"], calls_per_day=opts["calls_per_day"]).run()
         self.stdout.write(f"Demo data is in the portal \"{tenant}\". Give it an owner from the Platform page, "
                           f"or: manage.py create_portal \"{tenant}\" you@example.com")
 
@@ -83,11 +94,12 @@ class Command(BaseCommand):
             group_nums = list(Number.objects.filter(billing_group=g)[:240])
             for ci, c in enumerate(clients):
                 services.allocate(group_nums[ci * 80:(ci + 1) * 80], c, t3045, via="system")
+        had_messages = Message.objects.filter(currency="GBP").exists()
         self._calls(rnd)
         self._documents()
         self._extras(rnd, suppliers, clients, t3045, all_times)
         self._rules(suppliers, clients)
-        if Message.objects.filter(currency="GBP").exists():
+        if had_messages:
             self.stdout.write("Messages already present, skipping.")
             return
         from sms.routing import receive

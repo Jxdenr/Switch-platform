@@ -73,6 +73,18 @@ so it never shares anything with live. Without its own domain yet, serve it on t
 at port 8443 through Caddy (`vps-ace8eca2.vps.ovh.ca:8443 { reverse_proxy 127.0.0.1:8001 }`).
 Point a test address such as `test.yourdomain.com` at it with Caddy, like live.
 
+For lots of realistic traffic to analyse (made-up Suppliers and Clients, 22 countries, ~90 days of SMS to
+numbers, calls and Outbound SMS with real status codes, bind history, invoices), add `--volume`:
+
+```bash
+docker compose exec web nice -n 10 python manage.py demo_data --portal "Test portal" --volume
+```
+
+About 1.2 million records, roughly 10 to 20 minutes. Run it again any time to top the traffic up to now
+(it only adds what's missing). Options: `--days`, `--sms-per-day`, `--outbound-per-day`, `--calls-per-day`.
+The added accounts carry the tag `test-volume`. Our SMPP server and router mark the made-up binds as down
+when they restart, since nothing really connects; running it again puts their state back.
+
 Don't copy the live database into the test copy. It holds customers' message text, phone numbers
 and carrier passwords. Use demo data, or set up the test portal by hand.
 
