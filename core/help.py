@@ -410,6 +410,20 @@ PAGES = {
         [("Balance", GLOSSARY["balance"]), ("Credit limit", GLOSSARY["credit_limit"]),
          ("Charge", GLOSSARY["charge_on"]), ("Sell rates", "What this supplier pays us per message, by country or network."),
          ("Buy rates", "What we pay this client per message."), ("Test mode", GLOSSARY["test"])]),
+    "rate_card": _p(
+        "Rate card",
+        "The SMS prices agreed with this Supplier or Client, by country or network. Change them by publishing a "
+        "new version with a start date, and download any version to send them to confirm.",
+        [("Money in", "What a Supplier pays us for each SMS that lands on our numbers."),
+         ("Money out", "What we pay a Client for each SMS we pass to them."),
+         ("Payout", "The price per SMS on the card."),
+         ("Country Prefix", "The country's international dialling code, e.g. 20 for Egypt."),
+         ("MCCMNC", "The mobile country code, plus the network code for a one-network price. 602 = all of Egypt, "
+                    "60201 = Orange Egypt only."),
+         ("Version", "Each published change gets the next number. The one in use is the latest whose start date has come."),
+         ("Full stream", "The Supplier sends us a whole country. We keep what lands on our numbers, priced from this "
+                         "card unless the billing group has its own rate, and send the rest back with their send-back code."),
+         ("Billing group rate", "A rate set on a billing group is more exact and wins over the card for its numbers.")]),
     "capture_new": _p(
         "Capture a bind",
         "Record this bind's SMPP traffic for a few minutes to see why it's down, and get a PCAP file to share.",

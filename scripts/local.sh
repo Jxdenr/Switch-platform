@@ -28,6 +28,7 @@ fresh=0
 [[ -f db.sqlite3 ]] || fresh=1
 .venv/bin/python manage.py migrate --noinput -v 0
 .venv/bin/python manage.py seed_lookups
+.venv/bin/python manage.py seed_networks
 if [[ $fresh == 1 ]]; then
   echo "Adding demo data (fake suppliers, clients, numbers and SMS) ..."
   .venv/bin/python manage.py demo_data --portal "Demo Telecom"

@@ -1,0 +1,2288 @@
+# Mobile networks (MCC-MNC, ITU E.212) for every country. Source: github.com/pbakondy/mcc-mnc-list (MIT),
+# taken 2026-12-16, 'Not operational' entries left out. Loaded by seed_lookups; never overwrites a network already there.
+iso2,mcc,mnc,name
+GR,202,01,Cosmote
+GR,202,02,Cosmote
+GR,202,03,OTE
+GR,202,04,OSE
+GR,202,05,Vodafone
+GR,202,07,AMD Telecom
+GR,202,09,NOVA
+GR,202,10,NOVA
+GR,202,11,interConnect
+GR,202,12,Yuboto
+GR,202,13,Compatel Limited
+GR,202,14,Cyta Hellas
+GR,202,15,BWS
+GR,202,16,Inter Telecom
+NL,204,00,Intovoice B.V.
+NL,204,02,Tele2
+NL,204,03,Enreach
+NL,204,04,Vodafone
+NL,204,07,Teleena
+NL,204,08,KPN
+NL,204,09,Lycamobile
+NL,204,10,KPN
+NL,204,11,Greenet Netwerk B.V
+NL,204,12,Telfort
+NL,204,13,Unica Installatietechniek B.V.
+NL,204,14,Venus & Mercury Telecom
+NL,204,15,Ziggo
+NL,204,16,T-Mobile (BEN)
+NL,204,17,Lebara Ltd
+NL,204,18,Ziggo
+NL,204,19,Mixe Communication Solutions B.V.
+NL,204,20,T-Mobile
+NL,204,21,ProRail B.V.
+NL,204,22,Ministerie van Defensie
+NL,204,23,KORE Wireless Nederland B.V.
+NL,204,24,PM Factory B.V.
+NL,204,25,CapX B.V.
+NL,204,26,SpeakUp B.V.
+NL,204,27,L-mobi
+NL,204,28,Lancelot B.V.
+NL,204,29,Tismi B.V.
+NL,204,30,ASpider Solutions Nederland B.V.
+NL,204,32,Cubic Telecom Limited
+NL,204,33,Truphone B.V.
+NL,204,61,Alcadis B.V.
+NL,204,62,RGTN
+NL,204,63,Messagebird BV
+NL,204,64,Zetacom B.V.
+NL,204,66,Utility Connect B.V.
+NL,204,69,KPN Mobile The Netherlands B.V.
+NL,204,91,Enexis Netbeheer B.V.
+BE,206,00,Proximus
+BE,206,01,Proximus
+BE,206,02,Infrabel
+BE,206,03,Citymesh Connect
+BE,206,04,MWingz
+BE,206,05,Telenet
+BE,206,06,Lycamobile
+BE,206,07,Vectone Mobile
+BE,206,08,VOO
+BE,206,09,Proximus SA
+BE,206,10,Orange Belgium
+BE,206,20,Base
+BE,206,23,Dust Mobile
+BE,206,25,Dense Air Belgium SPRL
+BE,206,28,BICS
+BE,206,30,Mobile Vikings
+BE,206,34,ONOFFAPP OÜ
+BE,206,48,Network Research Belgium
+FR,208,01,Orange
+FR,208,02,Orange
+FR,208,03,MobiquiThings
+FR,208,05,Globalstar Europe
+FR,208,06,Globalstar Europe
+FR,208,07,Globalstar Europe
+FR,208,08,SFR
+FR,208,09,SFR
+FR,208,10,SFR
+FR,208,11,SFR
+FR,208,12,Truphone
+FR,208,13,SFR
+FR,208,14,SNCF Réseau
+FR,208,15,Free
+FR,208,16,Free
+FR,208,17,LEGOS
+FR,208,19,Haute-Garonne numérique
+FR,208,20,Bouygues
+FR,208,21,Bouygues
+FR,208,22,Transatel Mobile
+FR,208,23,Syndicat mixte ouvert Charente Numérique
+FR,208,24,Sierra Wireless
+FR,208,25,LycaMobile
+FR,208,26,NRJ Mobile
+FR,208,27,Coriolis Telecom
+FR,208,28,AIF
+FR,208,29,Cubic télécom France
+FR,208,30,Syma Mobile
+FR,208,31,Vectone Mobile
+FR,208,33,Fibre64
+FR,208,34,Cellhire France
+FR,208,35,Free
+FR,208,36,Free
+FR,208,37,IP Directions
+FR,208,38,Lebara France Ltd
+FR,208,39,Netwo
+FR,208,500,EDF
+FR,208,502,EDF
+FR,208,504,Centre à l'énergie atomique et aux énergies alternatives
+FR,208,700,Weaccess group
+FR,208,701,GIP Vendée numérique
+FR,208,702,17-Numerique
+FR,208,703,Nivertel
+FR,208,704,Axione Limousin
+FR,208,705,Hautes-Pyrénées Numérique
+FR,208,706,Tours Métropole Numérique
+FR,208,707,Sartel THD
+FR,208,708,Melis@ territoires ruraux
+FR,208,709,Quimper communauté télécom
+FR,208,710,Losange
+FR,208,711,Nomotech
+FR,208,712,Syndicat Audois d'énergies et du Numérique
+FR,208,713,SD NUM SAS
+FR,208,714,Département de l'Isère
+FR,208,86,SEM@FOR77
+FR,208,87,Airbus defence and space SAS
+FR,208,88,Bouygues
+FR,208,89,Hub One
+FR,208,91,Orange S.A.
+FR,208,94,Halys
+FR,208,96,Région Bourgogne-Franche-Comté
+MC,212,10,Office des Telephones
+AD,213,03,"Som, Mobiland"
+ES,214,01,Vodafone
+ES,214,02,Fibracat
+ES,214,03,Orange
+ES,214,04,Yoigo
+ES,214,05,Movistar
+ES,214,06,Vodafone
+ES,214,07,Movistar
+ES,214,08,Euskaltel
+ES,214,09,Orange
+ES,214,10,"ZINNIA TELECOMUNICACIONES, S.L.U."
+ES,214,11,"TELECOM CASTILLA-LA MANCHA, S.A."
+ES,214,12,"VENUS MOVIL, S.L. UNIPERSONAL"
+ES,214,14,"AVATEL MÓVIL, S.L.U."
+ES,214,16,TeleCable
+ES,214,17,Móbil R
+ES,214,19,Simyo
+ES,214,22,DIGI mobil
+ES,214,23,Xfera Moviles S.A.U.
+ES,214,24,"VODAFONE ESPAÑA, S.A.U."
+ES,214,25,Xfera Moviles S.A.U.
+ES,214,26,"Lleida Networks Serveis Telemátics, SL"
+ES,214,27,Truphone
+ES,214,28,Murcia4G
+ES,214,29,Xfera Moviles S.A.U.
+ES,214,31,"Red Digital De Telecomunicaciones de las Islas Baleares, S.L."
+ES,214,34,"Aire Networks del Mediterráneo, S.L.U."
+ES,214,35,"INGENIUM OUTSOURCING SERVICES, S.L."
+ES,214,36,"ALAI OPERADOR DE TELECOMUNICACIONES, S.L"
+ES,214,37,Vodafone Spain
+ES,214,38,"Telefónica Móviles España, S.A.U."
+ES,214,51,ADIF
+ES,214,700,Iberdrola
+ES,214,701,Endesa
+HU,216,01,Yettel Hungary
+HU,216,02,MVM Net Ltd.
+HU,216,03,DIGI
+HU,216,20,Yettel Hungary
+HU,216,30,Telekom
+HU,216,70,Vodafone
+HU,216,71,upc
+HU,216,99,MAV GSM-R
+BA,218,03,HT-ERONET
+BA,218,05,m:tel
+BA,218,90,BH Mobile
+HR,219,01,HT HR
+HR,219,02,Telemach
+HR,219,03,ALTAVOX d.o.o.
+HR,219,04,NTH Mobile d.o.o.
+HR,219,10,A1 HR
+HR,219,12,TELE FOCUS d.o.o.
+HR,219,20,T-Mobile HR
+HR,219,22,Mobile One
+HR,219,30,INNOVACOM OÜ
+RS,220,01,Yettel
+RS,220,03,mt:s
+RS,220,05,A1 SRB
+RS,220,11,Globaltel
+RS,220,20,A1 SRB
+RS,220,21,Infrastruktura železnice Srbije a.d.
+XK,221,01,Vala
+XK,221,02,IPKO
+XK,221,06,Z Mobile
+XK,221,07,D3 Mobile
+IT,222,01,TIM
+IT,222,04,Intermatica
+IT,222,05,Telespazio
+IT,222,06,Vodafone
+IT,222,07,Kena Mobile
+IT,222,08,Fastweb
+IT,222,10,Vodafone
+IT,222,30,RFI
+IT,222,33,Poste Mobile
+IT,222,34,BT Italia
+IT,222,35,Lycamobile
+IT,222,36,Digi Mobil
+IT,222,37,WINDTRE
+IT,222,38,LINKEM
+IT,222,39,SMS Italia
+IT,222,41,GO internet
+IT,222,43,TIM
+IT,222,47,Fastweb
+IT,222,48,TIM
+IT,222,49,Vianova
+IT,222,50,Iliad
+IT,222,53,COOP Voce
+IT,222,54,Plintron
+IT,222,56,Spusu
+IT,222,88,WINDTRE
+IT,222,99,WINDTRE
+RO,226,01,Vodafone
+RO,226,03,Telekom
+RO,226,05,Digi.Mobil
+RO,226,10,Orange
+RO,226,11,Enigma-System
+RO,226,16,Lycamobile
+RO,226,19,CFR
+CH,228,01,Swisscom
+CH,228,02,Sunrise
+CH,228,03,Salt
+CH,228,06,SBB-CFF-FFS
+CH,228,08,Tele4u
+CH,228,09,Comfone AG
+CH,228,11,Swisscom Broadcast AG
+CH,228,51,relario AG
+CH,228,53,upc cablecom
+CH,228,54,Lycamobile
+CH,228,55,WeMobile SA
+CH,228,57,Mitto AG
+CH,228,58,beeone
+CH,228,59,Vectone
+CH,228,60,Sunrise
+CH,228,62,Telecom26 AG
+CH,228,63,FTS
+CH,228,64,Nth AG
+CH,228,65,Nexphone AG
+CH,228,66,Inovia Services SA
+CH,228,67,Datatrade Managed AG
+CH,228,68,Intellico AG
+CH,228,69,MTEL Schweiz GmbH
+CH,228,70,Tismi BV
+CH,228,98,Etablissement Cantonal d'Assurance
+CZ,230,01,T-Mobile
+CZ,230,02,O2
+CZ,230,03,Vodafone
+CZ,230,04,Nordic Telecom Regional s.r.o.
+CZ,230,05,PODA a.s.
+CZ,230,06,Nordic Telecom 5G a.s.
+CZ,230,07,T-Mobile
+CZ,230,08,Compatel s.r.o.
+CZ,230,09,Unimobile
+CZ,230,11,incrate s.r.o.
+CZ,230,98,"Správa železniční dopravní cesty, s.o."
+SK,231,01,Orange
+SK,231,02,Telekom
+SK,231,03,4ka
+SK,231,04,Telekom
+SK,231,05,Orange
+SK,231,06,O2
+SK,231,07,Orange
+SK,231,08,Unimobile
+SK,231,09,"DSI DATA, a.s."
+SK,231,10,"HMZ RÁDIOKOMUNIKÁCIE, spol. s r.o."
+SK,231,50,Telekom
+SK,231,99,ŽSR
+AT,232,01,A1.net
+AT,232,02,A1 Telekom Austria
+AT,232,03,Magenta
+AT,232,04,Magenta
+AT,232,05,3
+AT,232,07,Hofer Telekom
+AT,232,08,Lycamobile
+AT,232,09,Tele2Mobil
+AT,232,10,3
+AT,232,11,bob
+AT,232,12,yesss!
+AT,232,13,Magenta
+AT,232,14,Hutchison Drei Austria
+AT,232,15,Vectone Mobile
+AT,232,16,Hutchison Drei Austria
+AT,232,17,spusu
+AT,232,18,smartspace GmbH
+AT,232,19,Hutchison Drei Austria
+AT,232,20,m:tel
+AT,232,21,"Salzburg AG für Energie, Verkehr und Telekommunikation"
+AT,232,22,Plintron Austria Limited
+AT,232,23,Magenta
+AT,232,25,Holding Graz Kommunale Dienstleistungen GmbH
+AT,232,26,LIWEST Kabelmedien GmbH
+AT,232,27,TISMI B.V.
+AT,232,91,GSM-R A
+AT,232,92,ArgoNET
+GB,234,00,BT
+GB,234,01,Vectone Mobile
+GB,234,02,O2 (UK)
+GG,234,03,Airtel-Vodafone
+GB,234,04,FMS Solutions Ltd
+GB,234,05,Spitfire Network Services Limited
+GB,234,08,BT OnePhone
+GB,234,09,Tismi BV
+GB,234,10,O2 (UK)
+GB,234,11,O2 (UK)
+GB,234,12,Railtrack
+GB,234,13,Railtrack
+GB,234,14,Link Mobility UK Ltd
+GB,234,15,Vodafone UK
+GB,234,16,Talk Talk
+GB,234,18,Cloud9
+GB,234,19,PMN
+GB,234,20,3
+GB,234,22,Telesign Mobile Limited
+GB,234,23,Icron Network Limited
+GB,234,24,Greenfone
+GB,234,25,Truphone
+GB,234,26,Lycamobile
+GB,234,27,Teleena
+GB,234,28,Marathon Telecom Limited
+GB,234,29,aql
+GB,234,30,EE
+GB,234,31,EE
+GB,234,32,EE
+GB,234,33,EE
+GB,234,34,EE
+IM,234,36,Sure Mobile
+GB,234,37,Synectiv Ltd
+GB,234,38,Virgin Mobile
+GB,234,39,Gamma Telecom Holdings Ltd.
+GB,234,40,Mass Response Service GmbH
+GG,234,50,JT
+GB,234,51,Relish
+GB,234,52,Shyam Telecom UK Ltd
+GB,234,53,Mobile-X
+GB,234,54,iD Mobile
+GG,234,55,Sure Mobile
+GB,234,56,National Cyber Security Centre
+GB,234,57,Sky UK Limited
+IM,234,58,Pronto GSM
+GB,234,71,Home Office
+GB,234,72,Hanhaa Mobile
+IM,234,73,Bluewave Communications Ltd.
+GB,234,74,Pareteum Europe B.V.
+GB,234,76,BT
+GB,234,77,Vodafone UK
+GB,234,78,Airwave
+GB,234,79,UKTL
+GB,234,86,EE
+GB,234,88,telet
+GB,235,00,Vectone Mobile
+GB,235,01,EE
+GB,235,02,EE
+GB,235,03,Relish
+GB,235,04,University of Strathclyde
+GB,235,06,University of Strathclyde
+GB,235,07,University of Strathclyde
+GB,235,77,BT
+GB,235,88,telet
+GB,235,91,Vodafone UK
+GB,235,94,Hutchison 3G UK Ltd
+GB,235,95,Network Rail Infrastructure Limited
+DK,238,01,TDC
+DK,238,02,Telenor
+DK,238,03,Syniverse Technologies
+DK,238,04,Nexcon.io ApS
+DK,238,05,TetraNet
+DK,238,06,3
+DK,238,08,Voxbone
+DK,238,09,SINE
+DK,238,10,TDC
+DK,238,11,SINE
+DK,238,12,Lycamobile
+DK,238,13,Compatel Limited
+DK,238,14,Monty UK Global Limited
+DK,238,15,Net 1
+DK,238,16,Tismi B.V.
+DK,238,17,Gotanet AB
+DK,238,18,Cubic Telecom
+DK,238,20,Telia
+DK,238,23,GSM-R DK
+DK,238,25,Viahub
+DK,238,28,LINK Mobile A/S
+DK,238,30,Interactive digital media GmbH
+DK,238,42,Wavely
+DK,238,66,TT-Netværket P/S
+DK,238,73,Onomondo
+DK,238,88,Cobira ApS
+DK,238,96,Telia
+SE,240,01,Telia
+SE,240,02,3
+SE,240,03,Net 1
+SE,240,04,SWEDEN
+SE,240,05,Sweden 3G
+SE,240,06,Telenor
+SE,240,07,Tele2
+SE,240,09,Com4
+SE,240,10,Spring Mobil
+SE,240,11,ComHem AB
+SE,240,12,Lycamobile
+SE,240,13,Bredband2 Företag AB
+SE,240,14,Tele2 Sverige AB
+SE,240,15,Sierra Wireless Sweden AB
+SE,240,16,42 Telecom AB
+SE,240,17,Gotanet
+SE,240,18,Generic Mobile Systems Sweden AB
+SE,240,19,Vectone Mobile
+SE,240,20,Sierra Wireless Messaging AB
+SE,240,21,MobiSir
+SE,240,22,EuTel AB
+SE,240,24,Sweden 2G
+SE,240,25,Monty UK Global Ltd
+SE,240,26,Twilio Sweden AB
+SE,240,27,GlobeTouch AB
+SE,240,29,Mercury International Carrier Services AB
+SE,240,32,Compatel Limited
+SE,240,33,Mobile Arts AB
+SE,240,34,Trafikverket centralfunktion IT
+SE,240,35,42 Telecom LTD
+SE,240,36,interactive digital media GmbH
+SE,240,37,Sinch Sweden AB
+SE,240,38,Voxbone
+SE,240,39,Primlight AB
+SE,240,40,Netmore Group AB
+SE,240,41,Telenor Sverige AB
+SE,240,42,Telenor Connexion AB
+SE,240,43,MobiWeb Ltd.
+SE,240,44,Telenabler AB
+SE,240,45,Spirius AB
+SE,240,46,Viahub
+SE,240,47,Viatel Sweden AB
+SE,240,48,Tismi BV
+SE,240,49,Telia Sverige AB
+SE,240,60,Västra Götalandsregionen
+SE,240,63,FTS
+NO,242,01,Telenor
+NO,242,02,Telia
+NO,242,06,ice
+NO,242,08,Telia
+NO,242,09,Com4
+NO,242,10,Norwegian Communications Authority
+NO,242,12,Telenor
+NO,242,14,ice
+NO,242,15,eRate Norway AS
+NO,242,16,Iristel Norway AS
+NO,242,17,Telenor
+NO,242,20,Jernbaneverket AS
+NO,242,21,Jernbaneverket AS
+NO,242,22,Altibox AS
+NO,242,23,Lycamobile
+NO,242,25,Forsvarets kompetansesenter KKIS
+NO,242,70,test networks
+NO,242,71,private networks
+NO,242,72,private networks
+NO,242,73,private networks
+NO,242,74,private networks
+NO,242,75,private networks
+NO,242,90,Nokia Solutions and Networks Norge AS
+NO,242,99,TampNet AS
+FI,244,03,DNA
+FI,244,04,DNA
+FI,244,05,Elisa
+FI,244,07,Nokia
+FI,244,08,Nokia
+FI,244,09,Nokia Solutions and Networks Oy
+FI,244,10,Traficom
+FI,244,11,Traficom
+FI,244,12,DNA
+FI,244,14,Ålcom
+FI,244,15,Telit Wireless Solutions GmbH
+FI,244,16,Digita Oy
+FI,244,17,Liikennevirasto
+FI,244,19,Nettia Oy
+FI,244,20,Elisa Oyj
+FI,244,21,Elisa- Saunalahti
+FI,244,25,Fortum Power and Heat Oy
+FI,244,26,Compatel
+FI,244,27,Teknologian tutkimuskeskus VTT Oy
+FI,244,28,Teknologian tutkimuskeskus VTT Oy
+FI,244,31,Teknologian tutkimuskeskus VTT Oy
+FI,244,32,Voxbone
+FI,244,33,VIRVE
+FI,244,35,Edzcom Oy
+FI,244,36,Telia / DNA
+FI,244,37,Tismi
+FI,244,38,Nokia Solutions and Networks Oy
+FI,244,40,Nokia Solutions and Networks Oy
+FI,244,42,SMS Provider Corp.
+FI,244,43,Telavox AB / Telavox Oy
+FI,244,45,Suomen Turvallisuusverkko Oy
+FI,244,46,Suomen Turvallisuusverkko Oy
+FI,244,47,Suomen Turvallisuusverkko Oy
+FI,244,51,Aalto-korkeakoulusäätiö sr
+FI,244,52,Aalto-korkeakoulusäätiö sr
+FI,244,53,Aalto-korkeakoulusäätiö sr
+FI,244,55,Aalto-korkeakoulusäätiö sr
+FI,244,91,Telia
+FI,244,95,Säteilyturvakeskus
+LT,246,01,Telia
+LT,246,02,BITĖ
+LT,246,03,Tele2
+LT,246,04,LR vidaus reikalų ministerija (Ministry of the Interior)
+LT,246,05,LitRail
+LT,246,06,Mediafon
+LT,246,07,Compatel Ltd.
+LT,246,08,MEZON
+LT,246,11,DATASIM OU
+LT,246,12,Nord connect OU
+LT,246,13,Travel Communication SIA
+LT,246,14,Tismi BV
+LT,246,15,"Esim telecom, UAB"
+LT,246,16,Annecto Telecom Limited
+LV,247,01,LMT
+LV,247,02,Tele2
+LV,247,03,TRIATEL
+LV,247,05,Bite
+LV,247,06,"SIA ""UNISTARS"""
+LV,247,07,"SIA ""MEGATEL"""
+LV,247,08,VMT
+LV,247,09,Xomobile
+LV,247,10,LMT
+EE,248,01,Telia
+EE,248,02,Elisa
+EE,248,03,Tele2
+EE,248,04,Top Connect
+EE,248,05,CSC Telecom
+EE,248,11,UAB Raystorm Eesti filiaal
+EE,248,12,Ntel Solutions OÜ
+EE,248,13,Telia Eesti AS
+EE,248,14,Estonian Crafts OÜ
+EE,248,16,dzinga
+EE,248,17,Baltergo OÜ
+EE,248,18,Cloud Communications OÜ
+EE,248,19,OkTelecom OÜ
+EE,248,20,DOTT Telecom OÜ
+EE,248,21,Tismi B.V.
+EE,248,22,M2MConnect OÜ
+EE,248,24,Novametro OÜ
+EE,248,26,IT-Decision Telecom OÜ
+EE,248,28,Nord Connect OÜ
+EE,248,29,SkyTel OÜ
+EE,248,71,Siseministeerium (Ministry of Interior)
+RU,250,01,MTS
+RU,250,02,MegaFon
+RU,250,08,Vainah Telecom
+RU,250,09,Skylink
+RU,250,11,Yota
+RU,250,16,Miatel
+RU,250,20,Tele2
+RU,250,21,GlobalTel
+RU,250,22,Vainakh Telecom
+RU,250,23,Thuraya
+RU,250,26,VTB Mobile
+RU,250,27,Letai
+RU,250,29,Iridium
+RU,250,32,Win Mobile
+RU,250,33,Sevmobile
+RU,250,34,Krymtelekom
+RU,250,35,MOTIV
+RU,250,40,VTC Mobile
+RU,250,45,Gazprombank Mobile
+RU,250,50,SberMobile
+RU,250,59,WireFire
+RU,250,60,Volna mobile
+RU,250,62,Tinkoff Mobile
+RU,250,96,+7Telecom
+RU,250,97,Phoenix
+RU,250,99,Beeline
+MD,255,00,IDC
+UA,255,01,Vodafone
+UA,255,02,Kyivstar
+UA,255,03,Kyivstar
+UA,255,04,Intertelecom
+UA,255,06,lifecell
+UA,255,07,3Mob; Lycamobile
+UA,255,10,Atlantis Telecom LLC
+UA,255,21,PEOPLEnet
+UA,255,701,Ukrainian Special Systems
+RU,255,98,MKS (ex. Lugacom)
+BY,257,01,A1
+BY,257,02,MTS
+BY,257,04,life:)
+BY,257,06,beCloud
+MD,259,01,Orange
+MD,259,02,Moldcell
+MD,259,03,Moldtelecom
+MD,259,05,Moldtelecom
+MD,259,15,IDC
+MD,259,99,Moldtelecom
+PL,260,01,Plus
+PL,260,02,T-Mobile
+PL,260,03,Orange
+PL,260,06,Play
+PL,260,07,Netia
+PL,260,08,EXATEL S.A.
+PL,260,09,Lycamobile
+PL,260,10,T-Mobile
+PL,260,11,Plus
+PL,260,12,Cyfrowy Polsat
+PL,260,13,Move Telecom S.A.
+PL,260,14,Telco Leaders Ltd
+PL,260,15,Plus
+PL,260,16,Plus
+PL,260,17,Plus
+PL,260,18,AMD Telecom
+PL,260,19,SIA NetBalt
+PL,260,20,TISMI B.V.
+PL,260,21,private networks
+PL,260,22,Twilio Ireland Limited
+PL,260,23,PGE Systemy S.A.
+PL,260,24,IT Partners Telco Sp. z o.o.
+PL,260,25,TeleCube.PL
+PL,260,26,Vonage B.V.
+PL,260,27,SIA Ntel Solutions
+PL,260,28,CrossMobile Sp. z o.o.
+PL,260,29,SMSWIZARD POLSKA Sp. z o.o.
+PL,260,30,HXG Sp. z o.o.
+PL,260,32,Compatel Limited
+PL,260,33,Truphone
+PL,260,34,NetWorkS!
+PL,260,35,PKP Polskie Linie Kolejowe S.A.
+PL,260,39,Voxbone
+PL,260,41,EZ PHONE MOBILE Sp. z o.o.
+PL,260,43,Smart Idea International Sp. z o.o.
+PL,260,45,Virgin Mobile
+PL,260,47,SMShighway Limited
+PL,260,48,AGILE TELECOM S.P.A.
+PL,260,49,Messagebird B.V.
+PL,260,90,Polska Spółka Gazownictwa Sp. z o.o.
+PL,260,97,Politechnika Łódzka Uczelniane Centrum Informatyczne
+DE,262,01,Telekom
+DE,262,02,Vodafone
+DE,262,03,O2
+DE,262,04,Vodafone
+DE,262,05,O2
+DE,262,06,Telekom
+DE,262,08,O2
+DE,262,09,Vodafone
+DE,262,10,DB Netz AG
+DE,262,11,O2
+DE,262,12,Simquadrat
+DE,262,13,BAAINBw
+DE,262,14,Lebara Limited
+DE,262,15,Airdata
+DE,262,18,NetCologne
+DE,262,19,450connect
+DE,262,20,Enreach
+DE,262,21,Multiconnect GmbH
+DE,262,22,sipgate Wireless GmbH
+DE,262,23,1&1
+DE,262,24,TelcoVillage GmbH
+DE,262,25,MTEL Deutschland GmbH
+DE,262,42,CCC Event
+DE,262,43,Lycamobile
+DE,262,60,DB Telematik
+DE,262,70,BDBOS
+DE,262,71,GSMK
+DE,262,73,Nokia
+DE,262,76,BDBOS
+DE,262,78,Telekom
+DE,262,98,private networks
+GI,266,01,GibTel
+GI,266,03,Gibfibrespeed
+PT,268,01,Vodafone
+PT,268,02,"Digi Portugal, Lda."
+PT,268,03,NOS
+PT,268,04,LycaMobile
+PT,268,06,MEO
+PT,268,07,"Sumamovil Portugal, S.A."
+PT,268,08,MEO
+PT,268,11,"Compatel, Limited"
+PT,268,12,"Infraestruturas de Portugal, S.A."
+PT,268,13,"G9Telecom, S.A."
+PT,268,80,MEO
+PT,268,91,Vodafone
+LU,270,01,POST
+LU,270,02,MTX Connect S.a.r.l.
+LU,270,05,Luxembourg Online S.A.
+LU,270,07,Bouygues Telecom S.A.
+LU,270,10,Blue Communications
+LU,270,71,CFL
+BE,270,77,Proximus Luxembourg S.A.
+LU,270,78,Interactive digital media GmbH
+LU,270,79,Mitto AG
+LU,270,80,Syniverse Technologies S.à r.l.
+LU,270,81,E-Lux Mobile Telecommunication S.A.
+BE,270,99,Orange Communications Luxembourg S.A.
+IE,272,01,Vodafone
+IE,272,02,3
+IE,272,03,Eir
+IE,272,04,Access Telecom
+IE,272,05,3
+IE,272,07,Eir
+IE,272,08,Eir
+IE,272,11,Tesco Mobile
+IE,272,13,Lycamobile
+IE,272,15,Virgin Mobile
+IE,272,16,Carphone Warehouse
+IE,272,17,3
+IE,272,18,Cubic Telecom Limited
+IE,272,21,Net Feasa Limited
+IE,272,68,Office of the Government Chief Information Officer
+IS,274,01,Síminn
+IS,274,02,Vodafone
+IS,274,04,Viking
+IS,274,08,On-waves
+IS,274,11,Nova
+IS,274,12,Tal
+IS,274,16,Tismi BV
+IS,274,22,Landhelgisgæslan (Icelandic Coast Guard)
+IS,274,31,Síminn
+IS,274,91,Neyðarlínan
+AL,276,01,ONE
+AL,276,02,Vodafone
+AL,276,03,ALBtelecom
+MT,278,01,Epic
+MT,278,21,GO
+MT,278,30,GO
+MT,278,77,Melita
+CY,280,01,Cytamobile-Vodafone
+CY,280,02,Cytamobile-Vodafone
+CY,280,10,Epic
+CY,280,20,PrimeTel
+CY,280,22,lemontel
+GE,282,01,Geocell
+GE,282,02,Magti
+GE,282,03,MagtiFix
+GE,282,04,Beeline
+GE,282,05,S1
+GE,282,06,JSC Compatel
+GE,282,07,GlobalCell
+GE,282,08,Silk LTE
+GE,282,09,Gmobile
+GE,282,10,Premium Net International SRL
+GE,282,11,Mobilive
+GE,282,12,Telecom1 Ltd
+GE,282,13,Asanet Ltd
+GE,282,14,DataCell
+GE,282,15,Servicebox Ltd
+GE,282,22,Myphone
+AM,283,01,Beeline
+AM,283,04,Karabakh Telecom
+AM,283,05,VivaCell-MTS
+AM,283,10,Ucom
+BG,284,01,A1 BG
+BG,284,03,Vivacom
+BG,284,05,Yettel
+BG,284,07,НКЖИ
+BG,284,11,Bulsatcom
+BG,284,13,Ти.ком
+TR,286,01,Turkcell
+TR,286,02,Vodafone
+TR,286,03,Türk Telekom
+FO,288,01,Føroya Tele
+FO,288,02,Nema
+GL,290,01,tusass
+GL,290,02,Nanoq Media
+GL,290,03,GTV Greenland
+SM,292,01,PRIMA
+SI,293,10,"SŽ - Infrastruktura, d.o.o."
+SI,293,11,BeeIN d.o.o.
+SI,293,20,COMPATEL Ltd
+SI,293,21,NOVATEL d.o.o.
+SI,293,22,Mobile One Ltd.
+SI,293,40,A1 SI
+SI,293,41,Mobitel
+SI,293,64,T-2
+SI,293,70,Telemach
+SI,293,86,"ELEKTRO GORENJSKA, d.d"
+MK,294,01,Telekom.mk
+MK,294,03,A1 MK
+MK,294,04,Lycamobile
+MK,294,11,MOBIK TELEKOMUNIKACII DOOEL Skopje
+MK,294,12,MTEL DOOEL Skopje
+LI,295,01,Swisscom
+LI,295,02,7acht
+LI,295,05,FL1
+LI,295,06,Cubic Telecom
+LI,295,09,EMnify GmbH
+LI,295,10,Soracom LI Ltd.
+LI,295,11,DIMOCO Messaging AG
+ME,297,01,One
+ME,297,02,telekom.me
+ME,297,03,m:tel
+CA,302,100,dotmobile
+CA,302,130,Xplore
+CA,302,131,Xplore
+CA,302,150,Cogeco Connexion Inc.
+CA,302,151,Cogeco Connexion Inc.
+CA,302,152,Cogeco Connexion Inc.
+CA,302,220,"Telus Mobility, Koodo Mobile, Public Mobile"
+CA,302,221,Telus
+CA,302,222,Telus
+CA,302,230,ISP Telecom
+CA,302,250,ALO
+CA,302,270,EastLink
+CA,302,300,ECOTEL
+CA,302,310,ECOTEL
+CA,302,320,Rogers Wireless
+CA,302,340,Execulink
+CA,302,350,Naskapi Imuun Inc.
+CA,302,370,Fido
+CA,302,380,Keewaytinook Mobile
+CA,302,420,ABC
+CA,302,480,Qiniq
+CA,302,490,Freedom Mobile
+CA,302,491,Freedom Mobile
+CA,302,500,Videotron
+CA,302,510,Videotron
+CA,302,520,Rogers (Vidéotron MOCN)
+CA,302,530,Keewaytinook Mobile
+CA,302,540,Rovvr Communications Inc.
+CA,302,550,Star Solutions International Inc.
+CA,302,570,Ligado Networks Corp.
+CA,302,590,Quadro Mobility
+CA,302,600,Iristel
+CA,302,610,Bell Mobility
+CA,302,620,ICE Wireless
+CA,302,630,Aliant Mobility
+CA,302,650,TBaytel
+CA,302,660,MTS
+CA,302,670,CityTel Mobility
+CA,302,680,SaskTel
+CA,302,690,Bell
+CA,302,710,Globalstar
+CA,302,720,Rogers Wireless
+CA,302,721,Rogers Wireless
+CA,302,730,TerreStar Solutions
+CA,302,750,SaskTel
+CA,302,760,Public Mobile
+CA,302,770,TNW Wireless
+CA,302,780,SaskTel
+CA,302,790,NetSet Communications
+CA,302,820,Rogers Wireless
+CA,302,848,"Vocom International Telecommunications, Inc"
+CA,302,860,Telus
+CA,302,880,Bell / Telus / SaskTel
+CA,302,910,Halton Regional Police Service
+CA,302,940,Wightman Mobility
+CA,302,990,Ericsson Canada
+CA,302,991,Halton Regional Police Service
+CA,302,996,Powertech Labs
+CA,302,998,Institut de Recherche d’Hydro-Québec
+PM,308,01,Ameris
+PM,308,02,GLOBALTEL
+PM,308,03,Ameris
+US,310,004,Verizon
+US,310,006,Verizon
+US,310,012,Verizon
+US,310,013,Verizon
+US,310,015,Southern LINC
+US,310,020,Union Wireless
+US,310,030,AT&T
+GU,310,032,IT&E Wireless
+GU,310,033,Guam Telephone Authority
+US,310,034,Airpeak
+US,310,035,ETEX Wireless
+US,310,050,GCI
+US,310,053,Virgin Mobile
+US,310,054,Alltel US
+US,310,066,U.S. Cellular
+US,310,070,AT&T
+US,310,080,AT&T
+US,310,090,AT&T
+US,310,100,Plateau Wireless
+MP,310,110,IT&E Wireless
+US,310,120,T-Mobile
+US,310,130,Carolina West Wireless
+GU,310,140,GTA Wireless
+US,310,150,AT&T
+US,310,160,T-Mobile
+US,310,170,AT&T
+US,310,180,West Central
+US,310,190,GCI
+PR,310,260,T-Mobile
+US,310,320,Cellular One
+US,310,330,"Wireless Partners, LLC"
+US,310,340,Limitless Mobile
+US,310,360,Pioneer Cellular
+GU,310,370,Docomo
+US,310,390,Cellular One of East Texas
+GU,310,400,IT&E Wireless
+US,310,410,AT&T
+US,310,430,GCI
+US,310,440,Numerex
+US,310,450,Viaero
+US,310,460,Conecto
+GU,310,470,Docomo
+GU,310,480,IT&E Wireless
+US,310,490,T-Mobile
+US,310,500,Alltel
+US,310,510,Cellcom
+US,310,520,TNS
+US,310,530,T-Mobile
+US,310,540,Phoenix
+US,310,550,Syniverse Technologies
+US,310,570,"Broadpoint, LLC"
+US,310,580,Inland Cellular Telephone Company
+BM,310,59,Cellular One
+US,310,590,Verizon Wireless
+US,310,591,Verizon Wireless
+US,310,592,Verizon Wireless
+US,310,593,Verizon Wireless
+US,310,594,Verizon Wireless
+US,310,595,Verizon Wireless
+US,310,596,Verizon Wireless
+US,310,597,Verizon Wireless
+US,310,598,Verizon Wireless
+US,310,599,Verizon Wireless
+US,310,600,Cellcom
+US,310,610,Mavenir Systems Inc
+US,310,620,Cellcom
+US,310,630,Choice Wireless
+US,310,640,Numerex
+US,310,650,Jasper
+US,310,670,AT&T
+US,310,680,AT&T
+US,310,690,Limitless Mobile
+US,310,700,Bigfoot Cellular
+US,310,710,ASTAC
+US,310,720,Syniverse Technologies
+US,310,730,U.S. Cellular
+US,310,740,Viaero
+US,310,770,T-Mobile
+US,310,810,Pacific Lightwave Inc.
+US,310,820,Verizon Wireless
+US,310,840,telna Mobile
+US,310,850,Aeris
+US,310,860,Five Star Wireless
+US,310,880,DTC Wireless
+US,310,890,Verizon Wireless
+US,310,891,Verizon Wireless
+US,310,892,Verizon Wireless
+US,310,893,Verizon Wireless
+US,310,894,Verizon Wireless
+US,310,895,Verizon Wireless
+US,310,896,Verizon Wireless
+US,310,897,Verizon Wireless
+US,310,898,Verizon Wireless
+US,310,899,Verizon Wireless
+US,310,900,Mid-Rivers Wireless
+US,310,910,Verizon Wireless
+US,310,920,"James Valley Wireless, LLC"
+US,310,930,Copper Valley Wireless
+US,310,940,Tyntec Inc.
+US,310,950,AT&T
+US,310,960,STRATA
+US,310,970,Globalstar
+US,310,990,Evolve Broadband
+US,311,000,West Central Wireless
+US,311,020,Chariton Valley
+US,311,030,Indigo Wireless
+US,311,040,Choice Wireless
+US,311,050,Thumb Cellular LP
+US,311,060,Space Data Corporation
+US,311,070,AT&T
+US,311,080,Pine Cellular
+US,311,090,AT&T
+US,311,100,Nex-Tech Wireless
+US,311,110,Verizon
+GU,311,120,IT&E Wireless
+US,311,140,Bravado Wireless
+US,311,150,Wilkes Cellular
+US,311,170,Tampnet
+US,311,190,AT&T
+US,311,200,Dish Wireless
+US,311,210,Telnyx LLC
+US,311,220,U.S. Cellular
+US,311,230,C Spire
+US,311,240,Cordova Wireless
+GU,311,250,IT&E Wireless
+US,311,270,Verizon
+US,311,271,Verizon
+US,311,272,Verizon
+US,311,273,Verizon
+US,311,274,Verizon
+US,311,275,Verizon
+US,311,276,Verizon
+US,311,277,Verizon
+US,311,278,Verizon
+US,311,279,Verizon
+US,311,280,Verizon
+US,311,281,Verizon
+US,311,282,Verizon
+US,311,283,Verizon
+US,311,284,Verizon
+US,311,285,Verizon
+US,311,286,Verizon
+US,311,287,Verizon
+US,311,288,Verizon
+US,311,289,Verizon
+US,311,320,Choice Wireless
+US,311,330,Bug Tussel Wireless
+US,311,340,Illinois Valley Cellular
+US,311,350,Nemont
+US,311,370,GCI Wireless
+US,311,380,New Dimension Wireless Ltd.
+US,311,390,Verizon
+US,311,400,Network 311-400
+US,311,410,Chat Mobility
+US,311,420,NorthwestCell
+US,311,430,Chat Mobility
+US,311,450,PTCI
+US,311,470,Viya
+US,311,480,Verizon
+US,311,490,T-Mobile
+US,311,530,NewCore
+US,311,540,"Coeur Rochester, Inc"
+US,311,550,Choice Wireless
+US,311,560,OTZ Cellular
+US,311,570,Mediacom
+US,311,580,U.S. Cellular
+US,311,590,Verizon
+US,311,600,Limitless Mobile
+US,311,630,C Spire
+US,311,640,Rock Wireless
+US,311,650,United Wireless
+US,311,660,Metro
+US,311,670,Pine Belt Wireless
+US,311,680,GreenFly LLC
+US,311,690,TeleBEEPER of New Mexico
+US,311,740,Telalaska Cellular
+US,311,770,"Altiostar Networks, Inc."
+US,311,780,ASTCA
+US,311,790,"Coleman County Telephone Cooperative, Inc."
+US,311,800,Verizon Wireless
+US,311,810,Verizon Wireless
+US,311,820,Sonus Networks
+US,311,830,Thumb Cellular LP
+US,311,840,Cellcom
+US,311,850,Cellcom
+US,311,860,STRATA
+US,311,870,T-Mobile
+US,311,880,T-Mobile
+US,311,882,T-Mobile
+US,311,890,Globecomm Network Services Corporation
+US,311,900,GigSky
+US,311,920,Chariton Valley
+US,311,930,Cox Communications
+US,311,950,ETC
+US,311,970,Big River Broadband
+US,311,980,LigTel Communications
+US,311,990,VTel Wireless
+US,312,010,Chariton Valley
+US,312,020,"Infrastructure Networks, LLC"
+US,312,030,Bravado Wireless
+US,312,040,Custer Telephone Co-op (CTCI)
+US,312,080,SyncSouth
+US,312,090,AT&T
+US,312,100,"ClearSky Technologies, Inc."
+US,312,120,Appalachian Wireless
+US,312,130,Appalachian Wireless
+US,312,150,NorthwestCell
+US,312,160,Chat Mobility
+US,312,170,Chat Mobility
+US,312,180,Limitless Mobile LLC
+US,312,190,T-Mobile
+US,312,210,"Aspenta International, Inc."
+US,312,220,Chariton Valley
+US,312,250,T-Mobile
+US,312,260,WorldCell Solutions LLC
+US,312,270,Pioneer Cellular
+US,312,280,Pioneer Cellular
+US,312,290,STRATA
+US,312,300,telna Mobile
+US,312,310,"Clear Stream Communications, LLC"
+US,312,320,RTC Communications LLC
+US,312,330,Nemont
+US,312,350,Triangle Communication System Inc.
+US,312,360,"Wes-Tex Telecommunications, Ltd."
+US,312,370,Choice Wireless
+US,312,380,Copper Valley Wireless
+US,312,390,FTC Wireless
+US,312,400,Mid-Rivers Wireless
+US,312,410,"Eltopia Communications, LLC"
+US,312,420,Nex-Tech Wireless
+US,312,430,Silver Star Communications
+US,312,440,"Kajeet, Inc."
+US,312,450,Cable & Communications Corporation
+US,312,460,Ketchikan Public Utilities (KPU)
+US,312,470,Carolina West Wireless
+US,312,480,Nemont
+US,312,510,WUE Inc.
+US,312,530,T-Mobile
+US,312,550,"Great Plains Communications, Inc."
+US,312,580,Google LLC
+US,312,590,NMU
+US,312,600,Nemont
+US,312,610,ShawnTech Communications
+US,312,620,GlobeTouch Inc.
+US,312,630,"NetGenuity, Inc."
+US,312,650,Brightlink
+US,312,670,FirstNet
+US,312,680,AT&T
+US,312,690,"TGS, LLC"
+US,312,700,"Wireless Partners, LLC"
+US,312,710,Great North Woods Wireless LLC
+US,312,720,Southern LINC
+US,312,740,Locus Telecommunications
+US,312,750,Artemis Networks LLC
+US,312,760,ASTAC
+US,312,770,Verizon
+US,312,780,Redzone Wireless
+US,312,790,Gila Electronics
+US,312,800,Cirrus Core Networks
+US,312,810,BBCP
+US,312,820,"Santel Communications Cooperative, Inc."
+US,312,830,Kings County Office of Education
+US,312,840,South Georgia Regional Information Technology Authority
+US,312,850,"Onvoy Spectrum, LLC"
+US,312,870,"GigSky Mobile, LLC"
+US,312,880,Albemarle County Public Schools
+US,312,890,Circle Gx
+US,312,900,ClearTalk
+US,312,910,Appalachian Wireless
+US,312,930,"Hewlett-Packard Communication Services, LLC"
+US,312,940,Webformix
+US,312,950,Custer Telephone Co-op (CTCI)
+US,312,960,"M&A Technology, Inc."
+US,312,970,IOSAZ Intellectual Property LLC
+US,312,980,Mark Twain Communications Company
+US,312,990,Premier Broadband
+US,313,000,Tennessee Wireless
+US,313,010,Bravado Wireless
+US,313,020,CTC Wireless
+US,313,030,AT&T Mobility
+US,313,040,NNTC Wireless
+US,313,060,Country Wireless
+US,313,061,Country Wireless
+US,313,070,Midwest Network Solutions Hub LLC
+US,313,080,Speedwavz LLP
+US,313,090,"Vivint Wireless, Inc."
+US,313,100,FirstNet
+US,313,110,FirstNet
+US,313,120,FirstNet
+US,313,130,FirstNet
+US,313,140,FirstNet
+US,313,150,FirstNet
+US,313,160,FirstNet
+US,313,170,FirstNet
+US,313,180,FirstNet
+US,313,190,FirstNet
+US,313,200,Mercury Network Corporation
+US,313,210,AT&T
+US,313,220,Custer Telephone Co-op (CTCI)
+US,313,230,Velocity Communications Inc.
+US,313,240,Peak Internet
+US,313,250,Imperial County Office of Education
+US,313,260,Expeto Wireless Inc.
+US,313,280,"King Street Wireless, LP"
+US,313,290,Gulf Coast Broadband LLC
+US,313,300,"Cambio WiFi of Delmarva, LLC"
+US,313,310,"CAL.NET, Inc."
+US,313,320,Paladin Wireless
+US,313,330,CenturyTel Broadband Services LLC
+US,313,340,Dish
+US,313,370,"Red Truck Wireless, LLC"
+US,313,380,OptimERA Inc.
+US,313,390,"Altice USA Wireless, Inc."
+US,313,400,"Texoma Communications, LLC"
+US,313,410,pdvWireless
+US,313,420,Hudson Valley Wireless
+US,313,440,"Arvig Enterprises, Inc."
+US,313,450,"Spectrum Wireless Holdings, LLC"
+US,313,460,Mobi
+US,313,470,San Diego Gas & Electric Company
+US,313,480,"Ready Wireless, LLC"
+US,313,490,"Puloli, Inc."
+US,313,500,"Shelcomm, Inc."
+PR,313,510,Puerto Rico Telecom Company
+US,313,520,"Florida Broadband, Inc."
+US,313,540,Nokia Innovations US LLC
+US,313,550,Mile High Networks LLC
+US,313,560,Transit Wireless LLC
+US,313,570,Pioneer Cellular
+US,313,580,Telecall Telecommunications Corp.
+US,313,590,Southern LINC
+US,313,600,ST Engineering iDirect
+US,313,610,"Crystal Automation Systems, Inc."
+US,313,620,OmniProphis Corporation
+US,313,630,LICT  Corporation
+US,313,640,Geoverse LLC
+US,313,650,"Chevron USA, Inc."
+US,313,660,Hudson Valley Wireless
+US,313,670,Hudson Valley Wireless
+US,313,680,Hudson Valley Wireless
+US,313,690,"Shenandoah Cable Television, LLC"
+US,313,700,Ameren Services Company
+US,313,710,Extent Systems
+US,313,720,"1st Point Communications, LLC"
+US,313,730,TruAccess Networks
+US,313,740,"RTO Wireless, LLC"
+US,313,750,ZipLink
+US,313,760,"Hologram, Inc."
+US,313,770,Tango Networks
+US,313,780,Windstream Holdings
+PR,313,790,Liberty
+US,313,810,Watch Communications
+US,313,830,360 Communications
+US,313,840,CellBlox Acquisitions
+US,313,850,"Softcom Internet Communications, Inc"
+US,313,860,Nextlink
+US,313,870,ElektraFi LLC
+US,313,880,Shuttle wireless
+US,313,890,TCOE
+US,313,900,Tribal Networks
+US,313,910,San Diego Gas & Electric
+US,313,920,JCI
+US,313,930,Rock Wireless
+US,313,940,Motorola Solutions
+US,313,950,Cheyenne and Arapaho Development Group
+US,313,960,"Townes 5G, LLC"
+US,313,970,Tycrhron
+US,313,990,Ericsson US
+US,314,010,Boingo Wireless Inc.
+US,314,020,"Spectrum Wireless Holdings, LLC"
+US,314,030,Baicells Technologies North America Inc.
+US,314,060,Texas A&M University
+US,314,070,Texas A&M University
+US,314,080,Texas A&M University
+US,314,090,Southern LINC
+US,314,200,"XF Wireless Investments, LLC"
+US,314,210,Telecom Resource Center
+US,314,220,Securus Technologies
+US,314,230,Trace-Tek LLC
+US,314,240,"XF Wireless Investments, LLC"
+US,314,260,AT&T Mobility
+US,314,270,AT&T Mobility
+US,314,280,AT&T Mobility
+US,314,290,Wave
+US,314,300,Southern California Edison
+US,314,310,Terranet
+US,314,320,"Agri-Valley Communications, Inc"
+US,314,330,FreedomFi
+US,314,340,e/marconi
+US,315,010,CBRS
+PR,330,000,Open Mobile
+PR,330,110,Claro Puerto Rico
+PR,330,120,Open Mobile
+MX,334,001,"Comunicaciones Digitales Del Norte, S.A. de C.V."
+MX,334,020,Telcel
+MX,334,030,Movistar
+MX,334,050,AT&T / Unefon
+MX,334,060,"Servicios de Acceso Inalambrico, S.A. de C.V."
+MX,334,066,"Telefonos de México, S.A.B. de C.V."
+MX,334,070,Unefon
+MX,334,080,Unefon
+MX,334,090,AT&T
+MX,334,100,Telecomunicaciones de México
+MX,334,110,"Maxcom Telecomunicaciones, S.A.B. de C.V."
+MX,334,120,"Quickly Phone, S.A. de C.V."
+MX,334,130,"ALESTRA SERVICIOS MÓVILES, S.A. DE C.V."
+MX,334,140,Red Compartida
+MX,334,150,Ultranet
+MX,334,160,"Cablevisión Red, S.A. de C.V."
+MX,334,170,"Oxio Mobile, S.A. de C.V."
+MX,334,180,FreedomPop
+MX,334,190,Viasat
+KY,338,05,Digicel
+BM,338,050,Digicel Bermuda
+JM,338,080,Rock Mobile Limited
+JM,338,110,FLOW
+JM,338,180,FLOW
+GF,340,01,Orange
+GF,340,02,SFR Caraïbe
+GF,340,20,Digicel
+BB,342,600,FLOW
+BB,342,750,Digicel
+AG,344,030,APUA
+AG,344,050,Digicel
+AG,344,920,FLOW
+AG,344,930,AT&T Wireless
+KY,346,001,Logic
+KY,346,050,Digicel
+KY,346,140,FLOW
+VG,348,170,FLOW
+VG,348,370,BVI Cable TV Ltd
+VG,348,570,CCT Boatphone
+VG,348,770,Digicel
+BM,350,00,One
+BM,350,01,Digicel Bermuda
+BM,350,05,Telecom Networks
+BM,350,11,Deltronics
+BM,350,15,FKB Net Ltd.
+GD,352,030,Digicel
+GD,352,110,FLOW
+MS,354,860,FLOW
+KN,356,050,Digicel
+KN,356,070,FLOW
+KN,356,110,FLOW
+LC,358,110,FLOW
+VC,360,050,Digicel
+VC,360,100,Cingular Wireless
+VC,360,110,FLOW
+AW,363,01,SETAR
+AW,363,02,Digicel
+BS,364,39,BTC
+BS,364,49,Aliv
+AI,365,010,Digicel
+AI,365,840,FLOW
+DM,366,020,Digicel
+DM,366,110,FLOW
+CU,368,01,CUBACEL
+DO,370,01,Altice
+DO,370,02,Claro
+DO,370,03,Altice
+DO,370,04,Viva
+DO,370,05,Wind
+HT,372,02,Digicel
+HT,372,03,Natcom
+TT,374,12,bmobile
+TT,374,130,Digicel
+TC,376,350,FLOW
+TC,376,360,Digicel
+AZ,400,01,Azercell
+AZ,400,02,Bakcell
+AZ,400,03,FONEX
+AZ,400,04,Nar Mobile
+AZ,400,05,Special State Protection Service of the Republic of Azerbaijan
+AZ,400,06,Naxtel
+KZ,401,01,Beeline
+KZ,401,02,Kcell
+KZ,401,07,Altel
+KZ,401,08,Kazakhtelecom
+KZ,401,77,Tele2.kz
+BT,402,11,B-Mobile
+BT,402,17,B-Mobile
+BT,402,77,TashiCell
+IN,404,01,Vi India
+IN,404,02,AirTel
+IN,404,03,AirTel
+IN,404,05,Vi India
+IN,404,07,Vi India
+IN,404,09,Reliance
+IN,404,10,AirTel
+IN,404,11,Vi India
+IN,404,14,Vi India
+IN,404,15,Vi India
+IN,404,16,Airtel
+IN,404,18,Reliance
+IN,404,20,Vi India
+IN,404,22,Vi India
+IN,404,30,Vi India
+IN,404,31,AirTel
+IN,404,34,BSNL Mobile
+IN,404,36,Reliance
+IN,404,38,BSNL Mobile
+IN,404,40,AirTel
+IN,404,43,Vi India
+IN,404,45,Airtel
+IN,404,46,Vi India
+IN,404,49,Airtel
+IN,404,50,Reliance
+IN,404,51,BSNL Mobile
+IN,404,52,Reliance
+IN,404,53,BSNL Mobile
+IN,404,54,BSNL Mobile
+IN,404,55,BSNL Mobile
+IN,404,56,Vi India
+IN,404,57,BSNL Mobile
+IN,404,58,BSNL Mobile
+IN,404,59,BSNL Mobile
+IN,404,60,Vi India
+IN,404,62,BSNL Mobile
+IN,404,64,BSNL Mobile
+IN,404,66,BSNL Mobile
+IN,404,67,Reliance
+IN,404,68,MTNL
+IN,404,69,MTNL
+IN,404,70,AirTel
+IN,404,71,BSNL Mobile
+IN,404,72,BSNL Mobile
+IN,404,73,BSNL Mobile
+IN,404,74,BSNL Mobile
+IN,404,75,BSNL Mobile
+IN,404,76,BSNL Mobile
+IN,404,77,BSNL Mobile
+IN,404,78,Vi India
+IN,404,79,BSNL Mobile
+IN,404,80,BSNL Mobile
+IN,404,81,BSNL Mobile
+IN,404,82,Vi India
+IN,404,83,Reliance
+IN,404,85,Reliance
+IN,404,86,Vi India
+IN,404,90,AirTel
+IN,404,92,AirTel
+IN,404,93,AirTel
+IN,404,94,AirTel
+IN,404,95,AirTel
+IN,404,96,AirTel
+IN,404,97,AirTel
+IN,404,98,AirTel
+IN,405,03,Reliance
+IN,405,04,Reliance
+IN,405,05,Reliance
+IN,405,06,Reliance
+IN,405,07,Reliance
+IN,405,08,Reliance
+IN,405,09,Reliance
+IN,405,10,Reliance
+IN,405,11,Reliance
+IN,405,12,Reliance
+IN,405,13,Reliance
+IN,405,14,Reliance
+IN,405,15,Reliance
+IN,405,17,Reliance
+IN,405,18,Reliance
+IN,405,19,Reliance
+IN,405,20,Reliance
+IN,405,21,Reliance
+IN,405,22,Reliance
+IN,405,23,Reliance
+IN,405,51,AirTel
+IN,405,52,AirTel
+IN,405,53,AirTel
+IN,405,54,AirTel
+IN,405,55,Airtel
+IN,405,56,AirTel
+IN,405,67,Vi India
+IN,405,70,Vi India
+IN,405,750,Vi India
+IN,405,751,Vi India
+IN,405,753,Vi India
+IN,405,755,Vi India
+IN,405,840,Jio
+IN,405,854,Jio
+IN,405,855,Jio
+IN,405,856,Jio
+IN,405,857,Jio
+IN,405,858,Jio
+IN,405,859,Jio
+IN,405,860,Jio
+IN,405,861,Jio
+IN,405,862,Jio
+IN,405,863,Jio
+IN,405,864,Jio
+IN,405,865,Jio
+IN,405,866,Jio
+IN,405,867,Jio
+IN,405,868,Jio
+IN,405,869,Jio
+IN,405,870,Jio
+IN,405,871,Jio
+IN,405,872,Jio
+IN,405,873,Jio
+IN,405,874,Jio
+IN,405,908,Vi India
+PK,410,01,Jazz
+PK,410,02,3G EVO / CharJi 4G
+PK,410,03,Ufone
+PK,410,04,Zong
+PK,410,05,SCO Mobile
+PK,410,06,Telenor
+PK,410,07,Jazz
+PK,410,08,SCO Mobile
+AF,412,01,AWCC
+AF,412,20,Roshan
+AF,412,40,MTN
+AF,412,50,Etisalat
+AF,412,55,WASEL
+AF,412,80,Salaam
+AF,412,88,Salaam
+LK,413,01,SLTMobitel
+LK,413,02,Dialog
+LK,413,04,Lanka Bell
+LK,413,05,Airtel
+LK,413,08,Hutch
+LK,413,11,Dialog
+LK,413,12,SLTMobitel
+MM,414,00,MPT
+MM,414,01,MPT
+MM,414,02,MPT
+MM,414,03,CDMA800
+MM,414,04,MPT
+MM,414,05,Ooredoo
+MM,414,06,Telenor
+MM,414,09,Mytel
+MM,414,20,ACS
+MM,414,21,ACS
+MM,414,22,"Fortune Telecom Co., Ltd"
+MM,414,23,"Global Technology Co., Ltd"
+LB,415,01,Alfa
+LB,415,03,Touch
+JO,416,01,zain JO
+JO,416,03,Umniah
+JO,416,77,Orange
+SY,417,01,Syriatel
+SY,417,02,MTN
+SY,417,03,Wafa Telecom
+SY,417,09,Syrian Telecom
+IQ,418,00,Asia Cell
+IQ,418,05,Asia Cell
+IQ,418,08,SanaTel
+IQ,418,20,Zain
+IQ,418,30,Zain
+IQ,418,40,Korek
+IQ,418,45,Mobitel
+IQ,418,62,Itisaluna
+IQ,418,92,Omnnea
+KW,419,02,zain KW
+KW,419,03,Ooredoo
+KW,419,04,STC
+SA,420,01,Al Jawal (STC )
+SA,420,03,Mobily
+SA,420,04,Zain SA
+SA,420,05,Virgin Mobile
+SA,420,06,Lebara Mobile
+SA,420,21,RGSM
+YE,421,01,SabaFon
+YE,421,02,YOU
+YE,421,03,Yemen Mobile
+YE,421,04,Y
+YE,421,10,Yemen-4G
+YE,421,11,Yemen Mobile
+OM,422,02,Omantel
+OM,422,03,Ooredoo
+OM,422,04,Omantel
+OM,422,06,Vodafone
+AE,424,02,Etisalat
+AE,424,03,du
+IL,425,01,Partner
+IL,425,02,Cellcom
+IL,425,03,Pelephone
+IL,425,04,Globalsim Ltd
+IL,425,05,Jawwal
+IL,425,06,Wataniya Mobile
+IL,425,07,Hot Mobile
+IL,425,08,Golan Telecom
+IL,425,09,We4G
+IL,425,10,Partner
+IL,425,12,x2one
+IL,425,16,Rami Levy
+IL,425,18,Cellact Communications
+IL,425,19,019 Mobile
+IL,425,20,Bezeq
+IL,425,21,Bezeq International
+IL,425,22,Maskyoo Telephonia Ltd.
+IL,425,23,Beezz Communication Solutions Ltd.
+IL,425,24,012 Mobile
+IL,425,25,IMOD
+IL,425,26,Annatel
+IL,425,27,BITIT Ltd.
+IL,425,28,PHI Networks
+IL,425,29,CG Networks
+BH,426,01,Batelco
+BH,426,02,zain BH
+BH,426,03,Civil Aviation Authority
+BH,426,04,stc
+BH,426,05,Batelco
+BH,426,06,stc
+BH,426,07,TAIF
+QA,427,01,Ooredoo
+QA,427,02,Vodafone
+QA,427,05,Ministry of Interior
+QA,427,06,Ministry of Interior
+MN,428,88,Unitel
+MN,428,91,Skytel
+MN,428,98,G-Mobile
+MN,428,99,Mobicom
+NP,429,01,Namaste / NT Mobile / Sky Phone
+NP,429,02,Ncell
+NP,429,03,UTL
+NP,429,04,SmartCell
+IR,432,01,Kish Cell Pars
+IR,432,02,"ApTel, AzarTel"
+IR,432,03,Parsian Hamrah Lotus
+IR,432,04,TOSE E FANAVARI ERTEBATAT NOVIN HAMRAH
+IR,432,05,Smart Comm
+IR,432,06,Arian-Tel
+IR,432,07,Hooshmand Amin Mobile
+IR,432,08,Shatel Mobile
+IR,432,09,HiWEB
+IR,432,10,Samantel
+IR,432,11,IR-TCI (Hamrah-e-Avval)
+IR,432,12,Avacell (HiWEB)
+IR,432,13,HiWEB
+IR,432,14,TKC/KFZO
+IR,432,20,RighTel
+IR,432,21,RighTel
+IR,432,32,Taliya
+IR,432,35,MTN Irancell
+IR,432,40,Mobinnet
+IR,432,44,Mobinnet
+IR,432,45,Zi-Tel
+IR,432,46,HiWEB
+IR,432,49,Gostaresh Ertebatat Mabna
+IR,432,50,Shatel Mobile
+IR,432,51,Pishgaman Tose'e Ertebatat
+IR,432,52,Asiatech
+IR,432,70,MTCE
+IR,432,71,KOOHE NOOR
+IR,432,90,Iraphone
+IR,432,93,Iraphone
+IR,432,99,TCI
+UZ,434,03,UzMobile
+UZ,434,04,Beeline
+UZ,434,05,Ucell
+UZ,434,06,Perfectum Mobile
+UZ,434,07,Mobiuz
+UZ,434,08,UzMobile
+UZ,434,09,EVO
+TJ,436,01,Tcell
+TJ,436,02,Tcell
+TJ,436,03,MegaFon
+TJ,436,04,Babilon-M
+TJ,436,05,ZET-Mobile
+TJ,436,10,Babilon-T
+TJ,436,12,Tcell
+KG,437,01,Beeline
+KG,437,03,7 Mobile
+KG,437,05,MegaCom
+KG,437,09,O!
+KG,437,10,Saima Telecom
+KG,437,11,iTel
+TM,438,02,TM-Cell
+TM,438,03,AGTS CDMA
+JP,440,00,Y!Mobile
+JP,440,01,KDDI Corporation
+JP,440,02,"Hanshin Cable Engineering Co., Ltd."
+JP,440,03,IIJmio
+JP,440,04,"Japan Radio Company, Ltd."
+JP,440,05,Wireless City Planning Inc.
+JP,440,06,SAKURA Internet Inc.
+JP,440,07,"closip, Inc."
+JP,440,08,"Panasonic Connect Co., Ltd."
+JP,440,09,Marubeni Network Solutions Inc.
+JP,440,10,NTT docomo
+JP,440,11,Rakuten Mobile
+JP,440,12,"Cable media waiwai Co., Ltd."
+JP,440,13,NTT Communications Corporation
+JP,440,14,"Grape One Co., Ltd."
+JP,440,15,BB Backbone Corp.
+JP,440,16,Nokia Innovations Japan G.K.
+JP,440,17,"Osaka Gas Business Create Co., Ltd."
+JP,440,18,"Kintetsu Cable Network Co., Ltd."
+JP,440,19,NEC Networks & System Integration Corporation
+JP,440,20,SoftBank
+JP,440,21,SoftBank
+JP,440,22,JTOWER Inc.
+JP,440,23,Fujitsu Ltd.
+JP,440,50,au
+JP,440,51,au
+JP,440,52,au
+JP,440,53,au
+JP,441,00,Wireless City Planning Inc.
+JP,441,01,SoftBank
+JP,441,200,Soracom Inc.
+JP,441,201,"Aurens Co., Ltd."
+JP,441,202,Sony Wireless Communications Inc.
+JP,441,203,Gujo City
+JP,441,204,Wicom Inc.
+JP,441,205,Katch Network Inc.
+JP,441,206,Mitsubishi Electric Corp.
+JP,441,207,"Mitsui Knowledge Industry Co., Ltd."
+JP,441,208,Chudenko Corp.
+JP,441,209,Cable Television Toyama Inc.
+JP,441,210,Nippon Telegraph and Telephone East Corp.
+JP,441,211,"Starcat Cable Network Co., Ltd."
+JP,441,212,"I-TEC Solutions Co., Ltd."
+KR,450,01,Globalstar Asia Pacific
+KR,450,02,KT
+KR,450,04,KT
+KR,450,05,SKTelecom
+KR,450,06,LG U+
+KR,450,07,KT
+KR,450,08,olleh
+KR,450,11,Tplus
+KR,450,12,SKTelecom
+VN,452,01,MobiFone
+VN,452,02,Vinaphone
+VN,452,04,Viettel Mobile
+VN,452,05,Vietnamobile
+VN,452,07,Gmobile
+VN,452,08,I-Telecom
+VN,452,09,REDDI
+HK,454,00,1O1O / One2Free / New World Mobility / SUNMobile
+HK,454,01,CITIC Telecom 1616
+HK,454,02,CSL Limited
+HK,454,03,3
+HK,454,06,SmarTone
+HK,454,07,China Unicom
+HK,454,08,Truphone
+HK,454,11,China-Hong Kong Telecom
+HK,454,12,CMCC HK
+HK,454,13,CMCC HK
+HK,454,16,PCCW Mobile (2G)
+HK,454,19,PCCW Mobile (3G)
+HK,454,20,PCCW Mobile (4G)
+HK,454,22,263 Mobile Communications (HongKong) Limited
+HK,454,24,Multibyte Info Technology Ltd
+HK,454,25,Hong Kong Government
+HK,454,26,Hong Kong Government
+HK,454,29,PCCW Mobile (CDMA)
+HK,454,30,CMCC HK
+HK,454,31,CTExcel
+HK,454,32,Hong Kong Broadband Network Ltd
+HK,454,35,Webbing Hong Kong Ltd
+HK,454,36,Easco Telecommunications Limited
+MO,455,00,SmarTone
+MO,455,01,CTM
+MO,455,04,CTM
+MO,455,05,3
+MO,455,06,SmarTone
+MO,455,07,China Telecom
+KH,456,01,Cellcard
+KH,456,02,Smart
+KH,456,05,Smart
+KH,456,06,Smart
+KH,456,08,Metfone
+KH,456,09,Metfone
+KH,456,11,SEATEL
+KH,456,18,Cellcard
+LA,457,01,LaoTel
+LA,457,02,ETL
+LA,457,03,Unitel
+LA,457,07,Best
+LA,457,08,TPLUS
+CN,460,00,China Mobile
+CN,460,01,China Unicom
+CN,460,03,China Telecom
+CN,460,04,China Mobile
+CN,460,08,China Mobile
+CN,460,09,China Unicom
+CN,460,11,China Telecom
+CN,460,15,China Broadnet
+CN,460,20,China Tietong
+TW,466,01,FarEasTone
+TW,466,05,Gt
+TW,466,09,VMAX
+TW,466,10,G1
+TW,466,12,Ambit Microsystems
+TW,466,89,T Star
+TW,466,90,T Star
+TW,466,92,Chunghwa
+TW,466,97,Taiwan Mobile
+KP,467,05,Koryolink
+KP,467,06,Kang Song NET
+BD,470,01,Grameenphone
+BD,470,02,Robi
+BD,470,03,Banglalink
+BD,470,04,TeleTalk
+BD,470,07,Airtel
+BD,470,10,Banglalion
+MV,472,01,Dhiraagu
+MV,472,02,Ooredoo
+MY,502,10,"Celcom, DiGi, Maxis, Tune Talk, U Mobile, Unifi, XOX, Yes"
+MY,502,11,TM Homeline
+MY,502,12,Maxis
+MY,502,13,Celcom
+MY,502,14,Telekom Malaysia Berhad for PSTN SMS
+MY,502,150,Tune Talk
+MY,502,152,Yes
+MY,502,153,unifi
+MY,502,156,Altel
+MY,502,157,Telin
+MY,502,16,DiGi
+MY,502,17,Maxis
+MY,502,18,U Mobile
+MY,502,19,Celcom
+NF,505,10,Norfolk Telecom
+ID,510,00,PSN
+ID,510,01,Indosat Ooredoo Hutchison
+ID,510,09,Smartfren
+ID,510,10,Telkomsel
+ID,510,11,XL
+ID,510,21,Indosat Ooredoo Hutchison
+ID,510,28,Fren/Hepi
+ID,510,89,3
+TL,514,01,Telkomcel
+TL,514,02,TT
+TL,514,03,Telemor
+PH,515,02,Globe
+PH,515,03,SMART
+PH,515,05,Sun Cellular
+PH,515,11,PLDT via ACeS Philippines
+PH,515,24,ABS-CBN Mobile
+PH,515,66,DITO
+PH,515,88,Next Mobile Inc.
+TH,520,00,TrueMove H / my by NT
+TH,520,01,AIS
+TH,520,02,NT Mobile
+TH,520,03,AIS
+TH,520,04,TrueMove H
+TH,520,05,dtac
+TH,520,09,Royal Thai Police
+TH,520,15,AIS-T / NT Mobile
+TH,520,17,NT Mobile
+TH,520,18,dtac
+TH,520,20,ACeS
+TH,520,47,dtac-T
+TH,520,99,TrueMove
+SG,525,01,SingTel
+SG,525,03,M1
+SG,525,05,StarHub
+SG,525,06,StarHub
+SG,525,07,SingTel
+SG,525,08,StarHub
+SG,525,09,Circles.Life
+SG,525,10,SIMBA
+SG,525,11,M1
+SG,525,12,Grid
+BN,528,01,TelBru
+BN,528,02,PCSB
+BN,528,03,UNN
+BN,528,11,DST
+NZ,530,01,Vodafone
+NZ,530,05,Spark
+NZ,530,06,FX Networks
+NZ,530,07,Dense Air New Zealand
+NZ,530,24,2degrees
+NR,536,02,Digicel
+PG,537,01,bmobile
+PG,537,02,citifon
+PG,537,03,Digicel
+PG,537,04,Digitec Communication Ltd.
+TO,539,01,U-Call
+TO,539,43,Shoreline Communication
+TO,539,88,Digicel
+SB,540,01,BREEZE
+SB,540,02,BeMobile
+VU,541,00,AIL
+VU,541,01,SMILE
+VU,541,05,Digicel
+VU,541,07,WanTok
+FJ,542,01,Vodafone
+FJ,542,02,Digicel
+FJ,542,03,TFL
+WF,543,01,Manuia
+AS,544,11,Bluesky
+KI,545,01,Kiribati - ATH
+KI,545,02,OceanLink
+KI,545,09,Kiribati - Frigate Net
+NC,546,01,Mobilis
+PF,547,05,Ora
+PF,547,15,Vodafone
+PF,547,20,Vini
+CK,548,01,Vodafone
+WS,549,00,Digicel
+WS,549,01,Digicel
+WS,549,27,Vodafone
+FM,550,01,FSMTC
+MH,551,01,Marshall Islands National Telecommunications Authority (MINTA)
+PW,552,01,PNCC
+PW,552,02,PT Waves
+PW,552,99,PMCI
+TV,553,01,TTC
+TK,554,01,Teletok
+NU,555,01,Telecom Niue
+EG,602,01,Orange
+EG,602,02,Vodafone
+EG,602,03,Etisalat
+EG,602,04,WE
+DZ,603,01,Mobilis
+DZ,603,02,Djezzy
+DZ,603,03,Ooredoo
+DZ,603,07,AT
+DZ,603,09,AT
+DZ,603,21,ANESRIF
+MA,604,00,Orange Morocco
+MA,604,01,IAM
+MA,604,02,INWI
+MA,604,04,Al Houria Telecom
+MA,604,05,INWI
+MA,604,06,IAM
+MA,604,99,Al Houria Telecom
+TN,605,01,Orange
+TN,605,02,Tunicell
+TN,605,03,Ooredoo
+LY,606,00,Libyana
+LY,606,01,Madar
+LY,606,02,Al-Jeel Phone
+LY,606,03,Libya Phone
+LY,606,06,Hatef Libya
+GM,607,01,Gamcel
+GM,607,02,Africell
+GM,607,03,Comium
+GM,607,04,QCell
+GM,607,05,Gamtel-Ecowan
+GM,607,06,NETPAGE
+SN,608,01,Orange
+SN,608,02,Free
+SN,608,03,Expresso
+SN,608,04,CSU-SA
+MR,609,01,Mattel
+MR,609,02,Chinguitel
+MR,609,10,Moov
+ML,610,01,Malitel
+ML,610,02,Orange
+ML,610,03,Telecel
+GN,611,01,Orange
+GN,611,02,Sotelgui
+GN,611,04,MTN
+GN,611,05,Cellcom
+CI,612,02,Moov
+CI,612,03,Orange
+CI,612,04,KoZ
+CI,612,05,MTN
+CI,612,06,GreenN
+CI,612,07,café
+CI,612,18,YooMee
+BF,613,01,Telmob
+BF,613,02,Orange
+BF,613,03,Telecel Faso
+NE,614,01,SahelCom
+NE,614,02,Airtel
+NE,614,03,Moov
+NE,614,04,Orange
+TG,615,01,Togo Cell
+TG,615,03,Moov
+BJ,616,01,Benin Telecoms Mobile
+BJ,616,02,Moov
+BJ,616,03,MTN
+BJ,616,04,BBCOM
+MU,617,01,my.t
+MU,617,02,MOKOZE / AZU
+MU,617,03,CHILI
+MU,617,10,Emtel
+LR,618,01,Lonestar Cell MTN
+LR,618,04,Novafone
+LR,618,07,Orange LBR
+LR,618,20,LIBTELCO
+SL,619,01,Orange
+SL,619,02,Africell
+SL,619,03,Africell
+SL,619,05,Africell
+SL,619,06,SierraTel
+SL,619,07,Qcell Sierra Leone
+SL,619,09,Smart Mobile
+SL,619,25,Mobitel
+SL,619,40,Datatel (SL) Ltd.
+SL,619,50,Datatel (SL) Ltd.
+GH,620,01,MTN
+GH,620,02,Vodafone
+GH,620,03,AirtelTigo
+GH,620,04,Expresso
+GH,620,05,National Security
+GH,620,06,AirtelTigo
+GH,620,07,Globacom
+GH,620,09,NITA
+GH,620,10,Blu
+GH,620,11,Netafrique Dot Com Ltd
+GH,620,12,BTL
+GH,620,13,Goldkey
+GH,620,14,busy
+GH,620,15,Lebara
+GH,620,16,Telesol
+GH,620,17,iBurst Africa
+NG,621,20,Airtel
+NG,621,22,InterC
+NG,621,24,Spectranet
+NG,621,26,Swift
+NG,621,27,Smile
+NG,621,30,MTN
+NG,621,40,Ntel
+NG,621,50,Glo
+NG,621,60,9mobile
+TD,622,01,Airtel
+TD,622,02,Tawali
+TD,622,03,Tigo
+TD,622,07,Salam
+CF,623,01,Moov
+CF,623,02,TC
+CF,623,03,Orange
+CF,623,04,Azur
+CM,624,01,MTN Cameroon
+CM,624,02,Orange
+CM,624,03,Camtel
+CM,624,04,Nexttel
+CV,625,01,CVMOVEL
+CV,625,02,T+
+ST,626,01,CSTmovel
+ST,626,02,Unitel STP
+GQ,627,01,Orange GQ
+GQ,627,03,Muni
+GA,628,01,Libertis
+GA,628,02,Moov
+GA,628,03,Airtel
+GA,628,05,RAG
+CG,629,01,Airtel
+CG,629,07,Airtel
+CG,629,10,Libertis Telecom
+CD,630,01,Vodacom
+CD,630,02,Airtel
+CD,630,05,Supercell
+CD,630,86,Orange RDC
+CD,630,89,Orange RDC
+CD,630,90,Africell
+AO,631,02,UNITEL
+AO,631,04,MOVICEL
+AO,631,05,Africell
+GW,632,01,Guinetel
+GW,632,02,MTN Areeba
+GW,632,03,Orange
+GW,632,07,Guinetel
+SC,633,01,Cable & Wireless
+SC,633,05,Intelvision Ltd
+SC,633,10,Airtel
+SD,634,01,Zain SD
+SD,634,02,MTN
+SD,634,03,MTN
+SD,634,05,canar
+SD,634,07,Sudani One
+SD,634,09,khartoum INC
+RW,635,10,MTN
+RW,635,13,Airtel
+RW,635,17,Olleh
+ET,636,01,MTN
+SO,637,01,Telesom
+SO,637,04,Somafone
+SO,637,10,Nationlink
+SO,637,20,SOMNET
+SO,637,30,Golis
+SO,637,50,Hormuud
+SO,637,57,UNITEL
+SO,637,60,Nationlink
+SO,637,67,Horntel Group
+SO,637,71,Somtel
+SO,637,82,Telcom
+DJ,638,01,Evatis
+KE,639,01,Safaricom
+KE,639,02,Safaricom
+KE,639,03,Airtel
+KE,639,04,Mobile Pay Kenya Limited
+KE,639,05,Airtel
+KE,639,06,Finserve Africa Limited
+KE,639,07,Telkom
+KE,639,08,Wetribe Ltd
+KE,639,09,Homeland Media Group Limited
+KE,639,10,Faiba 4G
+KE,639,11,Jambo Telcoms Limited
+KE,639,12,Infura Limited
+KE,639,13,Hidiga Investments Ltd
+KE,639,14,NRG Media Limited
+TZ,640,02,tiGO
+TZ,640,03,Zantel
+TZ,640,04,Vodacom
+TZ,640,05,Airtel
+TZ,640,06,WIA Company Limited
+TZ,640,07,TTCL Mobile
+TZ,640,09,Halotel
+TZ,640,11,SmileCom
+UG,641,01,Airtel
+UG,641,04,Tangerine Uganda Limited
+UG,641,10,MTN
+UG,641,11,Uganda Telecom
+UG,641,14,Africell
+UG,641,16,SimbaNET Uganda Limited
+UG,641,22,Airtel
+UG,641,33,Smile
+UG,641,40,Civil Aviation Authority (CAA)
+UG,641,44,K2
+BI,642,01,econet Leo
+BI,642,03,Onatel
+BI,642,08,Lumitel
+BI,642,82,econet Leo
+MZ,643,01,mCel
+MZ,643,03,Movitel
+MZ,643,04,Vodacom
+ZM,645,01,Airtel
+ZM,645,02,MTN
+ZM,645,03,ZAMTEL
+ZM,645,07,Liquid Telecom Zambia Limited
+MG,646,01,Airtel
+MG,646,02,Orange
+MG,646,04,Telma
+MG,646,05,BIP / blueline
+ZW,648,01,Net*One
+ZW,648,03,Telecel
+ZW,648,04,Econet
+NA,649,01,MTC
+NA,649,02,switch
+NA,649,03,TN Mobile
+NA,649,04,Paratus Telecommunications (Pty)
+NA,649,05,Demshi Investments CC
+NA,649,06,MTN Namibia
+NA,649,07,Capricorn Connect
+MW,650,01,TNM
+MW,650,02,Access
+MW,650,03,MTL
+MW,650,10,Airtel
+LS,651,01,Vodacom
+LS,651,02,Econet Telecom
+LS,651,10,Vodacom
+BW,652,01,Mascom
+BW,652,02,Orange
+BW,652,04,beMobile
+SZ,653,01,SPTC
+SZ,653,02,Eswatini Mobile Limited
+SZ,653,10,MTN Eswatini
+KM,654,01,HURI
+KM,654,02,TELCO SA
+ZA,655,01,Vodacom
+ZA,655,02,Telkom
+ZA,655,03,Telkom
+ZA,655,05,Telkom SA Ltd
+ZA,655,06,Sentech (Pty) Ltd
+ZA,655,07,Cell C
+ZA,655,10,MTN
+ZA,655,12,MTN
+ZA,655,14,Neotel
+ZA,655,19,rain
+ZA,655,24,SMSPortal (Pty) Ltd.
+ZA,655,25,Wirels Connect
+ZA,655,27,A to Z Vaal Industrial Supplies Pty Ltd
+ZA,655,28,Hymax Talking Solutions (Pty) Ltd
+ZA,655,30,Bokamoso Consortium
+ZA,655,31,Karabo Telecoms (Pty) Ltd.
+ZA,655,32,Ilizwi Telecommunications
+ZA,655,33,Thinta Thinta Telecommunications Pty Ltd
+ZA,655,34,Bokone Telecoms Pty Ltd
+ZA,655,35,Kingdom Communications Pty Ltd
+ZA,655,36,Amatole Telecommunications Pty Ltd
+ZA,655,38,rain
+ZA,655,46,SMS Cellular Services (Pty) Ltd
+ZA,655,50,Ericsson South Africa (Pty) Ltd
+ZA,655,51,Integrat (Pty) Ltd
+ZA,655,53,Lycamobile
+ZA,655,65,Vodacom Pty Ltd
+ZA,655,73,rain
+ZA,655,74,rain
+ZA,655,76,Comsol Networks (Pty) Ltd
+ZA,655,77,Umoja Connect
+ER,657,01,Eritel
+SH,658,01,Sure
+SS,659,02,MTN
+SS,659,03,Gemtel
+SS,659,06,Zain
+SS,659,07,Sudani
+BZ,702,67,DigiCell
+BZ,702,69,SMART
+BZ,702,99,SMART
+GT,704,01,Claro
+GT,704,02,Tigo
+GT,704,03,Claro
+SV,706,01,Claro
+SV,706,02,Digicel
+SV,706,03,Tigo
+SV,706,04,Movistar
+SV,706,05,RED
+HN,708,001,Claro
+HN,708,002,Tigo
+HN,708,030,Hondutel
+NI,710,21,Claro
+NI,710,300,Tigo
+NI,710,73,Claro
+CR,712,01,Kölbi ICE
+CR,712,02,Kölbi ICE
+CR,712,03,Claro
+CR,712,04,Liberty
+PA,714,01,Cable & Wireless
+PA,714,02,Tigo
+PA,714,020,Tigo
+PA,714,03,Claro
+PA,714,04,Digicel
+PA,714,05,Cable & Wireless
+PE,716,06,Movistar
+PE,716,07,Entel
+PE,716,10,Claro
+PE,716,15,Bitel
+PE,716,17,Entel
+AR,722,010,Movistar
+AR,722,034,Personal
+AR,722,040,Globalstar
+AR,722,070,Movistar
+AR,722,310,Claro
+AR,722,320,Claro
+AR,722,330,Claro
+AR,722,341,Personal
+BR,724,01,SISTEER DO BRASIL TELECOMUNICAÇÔES
+BR,724,02,TIM
+BR,724,03,TIM
+BR,724,04,TIM
+BR,724,05,Claro
+BR,724,06,Vivo
+BR,724,10,Vivo
+BR,724,11,Vivo
+BR,724,12,Claro
+BR,724,15,Sercomtel
+BR,724,17,Surf Telecom
+BR,724,18,datora
+BR,724,21,LIGUE
+BR,724,23,Vivo
+BR,724,24,Amazonia Celular
+BR,724,28,No name
+BR,724,29,Unifique
+BR,724,32,Algar Telecom
+BR,724,33,Algar Telecom
+BR,724,34,Algar Telecom
+BR,724,35,Telcom Telecomunicações
+BR,724,36,Options Telecomunicações
+BR,724,38,Claro
+BR,724,39,Nextel
+BR,724,54,Conecta
+BR,724,99,Local
+CL,730,01,entel
+CL,730,02,Movistar
+CL,730,03,CLARO CL
+CL,730,04,WOM
+CL,730,05,Multikom S.A.
+CL,730,06,Telsur
+CL,730,07,Movistar
+CL,730,08,VTR Móvil
+CL,730,09,WOM
+CL,730,10,entel
+CL,730,11,Celupago S.A.
+CL,730,12,Colo-Colo MóvilWanderers Móvil
+CL,730,13,Virgin Mobile
+CL,730,14,Netline Telefónica Móvil Ltda
+CL,730,15,Cibeles Telecom S.A.
+CL,730,16,Nomade Telecomunicaciones S.A.
+CL,730,17,COMPATEL Chile Limitada
+CL,730,18,Empresas Bunker S.A.
+CL,730,19,móvil Falabella
+CL,730,20,Inversiones Santa Fe Limitada
+CL,730,22,Cellplus SpA
+CL,730,23,Claro Servicios Empresariales S. A.
+CL,730,26,WILL S.A.
+CL,730,27,Cibeles Telecom S.A.
+CL,730,99,Will
+CO,732,001,Movistar
+CO,732,002,Edatel
+CO,732,003,LLEIDA S.A.S.
+CO,732,004,COMPATEL COLOMBIA SAS
+CO,732,020,Tigo
+CO,732,099,EMCALI
+CO,732,100,Claro
+CO,732,101,Claro
+CO,732,103,Tigo
+CO,732,111,Tigo
+CO,732,123,Movistar
+CO,732,124,Movistar
+CO,732,130,AVANTEL
+CO,732,142,Une EPM Telecomunicaciones S.A. E.S.P.
+CO,732,154,Virgin Mobile
+CO,732,165,Colombia Móvil S.A. ESP
+CO,732,176,DirecTV Colombia Ltda
+CO,732,187,eTb
+CO,732,199,SUMA Movil SAS
+CO,732,210,Hablame Colombia SAS ESP
+CO,732,220,Libre Tecnologias SAS
+CO,732,230,Setroc Mobile Group SAS
+CO,732,240,Logistica Flash Colombia SAS
+CO,732,250,Plintron Colombia SAS
+CO,732,360,WOM
+VE,734,02,Digitel GSM
+VE,734,03,DirecTV
+VE,734,04,Movistar
+VE,734,06,Movilnet
+BO,736,01,Viva
+BO,736,02,Entel
+BO,736,03,Tigo
+GY,738,00,E-Networks
+GY,738,002,GT&T Cellink Plus
+GY,738,003,Quark Communications Inc.
+GY,738,01,Digicel
+GY,738,040,E-Networks
+GY,738,05,"eGovernment Unit, Ministry of the Presidency"
+EC,740,00,Movistar
+EC,740,01,Claro
+EC,740,02,CNT Mobile
+EC,740,03,Tuenti
+GF,742,04,Free
+PY,744,01,VOX
+PY,744,02,Claro
+PY,744,03,Compañia Privada de Comunicaciones S.A.
+PY,744,04,Tigo
+PY,744,05,Personal
+PY,744,06,Copaco
+SR,746,02,Telesur
+SR,746,03,Digicel
+SR,746,05,Telesur
+UY,748,01,Antel
+UY,748,07,Movistar
+UY,748,10,Claro
+UY,748,15,ENALUR S.A.
+FK,750,001,Sure

@@ -1,0 +1,96 @@
+{% extends "base.html" %}{% load guide switch humanize %}
+{% block title %}{{ acc }} · Rate card{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ acc.list_url }}">{{ acc.list_label }}</a> / <a href="/accounts/{{ acc.pk }}/">{{ acc }}</a> / Rate card</div>
+{% include "crm/_account_head.html" %}
+{% if not side %}
+<div class="card"><p style="margin:0">A rate card needs the account to be a Supplier or a Client. <a href="/accounts/{{ acc.pk }}/edit/">Edit the account</a> to set that.</p></div>
+{% else %}
+<div class="subbar"><span class="muted">{% if side == "in" %}Money in: what {{ acc }} pays us per SMS that lands on our numbers{% else %}Money out: what we pay {{ acc }} per SMS we pass to them{% endif %} · prices in {{ currency }}</span>
+<div class="actions">
+{% if sides|length > 1 %}<a class="btn{% if side == 'in' %} primary{% endif %}" href="?side=in" title="The prices {{ acc }} pays us as a Supplier">Money in</a><a class="btn{% if side == 'out' %} primary{% endif %}" href="?side=out" title="The prices we pay {{ acc }} as a Client">Money out</a>{% endif %}
+{% if current %}<a class="btn" href="/accounts/{{ acc.pk }}/rate-card/{{ current.pk }}.xlsx" title="Download the card in use now as an Excel file, in the usual rate card layout, to send {{ acc }} to confirm">Download Excel</a>
+<a class="btn" href="/accounts/{{ acc.pk }}/rate-card/{{ current.pk }}.pdf" title="The same card as a PDF, for people who can't open Excel">PDF</a>
+<a class="btn" href="/accounts/{{ acc.pk }}/rate-card/{{ current.pk }}.csv" title="The same card as plain CSV, for their billing system">CSV</a>{% endif %}
+<a class="btn" href="/accounts/{{ acc.pk }}/rate-card/blank.xlsx?side={{ side }}" title="An empty card with just the column names (Country, Country Prefix, MCCMNC, Currency, Payout), to send a carrier to fill in">Blank card</a>
+</div></div>
+{% page_help "rate_card" %}
+
+<div class="statrow" style="margin-bottom:16px">
+<div class="stat accent"><b>In use now {% tip "The version of the card the switch prices SMS with right now: the latest published one whose start date has come." %}</b>
+<span class="v">{% if current %}Version {{ current.version }}{% else %}None yet{% endif %}</span>
+<small>{% if current %}Since {{ current.effective_from|date:"j M Y" }} · {{ current_rows|length }} price{{ current_rows|length|pluralize }}{% if current.confirmed_at %} · confirmed {{ current.confirmed_at|date:"j M" }}{% elif current.sent_at %} · downloaded {{ current.sent_at|date:"j M" }}, not confirmed yet{% endif %}{% else %}No prices agreed with {{ acc }} yet{% endif %}</small></div>
+<div class="stat"><b>Next change {% tip "A published version whose start date hasn't come yet. Until then the version in use stays." %}</b>
+<span class="v">{% if upcoming %}{{ upcoming.0.effective_from|date:"j M Y" }}{% else %}None{% endif %}</span>
+<small>{% if upcoming %}Version {{ upcoming.0.version }}{% if upcoming|length > 1 %} and {{ upcoming|length|add:"-1" }} more{% endif %}{% else %}Nothing waiting to start{% endif %}</small></div>
+{% if side == "in" %}<div class="stat"><b>Full stream countries {% tip "Countries where this Supplier sends us all its traffic. We keep what lands on our numbers and send the rest back with their send-back code." %}</b>
+<span class="v">{{ full_streams|length }}</span><small>{% for r in full_streams|slice:":4" %}{{ r.country }}{% if not forloop.last %}, {% endif %}{% empty %}None registered{% endfor %}</small></div>{% endif %}
+</div>
+
+<div class="grid2 panels">
+{% if side == "in" %}
+<form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="full_stream"><input type="hidden" name="side" value="{{ side }}">
+<h2>Full stream setup {% tip "Use this when a Supplier is going to send us a whole country's SMS (for example all of Egypt). Register the country and the agreed price before the traffic starts, so every SMS that lands on our numbers there is priced from the first one, even on numbers we add later." %}</h2>
+<p class="muted small" style="margin:0">Adds the country to the card as a new version straight away. A billing group's own rate still wins for its numbers. SMS for numbers that aren't ours go back with {{ acc }}'s send-back code from the account page.</p>
+<div class="filters" style="border:0;padding:0;background:transparent"><label>Country<select data-help="The country they will send us in full." name="country" required><option value="">Pick a country</option>{% for c in countries %}<option value="{{ c.pk }}">{{ c.name }} (+{{ c.dial_code }})</option>{% endfor %}</select></label>
+<label>Payout per SMS, {{ currency }} {% tip "The price agreed with them for each SMS that lands on our numbers, e.g. 0.03." %}<input name="rate" inputmode="decimal" placeholder="0.03" required></label>
+<label>Starts<input data-help="Today means straight away. A later day starts at midnight, your portal's time." type="date" name="effective_from" value="{{ today|date:'Y-m-d' }}"></label>
+<button class="btn primary">Register full stream</button></div></form>
+{% endif %}
+<section class="card stack"><h2>{% if draft %}Draft version{% else %}Change prices{% endif %} {% tip "Prices change by publishing a new version with the date it starts. The version in use carries on until then, and every version is kept." %}</h2>
+{% if draft %}
+<p class="muted small" style="margin:0">{{ draft_counts.changed }} change{{ draft_counts.changed|pluralize }} so far: {{ draft_counts.new }} new, {{ draft_counts.increase }} up, {{ draft_counts.decrease }} down, {{ draft_counts.removed }} removed. Nothing is used until you publish.</p>
+<form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}<input type="hidden" name="action" value="upload"><input type="hidden" name="side" value="{{ side }}">
+<div class="filters" style="border:0;padding:0;background:transparent"><label>Upload a rate card<input data-help="Excel, CSV, Numbers or Word. We look for a Country column (or Country Prefix or MCCMNC) and a Payout, Rate or Price column, like the card a carrier sends. A bare MCC such as 602 means the whole country; a full MCCMNC such as 60201 means one network." type="file" name="file" required></label>
+<label class="check" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="whole_card" data-help="Tick if the file lists every price. Anything on the draft that isn't in the file is then removed. Leave it unticked to change only the rows in the file."> This file is their whole card</label>
+<button class="btn">Read it into the draft</button></div></form>
+{% else %}
+<p class="muted small" style="margin:0">Start a new version: it copies the prices agreed now, then you change, add or remove prices, or upload their card, and publish it with a start date.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="start"><input type="hidden" name="side" value="{{ side }}"><button class="btn primary">Start a new version</button></form>
+{% endif %}
+</section>
+</div>
+
+{% if draft %}
+<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Draft: every price on the new version</h2></div>
+{% for w in draft_warnings %}<p class="pill warn" style="display:block;white-space:normal;margin:0 0 8px">{{ w }}</p>{% endfor %}
+<form method="post" class="filters" style="margin-bottom:10px">{% csrf_token %}<input type="hidden" name="action" value="add"><input type="hidden" name="side" value="{{ side }}">
+<label>Country<select data-help="The country this price is for." name="country" required><option value="">Pick a country</option>{% for c in countries %}<option value="{{ c.pk }}">{{ c.name }} (+{{ c.dial_code }})</option>{% endfor %}</select></label>
+<label>MCCMNC<input data-help="Optional. Blank or a bare MCC (e.g. 602) = every network in the country. A full code such as 60201 = just that network." name="mccmnc" inputmode="numeric" placeholder="Blank = whole country" size="14"></label>
+<label>Payout per SMS<input data-help="The price per SMS, e.g. 0.03." name="rate" inputmode="decimal" placeholder="0.03" required size="8"></label>
+{% if side == "in" %}<label class="check" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="full_stream" data-help="They send us the whole country. Shown on the card so everyone knows."> Full stream</label>{% endif %}
+<button class="btn">Add price</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="save"><input type="hidden" name="side" value="{{ side }}">
+<div class="tablewrap"><table><thead><tr><th>Country</th><th>Country Prefix</th><th>MCCMNC</th><th class="num">Was {% tip "The price on the latest published version." %}</th><th class="num">Payout ({{ draft.currency }}) {% tip "The new price per SMS. Change it here and press Save changes." %}</th><th>Change {% tip "How this price compares with the latest published version: New, Increase, Decrease, Unchanged or Removed." %}</th>{% if side == "in" %}<th>Full stream {% tip "Tick when they send us the whole country." %}</th>{% endif %}<th>Remove {% tip "Tick to take this price off the new version. Without a price we don't charge or pay for that country from the card." %}</th></tr></thead><tbody>
+{% for l in draft_lines %}<tr{% if l.change == "removed" %} class="muted"{% endif %}><td>{{ l.country }}{% if l.network %} <span class="muted small">{{ l.network.name }}</span>{% endif %}</td><td class="mono">{{ l.country.dial_code }}</td><td class="mono">{% if l.network %}{{ l.network.mcc }}{{ l.network.mnc }}{% endif %}</td>
+<td class="num mono">{{ l.previous_rate|default_if_none:"–" }}</td>
+<td class="num">{% if l.change == "removed" %}<input name="rate_{{ l.pk }}" inputmode="decimal" size="8" placeholder="Removed" title="Type a price to put it back">{% else %}<input name="rate_{{ l.pk }}" value="{{ l.rate|floatformat:'-5' }}" inputmode="decimal" size="8">{% endif %}</td>
+<td>{% if l.change == "new" %}<span class="pill ok">New</span>{% elif l.change == "increase" %}<span class="pill warn">&uarr; Increase</span>{% elif l.change == "decrease" %}<span class="pill free">&darr; Decrease</span>{% elif l.change == "removed" %}<span class="pill free">Removed</span>{% else %}<span class="muted small">Unchanged</span>{% endif %}</td>
+{% if side == "in" %}<td><input type="checkbox" name="fs_{{ l.pk }}"{% if l.full_stream %} checked{% endif %} aria-label="Full stream"></td>{% endif %}
+<td>{% if l.change != "removed" %}<input type="checkbox" name="remove_{{ l.pk }}" aria-label="Remove {{ l.country }}">{% endif %}</td></tr>
+{% empty %}<tr><td colspan="8" class="empty">No prices on the draft yet. Add one above or upload their card.</td></tr>{% endfor %}</tbody></table></div>
+{% if draft_lines %}<div style="margin-top:10px"><button class="btn">Save changes</button></div>{% endif %}</form>
+<form method="post" class="filters" style="margin-top:16px;border-top:1px solid var(--line,#e5e7eb);padding-top:14px">{% csrf_token %}<input type="hidden" name="side" value="{{ side }}">
+<label>Starts<input data-help="Today means straight away. A later day starts at midnight, your portal's time. Price increases usually need 7 days' notice." type="date" name="effective_from" value="{{ today|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}"></label>
+<label>Note<input data-help="Optional, kept with this version, e.g. 'Agreed with Oksana 16 Dec'." name="note" maxlength="300" size="30"></label>
+<button class="btn primary" name="action" value="publish">Publish version</button>
+<button class="btn" name="action" value="discard" title="Throw the draft away. The prices in use don't change.">Throw away draft</button></form>
+</section>
+{% endif %}
+
+<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Prices in use now {% tip "What the switch charges or pays from this card right now. A billing group's own rate is more exact and wins for its numbers." %}</h2></div>
+<div class="tablewrap"><table><thead><tr><th>Country</th><th>Country Prefix</th><th>MCCMNC</th><th>Currency</th><th class="num">Payout</th><th>Change {% tip "Compared with the version before this one." %}</th>{% if side == "in" %}<th>Full stream</th>{% endif %}</tr></thead><tbody>
+{% for r in current_rows %}{% if r.rate is not None %}<tr><td>{{ r.country }}</td><td class="mono">{{ r.dial }}</td><td class="mono">{{ r.mccmnc }}</td><td>{{ r.currency }}</td><td class="num mono">{{ r.rate|floatformat:"-5" }}</td><td class="small">{{ r.change }}</td>{% if side == "in" %}<td>{% if r.full_stream %}<span class="pill ok">Full stream</span>{% endif %}</td>{% endif %}</tr>{% endif %}
+{% empty %}<tr><td colspan="7" class="empty">No prices in use yet. {% if side == "in" %}Use Full stream setup for a country they'll send in full, or start a new version.{% else %}Start a new version to add the prices you pay them.{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
+
+<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Versions {% tip "Every published version is kept, so you can see what was agreed and when, and send any of them again." %}</h2></div>
+<div class="tablewrap"><table><thead><tr><th>Version</th><th>Starts</th><th>Status</th><th class="num">Prices</th><th>Changes</th><th>Published</th><th>Confirmed by them {% tip "Mark a version confirmed once they agree it, e.g. by email. Just a record for you." %}</th><th></th></tr></thead><tbody>
+{% for c in history %}<tr><td class="mono">v{{ c.version }}</td><td class="mono">{{ c.effective_from|date:"j M Y H:i" }}</td><td><span class="pill {{ c.tone }}">{{ c.state }}</span></td><td class="num mono">{{ c.n.prices }}</td>
+<td class="small">{% if c.n.changed %}{% if c.n.new %}{{ c.n.new }} new {% endif %}{% if c.n.increase %}{{ c.n.increase }} up {% endif %}{% if c.n.decrease %}{{ c.n.decrease }} down {% endif %}{% if c.n.removed %}{{ c.n.removed }} removed{% endif %}{% else %}None{% endif %}{% if c.note %}<div class="muted">{{ c.note }}</div>{% endif %}</td>
+<td class="small">{{ c.published_at|date:"j M Y" }}{% if c.created_by %} <span class="muted">{{ c.created_by.get_full_name|default:c.created_by.email }}</span>{% endif %}</td>
+<td class="small">{% if c.confirmed_at %}<span class="pill ok">{{ c.confirmed_at|date:"j M" }}</span> {{ c.confirmed_note }}{% elif c.status == "published" %}<form method="post" style="display:flex;gap:4px">{% csrf_token %}<input type="hidden" name="side" value="{{ side }}"><input type="hidden" name="card" value="{{ c.pk }}"><input name="confirmed_note" placeholder="Who, how" size="12" aria-label="Who confirmed it and how"><button class="btn sm" name="action" value="confirm">Confirmed</button></form>{% endif %}</td>
+<td class="rowacts"><a href="/accounts/{{ acc.pk }}/rate-card/{{ c.pk }}.xlsx" title="Download this version as Excel">Excel</a> <a href="/accounts/{{ acc.pk }}/rate-card/{{ c.pk }}.pdf" title="Download this version as PDF">PDF</a> <a href="/accounts/{{ acc.pk }}/rate-card/{{ c.pk }}.csv" title="Download this version as CSV">CSV</a>
+{% if c.can_cancel %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="side" value="{{ side }}"><input type="hidden" name="card" value="{{ c.pk }}"><button class="btn sm" name="action" value="cancel" title="It hasn't started, so it can be cancelled and will never be used">Cancel</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="8" class="empty">No versions yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+{% endblock %}

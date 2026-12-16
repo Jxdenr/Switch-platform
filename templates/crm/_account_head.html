@@ -12,6 +12,7 @@ Shared by the account page and its Outbound SMS page so both look and switch the
   {% if see.customers %}<a href="/accounts/{{ acc.pk }}/?tab=connections" class="{% if tab == 'connections' or tab == 'sms' %}on{% endif %}">SMS connections</a>
   {% if acc.is_supplier %}<a href="/accounts/{{ acc.pk }}/?tab=groups" class="{% if tab == 'groups' %}on{% endif %}">Billing groups</a>{% endif %}
   {% if acc.is_client %}<a href="/accounts/{{ acc.pk }}/?tab=numbers" class="{% if tab == 'numbers' %}on{% endif %}">Numbers</a>{% endif %}
+  {% if acc.is_supplier or acc.is_client %}<a href="/accounts/{{ acc.pk }}/rate-card/" class="{% if tab == 'ratecard' %}on{% endif %}" title="The SMS prices agreed with them, by country: edit, upload, and download to send them">Rate card</a>{% endif %}
   {% if see.wholesale %}<a href="/wholesale/accounts/{{ acc.pk }}/" class="{% if tab == 'wholesale' %}on{% endif %}">Outbound SMS</a>{% endif %}
   <a href="/accounts/{{ acc.pk }}/?tab=voice" class="{% if tab == 'voice' %}on{% endif %}">Voice</a>
   <a href="/accounts/{{ acc.pk }}/?tab=details" class="{% if tab == 'details' %}on{% endif %}">Contacts &amp; details</a>{% endif %}
