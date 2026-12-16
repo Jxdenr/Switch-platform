@@ -14,6 +14,7 @@ def ui(request):
         "ui_colourway": request.COOKIES.get("cw", cw),
         "ui_layout": request.COOKIES.get("layout", layout),
         "ui_debug": settings.DEBUG,
+        "assistant_name": settings.ASSISTANT_NAME,
     }
 
 

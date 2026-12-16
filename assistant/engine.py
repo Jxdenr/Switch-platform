@@ -239,7 +239,7 @@ def answer(conv_id, api=None):
             _answer(conv, api or client())
         except Exception as e:  # noqa: BLE001 - shown to the person; the details go to the log
             logger.exception("AI help failed on chat %s", conv.pk)
-            conv.status, conv.error = Conversation.FAILED, f"{type(e).__name__}: {e}"[:300]
+            conv.status, conv.error, conv.step = Conversation.FAILED, f"{type(e).__name__}: {e}"[:300], ""
             ChatMessage.objects.create(
                 conversation=conv, role=ChatMessage.ASSISTANT,
                 text="Sorry, something went wrong on our side and I couldn't answer. Try asking again, or press "
@@ -280,6 +280,27 @@ def run_tool(ctx, name, args):
     return ct.run(ctx, name, args)
 
 
+# What the chat box shows while each look-up runs. Anything not listed shows the default.
+STEPS = {
+    "list_binds": "Checking your binds", "bind_history": "Checking bind history", "switch_status": "Checking the switch",
+    "find_outbound_sms": "Searching outbound messages", "find_inbound_sms": "Searching messages",
+    "find_calls": "Searching call records", "explain_code": "Looking up the code",
+    "find_accounts": "Looking up accounts", "get_account": "Looking up the account",
+    "wholesale_customer": "Looking up the customer", "list_numbers": "Checking numbers", "number_info": "Checking the number",
+    "list_billing_groups": "Checking billing groups", "list_block_rules": "Checking blocking rules",
+    "route_options": "Checking routes", "route_plans": "Checking route plans", "profit_summary": "Working out margins",
+    "statement": "Reading the statement", "import_format": "Preparing the set-up", "prepare_import": "Preparing the set-up",
+    "prepare_change": "Preparing the change", "confirm_change": "Applying the change",
+    "confirm_import": "Applying the set-up", "read_guide": "Reading the guide",
+}
+
+
+def _step(conv, text):
+    """Tell the chat box what's happening now. A direct update, so the rest of the chat isn't saved mid-answer."""
+    conv.step = text
+    Conversation.unscoped.filter(pk=conv.pk).update(step=text)
+
+
 def _answer(conv, api):
     if role(conv.user) is None or not conv.user.is_active:
         raise PermissionError("This login can no longer use the portal.")
@@ -295,6 +316,7 @@ def _answer(conv, api):
     asking = who_is_asking(conv)  # no clock in it: stays the same for the whole chat
     text = ""
     retried = False
+    _step(conv, "Reading your question")
     for _ in range(MAX_STEPS):
         try:
             resp = ask(api, conv, messages, defs, asking)
@@ -318,6 +340,7 @@ def _answer(conv, api):
             break
         results = []
         for b in calls:
+            _step(conv, STEPS.get(b.name, "Looking into it"))
             out, is_error = run_tool(ctx, b.name, b.input)
             body = json.dumps(out, default=str)
             if len(body) > MAX_TOOL_CHARS:
@@ -325,11 +348,12 @@ def _answer(conv, api):
             results.append({"type": "tool_result", "tool_use_id": b.id, "content": body,
                             **({"is_error": True} if is_error else {})})
         messages.append({"role": "user", "content": results})
+        _step(conv, "Putting the answer together")
     else:
         text = ("This one needs more digging than I can do in one go. Press Send to support and the team will "
                 "take it from here.")
     conv.history = messages
-    conv.status, conv.error = Conversation.READY, ""
+    conv.status, conv.error, conv.step = Conversation.READY, "", ""
     AiUsage.record(AiUsage.CHAT, conv.model, {
         "input_tokens": conv.input_tokens - before[0], "output_tokens": conv.output_tokens - before[1],
         "cache_read_input_tokens": conv.cache_read_tokens - before[2],

@@ -1,5 +1,5 @@
 <div class="chatlog" aria-live="polite">
-{% load chat %}{% for m in chat %}<div class="bubble {{ m.role }}"><small>{{ m.get_role_display }} · {{ m.at|date:"d M H:i" }}</small><div class="md">{{ m.text|chat_text }}</div></div>
+{% load chat %}{% for m in chat %}<div class="bubble {{ m.role }}"><small>{% if m.role == "assistant" %}{{ assistant_name }}{% else %}{{ m.get_role_display }}{% endif %} · {{ m.at|date:"d M H:i" }}</small><div class="md">{{ m.text|chat_text }}</div></div>
 {% endfor %}
 {% if conv.status == "thinking" %}<div class="bubble assistant thinking"><small>AI help</small><div>Looking into it… this usually takes 10 to 40 seconds. The page refreshes by itself.</div></div>{% endif %}
 </div>
