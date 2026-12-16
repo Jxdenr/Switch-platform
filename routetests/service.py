@@ -336,3 +336,37 @@ def buy_rate(target, destination):
     if not country:
         return None, None
     return engine.rate_for(BuyRate, target.account_id, country, network), country
+
+
+# What each kind sends, in the words the "Start a test" picker uses.
+PICK_LABELS = {
+    "vendor-bind": ("Test SMS", "our bind to them, for Outbound SMS"),
+    "client-smsc": ("Test SMS", "we bind to their SMS server"),
+    "smpp-user": ("Test SMS", "their SMPP bind to us"),
+    "http-endpoint": ("Test SMS", "their web (HTTP) address"),
+    "termination-ip": ("Test call", "their voice IP"),
+}
+
+
+def connections(kinds):
+    """Every Client connection of these kinds, for the "Start a test" picker on /tests/.
+
+    One entry per connection: {kind, id, account, label, what, off}. `off` says why it can't be tested
+    right now (switched off), so the picker can show it greyed out instead of hiding it.
+    Supplier logins are left out: they send traffic to us, so a test has to start on their system.
+    """
+    from crm.models import SmppUser
+    out = []
+    for kind in PICK_LABELS:
+        if kind not in kinds:
+            continue
+        qs = target_model(kind).objects.select_related("account")
+        if kind == "smpp-user":
+            qs = qs.filter(role=SmppUser.CLIENT)
+        for c in qs:
+            what, how = PICK_LABELS[kind]
+            down = " - not connected right now" if getattr(c, "bound", None) is False else ""
+            out.append({"kind": kind, "id": c.pk, "account": c.account, "what": what,
+                        "label": f"{what}: {c.title} ({how}){down}", "off": testable(kind, c)})
+    out.sort(key=lambda c: (c["account"].title.lower(), c["what"], c["label"].lower()))
+    return out

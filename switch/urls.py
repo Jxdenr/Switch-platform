@@ -86,6 +86,7 @@ urlpatterns = [
     path("binds/", crm.bind_status, name="bind_status"),
     path("captures/", cap.capture_list, name="capture_list"),
     path("tests/", rtest.test_list, name="route_test_list"),
+    path("tests/start/", rtest.start_pick, name="route_test_start"),
     path("tests/new/<slug:kind>/<int:pk>/", rtest.new, name="route_test_new"),
     path("tests/<int:pk>/", rtest.detail, name="route_test_detail"),
     path("captures/new/<slug:kind>/<int:pk>/", cap.new, name="capture_new"),

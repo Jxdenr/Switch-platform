@@ -102,7 +102,7 @@ def message_list(request):
         w = csv.writer(resp)
         w.writerow(["Date", "Our ID", "Supplier", "Client", "Client ID", "From", "To", "Network", "Status", "Stat",
                     "Err", "Err meaning", "Network error", "Our answer to supplier", "Client's answer", "Reason",
-                    "Sell", "Buy", "Charged", "Test", "Receipt sent", "Supplier's answer to receipt"])
+                    "Sell", "Buy", "Money in", "Test", "Receipt sent", "Supplier's answer to receipt"])
         lbl = lambda k: explain(k).label if k else ""  # noqa: E731
         for m in qs.iterator():
             w.writerow([m.created_at.isoformat(), m.message_id, m.customer, m.vendor or "", m.vendor_message_id,
@@ -174,18 +174,27 @@ def quality(request):
 
 @require("wholesale", "money")
 def profit(request):
-    """Where outbound SMS makes and loses money, and a what-if for one supplier and country. Read-only."""
+    """Where outbound SMS makes and loses money, and a what-if for one supplier and country. Read-only.
+    ?partial=whatif returns only the what-if result, so the page can update it in place without a reload."""
     from . import profit as pf
     days = int(request.GET["days"]) if request.GET.get("days", "").isdigit() and int(request.GET["days"]) in (1, 7, 30) else 7
-    data = pf.summary(days)
     sup, ctry = request.GET.get("supplier", ""), request.GET.get("country", "")
     whatif = pf.options(int(sup), int(ctry), days=days) if sup.isdigit() and ctry.isdigit() else None
-    suppliers = Customer.objects.select_related("account").order_by("account__title")
-    country_ids = SellRate.objects.values_list("country_id", flat=True).distinct()
+    ctx = {"days": days, "currency": wholesale_currency(), "whatif": whatif, "sel_supplier": sup, "sel_country": ctry}
+    if request.GET.get("partial") == "whatif":
+        return render(request, "wholesale/_whatif.html", ctx)
+    choices = pf.whatif_choices(max(days, 30))
+    picked = next((c for c in choices if str(c["id"]) == sup), None)
+    if picked:
+        countries = picked["countries"]
+    else:  # nothing picked yet: every country any supplier has a rate for (the no-script fallback list)
+        seen = {}
+        for c in choices:
+            for k in c["countries"]:
+                seen.setdefault(k["id"], {**k, "per_day": 0})
+        countries = sorted(seen.values(), key=lambda k: k["name"])
     return render(request, "wholesale/profit.html", {
-        "nav": "ws_profit", "d": data, "days": days, "currency": wholesale_currency(), "whatif": whatif,
-        "suppliers": suppliers, "countries": Country.objects.filter(pk__in=country_ids).order_by("name"),
-        "sel_supplier": sup, "sel_country": ctry})
+        **ctx, "nav": "ws_profit", "d": pf.summary(days), "choices": choices, "countries": countries})
 
 
 # ---------- route plans ----------
