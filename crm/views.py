@@ -664,7 +664,9 @@ def panel_edit(request, pk, kind, item=None):
     return render(request, "crm/panel_form.html", {
         "form": form, "acc": acc, "label": label, "obj": obj, "kind": kind, "group": group, "nav": acc.nav_key,
         "head": head, "title": head[0] if head else label.split(" (")[0],
-        "route": _route_strip(kind, head) if head else None})
+        "route": _route_strip(kind, head) if head else None,
+        # Capture lives here, not in the account page's rows, which keep just Test and Edit (Jaden, 16 Dec).
+        "can_capture": bool(obj) and kind in SMPP_LOGIN_PANELS and can(request.user, "customers", edit=True)})
 
 
 def _route_strip(kind, head):

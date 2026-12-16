@@ -4,7 +4,8 @@
 <div class="crumbs"><a href="{{ acc.list_url }}">{{ acc.list_label }}</a> / <a href="/accounts/{{ acc.pk }}/?tab={{ group }}">{{ acc }}</a></div>
 <div class="pagehead{% if head %} tone-{{ head.2 }}{% endif %}">{% if head %}<span class="ph-icon" aria-hidden="true">{% if head.2 == "out" %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12"/><path d="M12 6l6 6-6 6"/><path d="M20 4v16"/></svg>{% else %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H8"/><path d="M12 6l-6 6 6 6"/><path d="M4 4v16"/></svg>{% endif %}</span>{% endif %}
 <div class="ph-text"><div class="ph-title"><h1>{% if obj %}Edit{% else %}New{% endif %} {{ title }}</h1>{% if head %}<span class="dchip {{ head.2 }}">{% if head.2 == "out" %}&uarr; We connect{% else %}&darr; Into us{% endif %}</span>{% endif %}</div>
-<p class="sub">{% if head %}{{ head.1 }}{% else %}For {{ acc }}.{% endif %}</p></div></div>
+<p class="sub">{% if head %}{{ head.1 }}{% else %}For {{ acc }}.{% endif %}</p></div>
+{% if can_capture %}<div class="actions"><a class="btn" href="/captures/new/{{ kind }}/{{ obj.pk }}/" title="Record this bind's traffic for a few minutes and get a PCAP file plus a plain-English diagnosis.">Capture traffic</a></div>{% endif %}</div>
 {% if route %}<div class="route {{ route.way }}" data-host="{{ route.host }}" data-port="{{ route.port }}" data-empty="{{ route.placeholder }}" aria-label="How this connection goes">
 <div class="node"><b>Our switch</b><span>{{ route.ours }}</span></div>
 <div class="wire"><span>{{ route.link }}</span></div>

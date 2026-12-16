@@ -59,3 +59,19 @@ class PageStructureTests(PortalMixin, TestCase):
         self.assertEqual(Account(title="Client Charlie").initials, "CC")
         self.assertEqual(Account(title="mmd").initials, "M")
         self.assertEqual(Account(title="Dream-SMS Ltd").initials, "DS")
+
+
+class RowButtonsTests(PortalMixin, TestCase):
+    """Connection rows show just Test and Edit; Capture moved onto the connection's own page (Jaden, 16 Dec)."""
+
+    def setUp(self):
+        self.client.force_login(make_login("owner", self.tenant))
+        self.acc = Account.objects.create(title="Acme Telecom", is_supplier=True)
+        self.smsc = Smsc.objects.create(account=self.acc, title="Acme SMSC", ip="203.0.113.10", port=2775,
+                                        username="konek123", password="abc12345")
+
+    def test_rows_have_no_capture_and_edit_page_does(self):
+        self.assertNotContains(self.client.get(f"/accounts/{self.acc.pk}/"), "/captures/new/")
+        r = self.client.get(f"/accounts/{self.acc.pk}/smsc/{self.smsc.pk}/")
+        self.assertContains(r, f'href="/captures/new/smsc/{self.smsc.pk}/"')
+        self.assertNotContains(self.client.get(f"/accounts/{self.acc.pk}/smsc/new/"), "/captures/new/")
