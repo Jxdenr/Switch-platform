@@ -32,7 +32,7 @@ CACHE_SECONDS = 120
 SERVICES = [("sms_in", "Inbound SMS (numbers)"), ("sms_out", "Outbound SMS (wholesale)"), ("voice", "Voice calls")]
 
 SORTS = {"name": "Portal", "sms_in": "SMS in", "sms_out": "SMS out", "minutes": "Voice minutes",
-         "revenue": "Revenue", "cost": "Cost", "margin": "Margin", "margin_pct": "Margin %"}
+         "revenue": "Money in", "cost": "Money out", "margin": "Margin", "margin_pct": "Margin %"}
 
 
 def _empty():

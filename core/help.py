@@ -11,13 +11,19 @@ GLOSSARY = {
     "due_in": "What suppliers owe us for SMS and calls to our numbers in this period.",
     "due_out": "What we owe clients for the traffic we passed on to them.",
     "margin": "What we keep: what we charge minus what it costs us.",
-    "margin_pct": "Margin as a share of what we charged. 10% means we keep 10p of every pound charged.",
+    "margin_pct": "Margin as a share of money in. 10% means we keep 10p of every pound that comes in.",
     "margin_per_msg": "What we keep on one message: the supplier's rate minus this client's rate. If the supplier "
                       "only pays for delivered messages, the rate is scaled down by this client's delivered %.",
     "both_ways": "A company can send us traffic (as a supplier) and carry our traffic (as a client). This adds "
                  "both, so you can see when losing on one side is made back on the other.",
     "month_gain": "About how much more we'd keep in a month if this traffic went to the cheaper client: what we "
                   "pay on average now minus their rate, times a month of this traffic at the current pace.",
+    "wi_supplier": "The company that sends us this traffic and pays us for it. Suppliers with no rates yet "
+                   "can't be picked.",
+    "wi_country": "Only countries this supplier has a rate for or sent traffic to, busiest first. "
+                  "\"No client rate\" means no client can carry it yet.",
+    "money_in": "What comes in to us: what suppliers pay for the traffic they send us.",
+    "money_out": "What goes out from us: what we pay clients to carry that traffic.",
     "month_change": "Change in a month's margin if all of this traffic went to this client instead, at the "
                     "current pace. A minus means we'd keep less.",
     "routing_uses_it": "Yes: routing can pick this client today. No: it's off, has no bind, isn't in the "
@@ -167,7 +173,7 @@ PAGES = {
          ("Traffic and money by portal", "How many SMS and minutes each portal handled in the period, what it "
                                          "charged its customers, what that cost and the margin. Click a portal for "
                                          "everything about it."),
-         ("Revenue", "What a portal charged its own customers. It's that portal's business, not money paid to you: "
+         ("Money in", "What a portal charged its own customers. It's that portal's business, not money paid to you: "
                      "portals don't pay a platform fee yet."),
          ("Portals", "Each business on the switch with its binds, refused SMS and errors. You never see their "
                      "SMS text or phone numbers here, only counts and money."),
@@ -177,11 +183,11 @@ PAGES = {
         "Portal at a glance",
         "Everything about one portal in one place: traffic, money, binds, errors, alerts and invoices. "
         "Counts and money only; never SMS text or phone numbers.",
-        [("Revenue", "What this portal charged its customers in the period: suppliers paying for SMS and calls to "
+        [("Money in", "What this portal charged its customers in the period: suppliers paying for SMS and calls to "
                      "its numbers, and outbound customers paying per SMS. Test traffic isn't counted."),
-         ("Cost", "What the portal paid out for that traffic: to its clients for inbound SMS and calls, and to "
-                  "vendors for outbound SMS."),
-         ("Margin", "Revenue minus cost: what the portal kept."),
+         ("Money out", "What the portal paid out for that traffic: to its clients for inbound SMS and calls, and "
+                  "for outbound SMS."),
+         ("Margin", "Money in minus money out: what the portal kept."),
          ("Change", "The arrow compares with the period just before, of the same length."),
          ("Manage portal", "Logins, owners, branding and suspending.")],
         [("Back to master admin", "/platform/"), ("Its binds", "/platform/binds/")]),
@@ -329,7 +335,7 @@ PAGES = {
          ("Status", "Delivered, Undelivered, Expired, Refused and so on. The codes under it are the receipt state "
                     "(stat), the receipt error (err), the network's error if any, and our answer when we refused it. "
                     "Hover any code for what it means."),
-         ("Charged", "What this message (or part) cost you."),
+         ("Money out", "What this message (or part) cost you."),
          ("Test, not sent", "Sent with a test key or login: it never reached a phone and the receipt is simulated.")],
         [("Sending setup", "/my/setup/"), ("Replies", "/my/replies/"), ("Status codes", "/codes/")]),
     "my_replies": _p(
@@ -712,7 +718,8 @@ TERMS = {
         "SMS due out": "What we owe clients for SMS in this period.",
         "Voice due in": "What suppliers owe us for calls in this period.",
         "Voice due out": "What we owe clients for calls in this period.",
-        "Earned": "What we owe the client for this traffic.", "Charged": "What the supplier was charged.",
+        "Earned": "What we owe the client for this traffic.", "Charged": "What the supplier was charged.", "Money in": "What the supplier paid us for this traffic.",
+        "Money out": "What we paid out for this traffic.", "Charged when": _G["charge_on"],
         "Balance": _G["balance"], "Credit limit": _G["credit_limit"],
         "Rate": "Price per message.", "Rate in": _G["rate_in"], "Rate out": _G["rate_out"],
         "Supplier pays us": _G["rate_in"], "We pay the client": _G["rate_out"],
@@ -979,9 +986,9 @@ TERMS = {
                         "Running": "Checking in on time.", "Stopped": "Has missed its check-ins for too long.",
                         "Portal": "Which portal the alert was about. Platform means our own processes."},
     "platform_activity": {
-        "Revenue": "What its customers were charged in this period.",
-        "Margin": "Revenue minus cost: what the portal kept.",
-        "Cost": "What the portal paid out for this traffic (to clients and vendors).",
+        "Money in": "What its customers were charged in this period.",
+        "Margin": "Money in minus money out: what the portal kept.",
+        "Money out": "What the portal paid out for this traffic (to its clients).",
         "SMS in": "SMS to this portal's numbers that were passed to a client. Unrouted and blocked ones aren't counted.",
         "SMS out": "Outbound SMS its customers sent that we accepted. Test and refused ones aren't counted.",
         "Customer": "A company paying this portal: a supplier sending to its numbers, or an outbound SMS customer.",
@@ -1014,10 +1021,10 @@ TERMS = {
         "SMS in": "Inbound SMS to the portal's numbers that were passed to a client in the period.",
         "SMS out": "Outbound SMS the portal's customers sent that we accepted. Test and refused ones aren't counted.",
         "Voice minutes": "Billable minutes of calls passed to the portal's clients.",
-        "Revenue": "What the portal charged its own customers. It's the portal's business, not money paid to you.",
-        "Cost": "What the portal paid out for that traffic: to its clients and to vendors.",
-        "Margin": "Revenue minus cost: what the portal kept.",
-        "Margin %": "Margin as a share of revenue.",
+        "Money in": "What the portal charged its own customers. It's the portal's business, not money paid to you.",
+        "Money out": "What the portal paid out for that traffic: to its clients.",
+        "Margin": "Money in minus money out: what the portal kept.",
+        "Margin %": "Margin as a share of money in.",
         "Suspended": "Nobody in this portal can sign in. Traffic keeps flowing.",
         "Check": "What is being checked on the server.", "Reading": "What the check found just now.",
         "Service": "A program that runs behind the portal.",

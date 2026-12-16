@@ -36,7 +36,7 @@ def reachable(url, see):
 
 
 MONEY_TERMS = {"Due in", "Due out", "Margin", "Earned", "Rate in", "Rate out", "Balance", "Credit limit",
-               "Sell rate", "Buy rate", "Price", "Charged"}
+               "Sell rate", "Buy rate", "Price", "Charged", "Money in", "Money out"}
 
 
 @register.simple_tag
