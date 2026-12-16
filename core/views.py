@@ -17,9 +17,9 @@ def dashboard(request):
     acc = client_account(request.user)
     if acc and not acc.is_client and hasattr(acc, "wholesale_customer"):
         return redirect("my_setup")  # only sends SMS out: nothing inbound to show here
-    period = request.GET.get("period") if request.GET.get("period") in dict(d.PERIODS) else "7d"
+    per = d.get_period(request.GET)
     channel = request.GET.get("channel") if request.GET.get("channel") in dict(d.CHANNELS) else "all"
-    start, end, (pstart, pend) = d.period_bounds(period)
+    start, end, (pstart, pend) = per.start, per.end, per.prev
     # Money in different currencies is never added up: headline the biggest one, list the others.
     cur_rows = d.currencies(start, end, channel, acc)
     cur = cur_rows[0][0] if cur_rows else d.main_currency(pstart, pend, channel, acc)
@@ -28,8 +28,8 @@ def dashboard(request):
     now_t.update(sms=sms_all["sms"], minutes=sms_all["minutes"], calls=sms_all["calls"])
     from .models import Currency
     sym = {c.code: c.symbol for c in Currency.objects.all()}
-    ctx = {"nav": "dashboard", "is_client": bool(acc), "period": period, "channel": channel,
-           "periods": d.PERIODS, "channels": d.CHANNELS, "period_label": dict(d.PERIODS)[period],
+    ctx = {"nav": "dashboard", "is_client": bool(acc), "per": per, "channel": channel,
+           "channels": d.CHANNELS, "period_label": per.label,
            "cur": cur, "sym": sym.get(cur, ""),
            "other_currencies": [(c, sym.get(c, ""), i, o) for c, i, o in cur_rows[1:]],
            "t": now_t, "delta": {"due_in": d.change(now_t["due_in"], prev_t["due_in"]),
@@ -37,7 +37,7 @@ def dashboard(request):
                                  "sms": d.change(sms_all["sms"], sms_prev["sms"]),
                                  "minutes": d.change(sms_all["minutes"], sms_prev["minutes"])},
            "dl": d.delivery(start, end, channel, acc),
-           "chart": d.chart(d.series(start, end, channel, period == "today", acc, cur)),
+           "chart": d.chart(d.series(start, end, channel, per.hourly, acc, cur)),
            "has_voice": Call.objects.exists()}
     if acc:
         from crm.models import HttpEndpoint

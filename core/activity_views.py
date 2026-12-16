@@ -13,7 +13,8 @@ from .audit import AREA_NAMES, AREAS, area_of, describe
 from .models import ActivityLog
 from django.shortcuts import render
 
-PERIODS = [("7", "Last 7 days"), ("30", "Last 30 days"), ("90", "Last 90 days"), ("all", "Everything")]
+PERIODS = [("7", "Last 7 days"), ("30", "Last 30 days"), ("90", "Last 90 days"), ("all", "Everything"),
+           ("custom", "Custom dates…")]
 VIA = {"ui": "Portal", "api": "API", "assistant": "AI help", "connector": "Claude connector", "system": "System",
        "import": "Import"}
 
@@ -25,7 +26,16 @@ def _filtered(request):
     qs = ActivityLog.objects.filter(tenant=request.tenant).select_related("user").order_by("-at")
     f = request.GET
     days = f.get("days") if f.get("days") in dict(PERIODS) else "30"
-    if days != "all":
+    day_from = day_to = None
+    if days == "custom":
+        from .periods import custom_bounds, parse_day
+        a, b = parse_day(f.get("from")), parse_day(f.get("to"))
+        if a or b:
+            start, end, day_from, day_to, _ = custom_bounds(a or b, b or a)
+            qs = qs.filter(at__gte=start, at__lt=end)
+        else:
+            days = "30"
+    if days not in ("all", "custom"):
         qs = qs.filter(at__gte=timezone.now() - timedelta(days=int(days)))
     area = f.get("area", "")
     if area in AREA_NAMES:
@@ -41,7 +51,7 @@ def _filtered(request):
     q = f.get("q", "").strip()
     if q:
         qs = qs.filter(target__icontains=q)
-    return qs, {"days": days, "area": area, "who": who, "q": q}
+    return qs, {"days": days, "area": area, "who": who, "q": q, "from": day_from, "to": day_to}
 
 
 def _rows(entries):

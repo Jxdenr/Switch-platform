@@ -3,7 +3,7 @@
 {% block content %}
 <div class="crumbs"><a href="{{ acc.list_url }}">{{ acc.list_label }}</a> / <a href="/accounts/{{ acc.pk }}/">{{ acc }}</a> / Outbound SMS</div>
 <div class="pagehead"><div><h1>{{ acc }}</h1><div class="sub">Outbound SMS{% if cust %} supplier{% endif %}{% if cust and vend %} and{% endif %}{% if vend %} client{% endif %} · all amounts in {{ currency }}</div></div>
-<div class="actions">{% if cust %}<a class="btn" href="/wholesale/messages/?customer={{ acc.pk }}">Messages sent</a>{% endif %}{% if vend %}<a class="btn" href="/wholesale/messages/?vendor={{ acc.pk }}">Messages carried</a>{% endif %}</div></div>
+<div class="actions">{% if cust or vend %}{% period_picker per %}{% endif %}{% if cust %}<a class="btn" href="/wholesale/messages/?customer={{ acc.pk }}">Messages sent</a>{% endif %}{% if vend %}<a class="btn" href="/wholesale/messages/?vendor={{ acc.pk }}">Messages carried</a>{% endif %}</div></div>
 {% page_help "ws_account" %}
 <nav class="tabs"><a href="/accounts/{{ acc.pk }}/">SMS connections</a><a href="/accounts/{{ acc.pk }}/?tab=voice">Voice</a><a class="on" href="">Outbound SMS</a><a href="/accounts/{{ acc.pk }}/?tab=details">Contacts &amp; details</a>{% if can_money %}<a href="/accounts/{{ acc.pk }}/?tab=statement">Statement</a>{% endif %}</nav>
 
@@ -15,8 +15,8 @@
 <h2 style="margin:8px 0 10px">As a supplier</h2>
 <div class="statrow" style="margin-bottom:16px">
 <div class="stat accent"><b>Balance {% tip "balance" %}</b><span class="v">{{ cust.balance|money }}</span><small>{% if cust.credit_mode == "limit" %}Credit limit {{ cust.credit_limit|money }} · can still spend {{ cust.available|money }}{% elif cust.credit_mode == "prepaid" %}Prepaid: traffic stops at 0{% else %}Tracked only: traffic never stops for money{% endif %}</small></div>
-<div class="stat"><b>Last 30 days</b><span class="v">{{ sent30.n|intcomma }}</span><small>{% if sent30.delivered_pct is not None %}{{ sent30.delivered_pct }}% delivered · {% endif %}{{ sent30.refused|intcomma }} refused</small></div>
-<div class="stat"><b>Margin, 30 days {% tip "margin" %}</b><span class="v">{{ sent30.margin|money }}</span><small>Money in {{ sent30.revenue|money }} · money out {{ sent30.cost|money }}</small></div>
+<div class="stat"><b>{{ per.label }} {% tip "The figures on this page cover the time span picked at the top right." %}</b><span class="v">{{ sent30.n|intcomma }}</span><small>{% if sent30.delivered_pct is not None %}{{ sent30.delivered_pct }}% delivered · {% endif %}{{ sent30.refused|intcomma }} refused</small></div>
+<div class="stat"><b>Margin, {{ per.lower_label }} {% tip "margin" %}</b><span class="v">{{ sent30.margin|money }}</span><small>Money in {{ sent30.revenue|money }} · money out {{ sent30.cost|money }}</small></div>
 </div>
 <div class="grid2 panels">
 <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="customer"><h2>Settings</h2>{% include "partials/fieldset.html" with sections=customer_sections %}<div><button class="btn primary">Save</button></div></form>
@@ -37,11 +37,11 @@
 </div></div>
 {% include "wholesale/_rates.html" with rates=sell_rates side="sell" title="Sell rates (they pay us)" kind="sell-rate" %}
 {% if countries30 or refusals30 or failures30 %}<div class="grid2 panels" style="margin-top:16px">
-<section class="card"><div class="panelhead"><h2>By destination, 30 days</h2></div>
+<section class="card"><div class="panelhead"><h2>By destination, {{ per.lower_label }}</h2></div>
 <div class="tablewrap"><table><thead><tr><th>Country</th><th class="num">Sent</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th class="num">No receipt {% tip "no_receipt" %}</th><th class="num">Money in</th><th class="num">Margin {% tip "margin" %}</th></tr></thead><tbody>
 {% for r in countries30 %}<tr><td>{{ r.country }}</td><td class="num mono">{{ r.sent|intcomma }}</td><td class="num mono">{% if r.delivered_pct is not None %}{{ r.delivered_pct }}%{% else %}—{% endif %}</td><td class="num mono">{% if r.no_receipt_pct is not None %}{{ r.no_receipt_pct }}%{% else %}—{% endif %}</td><td class="num mono">{{ r.charged|money }}</td><td class="num mono">{{ r.margin|money }}</td></tr>
 {% empty %}<tr><td colspan="6" class="empty">No live messages yet.</td></tr>{% endfor %}</tbody></table></div></section>
-<section class="card"><div class="panelhead"><h2>Why messages didn't go, 30 days</h2></div>
+<section class="card"><div class="panelhead"><h2>Why messages didn't go, {{ per.lower_label }}</h2></div>
 <p class="muted small" style="margin-top:0">Refused by us: turned away before sending, not charged. Failed: the client's receipt said it wasn't delivered.</p>
 <div class="tablewrap"><table><thead><tr><th>Refused by us</th><th class="num">Messages</th></tr></thead><tbody>
 {% for reason, code, n in refusals30 %}<tr><td class="small">{% if code %}{% code code "text" %} {% endif %}{{ reason }}</td><td class="num mono"><a href="/wholesale/messages/?customer={{ acc.pk }}&status=refused">{{ n|intcomma }}</a></td></tr>{% empty %}<tr><td colspan="2" class="muted small">None refused.</td></tr>{% endfor %}</tbody></table></div>
@@ -52,7 +52,7 @@
 
 {% if vend %}
 <h2 style="margin:24px 0 10px">As a client</h2>
-{% if carried30 %}<p class="muted" style="margin-top:0">Last 30 days: {{ carried30.n|intcomma }} messages carried{% if carried30.delivered_pct is not None %}, {{ carried30.delivered_pct }}% delivered{% endif %}, cost {{ carried30.cost|money }}. <a href="/wholesale/quality/">Quality and warnings</a></p>{% endif %}
+{% if carried30 %}<p class="muted" style="margin-top:0">{{ per.label }}: {{ carried30.n|intcomma }} messages carried{% if carried30.delivered_pct is not None %}, {{ carried30.delivered_pct }}% delivered{% endif %}, cost {{ carried30.cost|money }}. <a href="/wholesale/quality/">Quality and warnings</a></p>{% endif %}
 <div class="grid2 panels">
 <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="vendor"><h2>Settings</h2>{% include "partials/form.html" with form=vendor_form %}<div><button class="btn primary">Save</button></div></form>
 <section class="card"><div class="panelhead"><h2>Binds to this client</h2><a class="btn sm" href="/accounts/{{ acc.pk }}/vendor-bind/new/">+ Add</a></div>
@@ -62,7 +62,7 @@
 <td class="num mono">{% if b.unmatched_dlrs %}<span class="pill warn" title="Receipts whose ID matched none of our messages. Usually a client ID format problem.">{{ b.unmatched_dlrs|intcomma }}</span>{% else %}0{% endif %}</td><td class="rowacts"><a href="/tests/new/vendor-bind/{{ b.pk }}/" title="Send one real test SMS on this bind only (no route plan, no failover) and see their answer, timing and delivery receipt.">Send test SMS</a> <a href="/captures/new/vendor-bind/{{ b.pk }}/" title="Record this bind's traffic for a few minutes and get a PCAP file plus a plain-English diagnosis.">Capture</a> <a href="/accounts/{{ acc.pk }}/vendor-bind/{{ b.pk }}/">Edit</a></td></tr>
 {% empty %}<tr><td colspan="6" class="empty"><div class="emptystate"><span>No connection to this client yet. They'll give you a host, port, system ID and password.</span><a class="btn primary sm" href="/accounts/{{ acc.pk }}/vendor-bind/new/">Add a bind</a></div></td></tr>{% endfor %}</tbody></table></div></section>
 </div>
-{% if vendor_failures30 %}<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Top failure codes, 30 days {% tip "failure_codes" %}</h2></div>
+{% if vendor_failures30 %}<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Top failure codes, {{ per.lower_label }} {% tip "failure_codes" %}</h2></div>
 <div class="tablewrap"><table><thead><tr><th>Code</th><th class="num">Messages</th><th class="num">Share of failures</th></tr></thead><tbody>
 {% for s, e, n, p in vendor_failures30 %}<tr><td>{% code s %} {% code e "text" "err:" %}{% if not s and not e %}<span class="muted">No code</span>{% endif %}</td><td class="num mono">{{ n|intcomma }}</td><td class="num mono">{{ p }}%</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
 {% include "wholesale/_rates.html" with rates=buy_rates side="buy" title="Buy rates (we pay them)" kind="buy-rate" %}

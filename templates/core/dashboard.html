@@ -3,9 +3,8 @@
 {% block content %}
 <div class="pagehead"><div><h1>Dashboard</h1><div class="sub">{{ period_label }} · {% for k, l in channels %}{% if k == channel %}{{ l }}{% endif %}{% endfor %} · compared with the period before</div></div>
 <div class="actions">
-  <details class="menu"><summary class="btn">{{ period_label }} ▾</summary><div class="menu-list">
-    {% for k, l in periods %}<a href="?period={{ k }}&amp;channel={{ channel }}" class="{% if k == period %}on{% endif %}">{{ l }}</a>{% endfor %}</div></details>
-  {% if has_voice %}<div class="seg">{% for k, l in channels %}<a href="?period={{ period }}&amp;channel={{ k }}" class="{% if k == channel %}on{% endif %}">{{ l }}</a>{% endfor %}</div>{% endif %}
+  {% period_picker per menu=True %}
+  {% if has_voice %}<div class="seg">{% for k, l in channels %}<a href="?{{ per.query }}&amp;channel={{ k }}" class="{% if k == channel %}on{% endif %}">{{ l }}</a>{% endfor %}</div>{% endif %}
   {% if can_change %}<details class="menu"><summary class="btn">+ New ▾</summary><div class="menu-list">
     {% if see.numbers %}<a href="/numbers/add/">Add numbers to a range</a><a href="/billing-groups/new/">New billing group</a>{% endif %}
     {% if see.customers %}<a href="/accounts/new/?kind=client">New client</a><a href="/accounts/new/?kind=supplier">New supplier</a>{% endif %}
@@ -43,9 +42,9 @@
   <span class="infostrip-end">Chart and top lists in {{ cur }}</span></div>{% endif %}
 
 <div class="dashgrid">
-  {% if can_money %}<section class="card chartcard"><div class="panelhead"><h2>{% if is_client %}Earnings{% else %}Due in and margin kept{% endif %} ({{ cur }}) by {% if period == "today" %}hour{% else %}day{% endif %}</h2>
+  {% if can_money %}<section class="card chartcard"><div class="panelhead"><h2>{% if is_client %}Earnings{% else %}Due in and margin kept{% endif %} ({{ cur }}) by {{ chart.unit|default:"day" }}</h2>
     {% if not is_client %}<div class="legend"><span><i class="sw in"></i>Due in</span><span><i class="sw m"></i>Margin kept</span></div>{% endif %}</div>
-    {% if chart %}<svg class="chart" viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="Due in by {% if period == 'today' %}hour{% else %}day{% endif %}">
+    {% if chart %}<svg class="chart" viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="Due in by {{ chart.unit }}">
       <defs><linearGradient id="g-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s-in-top"/><stop offset="1" class="s-in-bot"/></linearGradient><linearGradient id="g-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s-m-top"/><stop offset="1" class="s-m-bot"/></linearGradient></defs>
       {% for g in chart.grid %}<line x1="{{ chart.pad_l }}" x2="{{ chart.w }}" y1="{{ g.y }}" y2="{{ g.y }}" class="gridline"/><text x="{{ chart.gx }}" y="{{ g.y }}" dy="3" text-anchor="end">{{ g.label }}</text>{% endfor %}
       <line x1="{{ chart.pad_l }}" x2="{{ chart.w }}" y1="{{ chart.base }}" y2="{{ chart.base }}" class="axis"/>
