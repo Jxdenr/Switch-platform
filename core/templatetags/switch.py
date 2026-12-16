@@ -62,3 +62,26 @@ def alloc_summary(allocs):
 @register.filter
 def get_item(d, key):
     return d.get(key) if hasattr(d, "get") else None
+
+
+@register.inclusion_tag("partials/period_picker.html", takes_context=True)
+def period_picker(context, period, menu=False, anchor=""):
+    """Quick choices plus a "Custom" calendar for a core.periods.Period. Other filters in the link are kept.
+    menu=True shows the quick choices as a dropdown (pages with many), otherwise as a segmented switch."""
+    from django.utils import timezone
+    from core import periods
+    from core.timezones import zone_label
+    request = context["request"]
+    keep = request.GET.copy()
+    for k in (period.param, "from", "to", "page"):
+        keep.pop(k, None)
+    links = []
+    for k, label in period.presets:
+        q = keep.copy()
+        q[period.param] = k
+        links.append((k, label, period.short.get(k, label), "?" + q.urlencode() + anchor))
+    today = timezone.localdate()
+    return {"p": period, "links": links, "menu": menu, "anchor": anchor,
+            "keep": [(k, v) for k in keep for v in keep.getlist(k)],
+            "today": today.isoformat(), "max_days": periods.MAX_DAYS,
+            "zone": zone_label(timezone.get_current_timezone())}

@@ -1115,7 +1115,7 @@ CLIENT_TERMS = {
 # Filters and controls that aren't Django form fields, by their name="...".
 CONTROLS = {
     "*": {
-        "q": "Search by name, number or text.", "date_range": "From and to, e.g. 2026-11-01 to 2026-11-30.",
+        "q": "Search by name, number or text.", "date_range": "From and to, e.g. 2026-11-01 00:00 - 2026-11-30 23:59. Or press the calendar button next to the box and pick the days.",
         "supplier": "Only show this supplier's traffic.", "client": "Only show this client's traffic.",
         "customer": "Only show this outbound supplier's messages.", "vendor": "Only show messages sent to this client.",
         "country": "Only show numbers in this country.", "group": "Only show this billing group.",

@@ -122,3 +122,7 @@ td.rowacts a:active,td.rowacts .btn:active,td .btn.sm:not(.primary):active{trans
   background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 /* Form pages: the header lines up with the form under it. */
 .pagehead:has(~ form .fsecs),.pagehead:has(~ .route){max-width:780px;box-sizing:border-box}
+
+/* Line under an account header for page-specific context and tools (e.g. Outbound SMS: period picker). */
+.subbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+.subbar .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
