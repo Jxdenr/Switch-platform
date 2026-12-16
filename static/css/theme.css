@@ -84,7 +84,7 @@ th,table.rates th{font-size:12.5px;font-weight:500}
    the band between them (margin kept) carries a slightly stronger accent wash. A soft glow on the lines
    only, in the accent colour (no extra hues). Donut slices use a fixed, colour-blind-checked order. */
 .chart.wave{--wave-in:var(--accent);--wave-out:color-mix(in srgb,var(--muted) 85%,var(--surface));overflow:visible}
-.chartcard .chart.wave{margin-top:auto;padding-top:6px}
+.chartcard .chart.wave{margin:auto 0;padding-top:6px}
 .chart.wave rect{animation:none}
 .chart.wave .gridline{stroke:color-mix(in srgb,var(--line) 70%,transparent);stroke-dasharray:none}
 .chart.wave .axis{stroke:var(--line)}
@@ -123,14 +123,15 @@ th,table.rates th{font-size:12.5px;font-weight:500}
 .wavetip .tiprow strong{font-variant-numeric:tabular-nums;font-weight:600}
 .wavetip .sw.ln.out{background:color-mix(in srgb,var(--bg) 60%,var(--fg))}
 
-/* Layout: wave box and donut side by side, Needs attention to the right on wide screens. */
+/* Layout: wave box and donut side by side on one row; Needs attention gets the full width below it, so
+   nothing is squeezed into a thin third column (Jaden, 16 Dec: "things are getting squashed"). */
 @media (min-width:901px){
-  .dashgrid:has(.donutcard){grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+  .dashgrid:has(.donutcard){grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);align-items:stretch}
   .dashgrid:has(.donutcard)>section:not(.chartcard):not(.donutcard){grid-column:1/-1}
 }
-@media (min-width:1280px){
-  :root:not([data-cw="midnight"]) .dashgrid:has(.donutcard){grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) minmax(250px,.95fr)}
-  :root:not([data-cw="midnight"]) .dashgrid:has(.donutcard)>section:not(.chartcard):not(.donutcard){grid-column:auto}
+@media (min-width:1100px){
+  .dashgrid:has(.donutcard) .attention .attn-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+  .dashgrid:has(.donutcard) .attention .attn-list>.attn:nth-last-child(2):nth-child(odd){border-bottom:0}
 }
 [data-cw="midnight"] .dashgrid:has(.donutcard) .chartcard .chart{max-height:none}
 
@@ -179,3 +180,15 @@ th,table.rates th{font-size:12.5px;font-weight:500}
   .donutwrap{width:136px;height:136px}
   .donutkey{width:100%}
 }
+
+/* Tiles line up: label, figure, change line (kept even when empty), note. */
+.statrow>.stat{grid-template-rows:auto auto 22px 1fr;align-content:start}
+.statrow>.stat small{align-self:start}
+/* Leave room at the bottom so the AI help button never sits on top of the last thing on a page. */
+.page{padding-bottom:88px}
+/* Header controls wrap onto a second line instead of crowding the title. */
+.pagehead>.actions{flex-wrap:wrap;justify-content:flex-end}
+/* Chart with nothing to draw */
+.chartempty{margin:auto 0;padding:36px 12px;text-align:center;color:var(--muted);font-size:13px}
+.chartempty b{display:block;color:var(--fg);font-weight:500;font-size:14px;margin-bottom:4px}
+@media (min-width:1100px){.statrow{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}

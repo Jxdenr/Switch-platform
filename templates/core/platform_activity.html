@@ -22,7 +22,7 @@
 <div class="grid2">
 <section class="card chartcard"><div class="panelhead"><h2>Money in and out <span class="h2sub">({{ d.main }}, by {{ d.chart.unit|default:"day" }})</span></h2>
   <div class="legend"><span title="What this portal's suppliers owe it."><i class="sw ln in"></i>Money in</span><span title="What this portal owes its clients."><i class="sw ln out"></i>Money out</span><span title="The gap between the two lines: what the portal keeps."><i class="sw band"></i>Margin kept</span></div></div>
-  {% if d.chart %}{% include "partials/wave_chart.html" with c=d.chart sym=d.sym label_in="Money in" label_out="Money out" %}{% endif %}
+  {% if d.chart and not d.chart.empty %}{% include "partials/wave_chart.html" with c=d.chart sym=d.sym label_in="Money in" label_out="Money out" %}{% else %}<p class="chartempty"><b>No money to show yet</b>Nothing was billed in this period. Pick a longer period at the top right, or check back once traffic flows.</p>{% endif %}
 </section>
 
 <section class="card"><h2>Top customers ({{ d.main }})</h2>
