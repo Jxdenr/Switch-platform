@@ -68,6 +68,23 @@ class SendBackTests(PortalMixin, TestCase):
         self.assertEqual(Message.objects.get().status, Message.RECEIVED)
         self.assertEqual(self.counts(), {("GB", "smpp:0x45"): 2, ("DZ", "smpp:0x45"): 1})
 
+    def test_503_and_custom_codes(self):
+        self.set(send_back_smpp="0x1F7", record_sent_back=False)
+        self.assertEqual(self.submit("447911123456"), (0x1F7, ""))
+        self.set(send_back_smpp="0x503")
+        self.assertEqual(self.submit("447911123456"), (0x503, ""))
+        self.set(send_back_smpp="custom", send_back_smpp_custom="0x00000400")
+        self.assertEqual(self.submit("447911123456"), (0x400, ""))
+        self.assertEqual(self.counts(), {("GB", "smpp:0x1F7"): 1, ("GB", "smpp:0x503"): 1, ("GB", "smpp:0x400"): 1})
+        post = {"title": "MMD", "is_supplier": "on", "active": "on", "send_back_smpp": "custom",
+                "send_back_smpp_custom": "", "send_back_http": "404", "send_back_sip": "503"}
+        r = self.client.post(f"/accounts/{self.mmd.pk}/edit/", post)
+        self.assertContains(r, "Type the code to send back")
+        post["send_back_smpp"] = "0x1F7"
+        self.assertEqual(self.client.post(f"/accounts/{self.mmd.pk}/edit/", post).status_code, 302)
+        self.mmd.refresh_from_db()
+        self.assertEqual((self.mmd.send_back_smpp, self.mmd.send_back_sip), ("0x1F7", 503))
+
     def test_a_refusal_is_cheap(self):
         self.set(record_sent_back=False)
         self.submit("447911000000")  # warm the country list

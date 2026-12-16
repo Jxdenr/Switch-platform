@@ -80,7 +80,8 @@ class AccountForm(FoldMixin, forms.ModelForm):
         model = m.Account
         fields = ["title", "is_supplier", "is_client", "currency", "payment_terms", "account_manager",
                   "billing_email", "auto_statements", "billing_time_zone", "vat_rate", "tags", "active", "notes",
-                  "send_back_smpp", "send_back_http", "send_back_sip", "send_back_undeliverable", "record_sent_back"]
+                  "send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip",
+                  "send_back_undeliverable", "record_sent_back"]
         labels = {"is_supplier": "Supplier", "is_client": "Client", "account_manager": "Account manager",
                   "auto_statements": "Email statements / invoices automatically"}
         help_texts = {
@@ -102,7 +103,7 @@ class AccountForm(FoldMixin, forms.ModelForm):
     # Shown folded away under "More options" so the everyday form stays short.
     advanced_fields = ["account_manager", "billing_time_zone", "vat_rate", "tags"]
     # How we refuse a supplier's traffic for numbers that aren't ours. Only shown for suppliers.
-    send_back_fields = ["send_back_smpp", "send_back_http", "send_back_sip", "send_back_undeliverable",
+    send_back_fields = ["send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip", "send_back_undeliverable",
                         "record_sent_back"]
     sections = [
         ("The account", "Who they are, and how they're billed.",
@@ -149,8 +150,10 @@ class AccountForm(FoldMixin, forms.ModelForm):
         for name in self.send_back_fields:
             if name in self.fields and name not in self.data and not isinstance(self.fields[name], forms.BooleanField):
                 data[name] = getattr(self.instance, name)
-            elif name in self.fields and data.get(name) in (None, ""):
+            elif name in self.fields and data.get(name) in (None, "") and name != "send_back_smpp_custom":
                 data[name] = getattr(self.instance, name)
+        if data.get("send_back_smpp") == "custom" and not data.get("send_back_smpp_custom"):
+            self.add_error("send_back_smpp_custom", "Type the code to send back, e.g. 0x45, or pick one from the list.")
         return data
 
 
