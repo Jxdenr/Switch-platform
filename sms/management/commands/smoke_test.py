@@ -22,7 +22,9 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 PORTAL = "Smoke test"
-OURS, NOT_OURS = "447700900321", "447700900399"
+# A block of UK test numbers (Ofcom drama range) the demo data never uses. The smoke test takes the
+# first number here that no other portal holds, so it never clashes with numbers on the test copy.
+CANDIDATES = [f"447700987{i:03d}" for i in range(1000)]
 LOGINS = {"sup": ("smk_sup", "smk1pw"), "cli": ("smk_cli", "smk2pw"), "ws": ("smk_ws", "smk3pw")}
 UDH = lambda ref, total, num: bytes([5, 0, 3, ref, total, num])  # noqa: E731
 
@@ -67,6 +69,7 @@ class Command(BaseCommand):
         from wholesale.models import Customer, SmppTestSettings
         call_command("seed_lookups", verbosity=0)
         tenant, _ = Tenant.objects.get_or_create(name=PORTAL, defaults={"company_name": "Smoke test (fake)"})
+        self.ours, self.not_ours = pick_numbers(tenant, Number)
         with use_tenant(tenant):
             terms = PaymentTerms.objects.order_by("pk").first()
             sup, _ = Account.objects.get_or_create(title="Smoke supplier", defaults={"is_supplier": True})
@@ -76,8 +79,8 @@ class Command(BaseCommand):
             g, _ = BillingGroup.objects.get_or_create(supplier=sup, title="Smoke UK", defaults=dict(
                 routing_type="both", country=Country.objects.get(name="United Kingdom"),
                 currency=Currency.objects.get(code="GBP")))
-            services.add_numbers(g, [OURS])
-            n = Number.objects.filter(number=OURS)
+            services.add_numbers(g, [self.ours])
+            n = Number.objects.filter(number=self.ours)
             if not n.filter(allocations__channel="sms", allocations__ends_at__isnull=True).exists():
                 services.allocate(n, cli, terms, channels=["sms"])
             for key, acc, role in (("sup", sup, SmppUser.SUPPLIER), ("cli", cli, SmppUser.CLIENT),
@@ -112,13 +115,13 @@ class Command(BaseCommand):
         sup.set_message_sent_handler(lambda pdu: resps.append(pdu))
         stamp = time.strftime("%H:%M:%S")
         short = f"Smoke {stamp}: your code is 1234"
-        sup.send_message(source_addr_ton=5, source_addr="SmokeBank", dest_addr_ton=1, destination_addr=OURS,
+        sup.send_message(source_addr_ton=5, source_addr="SmokeBank", dest_addr_ton=1, destination_addr=self.ours,
                          short_message=short.encode(), data_coding=0, registered_delivery=1)
         sup.read_once()
         part1, part2 = f"Smoke {stamp} long message, first half and ", "the second half."
         ref = int(time.time()) % 250 + 1
         for num, text in ((1, part1), (2, part2)):
-            sup.send_message(source_addr_ton=5, source_addr="SmokeBank", dest_addr_ton=1, destination_addr=OURS,
+            sup.send_message(source_addr_ton=5, source_addr="SmokeBank", dest_addr_ton=1, destination_addr=self.ours,
                              esm_class=0x40, data_coding=0, short_message=UDH(ref, 2, num) + text.encode(),
                              registered_delivery=1)
             sup.read_once()
@@ -153,7 +156,7 @@ class Command(BaseCommand):
                    q.status if q else "no record")
 
         resps.clear()
-        sup.send_message(source_addr_ton=5, source_addr="SmokeBank", dest_addr_ton=1, destination_addr=NOT_OURS,
+        sup.send_message(source_addr_ton=5, source_addr="SmokeBank", dest_addr_ton=1, destination_addr=self.not_ours,
                          short_message=b"not ours", data_coding=0)
         status = None
         try:
@@ -183,3 +186,13 @@ class Command(BaseCommand):
                    "Outbound customer got its receipt (test bind, nothing left the server)")
         ws.unbind()
         ws.disconnect()
+
+
+def pick_numbers(tenant, Number):
+    """(ours, not ours): a number this portal holds (or one nobody holds yet), and one nobody holds at all."""
+    # Platform-level look across every portal: numbers are unique switch-wide.
+    held = dict(Number.unscoped.filter(number__in=CANDIDATES).values_list("number", "tenant_id"))
+    ours = next((n for n in CANDIDATES if held.get(n) == tenant.pk), None) or \
+        next(n for n in CANDIDATES if n not in held)
+    not_ours = next(n for n in CANDIDATES if n not in held and n != ours)
+    return ours, not_ours
