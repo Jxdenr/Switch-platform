@@ -453,3 +453,25 @@ table.traffic tfoot td{font-weight:650;border-top:2px solid var(--line);backgrou
 .askinline:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .askinline input{flex:1;border:0;background:transparent;font:inherit;font-size:15px;color:var(--fg);padding:8px 0}
 .askinline input:focus{outline:none}
+/* Clickable rows (rowlink.js): pointer, a soft accent tint and a left accent edge on hover, plus an
+   "Open →" cue that fades in beside the name. Nested links/buttons (Capture) keep their own look. */
+tr.rowlink{cursor:pointer}
+tr.rowlink:hover,tr.rowlink:focus-within{background:color-mix(in srgb,var(--accent-soft) 70%,var(--surface))}
+tr.rowlink>td:first-child{box-shadow:inset 0 0 0 transparent;transition:box-shadow 150ms ease-out}
+tr.rowlink:hover>td:first-child,tr.rowlink:focus-within>td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+tr.rowlink a.rowlink-main{font-weight:600}
+.rowgo{display:inline-block;margin-left:8px;font-size:11.5px;font-weight:600;color:var(--accent);opacity:0;transform:translateX(-3px);transition:opacity 150ms ease-out,transform 150ms ease-out;pointer-events:none}
+tr.rowlink:hover .rowgo,tr.rowlink:focus-within .rowgo{opacity:1;transform:none}
+@media (hover:none){.rowgo{opacity:.7;transform:none}}
+@media (prefers-reduced-motion:reduce){tr.rowlink>td:first-child,.rowgo{transition:none}}
+/* Card headers on an account's Connections tab stay one line, so side-by-side cards line up. A long
+   description is cut with "…" and shown in full on hover. */
+.dhead{flex-wrap:nowrap}
+.dhead .dchip,.dhead h2,.dhead .btn{flex-shrink:0;white-space:nowrap}
+.dhead .dsub{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Dashboard "binds down" list: each line opens that company's page. */
+.checklist ul a.downlink{color:inherit;text-decoration:none;display:inline-flex;gap:6px;align-items:center;border-radius:4px;padding:1px 4px;margin:0 -4px;transition:background-color 150ms ease-out,color 150ms ease-out}
+.checklist ul a.downlink>span{opacity:0;transition:opacity 150ms ease-out}
+.checklist ul a.downlink:hover,.checklist ul a.downlink:focus-visible{color:var(--fg);background:var(--accent-soft)}
+.checklist ul a.downlink:hover>span,.checklist ul a.downlink:focus-visible>span{opacity:1}
+@media (hover:none){.checklist ul a.downlink>span{opacity:.7}}
