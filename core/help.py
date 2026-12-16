@@ -78,7 +78,11 @@ PAGES = {
         [("Due in", GLOSSARY["due_in"]), ("Due out", GLOSSARY["due_out"]),
          ("Delivered to clients", "Inbound SMS we passed on to a client without an error."),
          ("Unrouted", GLOSSARY["unrouted"]),
-         ("Needs attention", "Anything that needs a person: binds down, failed deliveries, unused numbers.")],
+         ("Needs attention", "Only real problems from the last 24 hours, most serious first: connections down, a "
+                             "supplier or client whose traffic dropped against the day before or the same day last "
+                             "week, errors, and routes losing money. Each one links to the fix."),
+         ("Loss is intentional", "On a losing route: you run it at a loss on purpose, so stop flagging it. Undo under "
+                                 "Settings, Alerts.")],
         [("Allocate numbers", "/numbers/allocate/"), ("See SMS records", "/sms/records/")],
         client=_p("Dashboard", "What you've received and earned in the period picked at the top right.",
                   [("Traffic", "SMS and calls to your numbers."),
@@ -152,7 +156,10 @@ PAGES = {
          ("Steady again", "A connection that kept dropping has stayed the same way for 30 minutes."),
          ("New logins", "We don't alert about a bind that has never connected, so setting up a new customer "
                         "doesn't set off alarms."),
-         ("Webhook", "An address we post each alert to, so it lands in Slack, Discord, Teams or a phone app.")],
+         ("Webhook", "An address we post each alert to, so it lands in Slack, Discord, Teams or a phone app."),
+         ("Flag a drop of", "How much lower a company's last 24 hours must be, against the 24 hours before or the "
+                            "same day last week, before the dashboard lists it."),
+         ("Flag again", "Undo a \"Loss is intentional\": the route is listed again whenever it loses money.")],
         [("See bind status", "/binds/")]),
     "platform_alerts": _p(
         "Platform alerts",
@@ -1261,6 +1268,11 @@ OPTIONS = {
 # Buttons and button-style links, by their text. Shown as hover text.
 from core.codes import FAMILIES as _CODE_FAMILIES  # noqa: E402
 OPTIONS["status_codes"] = {"family": {k: about for k, _t, about in _CODE_FAMILIES}}
+OPTIONS["*"]["drop_percent"] = {
+    "25": "Flag a supplier or client whose last 24 hours fell by a quarter or more. Catches more, including normal dips.",
+    "40": "Flag a fall of 40% or more against the day before or the same day last week (suggested).",
+    "50": "Flag when traffic has halved or worse.", "60": "Flag a fall of 60% or more.",
+    "75": "Flag only big falls: three quarters or more gone.", "90": "Flag only when traffic has nearly stopped."}
 
 BUTTONS = {
     "route_test_new": {"Send test SMS": "Send one real SMS on this connection only and open the result.",
@@ -1388,3 +1400,14 @@ def ui_payload():
             "clientControls": CLIENT_CONTROLS_F, "options": OPTIONS, "buttons": BUTTONS_F}
     body = "window.HELP=" + json.dumps(data, separators=(",", ":"), ensure_ascii=False) + ";"
     return body, hashlib.sha1(body.encode()).hexdigest()[:10]
+
+# Needs attention on the dashboard (core/attention.py): the button on each problem.
+BUTTONS.setdefault("dashboard", {}).update({
+    "Open connection": "Open the company's page, where this connection and its settings are.",
+    "Open company": "Open this supplier's or client's page: its connections, rates and traffic.",
+    "See them": "Open the records list showing only the failed messages.",
+    "See why": "Open the outbound messages we refused, each with the reason.",
+    "See all": "Open Bind status to see every connection and which ones are down.",
+    "Check rates": "Open the rates behind this route (for outbound SMS, the What-if for this supplier and country).",
+    "Loss is intentional": "You run this route at a loss on purpose. It stops being flagged; undo under Settings, Alerts.",
+})

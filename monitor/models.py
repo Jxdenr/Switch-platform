@@ -17,6 +17,10 @@ DELAYS = [(1, "1 minute"), (2, "2 minutes"), (3, "3 minutes"), (5, "5 minutes"),
           (15, "15 minutes"), (30, "30 minutes")]
 
 
+DROP_PERCENTS = [(25, "25% or more"), (40, "40% or more"), (50, "50% or more"), (60, "60% or more"),
+                 (75, "75% or more"), (90, "90% or more")]
+
+
 class AlertSettings(models.Model):
     """One row per portal, plus one row with no portal for the platform admin."""
 
@@ -46,6 +50,19 @@ class AlertSettings(models.Model):
         "Every portal's binds too", default=True,
         help_text="Platform admin only. Also get every portal's bind alerts, not just alerts about the "
                   "platform's own processes.")
+
+    # What the dashboard's "Needs attention" box counts as a traffic drop (core.attention).
+    drop_percent = models.PositiveSmallIntegerField(
+        "Flag a drop of", default=40, choices=DROP_PERCENTS,
+        help_text="A supplier or client is flagged when its traffic in the last 24 hours is this much lower than "
+                  "the 24 hours before, or than the same 24 hours a week ago.")
+    drop_min_sms = models.PositiveIntegerField(
+        "Only when it usually sends at least (SMS)", default=100,
+        help_text="Ignore companies that sent fewer SMS than this in the day we compare against, so a quiet "
+                  "test account going from 6 to 2 doesn't fill the box.")
+    drop_min_minutes = models.PositiveIntegerField(
+        "Only when it usually carries at least (voice minutes)", default=30,
+        help_text="The same floor for calls, in billed minutes.")
 
     def __str__(self):
         return f"Alert settings for {self.tenant or 'the platform'}"
@@ -130,3 +147,25 @@ class BindEvent(TenantOwned):
 
     def __str__(self):
         return f"{self.label}: {self.get_event_display()}"
+
+
+class IntentionalLoss(TenantOwned):
+    """A route someone has said loses money on purpose, so "Needs attention" stops flagging it.
+    channel: sms (numbers traffic), voice, or outbound (outbound SMS, which also has a country)."""
+
+    CHANNELS = [("sms", "SMS to our numbers"), ("voice", "Calls"), ("outbound", "Outbound SMS")]
+    channel = models.CharField(max_length=8, choices=CHANNELS)
+    supplier = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="+")
+    client = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    country = models.ForeignKey("core.Country", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    marked_by = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    marked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-marked_at"]
+
+    def key(self):
+        return (self.channel, self.supplier_id, self.client_id, self.country_id)
+
+    def __str__(self):
+        return f"{self.supplier} to {self.client or '?'} ({self.get_channel_display()})"

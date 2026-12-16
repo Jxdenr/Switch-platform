@@ -1,0 +1,18 @@
+/* Dashboard: Needs attention (templates/core/_attention.html). One row per problem, colour only on the dot. */
+.attention .attn-list{list-style:none;margin:0;padding:0}
+.attn{display:grid;grid-template-columns:10px 1fr auto;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.attn:last-child{border-bottom:0}
+.attn-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--warn)}
+.attn.bad .attn-dot{background:var(--bad);box-shadow:0 0 0 3px var(--bad-bg)}
+.attn.warn .attn-dot{box-shadow:0 0 0 3px var(--warn-bg)}
+.attn-title{color:var(--fg);font-weight:500;text-decoration:none}
+.attn-title:hover,.attn-title:focus-visible{text-decoration:underline}
+.attn.bad .attn-title{color:var(--bad)}
+.attn-detail{color:var(--muted);font-size:13px;margin-top:3px;line-height:1.45;max-width:70ch}
+.attn-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.attn-actions form{margin:0}
+.attn.more{display:block;font-size:13px}
+.attn-clear{margin:0;display:flex;gap:8px;align-items:center;color:var(--muted)}
+/* In a narrow dashboard column the buttons go under the text, so the words keep the full width. */
+.attention{container-type:inline-size}
+@container (max-width:560px){.attn{grid-template-columns:10px 1fr}.attn-actions{grid-column:2;justify-content:flex-start}}

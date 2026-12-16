@@ -1,0 +1,19 @@
+{% comment %}Needs attention: only real problems (core/attention.py). Each item says what's wrong and links to the fix.{% endcomment %}
+<section class="card attention"><div class="panelhead"><h2 title="Only real problems from the last 24 hours, most serious first: connections down, traffic that dropped, errors, and routes losing money. Each one links to where you fix it.">Needs attention</h2>
+  {% if attn_owner %}<a class="textlink" href="/settings/alerts/#attention" title="Change how big a traffic drop has to be before it shows here, and see routes you've marked as intentional losses.">Change what's flagged</a>{% endif %}</div>
+  {% if attention %}<ul class="attn-list">
+    {% for a in attention|slice:":8" %}<li class="attn {{ a.level }}">
+      <span class="attn-dot" aria-hidden="true"></span>
+      <div class="attn-body"><a class="attn-title" href="{{ a.href }}">{{ a.title }}</a>
+        <div class="attn-detail">{{ a.detail }}</div></div>
+      <div class="attn-actions"><a class="btn sm" href="{{ a.href }}">{{ a.fix }}</a>
+        {% if a.mute %}<form method="post" action="/attention/loss-intentional/">{% csrf_token %}
+          <input type="hidden" name="channel" value="{{ a.mute.channel }}"><input type="hidden" name="supplier" value="{{ a.mute.supplier }}">
+          <input type="hidden" name="client" value="{{ a.mute.client }}"><input type="hidden" name="country" value="{{ a.mute.country }}">
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="btn sm" title="You run this route at a loss on purpose. We'll stop flagging it. Undo any time under Settings, Alerts.">Loss is intentional</button></form>{% endif %}</div>
+    </li>{% endfor %}
+    {% if attention|length > 8 %}<li class="attn more muted">and {{ attention|length|add:"-8" }} more</li>{% endif %}
+  </ul>
+  {% else %}<p class="attn-clear"><span class="pill ok">OK</span> Nothing needs you right now. We watch for connections down, traffic drops, errors and routes losing money.</p>{% endif %}
+</section>

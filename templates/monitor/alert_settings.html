@@ -12,5 +12,16 @@
 <form class="card stack" method="post" style="max-width:680px">{% csrf_token %}<input type="hidden" name="action" value="test">
 <h2>Check it works</h2><p class="muted" style="margin:0">Sends one test alert to everyone above, using the saved settings. Save first if you changed anything.</p>
 <div><button class="btn">Send a test alert</button></div></form>
+<form class="card stack" method="post" id="attention" style="max-width:680px">{% csrf_token %}<input type="hidden" name="action" value="attention">
+<h2>Dashboard: Needs attention</h2>
+<p class="muted" style="margin:0">The dashboard only lists real problems from the last 24 hours: connections down, traffic that dropped, errors, and routes losing money. Here you choose how big a drop has to be before it shows.</p>
+{% include "partials/form.html" with form=att_form %}
+<div><button class="btn primary">Save</button></div></form>
+<div class="card" style="max-width:680px"><h2>Routes you lose money on by choice</h2>
+<p class="muted" style="margin:0 0 10px">Routes someone marked "Loss is intentional" on the dashboard. They're never flagged as losing money. Press Flag again to undo.</p>
+{% if intentional %}<table><thead><tr><th>Supplier</th><th>Client</th><th>Traffic</th><th>Marked</th><th></th></tr></thead><tbody>
+{% for m in intentional %}<tr><td>{{ m.supplier }}</td><td>{{ m.client }}</td><td>{{ m.get_channel_display }}{% if m.country %} to {{ m.country }}{% endif %}</td><td class="muted">{{ m.marked_at|date:"d M Y" }}{% if m.marked_by %} by {{ m.marked_by.username }}{% endif %}</td>
+<td><form method="post" action="/attention/loss-intentional/{{ m.pk }}/undo/">{% csrf_token %}<input type="hidden" name="next" value="/settings/alerts/#attention"><button class="btn sm" title="Show this route in Needs attention again whenever it loses money.">Flag again</button></form></td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="empty" style="margin:0">None. Every route that loses money is flagged.</p>{% endif %}</div>
 <div class="card"><h2>Recent alerts</h2>{% include "monitor/_events.html" %}</div>
 {% endblock %}
