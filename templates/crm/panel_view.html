@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load guide switch %}
+{% block title %}{{ obj }} · {{ acc }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ acc.list_url }}">{{ acc.list_label }}</a> / <a href="/accounts/{{ acc.pk }}/?tab={{ group }}">{{ acc }}</a> / {{ title }}</div>
+<div class="pagehead"><div><h1>{{ obj.title|default:obj }}</h1>
+<div class="sub">{% if dir == "in" %}<span class="dchip in">&darr; Into us</span>{% elif dir == "out" %}<span class="dchip out">&uarr; We connect</span>{% endif %} {{ title }}{% if sub %} · {{ sub }}{% endif %}
+{% if is_bind %} · {% if not obj.enabled %}<span class="pill free" title="Switched off: we won't use it until it's turned back on">Disabled</span>{% elif obj.bound %}<span class="pill ok" title="Connected right now">Up</span>{% else %}<span class="pill bad" title="Not connected right now">Down</span>{% endif %}{% if obj.last_status_at %} <span class="muted">since {{ obj.last_status_at|date:"d M H:i" }}</span>{% endif %}{% endif %}</div></div>
+<div class="actions">{% if can_change and can_test %}<a class="btn" href="/tests/new/{{ kind }}/{{ obj.pk }}/" title="Send one real test SMS on this connection only and see their exact answer, timing and receipt.">Test</a>{% elif can_change and kind == "termination-ip" %}<a class="btn" href="/tests/new/{{ kind }}/{{ obj.pk }}/" title="Place one real test call to this IP and see the SIP answer, ring time and call record.">Test call</a>{% endif %}
+{% if can_capture %}<a class="btn" href="/captures/new/{{ kind }}/{{ obj.pk }}/" title="Record this bind's traffic for a few minutes and get a PCAP file plus a plain-English diagnosis.">Capture</a>{% endif %}
+{% if can_change %}<a class="btn primary" href="/accounts/{{ acc.pk }}/{{ kind }}/{{ obj.pk }}/" title="Change these settings">Edit</a>{% endif %}</div></div>
+{% if is_bind and not obj.bound and obj.last_error %}<div class="card"><b>Last error:</b> <span class="mono">{{ obj.last_error }}</span></div>{% endif %}
+<div class="card"><h2>Details</h2>
+<dl class="conn-details">{% for d in details %}<div><dt title="{{ d.help }}">{{ d.label }}</dt><dd{% if d.mono %} class="mono"{% endif %}>{{ d.value|default:"—" }}</dd></div>{% endfor %}</dl></div>
+{% if history is not None %}<div class="card"><h2>Recent connects and drops</h2><p class="muted" style="margin-top:0">The last 10 times this bind connected, dropped or was refused. The full list is on <a href="/binds/">Bind status</a>.</p>
+<div class="tablewrap"><table><thead><tr><th>When</th><th>What happened</th><th>Why</th><th>From IP</th></tr></thead><tbody>
+{% for e in history %}<tr><td class="mono muted">{{ e.at|date:"d M H:i:s" }}</td><td>{% if e.event == "up" %}<span class="pill ok">Connected</span>{% elif e.event == "down" %}<span class="pill bad">Dropped</span>{% else %}<span class="pill warn">Login refused</span>{% endif %}</td><td class="muted">{% if e.code %}{% code e.code "text" %} {% endif %}{{ e.reason }}</td><td class="mono muted">{{ e.ip|default:"-" }}</td></tr>
+{% empty %}<tr><td colspan="4" class="empty">Nothing yet.</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}
