@@ -17,6 +17,7 @@ from core.access import portal_view, require
 from core.audit import form_changes
 from core.models import Country, log
 from crm.models import Account, SmppUser
+from core.periods import rolling
 from sms.views import _date_range
 from .models import (ApiKey, BuyRate, Customer, LedgerEntry, Network, NetworkPrefix, OutboundMessage as M, Reply,
                      RouteEntry,
@@ -168,22 +169,23 @@ def codes_in(qs):
 
 @require("wholesale")
 def quality(request):
-    days = int(request.GET.get("days") or 7) if (request.GET.get("days") or "7").isdigit() else 7
-    return render(request, "wholesale/quality.html", {"nav": "ws_quality", "rows": vendor_quality(days), "days": days})
+    per = rolling(request.GET)
+    return render(request, "wholesale/quality.html", {"nav": "ws_quality", "per": per,
+                                                       "rows": vendor_quality(per.days, now=per.end)})
 
 
 @require("wholesale", "money")
 def profit(request):
     """Where outbound SMS makes and loses money, and a what-if for one supplier and country. Read-only."""
     from . import profit as pf
-    days = int(request.GET["days"]) if request.GET.get("days", "").isdigit() and int(request.GET["days"]) in (1, 7, 30) else 7
-    data = pf.summary(days)
+    per = rolling(request.GET)
+    data = pf.summary(per.days, now=per.end, label=per.label if per.custom else None)
     sup, ctry = request.GET.get("supplier", ""), request.GET.get("country", "")
-    whatif = pf.options(int(sup), int(ctry), days=days) if sup.isdigit() and ctry.isdigit() else None
+    whatif = pf.options(int(sup), int(ctry), days=per.days, now=per.end) if sup.isdigit() and ctry.isdigit() else None
     suppliers = Customer.objects.select_related("account").order_by("account__title")
     country_ids = SellRate.objects.values_list("country_id", flat=True).distinct()
     return render(request, "wholesale/profit.html", {
-        "nav": "ws_profit", "d": data, "days": days, "currency": wholesale_currency(), "whatif": whatif,
+        "nav": "ws_profit", "d": data, "per": per, "currency": wholesale_currency(), "whatif": whatif,
         "suppliers": suppliers, "countries": Country.objects.filter(pk__in=country_ids).order_by("name"),
         "sel_supplier": sup, "sel_country": ctry})
 
@@ -411,8 +413,9 @@ def account(request, pk):
             for e in errors[:10]:
                 messages.error(request, e)
         return redirect("ws_account", acc.pk)
-    since = _today() - timedelta(days=29)
-    ctx = {"acc": acc, "cust": cust, "vend": vend, "nav": acc.nav_key, "currency": wholesale_currency(),
+    per = rolling(request.GET, default="30")
+    span = {"created_at__gte": per.start, "created_at__lt": per.end}
+    ctx = {"acc": acc, "per": per, "cust": cust, "vend": vend, "nav": acc.nav_key, "currency": wholesale_currency(),
            "customer_form": CustomerForm(instance=cust) if cust else None,
            "customer_sections": customer_sections(CustomerForm(instance=cust)) if cust else [],
            "vendor_form": VendorForm(instance=vend) if vend else None, "topup_form": TopUpForm(),
@@ -421,14 +424,14 @@ def account(request, pk):
            "sell_rates": SellRate.objects.filter(account=acc).select_related("country", "network"),
            "buy_rates": BuyRate.objects.filter(account=acc).select_related("country", "network"),
            "ledger": cust.ledger.select_related("user")[:20] if cust else [],
-           "sent30": totals(M.objects.filter(customer=acc, created_at__gte=since, test=False)) if cust else None,
-           "countries30": by_country(M.objects.filter(customer=acc, created_at__gte=since, test=False)) if cust else [],
-           "refusals30": refusal_reasons(M.objects.filter(customer=acc, created_at__gte=since)) if cust else [],
-           "failures30": top_failures(M.objects.filter(customer=acc, created_at__gte=since, test=False), 5)
+           "sent30": totals(M.objects.filter(customer=acc, **span, test=False)) if cust else None,
+           "countries30": by_country(M.objects.filter(customer=acc, **span, test=False)) if cust else [],
+           "refusals30": refusal_reasons(M.objects.filter(customer=acc, **span)) if cust else [],
+           "failures30": top_failures(M.objects.filter(customer=acc, **span, test=False), 5)
            if cust else [],
-           "vendor_failures30": top_failures(M.objects.filter(vendor=acc, created_at__gte=since, test=False), 5)
+           "vendor_failures30": top_failures(M.objects.filter(vendor=acc, **span, test=False), 5)
            if vend else [],
-           "carried30": totals(M.objects.filter(vendor=acc, created_at__gte=since, test=False)) if vend else None}
+           "carried30": totals(M.objects.filter(vendor=acc, **span, test=False)) if vend else None}
     return render(request, "wholesale/account.html", ctx)
 
 

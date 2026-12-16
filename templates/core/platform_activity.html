@@ -4,8 +4,7 @@
 <div class="crumbs"><a href="/platform/">Master admin</a></div>
 <div class="pagehead"><div><h1>{{ t.name }}</h1><div class="sub">{{ period_label }} · {{ d.start|date:"j M H:i" }} to {{ d.end|date:"j M H:i" }} · compared with the period before{% if not t.active %} · <span class="pill free">Suspended</span>{% endif %}</div></div>
 <div class="actions">
-  <details class="menu"><summary class="btn">{{ period_label }} ▾</summary><div class="menu-list">
-    {% for k, l in periods %}<a href="?period={{ k }}" class="{% if k == period %}on{% endif %}">{{ l }}</a>{% endfor %}</div></details>
+  {% period_picker per menu=True %}
   <a class="btn" href="/platform/{{ t.pk }}/">Manage portal</a></div></div>
 {% page_help "platform_activity" %}
 
@@ -21,9 +20,9 @@
   <span class="infostrip-end">Chart and top customers in {{ d.main }}</span></div>{% endif %}
 
 <div class="grid2">
-<section class="card chartcard"><div class="panelhead"><h2>Revenue and margin ({{ d.main }}) by {% if period == "today" %}hour{% else %}day{% endif %}</h2>
+<section class="card chartcard"><div class="panelhead"><h2>Revenue and margin ({{ d.main }}) by {{ d.chart.unit|default:"day" }}</h2>
   <div class="legend"><span><i class="sw in"></i>Revenue</span><span><i class="sw m"></i>Margin kept</span></div></div>
-  {% if d.chart %}<svg class="chart" viewBox="0 0 {{ d.chart.w }} {{ d.chart.h }}" role="img" aria-label="Revenue by {% if period == 'today' %}hour{% else %}day{% endif %}">
+  {% if d.chart %}<svg class="chart" viewBox="0 0 {{ d.chart.w }} {{ d.chart.h }}" role="img" aria-label="Revenue by {{ d.chart.unit }}">
     {% for g in d.chart.grid %}<line x1="{{ d.chart.pad_l }}" x2="{{ d.chart.w }}" y1="{{ g.y }}" y2="{{ g.y }}" class="gridline"/><text x="{{ d.chart.gx }}" y="{{ g.y }}" dy="3" text-anchor="end">{{ g.label }}</text>{% endfor %}
     <line x1="{{ d.chart.pad_l }}" x2="{{ d.chart.w }}" y1="{{ d.chart.base }}" y2="{{ d.chart.base }}" class="axis"/>
     {% for b in d.chart.bars %}<g class="col" tabindex="0" data-tip="{{ b.label }}: revenue {{ d.sym }}{{ b.due_in|money }}, margin {{ d.sym }}{{ b.margin|money }}" aria-label="{{ b.label }}: revenue {{ b.due_in|money }}, margin {{ b.margin|money }}">

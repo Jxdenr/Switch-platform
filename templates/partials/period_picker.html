@@ -1,0 +1,20 @@
+<div class="periodpick">
+{% if menu %}<details class="menu"><summary class="btn" title="Choose the time span these figures cover.">{% if p.custom %}Quick choices{% else %}{{ p.label }}{% endif %} ▾</summary><div class="menu-list">
+{% for k, l, s, url in links %}<a href="{{ url }}" class="{% if k == p.key %}on{% endif %}">{{ l }}</a>{% endfor %}</div></details>
+{% else %}<div class="seg" role="group" aria-label="Time span">{% for k, l, s, url in links %}<a href="{{ url }}" class="{% if k == p.key %}on{% endif %}" title="{{ l }}"{% if k == p.key %} aria-current="true"{% endif %}>{{ s }}</a>{% endfor %}</div>{% endif %}
+<details class="pp" data-periodpick>
+  <summary class="btn{% if p.custom %} on{% endif %}" title="Pick any start and end day on a calendar."><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg><span>{% if p.custom %}{{ p.label }}{% else %}Custom{% endif %}</span></summary>
+  <form method="get" action="{{ anchor }}" class="pp-pop" aria-label="Pick a date range">
+    {% for k, v in keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <input type="hidden" name="{{ p.param }}" value="custom">
+    <div class="pp-cal" data-cal data-today="{{ today }}" data-max="{{ max_days }}" hidden></div>
+    <div class="pp-fields">
+      <label>From<input type="date" name="from" data-help="The first day to include, from 00:00." value="{{ p.day_from|date:'Y-m-d' }}" max="{{ today }}" required></label>
+      <label>To<input type="date" name="to" data-help="The last day to include, up to 23:59 (or now, if it's today)." value="{{ p.day_to|date:'Y-m-d' }}" max="{{ today }}" required></label>
+    </div>
+    <p class="pp-help">Whole days in {{ zone }} (your portal's time zone): from 00:00 on the first day to the end of the last day. Up to {{ max_days }} days.</p>
+    <div class="pp-actions"><span class="pp-count" aria-live="polite"></span><button type="submit" class="btn primary" title="Reload this page for the days you picked. The link keeps them, so you can refresh or share it.">Show these dates</button></div>
+  </form>
+</details>
+{% if p.note %}<span class="pp-note" role="status">{{ p.note }}</span>{% endif %}
+</div>

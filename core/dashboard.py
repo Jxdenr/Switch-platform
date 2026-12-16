@@ -37,6 +37,25 @@ def period_bounds(key):
     return start, end, prev
 
 
+def get_period(get):
+    """The dashboard's period from the link: a quick choice or ?period=custom&from=…&to=… (core.periods)."""
+    from .periods import resolve
+    return resolve(get, PERIODS, "7d", period_bounds)
+
+
+# Above this many days a chart shows one bar per week, so bars stay readable on long custom ranges.
+MAX_DAILY_BARS = 62
+
+
+def by_week(points):
+    """Daily points folded into weeks of 7 days, keyed by each week's first day."""
+    out = []
+    for i in range(0, len(points), 7):
+        chunk = points[i:i + 7]
+        out.append((chunk[0][0], sum((p[1] for p in chunk), ZERO), sum((p[2] for p in chunk), ZERO)))
+    return out
+
+
 def _sms(start, end, client=None, currency=None):
     qs = Message.objects.filter(received_at__gte=start, received_at__lt=end).exclude(
         status__in=[Message.NO_ROUTE, Message.BLOCKED])
@@ -181,6 +200,9 @@ def chart(points, width=640, height=230, pad_b=22, pad_l=40):
     """SVG geometry for a bar chart: bar = due in, darker part = margin kept. Light gridlines with values on the left."""
     if not points:
         return None
+    unit = "hour" if isinstance(points[0][0], datetime) else "day"
+    if unit == "day" and len(points) > MAX_DAILY_BARS:
+        points, unit = by_week(points), "week"
     top = max((float(i) for _, i, _ in points), default=0) or 1
     step = _nice_step(top)
     scale = step * math.ceil(top / step - 1e-9)
@@ -203,12 +225,13 @@ def chart(points, width=640, height=230, pad_b=22, pad_l=40):
         x = pad_l + idx * slot + (slot - bw) / 2
         h_in = float(i) / scale * usable
         h_m = max(0.0, float(i - o)) / scale * usable
-        label = key.strftime("%H:%M") if isinstance(key, datetime) else key.strftime("%d %b")
+        label = key.strftime("%H:%M") if isinstance(key, datetime) else (
+            "w/c " + key.strftime("%d %b") if unit == "week" else key.strftime("%d %b"))
         bars.append({"x": round(x, 1), "w": round(bw, 1), "y_in": round(plot_h - h_in, 1), "h_in": round(h_in, 1),
                      "y_m": round(plot_h - h_m, 1), "h_m": round(h_m, 1), "label": label,
                      "show_label": idx % every == 0, "lx": round(x + bw / 2, 1), "due_in": i, "margin": i - o,
                      "slot_x": round(pad_l + idx * slot, 1), "slot_w": round(slot, 1)})
-    return {"bars": bars, "w": width, "h": height, "base": plot_h, "top": top, "ly": height - 6,
+    return {"bars": bars, "unit": unit, "w": width, "h": height, "base": plot_h, "top": top, "ly": height - 6,
             "grid": grid, "pad_l": pad_l, "gx": pad_l - 6}
 
 

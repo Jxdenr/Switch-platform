@@ -1,8 +1,8 @@
 {% extends "base.html" %}{% load guide switch humanize %}
 {% block title %}Margins{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>Margins</h1><div class="sub">Outbound SMS · last {{ days }} day{{ days|pluralize }} · {{ currency }} · live traffic only</div></div>
-<div class="actions"><div class="seg"><a href="?days=1{% if sel_supplier %}&supplier={{ sel_supplier }}&country={{ sel_country }}{% endif %}" class="{% if days == 1 %}on{% endif %}">24h</a><a href="?days=7{% if sel_supplier %}&supplier={{ sel_supplier }}&country={{ sel_country }}{% endif %}" class="{% if days == 7 %}on{% endif %}">7 days</a><a href="?days=30{% if sel_supplier %}&supplier={{ sel_supplier }}&country={{ sel_country }}{% endif %}" class="{% if days == 30 %}on{% endif %}">30 days</a></div></div></div>
+<div class="pagehead"><div><h1>Margins</h1><div class="sub">Outbound SMS · {{ per.label }} · {{ currency }} · live traffic only</div></div>
+<div class="actions">{% period_picker per %}</div></div>
 {% page_help "ws_profit" %}
 <div class="statrow">
 <div class="stat accent"><b>Margin {% tip "margin" %}</b><span class="v">{{ d.total.margin|money }}</span><small>{% if d.total.margin_pct is not None %}{{ d.total.margin_pct }}% of what we charged{% tip "margin_pct" %}{% else %}Nothing charged yet{% endif %}</small></div>
@@ -17,12 +17,12 @@
 
 <details class="card fold" style="margin-top:12px"><summary><h2>Routes below cost</h2><span class="muted small">{{ d.losing|length }} in this period</span></summary>
 <div class="tablewrap"><table><thead><tr><th>Supplier</th><th>Country</th><th>Client</th><th class="num">Messages</th><th class="num">Per message</th><th class="num">Margin {% tip "margin" %}</th></tr></thead><tbody>
-{% for r in d.losing %}<tr><td><a href="?days={{ days }}&supplier={{ r.customer_id }}&country={{ r.country_id }}#whatif">{{ r.supplier }}</a></td><td>{{ r.country }}</td><td>{{ r.client }}</td><td class="num mono">{{ r.n|intcomma }}</td><td class="num mono">{{ r.per_message|floatformat:5 }}</td><td class="num mono">{{ r.margin|money }}</td></tr>
+{% for r in d.losing %}<tr><td><a href="?{{ per.query }}&supplier={{ r.customer_id }}&country={{ r.country_id }}#whatif">{{ r.supplier }}</a></td><td>{{ r.country }}</td><td>{{ r.client }}</td><td class="num mono">{{ r.n|intcomma }}</td><td class="num mono">{{ r.per_message|floatformat:5 }}</td><td class="num mono">{{ r.margin|money }}</td></tr>
 {% empty %}{% empty_row 6 "ws_losing" %}{% endfor %}</tbody></table></div></details>
 
 <details class="card fold" style="margin-top:12px"><summary><h2>Where you could earn more</h2><span class="muted small">{{ d.opportunities|length }} suggestion{{ d.opportunities|length|pluralize }}</span></summary>
 <div class="tablewrap"><table><thead><tr><th>Supplier</th><th>Country</th><th>Now</th><th>Cheaper client</th><th class="num">Extra a month {% tip "month_gain" %}</th></tr></thead><tbody>
-{% for o in d.opportunities %}<tr><td><a href="?days={{ days }}&supplier={{ o.supplier_id }}&country={{ o.country_id }}#whatif">{{ o.supplier }}</a></td><td>{{ o.country }}</td>
+{% for o in d.opportunities %}<tr><td><a href="?{{ per.query }}&supplier={{ o.supplier_id }}&country={{ o.country_id }}#whatif">{{ o.supplier }}</a></td><td>{{ o.country }}</td>
 <td class="small">{{ o.main_client }} · avg {{ o.avg_cost_now|floatformat:5 }}{% if o.main_client_delivered_pct is not None %} · {{ o.main_client_delivered_pct|floatformat:1 }}% delivered{% endif %}</td>
 <td class="small">{{ o.cheaper_client }} · {{ o.cheaper_rate|floatformat:5 }}{% if o.cheaper_delivered_pct is not None %} · {{ o.cheaper_delivered_pct|floatformat:1 }}% delivered{% else %} · <span class="muted">delivery not proven yet</span>{% endif %}</td>
 <td class="num mono">{{ o.month_gain|money }}</td></tr>
@@ -38,7 +38,7 @@
 
 <details class="card fold" id="whatif" style="margin-top:12px"{% if whatif %} open{% endif %}><summary><h2>What if</h2><span class="muted small">Pick a supplier and country to compare clients</span></summary>
 <p class="muted small" style="margin:0 0 10px">See every client that could carry one supplier's traffic to one country, and what each would earn. This only shows figures: change routing on Route plans.</p>
-<form class="filters" method="get"><input type="hidden" name="days" value="{{ days }}">
+<form class="filters" method="get">{% for k, v in per.params.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <label>Supplier<select name="supplier" required><option value="">Choose</option>{% for c in suppliers %}<option value="{{ c.account_id }}" {% if sel_supplier == c.account_id|stringformat:"s" %}selected{% endif %}>{{ c.account }}</option>{% endfor %}</select></label>
 <label>Country<select name="country" required><option value="">Choose</option>{% for c in countries %}<option value="{{ c.pk }}" {% if sel_country == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
 <button class="btn primary" type="submit">Show options</button></form>
@@ -46,7 +46,7 @@
 <div class="statrow" style="margin-top:12px">
 <div class="stat"><b>Supplier pays</b><span class="v">{% if whatif.sell_rate is not None %}{{ whatif.sell_rate|floatformat:5 }}{% else %}—{% endif %}</span><small>{% if whatif.sell_rate is None %}No rate for this country: their messages are refused{% else %}Charged: {{ whatif.charged_on }}{% endif %}</small></div>
 <div class="stat"><b>Traffic</b><span class="v">{{ whatif.per_day|intcomma }}<small class="unit"> /day</small></span><small>About {{ whatif.month_estimate|intcomma }} a month at this pace</small></div>
-<div class="stat"><b>Margin now</b><span class="v">{{ whatif.margin|money }}</span><small>In {{ days }} day{{ days|pluralize }} · about {{ whatif.month_margin_now|money }} a month · plan: {{ whatif.route_plan }}</small></div>
+<div class="stat"><b>Margin now</b><span class="v">{{ whatif.margin|money }}</span><small>{{ per.label }} · about {{ whatif.month_margin_now|money }} a month · plan: {{ whatif.route_plan }}</small></div>
 </div>
 <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Client</th><th class="num">Their rate</th><th class="num">Per message {% tip "margin_per_msg" %}</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th class="num">A month if all here</th><th class="num">Change a month {% tip "month_change" %}</th><th>Routing uses it {% tip "routing_uses_it" %}</th></tr></thead><tbody>
 {% for o in whatif.clients %}<tr><td>{{ o.client }}{% if o.messages_carried %}<div class="muted small">Carries {{ o.messages_carried|intcomma }} now</div>{% endif %}</td>

@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from . import monitor, platform_stats
-from .dashboard import PERIODS
+from .dashboard import get_period
 from .access import platform_admin_required
 from .models import Country, Currency, PaymentTerms, SystemEvent, Tenant, log
 from .runbook import SECTIONS, SERVER
@@ -28,8 +28,8 @@ def overview(request):
     server = monitor.server_checks()
     problems = monitor.problems(now)
     day = now - timezone.timedelta(hours=24)
-    period = request.GET.get("period") if request.GET.get("period") in dict(PERIODS) else "7d"
-    traffic = platform_stats.portal_traffic(period)
+    per = get_period(request.GET)
+    traffic = platform_stats.portal_traffic(per)
     traffic["rows"], sort = platform_stats.sort_rows(traffic["rows"], request.GET.get("sort", "-revenue"))
     return render(request, "core/platform_overview.html", {
         "nav": "platform", "problems": problems, "portals": portals, "services": services, "server": server,
@@ -38,18 +38,18 @@ def overview(request):
         "n_errors": SystemEvent.objects.filter(at__gte=day, level="error").count(),
         "services_ok": sum(s["status"] == monitor.OK for s in services),
         "recent": SystemEvent.objects.select_related("tenant")[:5], "now": now,
-        "traffic": traffic, "period": period, "periods": PERIODS, "period_label": dict(PERIODS)[period],
-        "sort": sort, "sorts": _sort_links(sort, period)})
+        "traffic": traffic, "per": per, "period_label": per.label,
+        "sort": sort, "sorts": _sort_links(sort, per)})
 
 
-def _sort_links(sort, period):
+def _sort_links(sort, per):
     """{column: {"url", "arrow"}}: click a header to sort by it, click again to flip the order."""
     out = {}
     for col in platform_stats.SORTS:
         on = sort.lstrip("-") == col
         desc = sort.startswith("-")
         nxt = (col if desc else "-" + col) if on else ("-" + col if col != "name" else col)
-        out[col] = {"url": f"?period={period}&sort={nxt}#traffic", "arrow": ("↓" if desc else "↑") if on else ""}
+        out[col] = {"url": f"?{per.query()}&sort={nxt}#traffic", "arrow": ("↓" if desc else "↑") if on else ""}
     return out
 
 
@@ -58,15 +58,15 @@ def portal_activity(request, pk):
     """One portal on one page: traffic, money, binds, errors, alerts and billing. Counts and money only."""
     from monitor.models import AlertEvent
     t = get_object_or_404(Tenant, pk=pk)
-    period = request.GET.get("period") if request.GET.get("period") in dict(PERIODS) else "7d"
-    d = platform_stats.portal_detail(t, period)
+    per = get_period(request.GET)
+    d = platform_stats.portal_detail(t, per)
     binds = monitor.all_binds(t.pk)
     for b in binds:
         b["kind_label"] = dict(monitor.KINDS)[b["kind"]]
     health = next((r for r in monitor.portal_rows() if r["t"].pk == t.pk), None)
     return render(request, "core/platform_activity.html", {
-        "nav": "platform", "t": t, "d": d, "period": period, "periods": PERIODS,
-        "period_label": dict(PERIODS)[period], "health": health, "binds": binds,
+        "nav": "platform", "t": t, "d": d, "per": per,
+        "period_label": per.label, "health": health, "binds": binds,
         "n_down": sum(b["state"] == "down" for b in binds),
         "errors": SystemEvent.objects.filter(tenant=t)[:8],
         "alerts": AlertEvent.objects.filter(tenant=t)[:8],

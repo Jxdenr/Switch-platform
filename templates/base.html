@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="portal-today" content="{% now 'Y-m-d' %}">
 <title>{% if not app_env_live %}[{{ app_env_label }}] {% endif %}{% block title %}{{ brand }}{% endblock %} · {{ brand }}</title>
 {% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/motion.css' %}"><link rel="stylesheet" href="{% static 'css/theme.css' %}">{% if ai_help %}<link rel="stylesheet" href="{% static 'css/askbox.css' %}">{% endif %}
 <script>/* UI UX Pro Max "navigation direction": a Back/Forward page change slides the other way (see motion.css). */
@@ -98,7 +99,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 {% if ai_help and nav != "assistant" %}{% include "assistant/_askbox.html" %}<script src="{% static 'js/askbox.js' %}" defer></script>{% endif %}
 <script src="/help.js?v={% help_js_version %}" defer></script>
 <script src="{% static 'js/guide.js' %}" defer></script>
-<script src="{% static 'js/motion.js' %}" defer></script><script src="{% static 'js/rowlink.js' %}" defer></script>
+<script src="{% static 'js/motion.js' %}" defer></script><script src="{% static 'js/rowlink.js' %}" defer></script><script src="{% static 'js/periodpick.js' %}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
