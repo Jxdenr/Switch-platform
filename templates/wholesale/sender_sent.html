@@ -14,7 +14,7 @@
   <label title="The message ID we gave you when you sent it">Message ID<input type="text" name="id" value="{{ f.id|default:'' }}" size="18"></label>
   <button class="btn primary">Show</button>
 </form>
-<div class="tablewrap"><table><thead><tr><th>Date</th><th>Message ID</th><th>From</th><th>To</th><th>Country / network</th><th>Status</th><th class="num">Charged</th><th>Text</th></tr></thead><tbody>
+<div class="tablewrap"><table><thead><tr><th>Date</th><th>Message ID</th><th>From</th><th>To</th><th>Country / network</th><th>Status</th><th class="num">Money out</th><th>Text</th></tr></thead><tbody>
 {% for m in page %}<tr><td class="mono muted">{{ m.created_at|date:"d M H:i:s" }}</td>
 <td class="mono small" title="{{ m.message_id }}">{{ m.message_id|truncatechars:13 }}</td>
 <td>{{ m.source }}</td><td class="mono">{{ m.destination|e164 }}</td><td>{{ m.network|default:m.country|default:"—" }}</td>

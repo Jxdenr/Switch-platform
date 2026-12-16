@@ -15,7 +15,7 @@
   <label>Message ID<input type="text" name="id" value="{{ f.id|default:'' }}" size="18" placeholder="Ours or client's"></label>
   <button class="btn primary">Show</button>
 </form>
-<div class="tablewrap"><table><thead><tr><th>Date</th><th>Supplier</th><th>From</th><th>To</th><th>Network</th><th>Client</th><th>Status</th><th>Receipt</th><th class="num">Charged</th><th>Text</th></tr></thead><tbody>
+<div class="tablewrap"><table><thead><tr><th>Date</th><th>Supplier</th><th>From</th><th>To</th><th>Network</th><th>Client</th><th>Status</th><th>Receipt</th><th class="num">Money in</th><th>Text</th></tr></thead><tbody>
 {% for m in page %}<tr><td class="mono muted" title="Our ID {{ m.message_id }}{% if m.vendor_message_id %} · vendor ID {{ m.vendor_message_id }}{% endif %}">{{ m.created_at|date:"d M H:i:s" }}</td>
 <td>{{ m.customer }} <span class="muted small">{{ m.via }}</span></td><td>{{ m.source }}</td><td class="mono">{{ m.destination|e164 }}</td><td>{{ m.network|default:m.country|default:"—" }}</td>
 <td>{% if m.test %}<span class="pill free">Test, not sent</span>{% else %}{{ m.vendor|default:"—" }}{% if m.tried %} <span class="muted small" title="{% for t in m.tried %}{{ t.error }}; {% endfor %}">after {{ m.tried|length }} refusal{{ m.tried|length|pluralize }}</span>{% endif %}{% endif %}</td>
