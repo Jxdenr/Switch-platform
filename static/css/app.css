@@ -453,6 +453,18 @@ table.traffic tfoot td{font-weight:650;border-top:2px solid var(--line);backgrou
 .askinline:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .askinline input{flex:1;border:0;background:transparent;font:inherit;font-size:15px;color:var(--fg);padding:8px 0}
 .askinline input:focus{outline:none}
+/* Margins > What if: picks update the result in place; one verdict line leads, table below (PR: what-if rework) */
+.wi-pick{margin-bottom:10px}
+.wi-facts{margin:0 0 10px}.wi-facts span+span:not(.infostrip-end)::before{content:"·";margin-right:10px;color:var(--line)}
+.verdict{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:inset 3px 0 0 var(--muted)}
+.verdict>div{display:flex;flex-direction:column;gap:2px;min-width:0}.verdict b{font-weight:650;color:var(--fg)}.verdict span{color:var(--muted);font-size:13px}
+.verdict.good{box-shadow:inset 3px 0 0 var(--accent)}.verdict.ok{box-shadow:inset 3px 0 0 var(--ok)}.verdict.warn{box-shadow:inset 3px 0 0 var(--warn)}
+.verdict .btn{flex:none}
+.wi-table{margin-top:10px}
+tr.dim td{color:var(--muted)}tr.dim td .pill{opacity:.85}
+#whatif-result{transition:opacity var(--t-med,200ms) var(--ease,ease)}#whatif-result[aria-busy=true]{opacity:.5}
+.wi-empty{margin:4px 0 0}
+@media (max-width:760px){.verdict{flex-direction:column;align-items:flex-start}}
 /* Clickable rows (rowlink.js): pointer, a soft accent tint and a left accent edge on hover, plus an
    "Open →" cue that fades in beside the name. Nested links/buttons (Capture) keep their own look. */
 tr.rowlink{cursor:pointer}

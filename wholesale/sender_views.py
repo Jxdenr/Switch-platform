@@ -73,7 +73,7 @@ def sent(request, cust):
         resp["Content-Disposition"] = f'attachment; filename="sent-sms-{start:%Y%m%d}-{end:%Y%m%d}.csv"'
         w = csv.writer(resp)
         w.writerow(["Date", "Message ID", "From", "To", "Country / network", "Status", "Receipt stat", "Err",
-                    "Err meaning", "Network error", "Our answer", "Reason", "Part", "Charged", "Test", "Text"])
+                    "Err meaning", "Network error", "Our answer", "Reason", "Part", "Money out", "Test", "Text"])
         for m in qs.iterator():
             w.writerow([m.created_at.isoformat(), m.message_id, m.source, m.destination, m.network or m.country or "",
                         SENDER_STATUS.get(m.status, m.get_status_display()), m.stat, m.err,
