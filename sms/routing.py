@@ -66,9 +66,10 @@ def _rates_for(allocation, number):
 @transaction.atomic
 def receive(*, source, destination, body, origin_connector="", smpp_username="", received_at=None,
             source_ton=None, source_npi=None, dest_ton=None, dest_npi=None, registered_delivery=False,
-            http_user: HttpUser | None = None, channel=""):
+            http_user: HttpUser | None = None, channel="", part_ref=None, part_num=None, part_total=None):
     """Store and route one inbound SMS. `channel` is how it reached us ("smpp" = our SMPP server,
-    "jasmin", "http"); it decides msg.supplier_code, the code the caller must answer the supplier with."""
+    "jasmin", "http"); it decides msg.supplier_code, the code the caller must answer the supplier with.
+    part_*: one part of a long SMS; the Client gets the whole text once every part is in (sms/parts.py)."""
     channel = channel or ("http" if http_user else "smpp")
     dest = normalise(destination)
     msg = Message(received_at=received_at or timezone.now(), source=source[:32], destination=dest,
@@ -101,7 +102,11 @@ def receive(*, source, destination, body, origin_connector="", smpp_username="",
             return _send_back(msg, channel, dest, body)
         if not number:
             msg.supplier_code = NOT_OURS[channel]
-        return _route(msg, number, dest, body, channel)
+        msg = _route(msg, number, dest, body, channel)
+        if part_total and msg.pk and msg.client_id:
+            from . import parts
+            msg = parts.hold(msg, part_ref, part_num, part_total)
+        return msg
 
 
 def _send_back(msg, channel, dest, body, number=None):
@@ -206,4 +211,7 @@ def forward(msg: Message) -> bool:
         msg.forwarded_at = timezone.now()
     msg.save(update_fields=["status", "forward_attempts", "forwarded_at", "last_error", "last_attempt_at",
                             "client_code"])
+    from . import parts
+    parts.copy_result(msg.pk, {"status": msg.status, "forwarded_at": msg.forwarded_at, "last_error": msg.last_error,
+                               "client_code": msg.client_code})
     return ok

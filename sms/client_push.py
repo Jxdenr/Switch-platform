@@ -78,9 +78,10 @@ def due_for(smsc_id, exclude, limit):
     out = claim("client-smsc", smsc_id, limit)
     limit -= len(out)
     exclude = [e for e in exclude if isinstance(e, int)]
+    from .parts import deliverable
     qs = (Message.objects.filter(client_smsc_id=smsc_id, http_endpoint__isnull=True,
                                   forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
-          .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).exclude(pk__in=exclude)
+          .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now)).exclude(pk__in=exclude)
           .order_by("received_at")[:max(limit, 0)])
     for m in qs:
         last = m.last_attempt_at or m.received_at

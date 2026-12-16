@@ -30,7 +30,7 @@
   {% elif k == "status_code" %}<td>{% sms_status_code m %}</td>
   {% elif k == "supplier_code" %}<td>{% code m.supplier_code "text" %}</td>
   {% elif k == "client_code" %}<td>{% code m.client_code %}</td>
-  {% elif k == "body" %}<td class="wrap muted">{{ m.body|truncatechars:120 }}</td>
+  {% elif k == "body" %}<td class="wrap muted">{% if m.part_total %}<span class="pill" title="{% if m.joined_into_id %}Part of a long SMS. Passed on inside part 1, which holds the whole text.{% elif m.part_num == 1 and not m.waiting_parts %}A long SMS sent in {{ m.part_total }} parts. Each part is billed as one SMS; the Client got the whole text once, shown here.{% else %}Part of a long SMS. Waiting for its other parts, or passed on alone because one never came.{% endif %}">Part {{ m.part_num }}/{{ m.part_total }}</span> {% endif %}{{ m.body|truncatechars:120 }}</td>
   {% elif k == "destination" %}<td class="mono">{{ m.destination|e164 }}</td>
   {% elif k == "registered_delivery" %}<td>{% if m.registered_delivery %}Yes{% else %}No{% endif %}</td>
   {% elif k == "dest_ton" or k == "source_ton" %}<td>{{ m|attr:k|ton }}</td>

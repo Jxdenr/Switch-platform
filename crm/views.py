@@ -81,8 +81,8 @@ class AccountForm(FoldMixin, forms.ModelForm):
         fields = ["title", "is_supplier", "is_client", "currency", "payment_terms", "account_manager",
                   "billing_email", "auto_statements", "billing_time_zone", "vat_rate", "tags", "active", "notes",
                   "send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip",
-                  "send_back_undeliverable", "record_sent_back", "voice_onward", "voice_allow_loss", "voice_increment",
-                  "voice_cps", "voice_termination", "voice_channels"]
+                  "send_back_undeliverable", "record_sent_back", "send_receipts", "voice_onward", "voice_allow_loss",
+                  "voice_increment", "voice_cps", "voice_termination", "voice_channels"]
         labels = {"is_supplier": "Supplier", "is_client": "Client", "account_manager": "Account manager",
                   "auto_statements": "Email statements / invoices automatically"}
         help_texts = {
@@ -105,14 +105,16 @@ class AccountForm(FoldMixin, forms.ModelForm):
     advanced_fields = ["account_manager", "billing_time_zone", "vat_rate", "tags"]
     # How we refuse a supplier's traffic for numbers that aren't ours. Only shown for suppliers.
     send_back_fields = ["send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip", "send_back_undeliverable",
-                        "record_sent_back"]
+                        "record_sent_back", "send_receipts"]
     sections = [
         ("The account", "Who they are, and how they're billed.",
          ["title", "is_supplier", "is_client", "currency", "payment_terms", "billing_email", "auto_statements",
           "active", "notes", "account_manager", "billing_time_zone", "vat_rate", "tags"]),
         ("Numbers that aren't ours", "Suppliers only. Some suppliers send us all their traffic for a country and "
          "expect us to take only our numbers. We send the rest back straight away with the code below, so they "
-         "can try their next route. Ask them which code makes their system do that.", send_back_fields),
+         "can try their next route. Ask them which code makes their system do that.", send_back_fields[:-1]),
+        ("Delivery receipts", "Suppliers only. Whether we tell them what happened to each SMS they asked about.",
+         ["send_receipts"]),
         ("Calls to any number", "Optional, all off unless set. Suppliers: carry their calls for numbers that "
          "aren't ours on to Clients (cheapest first, the next one if a Client fails) instead of sending them "
          "back, and cap how fast they send. Clients: take those calls, and cap how many at once.",

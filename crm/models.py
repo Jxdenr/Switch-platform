@@ -125,6 +125,12 @@ class Account(TenantOwned):
         help_text="Clients only. Optional. The most calls we send them at the same time, counting every call "
                   "(to our numbers and carried on). Above it, a carried-on call tries the next Client and a call "
                   "to our number is refused with SIP 503. Blank = no limit.")
+    send_receipts = models.BooleanField(
+        "Send them delivery receipts", default=False,
+        help_text="Suppliers only, for SMS they send us over SMPP. On: when an SMS asks for a receipt, we send "
+                  "one back on their bind (transceiver or receiver): DELIVRD once their SMS reached the Client, "
+                  "UNDELIV if it couldn't (no Client, blocked, or every try failed). Off: no receipts, which "
+                  "suits Suppliers that don't need them.")
     process_insights = models.BooleanField(default=True)
     active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)

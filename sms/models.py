@@ -35,6 +35,21 @@ class Message(TenantOwned):
     dest_ton = models.PositiveSmallIntegerField(null=True, blank=True)
     dest_npi = models.PositiveSmallIntegerField(null=True, blank=True)
     registered_delivery = models.BooleanField(default=False)
+    # Long SMS sent in parts (UDH or sar_ TLVs). Each part is its own record (Suppliers bill per part); the
+    # Client gets the whole text once, on part 1, when every part is in (sms/parts.py).
+    part_key = models.CharField(max_length=120, blank=True, db_index=True,
+                                help_text="Same for every part of one long SMS: supplier, sender, number, reference")
+    part_num = models.PositiveSmallIntegerField(null=True, blank=True)
+    part_total = models.PositiveSmallIntegerField(null=True, blank=True)
+    waiting_parts = models.BooleanField(default=False, db_index=True,
+                                        help_text="Held until the other parts arrive (or the wait runs out)")
+    # Delivery receipt back to the Supplier (only if they asked and their account says so, sms/receipts.py).
+    RECEIPT_STATES = [("", "None"), ("sending", "Sending"), ("sent", "Sent"), ("failed", "Failed")]
+    receipt_state = models.CharField(max_length=7, blank=True, choices=RECEIPT_STATES)
+    receipt_attempts = models.PositiveSmallIntegerField(default=0)
+    joined_into = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="joined_parts",
+                                    help_text="This part was passed on inside that record's full text")
     body = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default=RECEIVED, db_index=True)
     forward_attempts = models.PositiveSmallIntegerField(default=0)
@@ -56,7 +71,9 @@ class Message(TenantOwned):
 
     class Meta:
         ordering = ["-received_at"]
-        indexes = [models.Index(fields=["client", "received_at"]), models.Index(fields=["supplier", "received_at"])]
+        indexes = [models.Index(fields=["client", "received_at"]), models.Index(fields=["supplier", "received_at"]),
+                   models.Index(fields=["smpp_user", "registered_delivery", "receipt_state", "received_at"],
+                                name="sms_receipts_due")]
 
     def __str__(self):
         return f"{self.source} -> {self.destination}"
