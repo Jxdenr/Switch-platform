@@ -164,3 +164,24 @@ class BlockRule(TenantOwned):
                 if recent >= int(r.value):
                     return r
         return None
+
+
+class SentBack(TenantOwned):
+    """How much traffic we sent back to a supplier, per day, country, way and code.
+
+    Numbers that aren't ours are refused (a supplier sending us a whole country's traffic re-routes
+    them). They aren't stored one by one unless the supplier's "Keep a record" setting is on: only these
+    counts are kept, so the records hold real messages and a busy stream costs no write per refusal.
+    See sms/refusals.py."""
+    SMS, VOICE = "sms", "voice"
+    day = models.DateField(db_index=True, help_text="UTC day")
+    supplier = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="+")
+    country = models.CharField(max_length=2, blank=True, help_text="ISO code of the number's country, blank if unknown")
+    channel = models.CharField(max_length=5, choices=[(SMS, "SMS"), (VOICE, "Calls")])
+    code = models.CharField(max_length=24, help_text="What we answered, e.g. smpp:0x0B or sip:503")
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-day"]
+        constraints = [models.UniqueConstraint(fields=["tenant", "day", "supplier", "country", "channel", "code"],
+                                               name="sent_back_one_row")]

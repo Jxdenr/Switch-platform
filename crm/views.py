@@ -79,7 +79,8 @@ class AccountForm(FoldMixin, forms.ModelForm):
     class Meta:
         model = m.Account
         fields = ["title", "is_supplier", "is_client", "currency", "payment_terms", "account_manager",
-                  "billing_email", "auto_statements", "billing_time_zone", "vat_rate", "tags", "active", "notes"]
+                  "billing_email", "auto_statements", "billing_time_zone", "vat_rate", "tags", "active", "notes",
+                  "send_back_smpp", "send_back_http", "send_back_sip", "send_back_undeliverable", "record_sent_back"]
         labels = {"is_supplier": "Supplier", "is_client": "Client", "account_manager": "Account manager",
                   "auto_statements": "Email statements / invoices automatically"}
         help_texts = {
@@ -100,6 +101,17 @@ class AccountForm(FoldMixin, forms.ModelForm):
 
     # Shown folded away under "More options" so the everyday form stays short.
     advanced_fields = ["account_manager", "billing_time_zone", "vat_rate", "tags"]
+    # How we refuse a supplier's traffic for numbers that aren't ours. Only shown for suppliers.
+    send_back_fields = ["send_back_smpp", "send_back_http", "send_back_sip", "send_back_undeliverable",
+                        "record_sent_back"]
+    sections = [
+        ("The account", "Who they are, and how they're billed.",
+         ["title", "is_supplier", "is_client", "currency", "payment_terms", "billing_email", "auto_statements",
+          "active", "notes", "account_manager", "billing_time_zone", "vat_rate", "tags"]),
+        ("Numbers that aren't ours", "Suppliers only. Some suppliers send us all their traffic for a country and "
+         "expect us to take only our numbers. We send the rest back straight away with the code below, so they "
+         "can try their next route. Ask them which code makes their system do that.", send_back_fields),
+    ]
 
     def clean_billing_time_zone(self):
         # Left out of a post: keep what the account has, UTC for a new one.
@@ -114,6 +126,13 @@ class AccountForm(FoldMixin, forms.ModelForm):
         f = self.fields["billing_time_zone"]
         self.fields["billing_time_zone"] = forms.ChoiceField(choices=tz_choices(), label=f.label, required=False,
                                                              help_text=f.help_text, initial="UTC")
+        if not (self.instance.is_supplier or self.initial.get("is_supplier") or self.data.get("is_supplier")):
+            for name in self.send_back_fields:  # a client-only account: nothing to send back
+                del self.fields[name]
+        for name in self.send_back_fields:
+            if name in self.fields:
+                self.fields[name].required = False  # left out of a post: keep what the account has
+
         team = portal_team()
         if team.count() <= 1:
             # A one-person portal has nobody to hand an account to, so the question is pointless.
@@ -124,6 +143,15 @@ class AccountForm(FoldMixin, forms.ModelForm):
         f.required = False
         f.empty_label = "None"
         f.help_text = "Optional. The team member who looks after this account."
+
+    def clean(self):
+        data = super().clean()
+        for name in self.send_back_fields:
+            if name in self.fields and name not in self.data and not isinstance(self.fields[name], forms.BooleanField):
+                data[name] = getattr(self.instance, name)
+            elif name in self.fields and data.get(name) in (None, ""):
+                data[name] = getattr(self.instance, name)
+        return data
 
 
 def portal_team():

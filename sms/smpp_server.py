@@ -30,7 +30,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from core.codes import smpp_key
-from sms import gsm7
+from sms import gsm7, refusals
 
 logger = logging.getLogger("smpp")
 
@@ -267,6 +267,11 @@ def store_submit(username, fields):
     msg = receive(smpp_username=username, channel="smpp", **fields)
     status = int(msg.supplier_code.partition(":")[2], 16)
     return status, (str(msg.uuid) if status == ROK else "")
+
+
+@sync_to_async
+def flush_refusals():
+    refusals.flush()
 
 
 @sync_to_async
@@ -635,6 +640,7 @@ class SmppServer:
         self.known = None   # (when read, allowed networks) for SMPP_ONLY_KNOWN_IPS
         self.strangers = {} # ip -> when we last noted a refused unknown address
         self.server = None
+        self.flushed_at = _monotonic()
 
     def locked_out(self, ip):
         until = self.locked.get(ip)
@@ -670,6 +676,7 @@ class SmppServer:
 
     async def stop(self):
         self.task.cancel()
+        await flush_refusals()
         if self.push:
             await self.push.stop()
         self.server.close()
@@ -724,6 +731,9 @@ class SmppServer:
                 await self._refresh_totals()
             except Exception:
                 logger.exception("Couldn't read connection counts")
+            if _monotonic() - self.flushed_at >= refusals.FLUSH_SECONDS:
+                self.flushed_at = _monotonic()
+                await flush_refusals()  # counts of SMS sent back, kept in memory between writes
             for s in list(self.sessions):
                 try:
                     await s.deliver_pending()

@@ -15,15 +15,17 @@ from core.tenancy import use_tenant
 from crm.models import HttpUser, SmppUser, Smsc
 from inventory.models import Allocation, Number
 from inventory.services import normalise
+from . import refusals
 from .models import BlockRule, Message
 
 logger = logging.getLogger(__name__)
 
 # What we answer a supplier, per way in. Our own SMPP server and the HTTP bind can refuse an SMS for a
-# number that isn't ours; Jasmin (binds where we connect out to the supplier) has already answered
-# deliver_sm_resp 0x00 before we see the message, so there we can only record that.
+# number that isn't ours, with the code set on the supplier (see refusals.py); Jasmin (binds where we
+# connect out to the supplier) has already answered deliver_sm_resp 0x00 before we see the message, so
+# there we can only record that.
 ACCEPTED = {"smpp": "smpp:0x00", "jasmin": "smpp:0x00", "http": "http:200"}
-NOT_OURS = {"smpp": "smpp:0x0B", "jasmin": "smpp:0x00", "http": "http:404"}  # 0x0B = ESME_RINVDSTADR
+NOT_OURS = {"smpp": "smpp:0x0B", "jasmin": "smpp:0x00", "http": "http:404"}  # used when the supplier is unknown
 
 
 def _rates_for(allocation, number):
@@ -82,11 +84,34 @@ def receive(*, source, destination, body, origin_connector="", smpp_username="",
         return msg
     with use_tenant(tenant_id):
         msg.tenant_id = tenant_id
-        msg.supplier_code = ACCEPTED[channel] if number else NOT_OURS[channel]
-        return _route(msg, number, dest, body)
+        msg.supplier_code = ACCEPTED[channel]
+        if not number and channel != "jasmin":
+            return _send_back(msg, channel, dest, body)
+        if not number:
+            msg.supplier_code = NOT_OURS[channel]
+        return _route(msg, number, dest, body, channel)
 
 
-def _route(msg, number, dest, body):
+def _send_back(msg, channel, dest, body, number=None):
+    """Refuse an SMS with the supplier's own send-back code and count it. Stored as a No route record only
+    if the supplier keeps a record of what's sent back; otherwise nothing is written for it here."""
+    msg.supplier_code = refusals.code_for(msg.supplier, channel)
+    try:
+        refusals.note(tenant_id=msg.tenant_id, supplier_id=msg.supplier.pk, number=dest, channel="sms",
+                      code=msg.supplier_code, now=channel != "smpp")
+    except Exception:
+        logger.exception("Couldn't count a refused SMS")
+    if msg.supplier.record_sent_back:
+        return _route(msg, number, dest, body, channel, sent_back=True)
+    return msg
+
+
+def _undeliverable(msg):
+    """Ours, but nowhere to send it: no client has it, or the client has no connection."""
+    return msg.status == Message.NO_ROUTE or (msg.status == Message.FAILED and msg.client_code == "net:nobind")
+
+
+def _route(msg, number, dest, body, channel="", sent_back=False):
     if number:
         msg.number = number
         msg.billing_group = number.billing_group
@@ -121,6 +146,17 @@ def _route(msg, number, dest, body):
         msg.status = Message.FAILED
         msg.last_error = "Client has no enabled HTTP endpoint or SMPP bind"
         msg.client_code = "net:nobind"
+    if (not sent_back and number and channel in ("smpp", "http") and msg.supplier
+            and msg.supplier.send_back_undeliverable and _undeliverable(msg)):
+        # The supplier asked us to send these back too, so they can deliver them another way.
+        msg.rate_in = 0
+        return _send_back(msg, channel, dest, body, number)
+    if sent_back:
+        # Refused: kept for the record only. Never forwarded later, never billed.
+        if number:  # ours, but sent back because we couldn't deliver it
+            msg.last_error = f"Sent back to the supplier: {msg.last_error}"[:300]
+        msg.status, msg.rate_in, msg.rate_out = Message.NO_ROUTE, 0, 0
+        msg.http_endpoint = msg.client_bind = msg.client_smsc = None
     msg.save()
     if number:
         number.billing_group.__class__.objects.filter(pk=number.billing_group_id).update(last_used=msg.received_at)

@@ -722,6 +722,7 @@ TERMS = {
         "Settings don't match": "Both sides are up but the login or speed settings differ.",
         "Not sure": "Not enough happened during the capture to tell.",
         # Money
+        "We answered": "The code we sent back to the supplier when we refused it.",
         "Due in": _G["due_in"], "Due out": _G["due_out"], "Margin": _G["margin"],
         "Total due in": "Due in for SMS and calls together.", "Total due out": "Due out for SMS and calls together.",
         "SMS due in": "What suppliers owe us for SMS in this period.",
@@ -1270,6 +1271,27 @@ OPTIONS = {
 # Buttons and button-style links, by their text. Shown as hover text.
 from core.codes import FAMILIES as _CODE_FAMILIES  # noqa: E402
 OPTIONS["status_codes"] = {"family": {k: about for k, _t, about in _CODE_FAMILIES}}
+# How we refuse a supplier's traffic for numbers that aren't ours (crm.Account.send_back_*).
+OPTIONS["*"]["send_back_smpp"] = {
+    "0x0B": "The number isn't one we can deliver to. The usual answer; most systems then try their next route.",
+    "0x45": "A general \"couldn't take this message\". Many systems try their next route on it.",
+    "0x08": "Something went wrong on our side. Some systems retry us, others move on.",
+    "0x14": "We're full right now. Most systems hold the message and resend it to us later.",
+    "0x58": "Slow down. Systems resend to us later at a lower speed, so traffic isn't re-routed. Rarely right here.",
+}
+OPTIONS["*"]["send_back_http"] = {
+    "404": "Not found: this number isn't here. The usual answer.",
+    "400": "Bad request: we won't take this one.",
+    "503": "Unavailable right now. Many systems try their next route, some retry us later.",
+}
+OPTIONS["*"]["send_back_sip"] = {
+    "404": "Not found: this number isn't here. Some switches stop trying on it.",
+    "503": "Can't take the call. Most switches try their next route on it; the usual choice for a full stream.",
+    "480": "Temporarily unavailable. Most switches try their next route.",
+    "403": "Forbidden: we won't take it. Most switches stop trying.",
+    "502": "Bad gateway: the next hop failed. Most switches try their next route.",
+    "604": "This number doesn't exist anywhere. Switches stop trying everywhere, so use it only if asked.",
+}
 OPTIONS["*"]["drop_percent"] = {
     "25": "Flag a supplier or client whose last 24 hours fell by a quarter or more. Catches more, including normal dips.",
     "40": "Flag a fall of 40% or more against the day before or the same day last week (suggested).",
