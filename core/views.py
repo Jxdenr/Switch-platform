@@ -57,6 +57,8 @@ def dashboard(request):
             "unrouted": d.unrouted(start, end, channel),
             "top_suppliers": d.top_accounts(start, end, channel, "supplier", cur),
             "top_clients": d.top_accounts(start, end, channel, "client", cur),
+            "split": {"supplier": d.volume_split(start, end, channel, "supplier"),
+                      "client": d.volume_split(start, end, channel, "client")},
             "down": (list(SmppUser.objects.filter(enabled=True, bound=False).select_related("account"))
                      + list(Smsc.objects.filter(enabled=True, bound=False).select_related("account"))),
             "n_failed": failed.count(), "recent_failed": failed.select_related("client")[:5],

@@ -49,3 +49,39 @@ class RowLinkScript(TestCase):
     def test_connection_card_headers_stay_one_line(self):
         css = (ROOT / "static/css/app.css").read_text()
         self.assertIn(".dhead{flex-wrap:nowrap}", css)
+
+
+class CompactConnections(PortalMixin, TestCase):
+    """Account page connection cards show name + status + actions only; the row opens a read-only details page."""
+
+    def setUp(self):
+        call_command("seed_lookups", verbosity=0)
+        self.client.force_login(make_login("owner", self.tenant))
+        self.acc = Account.objects.create(title="Charlie", is_client=True)
+        self.bind = SmppUser.objects.create(account=self.acc, title="Charlie SMPP receiver", username="charlie",
+                                            password="secret1", role=SmppUser.CLIENT, ip="203.0.113.9")
+
+    def test_card_is_compact_and_row_opens_details(self):
+        html = self.client.get(f"/accounts/{self.acc.pk}/").content.decode()
+        view = f"/accounts/{self.acc.pk}/smpp-user/{self.bind.pk}/view/"
+        self.assertIn('<table class="conn-list">', html)
+        self.assertIn(f'data-href="{view}"', html)
+        self.assertNotIn(">charlie</td>", html)  # username lives on the details page now
+        for action in (f"/tests/new/smpp-user/{self.bind.pk}/", f"/accounts/{self.acc.pk}/smpp-user/{self.bind.pk}/"):
+            self.assertIn(action, html)
+        self.assertNotIn(f"/captures/new/smpp-user/{self.bind.pk}/", html)  # Test + Edit only; Capture is on the details page
+
+    def test_details_page_shows_everything_but_the_password(self):
+        r = self.client.get(f"/accounts/{self.acc.pk}/smpp-user/{self.bind.pk}/view/")
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        self.assertIn("charlie", html)
+        self.assertIn("203.0.113.9", html)
+        self.assertNotIn("secret1", html)
+        self.assertIn("Set (hidden)", html)
+        self.assertIn(f"/captures/new/smpp-user/{self.bind.pk}/", html)
+
+    def test_details_page_is_portal_scoped(self):
+        other = Account.objects.create(title="Other", is_client=True)
+        r = self.client.get(f"/accounts/{other.pk}/smpp-user/{self.bind.pk}/view/")
+        self.assertEqual(r.status_code, 404)

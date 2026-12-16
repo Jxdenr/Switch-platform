@@ -75,7 +75,9 @@ PAGES = {
     "dashboard": _p(
         "Dashboard",
         "A quick read of money and traffic for the period you pick at the top right.",
-        [("Due in", GLOSSARY["due_in"]), ("Due out", GLOSSARY["due_out"]),
+        [("Money in", GLOSSARY["money_in"]), ("Money out", GLOSSARY["money_out"]),
+         ("Money wave", "Money in and Money out by day as two lines. The shaded gap between them is the margin you keep. Today is dashed because it isn't over yet."),
+         ("Volume by supplier / client", "How this period's traffic splits between suppliers, or switch it to clients. SMS are counted as messages; on the Voice view it's minutes."),
          ("Delivered to clients", "Inbound SMS we passed on to a client without an error."),
          ("Unrouted", GLOSSARY["unrouted"]),
          ("Needs attention", "Only real problems from the last 24 hours, most serious first: connections down, a "

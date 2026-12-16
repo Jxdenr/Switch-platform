@@ -1,0 +1,25 @@
+{% load switch guide humanize %}
+{% comment %} Money wave: smooth Money in and Money out curves, the band between them is the margin kept.
+   c = chart geometry from core.dashboard.chart, sym = currency symbol, one = True shows only one curve
+   (a client login's earnings), label_in / label_out name the curves. {% endcomment %}
+<svg class="chart wave{% if one %} one{% endif %}" viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{% if one %}{{ label_out }}{% else %}{{ label_in }} and {{ label_out }}{% endif %} by {{ c.unit }}">
+  <defs>
+    <linearGradient id="g-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s-in-top"/><stop offset="1" class="s-in-bot"/></linearGradient>
+    <linearGradient id="g-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s-m-top"/><stop offset="1" class="s-m-bot"/></linearGradient>
+  </defs>
+  {% for g in c.grid %}<line x1="{{ c.pad_l }}" x2="{{ c.right }}" y1="{{ g.y }}" y2="{{ g.y }}" class="gridline"/><text x="{{ c.gx }}" y="{{ g.y }}" dy="3" text-anchor="end">{{ g.label }}</text>{% endfor %}
+  <line x1="{{ c.pad_l }}" x2="{{ c.right }}" y1="{{ c.base }}" y2="{{ c.base }}" class="axis"/>
+  {% if one %}<path class="area in" d="{{ c.area_out }}"/><path class="line in" d="{{ c.line_out }}" pathLength="1"/>{% if c.partial %}<path class="tail in" d="{{ c.tail_out }}"/>{% endif %}
+  {% else %}<path class="area in" d="{{ c.area_in }}"/><path class="band" d="{{ c.band }}"/>
+  <path class="line out" d="{{ c.line_out }}" pathLength="1"/><path class="line in" d="{{ c.line_in }}" pathLength="1"/>
+  {% if c.partial %}<path class="tail out" d="{{ c.tail_out }}"/><path class="tail in" d="{{ c.tail_in }}"/>{% endif %}{% endif %}
+  {% if c.single %}{% for p in c.points %}<circle class="dot in" cx="{{ p.x }}" cy="{% if one %}{{ p.y_out }}{% else %}{{ p.y_in }}{% endif %}" r="4"/>{% endfor %}{% endif %}
+  <line class="guide" x1="0" x2="0" y1="0" y2="{{ c.base }}" visibility="hidden"/>
+  {% if not one %}<circle class="dot out" r="4" visibility="hidden"/>{% endif %}<circle class="dot in" r="4.5" visibility="hidden"/>
+  {% for p in c.points %}<g class="col" tabindex="0" data-x="{{ p.x }}" data-yin="{% if one %}{{ p.y_out }}{% else %}{{ p.y_in }}{% endif %}" data-yout="{{ p.y_out }}"
+     data-label="{{ p.tip|default:p.label }}"{% if one %} data-in="{{ sym }}{{ p.due_out|money }}"{% else %} data-in="{{ sym }}{{ p.due_in|money }}" data-out="{{ sym }}{{ p.due_out|money }}" data-margin="{{ sym }}{{ p.margin|money }}"{% endif %}
+     aria-label="{{ p.tip|default:p.label }}: {% if one %}{{ label_out }} {{ sym }}{{ p.due_out|money }}{% else %}{{ label_in }} {{ sym }}{{ p.due_in|money }}, {{ label_out }} {{ sym }}{{ p.due_out|money }}, margin kept {{ sym }}{{ p.margin|money }}{% endif %}">
+    <rect class="hit" x="{{ p.slot_x }}" y="0" width="{{ p.slot_w }}" height="{{ c.base }}"/>
+    {% if p.show_label %}<text x="{{ p.x }}" y="{{ c.ly }}" text-anchor="{{ p.anchor }}">{{ p.label }}</text>{% endif %}</g>{% endfor %}
+</svg>
+<div class="charttip wavetip" hidden></div>

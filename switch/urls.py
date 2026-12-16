@@ -83,6 +83,7 @@ urlpatterns = [
     path("accounts/<int:pk>/edit/", crm.account_edit, name="account_edit"),
     path("accounts/<int:pk>/<slug:kind>/new/", crm.panel_edit, name="panel_new"),
     path("accounts/<int:pk>/<slug:kind>/<int:item>/", crm.panel_edit, name="panel_edit"),
+    path("accounts/<int:pk>/<slug:kind>/<int:item>/view/", crm.panel_view, name="panel_view"),
     path("accounts/<int:pk>/<slug:kind>/<int:item>/delete/", crm.panel_delete, name="panel_delete"),
     path("binds/", crm.bind_status, name="bind_status"),
     path("captures/", cap.capture_list, name="capture_list"),

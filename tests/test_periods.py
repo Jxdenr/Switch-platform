@@ -72,7 +72,7 @@ class ResolveTests(TestCase):
         days = [(date(2026, 1, 1) + timedelta(days=i), Decimal(1), Decimal(0)) for i in range(120)]
         c = chart(days)
         self.assertEqual(c["unit"], "week")
-        self.assertEqual(len(c["bars"]), 18)
+        self.assertEqual(len(c["points"]), 18)
         self.assertEqual(by_week(days)[0][1], Decimal(7))
         self.assertEqual(chart(days[:30])["unit"], "day")
 
