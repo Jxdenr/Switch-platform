@@ -67,9 +67,9 @@ class CompactConnections(PortalMixin, TestCase):
         self.assertIn('<table class="conn-list">', html)
         self.assertIn(f'data-href="{view}"', html)
         self.assertNotIn(">charlie</td>", html)  # username lives on the details page now
-        for action in (f"/tests/new/smpp-user/{self.bind.pk}/", f"/captures/new/smpp-user/{self.bind.pk}/",
-                       f"/accounts/{self.acc.pk}/smpp-user/{self.bind.pk}/"):
+        for action in (f"/tests/new/smpp-user/{self.bind.pk}/", f"/accounts/{self.acc.pk}/smpp-user/{self.bind.pk}/"):
             self.assertIn(action, html)
+        self.assertNotIn(f"/captures/new/smpp-user/{self.bind.pk}/", html)  # Test + Edit only; Capture is on the details page
 
     def test_details_page_shows_everything_but_the_password(self):
         r = self.client.get(f"/accounts/{self.acc.pk}/smpp-user/{self.bind.pk}/view/")
