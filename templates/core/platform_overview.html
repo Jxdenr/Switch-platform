@@ -18,19 +18,18 @@
 </section>
 
 <section class="card" id="traffic"><div class="panelhead"><h2>Traffic and money by portal</h2>
-<details class="menu"><summary class="btn">{{ period_label }} ▾</summary><div class="menu-list">
-{% for k, l in periods %}<a href="?period={{ k }}&amp;sort={{ sort }}#traffic" class="{% if k == period %}on{% endif %}">{{ l }}</a>{% endfor %}</div></details></div>
-<p class="muted small" style="margin:0 0 10px">{{ traffic.start|date:"j M H:i" }} to {{ traffic.end|date:"j M H:i" }}. <b>Revenue</b> is what each portal charges its own customers, so it's that portal's business, not money paid to you (portals don't pay a platform fee yet). Click a column to sort; click a portal for everything about it. Figures are up to 2 minutes old (worked out {{ traffic.as_of|date:"H:i" }}).</p>
+{% period_picker per menu=True anchor="#traffic" %}</div>
+<p class="muted small" style="margin:0 0 10px">{{ traffic.start|date:"j M H:i" }} to {{ traffic.end|date:"j M H:i" }}. <b>Money in</b> is what each portal charges its own customers, so it's that portal's business, not money paid to you (portals don't pay a platform fee yet). Click a column to sort; click a portal for everything about it. Figures are up to 2 minutes old (worked out {{ traffic.as_of|date:"H:i" }}).</p>
 <div class="tablewrap"><table class="traffic"><thead><tr>
 <th><a class="sort" href="{{ sorts.name.url }}">Portal {{ sorts.name.arrow }}</a></th>
 <th class="num"><a class="sort" href="{{ sorts.sms_in.url }}">SMS in {{ sorts.sms_in.arrow }}</a></th>
 <th class="num"><a class="sort" href="{{ sorts.sms_out.url }}">SMS out {{ sorts.sms_out.arrow }}</a></th>
 <th class="num"><a class="sort" href="{{ sorts.minutes.url }}">Voice minutes {{ sorts.minutes.arrow }}</a></th>
-<th class="num"><a class="sort" href="{{ sorts.revenue.url }}">Revenue {{ sorts.revenue.arrow }}</a></th>
-<th class="num"><a class="sort" href="{{ sorts.cost.url }}">Cost {{ sorts.cost.arrow }}</a></th>
+<th class="num"><a class="sort" href="{{ sorts.revenue.url }}">Money in {{ sorts.revenue.arrow }}</a></th>
+<th class="num"><a class="sort" href="{{ sorts.cost.url }}">Money out {{ sorts.cost.arrow }}</a></th>
 <th class="num"><a class="sort" href="{{ sorts.margin.url }}">Margin {{ sorts.margin.arrow }}</a></th>
 <th class="num"><a class="sort" href="{{ sorts.margin_pct.url }}">Margin % {{ sorts.margin_pct.arrow }}</a></th></tr></thead><tbody>
-{% for r in traffic.rows %}<tr><td><a href="/platform/{{ r.t.pk }}/activity/?period={{ period }}">{{ r.t.name }}</a>{% if not r.t.active %} <span class="pill free">Suspended</span>{% endif %}</td>
+{% for r in traffic.rows %}<tr><td><a href="/platform/{{ r.t.pk }}/activity/?{{ per.query }}">{{ r.t.name }}</a>{% if not r.t.active %} <span class="pill free">Suspended</span>{% endif %}</td>
 <td class="num mono">{{ r.sms_in|intcomma }}</td><td class="num mono">{{ r.sms_out|intcomma }}</td>
 <td class="num mono">{{ r.minutes|floatformat:0|intcomma }}</td>
 <td class="num mono">{% include "core/_money_cell.html" with ms=r.money f="revenue" %}</td>

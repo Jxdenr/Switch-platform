@@ -6,6 +6,7 @@
 {% page_help "activity" %}
 <form class="filters" method="get">
   <label title="How far back to look.">Period<select name="days" id="a-days">{% for k, l in periods %}<option value="{{ k }}" {% if k == f.days %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <span class="act-dates" data-custom-dates{% if f.days != "custom" %} hidden{% endif %}><label title="First day to show, in your portal's time zone.">From<input type="date" name="from" data-help="First day to show, in your portal's time zone." value="{{ f.from|date:'Y-m-d' }}"></label><label title="Last day to show (the whole day is included).">To<input type="date" name="to" data-help="Last day to show; the whole day is included." value="{{ f.to|date:'Y-m-d' }}"></label></span>
   <label title="Only one part of the portal, e.g. Numbers and rates.">Area<select name="area" id="a-area"><option value="">Every area</option>{% for a in areas %}<option value="{{ a }}" {% if a == f.area %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
   <label title="Only changes made by this login.">Who<select name="who" id="a-who"><option value="">Everyone</option>{% for p in people %}<option value="{{ p.pk }}" {% if f.who == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.get_full_name|default:p.username }}</option>{% endfor %}</select></label>
   <label title="Part of a company, connection, billing group or file name.">Item<input name="q" id="a-q" value="{{ f.q }}" placeholder="e.g. MMD"></label>

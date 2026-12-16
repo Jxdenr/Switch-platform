@@ -113,7 +113,7 @@ class PortalTraffic(TestCase):
         r = self.client.get(f"/platform/{self.a.pk}/activity/?period=30d")
         self.assertEqual(r.status_code, 200)
         html = r.content.decode()
-        for part in ("Revenue and margin", "Top customers", "By service", "Binds", "Health", "Alerts sent",
+        for part in ("Money in and margin", "Top customers", "By service", "Binds", "Health", "Alerts sent",
                      "Billing", "Alpha Supplier", "Inbound SMS (numbers)", "Voice calls"):
             self.assertIn(part, html)
         d = r.context["d"]

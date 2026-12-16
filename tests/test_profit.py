@@ -151,3 +151,82 @@ class ProfitTests(PortalMixin, TestCase):
         notes = {c["client"]: c["routing_note"] for c in profit.options(self.cust_acc.pk, self.uk.pk)["clients"]}
         self.assertEqual(notes["Cheap Vendor"], "Yes")
         self.assertEqual(notes["Good Vendor"], "No: below cost, and Allow routing at a loss is off")
+
+
+class WhatIfReworkTests(PortalMixin, TestCase):
+    """The reworked what-if: one plain answer (verdict), picks that never dead-end, in-place updates,
+    suggestions that say what to do, and an empty state that says what was checked."""
+
+    def setUp(self):
+        world(self)
+        # Buyer Ltd's UK traffic is split: 60 via Good Vendor (0.020) and 50 via Cheap Vendor (0.010).
+        sent(self.cust_acc, self.v2, self.uk, 60, "0.030", "0.020")
+        sent(self.cust_acc, self.v1, self.uk, 50, "0.030", "0.010")
+
+    def test_verdict_names_the_best_move_with_the_gain(self):
+        v = profit.options(self.cust_acc.pk, self.uk.pk)["verdict"]
+        self.assertEqual(v["tone"], "good")
+        self.assertIn("Send all of it to Cheap Vendor", v["title"])
+        self.assertIn("Good Vendor carries most of it now", v["text"])
+        self.assertEqual(v["link"][1], "/wholesale/routes/")
+
+    def test_verdict_when_supplier_has_no_rate_says_where_to_add_one(self):
+        from core.models import Country
+        de = Country.objects.create(name="Testland", iso2="TL", dial_code="999")
+        v = profit.options(self.cust_acc.pk, de.pk)["verdict"]
+        self.assertEqual(v["tone"], "warn")
+        self.assertIn("has no rate for Testland", v["title"])
+        self.assertEqual(v["link"][1], f"/wholesale/accounts/{self.cust_acc.pk}/")
+
+    def test_verdict_when_no_client_has_a_bind_points_to_set_one_up(self):
+        from wholesale.models import VendorBind
+        VendorBind.objects.all().delete()
+        o = profit.options(self.cust_acc.pk, self.uk.pk)
+        self.assertEqual(o["verdict"]["tone"], "warn")
+        self.assertIn("has no bind yet", o["verdict"]["text"])
+        self.assertTrue(o["verdict"]["link"][1].endswith("/vendor-bind/new/"))
+        self.assertTrue(all(r["fix"] for r in o["clients"]))
+
+    def test_already_on_best_client(self):
+        M.objects.filter(vendor=self.v2).update(vendor=self.v1, buy_rate=Decimal("0.010"))
+        v = profit.options(self.cust_acc.pk, self.uk.pk)["verdict"]
+        self.assertEqual(v["tone"], "ok")
+        self.assertIn("Already on the best client: Cheap Vendor", v["title"])
+
+    def test_split_route_suggests_the_cheaper_client(self):
+        [w] = profit.opportunities(7)
+        self.assertTrue(w["ready"])
+        self.assertEqual((w["kind"], w["action"]), ("switch", "Move it to Cheap Vendor"))
+        self.assertTrue(w["split_now"])
+        self.assertEqual(w["cheaper_client"], "Cheap Vendor")
+
+    def test_cheaper_client_without_bind_is_a_blocked_suggestion(self):
+        from wholesale.models import VendorBind
+        VendorBind.objects.filter(account=self.v1).delete()
+        [w] = profit.opportunities(7)
+        self.assertFalse(w["ready"])
+        self.assertEqual(w["kind"], "blocked")
+        self.assertIn("has no bind yet", w["action"])
+        self.assertTrue(w["fix"][1].endswith("/vendor-bind/new/"))
+
+    def test_choices_only_offer_countries_with_a_rate_or_traffic(self):
+        from core.models import Country
+        Country.objects.create(name="Nowhere", iso2="NW", dial_code="998")
+        [buyer] = [c for c in profit.whatif_choices() if c["id"] == self.cust_acc.pk]
+        self.assertEqual([c["name"] for c in buyer["countries"]], ["United Kingdom"])
+        self.assertTrue(buyer["countries"][0]["rate"] and buyer["countries"][0]["clients"])
+
+    def test_page_updates_in_place_and_explains_an_empty_suggestion_list(self):
+        self.client.force_login(make_login("boss", self.tenant))
+        r = self.client.get(f"/wholesale/profit/?days=7&supplier={self.cust_acc.pk}&country={self.uk.pk}&partial=whatif")
+        self.assertNotContains(r, "<html")
+        self.assertContains(r, 'class="verdict good"')
+        page = self.client.get("/wholesale/profit/?days=7")
+        self.assertContains(page, 'id="whatif-choices"')
+        self.assertContains(page, 'action="#whatif"')
+        self.assertContains(page, "Money in")
+        self.assertContains(page, "Money out")
+        M.objects.filter(vendor=self.v2).update(vendor=self.v1, buy_rate=Decimal("0.010"))
+        page = self.client.get("/wholesale/profit/?days=7")
+        self.assertContains(page, "Nothing to change on 1 busy route")
+        self.assertContains(page, "each already uses the cheapest client")

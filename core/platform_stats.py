@@ -32,7 +32,7 @@ CACHE_SECONDS = 120
 SERVICES = [("sms_in", "Inbound SMS (numbers)"), ("sms_out", "Outbound SMS (wholesale)"), ("voice", "Voice calls")]
 
 SORTS = {"name": "Portal", "sms_in": "SMS in", "sms_out": "SMS out", "minutes": "Voice minutes",
-         "revenue": "Revenue", "cost": "Cost", "margin": "Margin", "margin_pct": "Margin %"}
+         "revenue": "Money in", "cost": "Money out", "margin": "Margin", "margin_pct": "Margin %"}
 
 
 def _empty():
@@ -100,15 +100,24 @@ def _symbols():
     return {c.code: c.symbol for c in Currency.objects.all()}
 
 
+def _as_period(period):
+    """A core.periods.Period, from one or from a quick-choice key ("7d")."""
+    from django.http import QueryDict
+    from .periods import Period, resolve
+    if isinstance(period, Period):
+        return period
+    return resolve(QueryDict(f"period={period}"), PERIODS, "7d", period_bounds)
+
+
 def portal_traffic(period):
-    """Every portal's traffic and money for a period (cached briefly). Returns
-    {"rows": [...], "totals": {...}, "start", "end", "as_of"}."""
+    """Every portal's traffic and money for a period (a quick-choice key or a core.periods.Period; cached
+    briefly). Returns {"rows": [...], "totals": {...}, "start", "end", "as_of"}."""
     from .models import Tenant
-    period = period if period in dict(PERIODS) else "7d"
-    key = f"platform_stats:{period}:{timezone.localdate().isoformat()}"
+    per = _as_period(period)
+    key = f"platform_stats:{per.cache_key()}:{timezone.localdate().isoformat()}"
     data = cache.get(key)
     if data is None:
-        start, end, _ = period_bounds(period)
+        start, end = per.start, per.end
         with tenancy.all_tenants():
             data = {"by_portal": _collect(start, end), "start": start, "end": end, "as_of": timezone.now()}
         cache.set(key, data, CACHE_SECONDS)
@@ -147,7 +156,8 @@ def sort_rows(rows, sort):
 
 def portal_detail(tenant, period):
     """Traffic, money, a chart and top customers for one portal. Counts and money only."""
-    start, end, (pstart, pend) = period_bounds(period)
+    per = _as_period(period)
+    start, end, (pstart, pend) = per.start, per.end, per.prev
     sym = _symbols()
     with tenancy.use_tenant(tenant):
         now_rows = _collect(start, end, group=("tenant_id",)).get(tenant.pk) or _empty()
@@ -157,7 +167,7 @@ def portal_detail(tenant, period):
         prev_money = {m["cur"]: m for m in _money_list(prev_rows["money"], sym)}
         services = _by_service(start, end, sym)
         top = _top_customers(start, end, main)
-        points = _series(start, end, period == "today", main)
+        points = _series(start, end, per.hourly, main)
     head = money[0] if money else {"cur": main, "sym": sym.get(main, ""), "revenue": ZERO, "cost": ZERO,
                                    "margin": ZERO, "margin_pct": None}
     prev = prev_money.get(main)

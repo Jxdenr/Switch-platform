@@ -4,13 +4,12 @@
 <div class="crumbs"><a href="/platform/">Master admin</a></div>
 <div class="pagehead"><div><h1>{{ t.name }}</h1><div class="sub">{{ period_label }} · {{ d.start|date:"j M H:i" }} to {{ d.end|date:"j M H:i" }} · compared with the period before{% if not t.active %} · <span class="pill free">Suspended</span>{% endif %}</div></div>
 <div class="actions">
-  <details class="menu"><summary class="btn">{{ period_label }} ▾</summary><div class="menu-list">
-    {% for k, l in periods %}<a href="?period={{ k }}" class="{% if k == period %}on{% endif %}">{{ l }}</a>{% endfor %}</div></details>
+  {% period_picker per menu=True %}
   <a class="btn" href="/platform/{{ t.pk }}/">Manage portal</a></div></div>
 {% page_help "platform_activity" %}
 
 <div class="statrow">
-  <div class="stat accent"><b>Revenue <i class="cur">{{ d.head.cur }}</i></b><span class="v">{{ d.head.sym }}{{ d.head.revenue|money }}</span>{% include "core/_delta.html" with v=d.delta.revenue %}<small>What its customers were charged</small></div>
+  <div class="stat accent"><b>Money in <i class="cur">{{ d.head.cur }}</i></b><span class="v">{{ d.head.sym }}{{ d.head.revenue|money }}</span>{% include "core/_delta.html" with v=d.delta.revenue %}<small>What its customers were charged</small></div>
   <div class="stat"><b>Margin <i class="cur">{{ d.head.cur }}</i></b><span class="v{% if d.head.margin < 0 %} warn{% endif %}">{{ d.head.sym }}{{ d.head.margin|money }}</span>{% include "core/_delta.html" with v=d.delta.margin %}<small>Cost {{ d.head.sym }}{{ d.head.cost|money }}{% if d.head.margin_pct is not None %} · keeps {{ d.head.margin_pct|floatformat:0 }}%{% endif %}</small></div>
   <div class="stat"><b>SMS in</b><span class="v">{{ d.traffic.sms_in|intcomma }}</span>{% include "core/_delta.html" with v=d.delta.sms_in neutral=1 %}<small>To its numbers, passed to clients</small></div>
   <div class="stat"><b>SMS out</b><span class="v">{{ d.traffic.sms_out|intcomma }}</span>{% include "core/_delta.html" with v=d.delta.sms_out neutral=1 %}<small>{% if d.traffic.calls %}{{ d.traffic.minutes|floatformat:0|intcomma }} voice min · {{ d.traffic.calls|intcomma }} calls{% else %}Outbound for its customers{% endif %}</small></div>
@@ -21,9 +20,9 @@
   <span class="infostrip-end">Chart and top customers in {{ d.main }}</span></div>{% endif %}
 
 <div class="grid2">
-<section class="card chartcard"><div class="panelhead"><h2>Revenue and margin ({{ d.main }}) by {% if period == "today" %}hour{% else %}day{% endif %}</h2>
-  <div class="legend"><span><i class="sw in"></i>Revenue</span><span><i class="sw m"></i>Margin kept</span></div></div>
-  {% if d.chart %}<svg class="chart" viewBox="0 0 {{ d.chart.w }} {{ d.chart.h }}" role="img" aria-label="Revenue by {% if period == 'today' %}hour{% else %}day{% endif %}">
+<section class="card chartcard"><div class="panelhead"><h2>Money in and margin ({{ d.main }}) by {{ d.chart.unit|default:"day" }}</h2>
+  <div class="legend"><span><i class="sw in"></i>Money in</span><span><i class="sw m"></i>Margin kept</span></div></div>
+  {% if d.chart %}<svg class="chart" viewBox="0 0 {{ d.chart.w }} {{ d.chart.h }}" role="img" aria-label="Money in by {{ d.chart.unit }}">
     {% for g in d.chart.grid %}<line x1="{{ d.chart.pad_l }}" x2="{{ d.chart.w }}" y1="{{ g.y }}" y2="{{ g.y }}" class="gridline"/><text x="{{ d.chart.gx }}" y="{{ g.y }}" dy="3" text-anchor="end">{{ g.label }}</text>{% endfor %}
     <line x1="{{ d.chart.pad_l }}" x2="{{ d.chart.w }}" y1="{{ d.chart.base }}" y2="{{ d.chart.base }}" class="axis"/>
     {% for b in d.chart.bars %}<g class="col" tabindex="0" data-tip="{{ b.label }}: revenue {{ d.sym }}{{ b.due_in|money }}, margin {{ d.sym }}{{ b.margin|money }}" aria-label="{{ b.label }}: revenue {{ b.due_in|money }}, margin {{ b.margin|money }}">
@@ -35,7 +34,7 @@
 </section>
 
 <section class="card"><h2>Top customers ({{ d.main }})</h2>
-<div class="tablewrap"><table><thead><tr><th>Customer</th><th class="num">Volume</th><th class="num">Revenue</th><th class="num">Margin</th></tr></thead><tbody>
+<div class="tablewrap"><table><thead><tr><th>Customer</th><th class="num">Volume</th><th class="num">Money in</th><th class="num">Margin</th></tr></thead><tbody>
 {% for c in d.top %}<tr><td>{{ c.title }}<div class="muted small">{{ c.kind }}</div></td><td class="num mono">{{ c.volume|intcomma }} {{ c.unit }}</td>
 <td class="num mono">{{ d.sym }}{{ c.revenue|money }}</td><td class="num mono"><span class="{% if c.margin < 0 %}neg{% endif %}">{{ d.sym }}{{ c.margin|money }}</span></td></tr>
 {% empty %}<tr><td colspan="4" class="empty">No paid traffic in this period.</td></tr>{% endfor %}
@@ -43,7 +42,7 @@
 </div>
 
 <section class="card"><h2>By service</h2>
-<div class="tablewrap"><table><thead><tr><th>Service</th><th class="num">Volume</th><th class="num">Revenue</th><th class="num">Cost</th><th class="num">Margin</th><th class="num">Got through</th></tr></thead><tbody>
+<div class="tablewrap"><table><thead><tr><th>Service</th><th class="num">Volume</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Margin</th><th class="num">Got through</th></tr></thead><tbody>
 {% for s in d.services %}<tr><td>{{ s.label }}</td><td class="num mono">{{ s.volume }}</td>
 <td class="num mono">{{ s.sym }}{{ s.revenue|money }} <i class="cur muted small">{{ s.cur }}</i></td><td class="num mono">{{ s.sym }}{{ s.cost|money }}</td>
 <td class="num mono"><span class="{% if s.margin < 0 %}neg{% endif %}">{{ s.sym }}{{ s.margin|money }}</span></td>
