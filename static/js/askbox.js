@@ -15,6 +15,8 @@
   const name = box.dataset.name || 'AI Assistant';
   const fresh = box.querySelector('.askbox-new');
   let conv = null, timer = null, polls = 0, lastSig = '', lastStatus = null, hideTimer = null;
+  let thinkStart = 0, ticker = null;
+  const openLabel = opener.querySelector('.askbox-open-label');
   const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const store = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} };
@@ -86,7 +88,7 @@
   function note(text) { log.appendChild(el('div', 'flash error', text)); log.scrollTop = log.scrollHeight; }
 
   function render(d) {
-    const sig = JSON.stringify([d.status, d.messages.length, d.drafts]);
+    const sig = JSON.stringify([d.status, d.step, d.messages.length, d.drafts]);
     if (sig === lastSig) return;
     lastSig = sig;
     log.replaceChildren();
@@ -94,12 +96,13 @@
     d.messages.forEach(m => log.appendChild(bubble(m)));
     d.drafts.forEach(x => log.appendChild(draftCard(x)));
     if (d.status === 'thinking') {
-      const t = el('div', 'bubble assistant thinking');
-      t.appendChild(el('small', null, name));
-      const dots = el('span', 'askbox-dots'); dots.setAttribute('aria-hidden', 'true');
-      dots.append(el('i'), el('i'), el('i'));
-      const line = el('div'); line.append(dots, el('span', null, 'Looking into it… this usually takes 10 to 40 seconds.'));
-      t.appendChild(line);
+      /* The loading card: a spinner, what it's doing right now (from the server) and how long it's been. */
+      const t = el('div', 'askbox-working'); t.setAttribute('role', 'status');
+      t.title = 'It is reading your live data. Each step it takes shows here; the answer usually takes 10 to 40 seconds.';
+      const spin = el('span', 'askbox-spin'); spin.setAttribute('aria-hidden', 'true');
+      const words = el('div');
+      words.append(el('b', 'askbox-step', (d.step || 'Looking into it') + '…'), el('small', 'askbox-elapsed', elapsed()));
+      t.append(spin, words);
       log.appendChild(t);
     }
     /* An answer that lands while the box is minimized shows "New answer" on the small button. */
@@ -107,9 +110,26 @@
     lastStatus = d.status;
     full.href = d.full;
     const busy = d.status === 'thinking';
+    setBusy(busy);
     sendBtn.disabled = busy || d.at_limit;
     input.placeholder = d.at_limit ? 'This chat is long enough: press New chat.' : 'Ask a follow-up…';
     log.scrollTop = log.scrollHeight;
+  }
+
+  function elapsed() {
+    const s = thinkStart ? Math.max(0, Math.round((Date.now() - thinkStart) / 1000)) : 0;
+    return s + 's · usually 10 to 40 seconds';
+  }
+  /* While it's answering: a thin moving line under the header, a spinner in the send button, the elapsed
+     seconds counting up, and "Thinking…" on the small button if the box is minimized. */
+  function setBusy(on) {
+    box.classList.toggle('busy', on);
+    sendBtn.setAttribute('aria-busy', on ? 'true' : 'false');
+    openLabel.textContent = on ? name + ' is thinking…' : name;
+    clearInterval(ticker);
+    if (!on) { thinkStart = 0; return; }
+    if (!thinkStart) thinkStart = Date.now();
+    ticker = setInterval(() => { const e = log.querySelector('.askbox-elapsed'); if (e) e.textContent = elapsed(); }, 1000);
   }
 
   function refresh() {
@@ -125,7 +145,7 @@
   }
 
   function reset() {
-    clearTimeout(timer); conv = null; lastSig = ''; store(KEY_C, null);
+    clearTimeout(timer); conv = null; lastSig = ''; store(KEY_C, null); setBusy(false);
     log.replaceChildren(hello); full.href = '/help/'; sendBtn.disabled = false;
     input.placeholder = 'Ask anything, or paste a request…';
   }
@@ -139,7 +159,8 @@
     if (conv) data.c = conv;
     post('/help/send/', data).then(r => {
       if (!r.ok) { note(r.error); sendBtn.disabled = false; return; }
-      input.value = ''; conv = String(r.c); store(KEY_C, conv); polls = 0; refresh();
+      input.value = ''; input.style.height = 'auto'; conv = String(r.c); store(KEY_C, conv); polls = 0;
+      thinkStart = Date.now(); setBusy(true); refresh();
     }).catch(() => { note('Could not reach the switch. Try again.'); sendBtn.disabled = false; });
   });
   input.addEventListener('keydown', e => {

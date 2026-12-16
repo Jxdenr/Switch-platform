@@ -231,3 +231,20 @@ class AskBoxLookTests(PortalMixin, TestCase):
         self.assertEqual(str(chat_text("**Acme main** is down")), "<b>Acme main</b> is down")
         self.assertEqual(str(chat_text("**<script>x</script>**")), "<b>&lt;script&gt;x&lt;/script&gt;</b>")
         self.assertEqual(str(chat_text("2 ** 3 and a*b")), "2 ** 3 and a*b")
+
+    def test_loading_shows_the_step_it_is_on(self):
+        from unittest import mock
+        conv = Conversation.objects.create(user=self.owner, status=Conversation.THINKING)
+        ChatMessage.objects.create(conversation=conv, role=ChatMessage.USER, text="Are our binds up?")
+        conv.history = [{"role": "user", "content": "Are our binds up?"}]
+        conv.save()
+        seen, real = [], engine.run_tool
+
+        def spy(ctx, name, args):
+            seen.append(self.client.get(f"/help/{conv.pk}/live/").json()["step"])
+            return real(ctx, name, args)
+        with mock.patch.object(engine, "run_tool", spy):
+            engine.answer(conv.pk, FakeAPI(call("list_binds", {}), say("All up.")))
+        self.assertEqual(seen, ["Checking your binds"])
+        d = self.client.get(f"/help/{conv.pk}/live/").json()
+        self.assertEqual((d["status"], d["step"]), ("ready", ""))
