@@ -78,8 +78,7 @@ class JoinPartsTests(PortalMixin, TestCase):
         self.assertEqual(Message.objects.filter(parts.deliverable()).count(), 0)
 
 
-@override_settings(FORWARD_MAX_ATTEMPTS=5)
-class SmppLongSmsAndReceiptsTests(PortalMixin, TransactionTestCase):
+class SmppServerMixin(PortalMixin):
     def setUp(self):
         setup_world(self)
         self.su = SmppUser.objects.create(account=self.sup, title="sup bind", username="supin", password="pw1")
@@ -102,6 +101,9 @@ class SmppLongSmsAndReceiptsTests(PortalMixin, TransactionTestCase):
         c.connect()
         return c
 
+
+@override_settings(FORWARD_MAX_ATTEMPTS=5)
+class SmppLongSmsAndReceiptsTests(SmppServerMixin, TransactionTestCase):
     def send_long(self, sup, registered=1):
         resp = []
         sup.set_message_sent_handler(lambda pdu: resp.append(pdu))
@@ -170,3 +172,64 @@ class SmppLongSmsAndReceiptsTests(PortalMixin, TransactionTestCase):
         self.assertIn("stat:UNDELIV", receipts[0].short_message.decode())
         sup.unbind()
         sup.disconnect()
+
+
+class RawSmpp:
+    """A bare SMPP connection, for commands smpplib doesn't send (data_sm, query_sm, cancel_sm)."""
+
+    def __init__(self, port):
+        import socket
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+        self.seq = 0
+
+    def request(self, cmd, body=b""):
+        import struct
+        self.seq += 1
+        self.sock.sendall(struct.pack(">IIII", 16 + len(body), cmd, 0, self.seq) + body)
+        while True:
+            head = self._read(16)
+            length, rcmd, status, seq = struct.unpack(">IIII", head)
+            data = self._read(length - 16) if length > 16 else b""
+            if seq == self.seq and rcmd & 0x80000000:
+                return rcmd, status, data
+
+    def _read(self, n):
+        out = b""
+        while len(out) < n:
+            chunk = self.sock.recv(n - len(out))
+            if not chunk:
+                raise ConnectionError
+            out += chunk
+        return out
+
+    def close(self):
+        self.sock.close()
+
+
+class SmppMoreCommandsTests(SmppServerMixin, TransactionTestCase):
+    def test_data_sm_query_sm_and_cancel_sm(self):
+        import struct
+        c = RawSmpp(self.server.port)
+        cmd, status, _ = c.request(0x09, b"supin\0pw1\0\0\x34\0\0\0")
+        self.assertEqual((cmd, status), (0x80000009, 0))
+        text = b"Code 777"
+        body = (b"\0" + bytes([5, 0]) + b"MyBank\0" + bytes([1, 1]) + b"447700900100\0" + bytes([0, 1, 0])
+                + struct.pack(">HH", 0x0424, len(text)) + text)
+        cmd, status, data = c.request(0x103, body)
+        self.assertEqual((cmd, status), (0x80000103, 0))
+        mid = data.rstrip(b"\0").decode()
+        m = Message.objects.get()
+        self.assertEqual((str(m.uuid), m.body, m.registered_delivery), (mid, "Code 777", True))
+        # query_sm: still on its way (no client bound yet), then delivered
+        cmd, status, data = c.request(0x03, mid.encode() + b"\0\x05\x00MyBank\0")
+        self.assertEqual((cmd, status), (0x80000003, 0))
+        self.assertEqual(data[-2], 1)  # ENROUTE
+        Message.objects.filter(pk=m.pk).update(status=Message.FORWARDED, forwarded_at=timezone.now())
+        _, status, data = c.request(0x03, mid.encode() + b"\0\x05\x00MyBank\0")
+        self.assertEqual(data[-2], 2)  # DELIVERED
+        self.assertEqual(c.request(0x03, b"nope\0\x05\x00MyBank\0")[1], 0x67)
+        # cancel_sm: answered with "cancel failed", not an unknown-command nack
+        cmd, status, _ = c.request(0x08, b"\0" + mid.encode() + b"\0\x05\x00MyBank\0\x01\x01447700900100\0")
+        self.assertEqual((cmd, status), (0x80000008, 0x11))
+        c.request(0x06)
+        c.close()
