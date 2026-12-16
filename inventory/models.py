@@ -137,3 +137,76 @@ class AllocationRate(TenantOwned):
     payment_terms = models.ForeignKey("core.PaymentTerms", null=True, blank=True, on_delete=models.PROTECT)
     time_of_day = models.ForeignKey("core.TimeOfDay", null=True, blank=True, on_delete=models.PROTECT)
     rate_out = models.DecimalField(max_digits=10, decimal_places=5)
+
+
+class RateCard(TenantOwned):
+    """One version of the SMS price list agreed with one Supplier (Money in: what they pay us per SMS to our
+    numbers) or one Client (Money out: what we pay them). Prices are per country, or one network in it.
+
+    Every account can have one. A draft is edited (by hand or from an uploaded file) and published with the
+    date it starts; every published version is kept, so you can see what was agreed when and export it to
+    send to the carrier. The version in use at a moment is the latest published one whose date has come.
+
+    A billing group's own rate is more exact, so it wins; the card is the price for numbers whose group has
+    no rate, and for countries where the Supplier sends us their full stream before we hold any numbers."""
+
+    MONEY_IN, MONEY_OUT = "in", "out"
+    SIDES = [(MONEY_IN, "Money in (the Supplier pays us)"), (MONEY_OUT, "Money out (we pay the Client)")]
+    DRAFT, PUBLISHED, CANCELLED = "draft", "published", "cancelled"
+    STATUSES = [(DRAFT, "Draft"), (PUBLISHED, "Published"), (CANCELLED, "Cancelled")]
+
+    account = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="rate_cards")
+    side = models.CharField(max_length=3, choices=SIDES)
+    channel = models.CharField(max_length=5, default="sms", choices=[("sms", "SMS")])
+    version = models.PositiveIntegerField(null=True, blank=True, help_text="1, 2, 3... given when published.")
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT, db_index=True)
+    effective_from = models.DateTimeField(null=True, blank=True, db_index=True,
+                                          help_text="When these prices start. SMS before it keep the old ones.")
+    currency = models.CharField(max_length=3, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    published_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True, help_text="When it was last downloaded to send.")
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_note = models.CharField(max_length=200, blank=True,
+                                      help_text="Who confirmed it and how, e.g. 'Oksana by email'.")
+
+    class Meta:
+        ordering = ["-version", "-created_at"]
+        constraints = [models.UniqueConstraint(fields=["account", "side", "channel", "version"],
+                                               name="one_rate_card_version")]
+
+    def __str__(self):
+        return f"{self.account} {self.side_word} v{self.version or ' draft'}"
+
+    @property
+    def side_word(self):
+        return "Money in" if self.side == self.MONEY_IN else "Money out"
+
+
+class RateCardLine(TenantOwned):
+    """One price on a rate card: a whole country, or one network in it. `change` compares it with the version
+    before. A removed line keeps its old price in previous_rate and has no rate."""
+
+    NEW, INCREASE, DECREASE, SAME, REMOVED = "new", "increase", "decrease", "same", "removed"
+    CHANGES = [(NEW, "New"), (INCREASE, "Increase"), (DECREASE, "Decrease"), (SAME, "Unchanged"),
+               (REMOVED, "Removed")]
+
+    card = models.ForeignKey(RateCard, on_delete=models.CASCADE, related_name="lines")
+    country = models.ForeignKey("core.Country", on_delete=models.CASCADE, related_name="+")
+    network = models.ForeignKey("wholesale.Network", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    rate = models.DecimalField(max_digits=10, decimal_places=5, null=True, blank=True)
+    previous_rate = models.DecimalField(max_digits=10, decimal_places=5, null=True, blank=True)
+    change = models.CharField(max_length=8, choices=CHANGES, default=SAME)
+    full_stream = models.BooleanField(
+        default=False, help_text="They send us the whole country's traffic: we take what lands on our numbers "
+                                 "and send the rest back with their send-back code.")
+
+    class Meta:
+        ordering = ["country__name", "network__name"]
+        # One line per country/network on a card: kept by the code that writes lines (a blank network
+        # can't be covered by a plain unique constraint on every database).
+
+    def __str__(self):
+        return f"{self.network or self.country}: {self.rate}"

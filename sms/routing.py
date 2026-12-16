@@ -47,8 +47,20 @@ def _rates_for(allocation, number):
     gr, ar = pick(group_rates), pick(alloc_rates)
     rate_in = gr.rate_in if gr else 0
     rate_out = ar.rate_out if ar else (gr.rate_out if gr else 0)
+    currency = None
+    if not gr:
+        # No rate on the billing group: use the agreed rate cards (the Supplier's for money in, the
+        # Client's for money out), so a full-stream country is priced from the first SMS.
+        from inventory import ratecards
+        card_in = ratecards.price(group.supplier_id, ratecards.IN, group.country_id, number.number)
+        if card_in:
+            rate_in, currency = card_in
+        if not ar and allocation:
+            card_out = ratecards.price(allocation.client_id, ratecards.OUT, group.country_id, number.number)
+            if card_out and (currency is None or card_out[1] == currency):
+                rate_out = card_out[0]
     terms_label = (terms or (gr.payment_terms if gr else None))
-    return rate_in, rate_out, terms_label.title if terms_label else ""  # the short name, e.g. 30/45
+    return rate_in, rate_out, terms_label.title if terms_label else "", currency  # terms: the short name, e.g. 30/45
 
 
 @transaction.atomic
@@ -119,7 +131,9 @@ def _route(msg, number, dest, body, channel="", sent_back=False):
         msg.currency = number.billing_group.currency.code
         allocation = (Allocation.objects.filter(number=number, channel="sms", ends_at__isnull=True)
                       .select_related("client", "payment_terms").first())
-        msg.rate_in, msg.rate_out, msg.payment_terms = _rates_for(allocation, number)
+        msg.rate_in, msg.rate_out, msg.payment_terms, card_currency = _rates_for(allocation, number)
+        if card_currency:
+            msg.currency = card_currency
         if number.billing_group.routing_type == "voice":
             allocation = None  # voice-only numbers don't route SMS
         if allocation and not number.blocked:

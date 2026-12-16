@@ -19,6 +19,7 @@ from monitor import views as mon
 from reconcile import views as rec
 from sms import views as sms
 from voice import views as voice
+from inventory import ratecard_views
 from wholesale import api as wapi
 from wholesale import views as ws
 from wholesale import sender_views as sender
@@ -81,6 +82,10 @@ urlpatterns = [
     path("accounts/new/", crm.account_edit, name="account_new"),
     path("accounts/<int:pk>/", crm.account_detail, name="account_detail"),
     path("accounts/<int:pk>/edit/", crm.account_edit, name="account_edit"),
+    path("accounts/<int:pk>/rate-card/", ratecard_views.rate_card, name="rate_card"),
+    path("accounts/<int:pk>/rate-card/blank.xlsx", ratecard_views.rate_card_blank, name="rate_card_blank"),
+    path("accounts/<int:pk>/rate-card/<int:card_pk>.<str:fmt>", ratecard_views.rate_card_download,
+         name="rate_card_download"),
     path("accounts/<int:pk>/<slug:kind>/new/", crm.panel_edit, name="panel_new"),
     path("accounts/<int:pk>/<slug:kind>/<int:item>/", crm.panel_edit, name="panel_edit"),
     path("accounts/<int:pk>/<slug:kind>/<int:item>/view/", crm.panel_view, name="panel_view"),
