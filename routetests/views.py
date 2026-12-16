@@ -82,7 +82,8 @@ def new(request, kind, pk):
     rate = country = None
     if kind == "vendor-bind" and values.get("destination"):
         rate, country = service.buy_rate(target, values["destination"])
-    return render(request, "routetests/new.html", {
+    back = "/tests/" if request.GET.get("from") == "tests" or request.POST.get("from") == "tests" else f"/accounts/{target.account_id}/"
+    return render(request, "routetests/new.html", {"back": back,
         "target": target, "kind": kind, "kind_label": KINDS[kind][0], "channel": channel, "acc": target.account,
         "values": values, "errors": errors, "why_not": why_not, "recent": recent, "rate": rate, "country": country,
         "holds": service.HOLD_CHOICES, "ring": service.RING_SECONDS, "bound": getattr(target, "bound", None),
@@ -97,12 +98,34 @@ def detail(request, pk):
         "t": t, "acc": t.account, "target": service.target_for(t), "nav": "route_tests"})
 
 
-def test_list(request):
+def _kinds(request):
     if is_platform_admin(request.user) or not is_team(request.user):
         raise PermissionDenied
     kinds = [k for k, v in KINDS.items() if can(request.user, v[2], edit=True)]
     if not kinds:
         raise PermissionDenied
+    return kinds
+
+
+def test_list(request):
+    kinds = _kinds(request)
     rows = [service.refresh(t) for t in
             RouteTest.objects.filter(kind__in=kinds).select_related("account", "requested_by")[:200]]
-    return render(request, "routetests/list.html", {"rows": rows, "nav": "route_tests"})
+    conns = service.connections(kinds)
+    clients = []
+    for c in conns:
+        if not clients or clients[-1].pk != c["account"].pk:
+            clients.append(c["account"])
+    return render(request, "routetests/list.html", {
+        "rows": rows, "conns": conns, "clients": clients, "nav": "route_tests",
+        "picked": request.GET.get("connection", ""), "pick_error": request.GET.get("error") == "pick"})
+
+
+def start_pick(request):
+    """The "Start a test" picker on /tests/: open the test form for the connection picked."""
+    kinds = _kinds(request)
+    kind, _, pk = (request.GET.get("connection") or "").partition(":")
+    if kind not in kinds or not pk.isdigit():
+        return redirect("/tests/?error=pick#start")
+    get_object_or_404(service.target_model(kind), pk=int(pk))
+    return redirect(f"/tests/new/{kind}/{pk}/?from=tests")

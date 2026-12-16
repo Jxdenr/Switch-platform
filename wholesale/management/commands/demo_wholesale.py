@@ -23,6 +23,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--portal", default="Demo Telecom", help="Portal to fill (created if missing).")
+        parser.add_argument("--top-up", action="store_true",
+                            help="Add another week of messages ending now, even if messages exist, so the last-7-days "
+                                 "views (Margins, quality) have fresh traffic on an older test copy.")
         parser.add_argument("--allow-live", action="store_true",
                             help="Run even on the live copy (APP_ENV=production). Normally refused.")
 
@@ -34,9 +37,9 @@ class Command(BaseCommand):
         from core.tenancy import use_tenant
         tenant, _ = Tenant.objects.get_or_create(name=o["portal"], defaults={"company_name": f'{o["portal"]} Ltd'})
         with use_tenant(tenant):
-            self._fill()
+            self._fill(o["top_up"])
 
-    def _fill(self):
+    def _fill(self, top_up=False):
         call_command("seed_lookups", verbosity=0)
         rnd = random.Random(11)
         uk = Country.objects.get(name="United Kingdom")
@@ -84,31 +87,49 @@ class Command(BaseCommand):
         ApiKey.objects.get_or_create(account=trial, title="Sandbox (test)", defaults={
             "test_mode": True, "test_delivered_pct": 95, "dlr_url": "https://trial.example.com/dlr"})
 
-        if M.objects.exists():
-            self.stdout.write("Wholesale messages already exist; left them as they are.")
+        # Germany: Northwind's traffic has been going half and half over two clients, and a cheaper third client
+        # has a rate but no bind yet. Gives the Margins page a real "earn more" suggestion and a blocked one.
+        de = Country.objects.get(name="Germany")
+        euro = acc("EuroHop Example")
+        Vendor.objects.get_or_create(account=euro, defaults={"route_type": "Direct"})
+        for v, rate in ((bulk, "0.0330"), (direct, "0.0290"), (euro, "0.0240")):
+            BuyRate.objects.update_or_create(account=v, country=de, network=None, defaults={"rate": Decimal(rate)})
+        for v, prio in ((bulk, 1), (direct, 2)):
+            RouteEntry.objects.get_or_create(plan=plan, vendor=v, country=de, defaults={"priority": prio})
+        SellRate.objects.update_or_create(account=customers[0][0], country=de, network=None,
+                                          defaults={"rate": Decimal("0.0450")})
+
+        if M.objects.exists() and not top_up:
+            self.stdout.write("Wholesale messages already exist; left them as they are (--top-up adds a fresh week).")
             return
         now = timezone.now()
         vendor_profile = {  # delivered share, receipt delay (s): real-looking vs suspicious
-            direct.pk: (0.93, lambda: rnd.uniform(2.5, 14)), bulk.pk: (1.0, lambda: rnd.uniform(0.2, 0.5)),
+            direct.pk: (0.93, lambda: rnd.uniform(2.5, 14)), bulk.pk: (0.95, lambda: rnd.uniform(0.2, 0.5)),
             spare.pk: (0.88, lambda: rnd.uniform(3, 25))}
+        de_nets = [(None, ["49151", "49160", "49170"])]
+        buy = {(r.account_id, r.country_id): r.rate for r in BuyRate.objects.filter(network=None)}
         rows = []
-        for k in range(1800):
+        for k in range(2400):
             a, sell, charge = rnd.choices(customers, weights=[6, 3, 1])[0]
+            country, clients = uk, ([bulk, direct, spare], [5, 4, 1])
+            if k % 4 == 3:  # a quarter is Northwind to Germany, split half and half over BulkRoute and DirectLink
+                (a, _, charge), sell = customers[0], Decimal("0.0450")
+                country, clients = de, ([bulk, direct], [1, 1])
             when = now - timedelta(minutes=rnd.randint(1, 7 * 24 * 60))
-            net, prefixes = rnd.choice(nets)
+            net, prefixes = rnd.choice(nets if country == uk else de_nets)
             dest = rnd.choice(prefixes) + "900" + f"{rnd.randint(0, 999):03d}"
             m = M(created_at=when, customer=a, source=rnd.choice(["ShopCo", "Verify", "MyBank", "447700900000"]),
-                  destination=dest, body=f"Your code is {rnd.randint(100000, 999999)}", country=uk, network=net,
+                  destination=dest, body=f"Your code is {rnd.randint(100000, 999999)}", country=country, network=net,
                   sell_rate=sell, charge_on=charge, registered_delivery=1, payload=b"")
             if k % 37 == 0:
                 m.status, m.reason = M.REFUSED, rnd.choice(["Not enough credit", "Blocked by rule: Block text containing: bit.ly",
                                                              "Sender ID PayPal is not on this customer's allowed list"])
                 rows.append(m)
                 continue
-            v = rnd.choices([bulk, direct, spare], weights=[5, 4, 1])[0]
+            v = rnd.choices(*clients)[0]
             ok_share, delay = vendor_profile[v.pk]
             m.vendor = v
-            m.buy_rate = BuyRate.objects.get(account=v).rate
+            m.buy_rate = buy[(v.pk, country.pk)]
             m.vendor_message_id = f"{rnd.getrandbits(40):x}"
             m.submitted_at = when + timedelta(milliseconds=rnd.randint(30, 400))
             if when > now - timedelta(minutes=3):

@@ -1,10 +1,68 @@
 {% extends "base.html" %}{% load guide %}
 {% block title %}Route tests{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>Route tests</h1><div class="sub">Test SMS and test calls sent on one exact client connection</div></div></div>
+<div class="pagehead"><div><h1>Route tests</h1><div class="sub">Send one real test SMS or test call over one exact Client connection, and see exactly what came back</div></div></div>
 {% page_help "route_tests" %}
-<div class="card"><div class="tablewrap"><table><thead><tr><th>Sent</th><th>Account</th><th>Connection</th><th>To</th><th>Result</th><th>Code</th><th>What happened</th><th>Run by</th><th></th></tr></thead><tbody>
+
+<div class="card rt-start" id="start">
+<h2>Start a test</h2>
+{% if conns %}
+<div class="rt-grid">
+<form class="stack" method="get" action="/tests/start/">
+{% if pick_error %}<div class="flash error" role="status">Pick a connection to test first.</div>{% endif %}
+<div class="field"><label for="id_client">1. Client</label>
+<select name="client" id="id_client"><option value="">All clients</option>{% for a in clients %}<option value="{{ a.pk }}">{{ a.title }}</option>{% endfor %}</select>
+<span class="help">The company you send traffic to. Picking one narrows the list below to their connections.</span></div>
+<div class="field"><label for="id_connection">2. Connection</label>
+<select name="connection" id="id_connection" required><option value="">Pick a connection</option>
+{% regroup conns by account as groups %}{% for g in groups %}<optgroup label="{{ g.grouper.title }}" data-client="{{ g.grouper.pk }}">{% for c in g.list %}<option value="{{ c.kind }}:{{ c.id }}"{% if c.off %} disabled{% endif %}>{{ c.label }}{% if c.off %} - switched off{% endif %}</option>{% endfor %}</optgroup>{% endfor %}
+</select>
+<span class="help">Each one says what it sends: a test SMS, or a test call for voice IPs. Switched-off connections are greyed out. A bind that isn't connected can still be picked, but the test will fail with Not connected.</span></div>
+<div><button class="btn primary">Next: check and send</button></div>
+<p class="muted small" style="margin:0">Next you'll see the number and message we filled in for you. Change anything you like, then send.</p>
+</form>
+<div class="rt-how">
+<h3>How it works</h3>
+<ol class="rt-steps">
+<li><b>Pick a connection</b><span>One of a Client's binds, SMS servers, web addresses or voice IPs.</span></li>
+<li><b>Check the details</b><span>We fill in one of their numbers and a short message. Use a phone you can check if you like.</span></li>
+<li><b>Send it</b><span>It goes over that connection only: no route plan, no failover. You see their real answer code, how long it took, and the delivery receipt or call record.</span></li>
+</ol>
+<p class="muted small">It's a real message or call, so the Client may charge you for it. We don't charge anyone, and it never shows in records, stats or invoices.</p>
+<p class="muted small" style="margin-bottom:0"><b>Supplier connections can't be tested from here.</b> Suppliers send traffic to us, so a test from their side has to be started on their system. Ask them to send one, then check it in SMS records.</p>
+</div>
+</div>
+<script>
+(function () {
+  var client = document.getElementById("id_client"), conn = document.getElementById("id_connection");
+  if (!client || !conn) return;
+  client.addEventListener("change", function () {
+    var groups = conn.querySelectorAll("optgroup"), only = null, live = 0;
+    groups.forEach(function (g) {
+      var show = !client.value || g.dataset.client === client.value;
+      g.hidden = !show; g.disabled = !show;
+      if (show) { g.querySelectorAll("option:not([disabled])").forEach(function (o) { live++; only = o; }); }
+    });
+    var cur = conn.selectedOptions[0];
+    if (cur && cur.parentNode.disabled) conn.value = "";
+    if (client.value && live === 1) conn.value = only.value;  // one connection: pick it for them
+  });
+  conn.addEventListener("change", function () {
+    var g = conn.selectedOptions[0] && conn.selectedOptions[0].parentNode;
+    if (g && g.dataset && g.dataset.client && client.value !== g.dataset.client) client.value = g.dataset.client;
+  });
+})();
+</script>
+{% else %}
+<div class="emptystate"><b>No Client connections to test yet</b>
+<span>A test goes out over one of a Client's connections: their SMPP bind, their SMS server, their web (HTTP) address or their voice IP. Add one on the Client's page, then come back here.</span>
+<span class="small">Supplier connections can't be tested from here: Suppliers send traffic to us, so a test from their side has to start on their system.</span>
+<a class="btn primary" href="/clients/">Go to Clients</a></div>
+{% endif %}
+</div>
+
+<div class="card"><h2>Past tests</h2><div class="tablewrap"><table><thead><tr><th>Sent</th><th>Account</th><th>Connection</th><th>To</th><th>Result</th><th>Code</th><th>What happened</th><th>Run by</th><th></th></tr></thead><tbody>
 {% for t in rows %}<tr><td class="mono">{{ t.created_at|date:"d M H:i" }}</td><td><a href="/accounts/{{ t.account_id }}/">{{ t.account }}</a></td><td>{{ t.target_label }}</td><td class="mono">{{ t.destination }}</td><td>{% include "routetests/_status.html" %}</td><td>{% if t.receipt_code %}{% code t.receipt_code %}{% elif t.answer_code %}{% code t.answer_code %}{% endif %}</td><td>{{ t.headline }}</td><td>{{ t.requested_by.email|default:"-" }}</td><td class="rowacts"><a href="/tests/{{ t.pk }}/">Open</a></td></tr>
-{% empty %}<tr><td colspan="9" class="empty">No tests yet. Open a client and press Test next to one of their connections.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="9" class="empty">No tests yet.{% if conns %} Pick a connection under Start a test to send your first one.{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></div>
 {% endblock %}

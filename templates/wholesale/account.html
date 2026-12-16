@@ -14,7 +14,7 @@
 <div class="statrow" style="margin-bottom:16px">
 <div class="stat accent"><b>Balance {% tip "balance" %}</b><span class="v">{{ cust.balance|money }}</span><small>{% if cust.credit_mode == "limit" %}Credit limit {{ cust.credit_limit|money }} · can still spend {{ cust.available|money }}{% elif cust.credit_mode == "prepaid" %}Prepaid: traffic stops at 0{% else %}Tracked only: traffic never stops for money{% endif %}</small></div>
 <div class="stat"><b>Last 30 days</b><span class="v">{{ sent30.n|intcomma }}</span><small>{% if sent30.delivered_pct is not None %}{{ sent30.delivered_pct }}% delivered · {% endif %}{{ sent30.refused|intcomma }} refused</small></div>
-<div class="stat"><b>Margin, 30 days {% tip "margin" %}</b><span class="v">{{ sent30.margin|money }}</span><small>Charged {{ sent30.revenue|money }} · client cost {{ sent30.cost|money }}</small></div>
+<div class="stat"><b>Margin, 30 days {% tip "margin" %}</b><span class="v">{{ sent30.margin|money }}</span><small>Money in {{ sent30.revenue|money }} · money out {{ sent30.cost|money }}</small></div>
 </div>
 <div class="grid2 panels">
 <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="customer"><h2>Settings</h2>{% include "partials/fieldset.html" with sections=customer_sections %}<div><button class="btn primary">Save</button></div></form>
@@ -36,7 +36,7 @@
 {% include "wholesale/_rates.html" with rates=sell_rates side="sell" title="Sell rates (they pay us)" kind="sell-rate" %}
 {% if countries30 or refusals30 or failures30 %}<div class="grid2 panels" style="margin-top:16px">
 <section class="card"><div class="panelhead"><h2>By destination, 30 days</h2></div>
-<div class="tablewrap"><table><thead><tr><th>Country</th><th class="num">Sent</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th class="num">No receipt {% tip "no_receipt" %}</th><th class="num">Charged</th><th class="num">Margin {% tip "margin" %}</th></tr></thead><tbody>
+<div class="tablewrap"><table><thead><tr><th>Country</th><th class="num">Sent</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th class="num">No receipt {% tip "no_receipt" %}</th><th class="num">Money in</th><th class="num">Margin {% tip "margin" %}</th></tr></thead><tbody>
 {% for r in countries30 %}<tr><td>{{ r.country }}</td><td class="num mono">{{ r.sent|intcomma }}</td><td class="num mono">{% if r.delivered_pct is not None %}{{ r.delivered_pct }}%{% else %}—{% endif %}</td><td class="num mono">{% if r.no_receipt_pct is not None %}{{ r.no_receipt_pct }}%{% else %}—{% endif %}</td><td class="num mono">{{ r.charged|money }}</td><td class="num mono">{{ r.margin|money }}</td></tr>
 {% empty %}<tr><td colspan="6" class="empty">No live messages yet.</td></tr>{% endfor %}</tbody></table></div></section>
 <section class="card"><div class="panelhead"><h2>Why messages didn't go, 30 days</h2></div>

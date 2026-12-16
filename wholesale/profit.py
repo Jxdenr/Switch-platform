@@ -73,7 +73,8 @@ def summary(days=7, now=None):
 
     companies = both_ways(qs, names)
     wins = opportunities(days, now, routes=routes)
-    return {"days": days, "total": total, "losing": losing[:25], "losing_total": sum((r["margin"] for r in losing), ZERO),
+    checked = sum(1 for (_, ctry), n in _pair_sizes(routes).items() if ctry and n >= MIN_VOLUME)
+    return {"checked": checked, "days": days, "total": total, "losing": losing[:25], "losing_total": sum((r["margin"] for r in losing), ZERO),
             "top": earning[:10], "companies": companies, "opportunities": wins,
             "worth_a_look": worth_a_look(total, losing, companies, wins, days)}
 
@@ -152,12 +153,15 @@ def options(customer_id, country_id, network_id=None, days=7, now=None):
             per_msg = earn - buy
         change = (now_cost - buy) * month if now_cost is not None else None
         uses = vid in routable
+        fix = None
         if uses:
             why = "Yes" if vid in up else "Yes, but its bind is down right now"
         elif not v.enabled:
             why = "No: this client is switched off"
+            fix = ("Switch it on", f"/wholesale/accounts/{vid}/")
         elif vid not in has_bind:
             why = "No: no bind set up to this client"
+            fix = ("Set up a bind", f"/accounts/{vid}/vendor-bind/new/")
         elif sell is None:
             why = "No: the supplier has no rate for this country"
         elif not c.allow_loss and buy >= sell:
@@ -167,19 +171,107 @@ def options(customer_id, country_id, network_id=None, days=7, now=None):
         rows.append({"client_id": vid, "client": str(v.account), "buy_rate": buy, "margin_per_message": per_msg,
                      "loss": per_msg is not None and per_msg < 0, "delivered_pct": pct,
                      "messages_carried": used.get(vid, 0), "enabled": v.enabled, "bind_up": vid in up,
-                     "routing_uses_it": uses, "routing_note": why,
+                     "routing_uses_it": uses, "routing_note": why, "fix": fix,
+                     # Could carry it after a route plan change alone (on, has a bind, not below cost unless allowed)
+                     "usable": v.enabled and vid in has_bind and per_msg is not None and (c.allow_loss or buy < sell),
                      "month_margin_if_all_here": per_msg * month if per_msg is not None else None,
                      "month_change_vs_now": change})
     rows.sort(key=lambda r: (r["buy_rate"], -(r["delivered_pct"] or 0)))
     margin = _money(t["revenue"], t["cost"])
-    return {"found": True, "supplier": str(c.account), "supplier_id": c.account_id, "country": str(country),
+    month_now = (margin["margin"] / days * DAYS_IN_MONTH) if days else ZERO
+    verdict = _verdict(c, country, sell, rows, t["n"], t["carried"], days, month)
+    return {"found": True, "verdict": verdict, "supplier": str(c.account), "supplier_id": c.account_id, "country": str(country),
             "country_id": country.pk, "network": str(network) if network else None,
             "sell_rate": sell, "charged_on": c.get_charge_on_display(),
             "route_plan": str(c.route_plan) if c.route_plan else "Least cost, all clients",
             "allow_loss": c.allow_loss, "days": days, "messages": t["n"], "per_day": round(per_day, 1),
             "month_estimate": int(month), "now_avg_cost": now_cost, **margin,
-            "month_margin_now": (margin["margin"] / days * DAYS_IN_MONTH) if days else ZERO,
-            "clients": rows}
+            "month_margin_now": month_now, "clients": rows}
+
+
+def _pct(p):
+    return f"{p:.0f}% delivered" if p is not None else "delivery not proven yet"
+
+
+def _verdict(c, country, sell, rows, messages, carried, days, month=ZERO):
+    """One plain answer for the what-if: the best move, that we're already on it, or what blocks it and
+    where to fix that. tone: good (there's a gain), ok (nothing to change), warn (blocked). Advice only."""
+    sup, where = str(c.account), str(country)
+    if sell is None:
+        return {"tone": "warn", "title": f"{sup} has no rate for {where}",
+                "text": f"Their messages to {where} are refused, so there's nothing to compare yet. "
+                        "Add a rate on their Outbound SMS tab first.",
+                "link": ("Add a rate", f"/wholesale/accounts/{c.account_id}/")}
+    if not rows:
+        return {"tone": "warn", "title": f"No client has a rate for {where}",
+                "text": "Add a rate on a client's Outbound SMS tab, then this shows what each would earn.",
+                "link": None}
+    usable = [r for r in rows if r["usable"]]
+    if not usable:
+        r = next((r for r in rows if r["fix"]), None)
+        state = r and ("is switched off" if not r["enabled"] else "has no bind yet")
+        return {"tone": "warn", "title": f"No client can carry {where} for {sup} yet",
+                "text": (f"{r['client']} has the best rate but {state}." if r else
+                         "Every client with a rate is below cost, and Allow routing at a loss is off."),
+                "link": r["fix"] if r else ("Supplier settings", f"/wholesale/accounts/{c.account_id}/")}
+    main = max(rows, key=lambda r: r["messages_carried"]) if carried else None
+    bar = main["delivered_pct"] if main else None
+    fair = [r for r in usable if bar is None or r["delivered_pct"] is None or r["delivered_pct"] >= bar - QUALITY_SLACK]
+    best = max(fair or usable, key=lambda r: (r["margin_per_message"], r["delivered_pct"] or 0))
+    blocked = [r for r in rows if not r["usable"] and r["fix"] and r["margin_per_message"] is not None
+               and r["margin_per_message"] > best["margin_per_message"]]
+    extra = ""
+    if blocked:
+        b = blocked[0]
+        state = "is switched off" if not b["enabled"] else "has no bind yet"
+        more = (b["margin_per_message"] - best["margin_per_message"]) * month
+        extra = (f" {b['client']} is cheaper still ({b['buy_rate']:.5f}) but {state}"
+                 + (f": about {more:.2f} a month more once it can carry it." if messages else "."))
+    if not messages:
+        return {"tone": "ok", "title": f"No live traffic to {where} in the last {days} days",
+                "text": f"Best margin if it starts: {best['client']} at {best['margin_per_message']:.5f} a message "
+                        f"({_pct(best['delivered_pct'])}).{extra}",
+                "link": blocked[0]["fix"] if blocked else None}
+    share = best["messages_carried"] / carried if carried else 0
+    gain = best["month_change_vs_now"]
+    if share >= 0.9 or gain is None or gain <= 0:
+        return {"tone": "ok", "title": f"Already on the best client: {best['client']}",
+                "text": f"It carries {share:.0%} of this traffic at {best['margin_per_message']:.5f} a message "
+                        f"({_pct(best['delivered_pct'])}).{extra}",
+                "link": blocked[0]["fix"] if blocked else None}
+    how = (f"Send all of it to {best['client']}" if best["messages_carried"]
+           else f"Move it to {best['client']}")
+    now_part = (f" {main['client']} carries most of it now ({main['buy_rate']:.5f}, {_pct(bar)})."
+                if main and main is not best else " It's split with other clients now.")
+    return {"tone": "good", "title": f"{how}: about {gain:.2f} more a month",
+            "text": f"{best['client']} costs {best['buy_rate']:.5f} with {_pct(best['delivered_pct'])}.{now_part} "
+                   f"{extra.strip()}",
+            "link": ("Open Route plans", "/wholesale/routes/")}
+
+
+def whatif_choices(days=30, now=None):
+    """For the what-if dropdowns: each supplier with the countries worth comparing (they have a rate there or
+    sent traffic there), busiest first, and whether any client has a rate there. So a pick never dead-ends
+    without saying why."""
+    from core.models import Country
+    sells = {}
+    for acc_id, cid in SellRate.objects.values_list("account_id", "country_id"):
+        sells.setdefault(acc_id, set()).add(cid)
+    traffic = {}
+    for r in _live(days, now).values("customer_id", "country_id").annotate(n=Count("pk")):
+        if r["country_id"]:
+            traffic.setdefault(r["customer_id"], {})[r["country_id"]] = r["n"]
+    bought = set(BuyRate.objects.values_list("country_id", flat=True))
+    ids = set().union(*sells.values(), *[set(t) for t in traffic.values()]) if (sells or traffic) else set()
+    names = {c.pk: c.name for c in Country.objects.filter(pk__in=ids)}
+    out = []
+    for c in Customer.objects.select_related("account").order_by("account__title"):
+        mine, seen = sells.get(c.account_id, set()), traffic.get(c.account_id, {})
+        rows = [{"id": cid, "name": names.get(cid, "?"), "per_day": round(seen.get(cid, 0) / days, 1),
+                 "rate": cid in mine, "clients": cid in bought} for cid in mine | set(seen)]
+        rows.sort(key=lambda r: (-r["per_day"], r["name"]))
+        out.append({"id": c.account_id, "name": str(c.account), "countries": rows})
+    return out
 
 
 def opportunities(days=7, now=None, routes=None, limit=10):
@@ -198,37 +290,66 @@ def opportunities(days=7, now=None, routes=None, limit=10):
     busy = sorted(((k, p) for k, p in pairs.items() if p["n"] >= MIN_VOLUME), key=lambda kp: -kp[1]["n"])[:30]
     if not busy:
         return []
+    all_clients = set(Vendor.objects.values_list("account_id", flat=True))
     enabled = set(Vendor.objects.filter(enabled=True).values_list("account_id", flat=True))
     with_binds = set(VendorBind.objects.filter(enabled=True).values_list("account_id", flat=True))
     usable = enabled & with_binds
-    names = _names([k[0] for k, _ in busy] + list(usable) + [v for _, p in busy for v in p["by"]])
+    names = _names([k[0] for k, _ in busy] + list(all_clients) + [v for _, p in busy for v in p["by"]])
     countries = _country_names([k[1] for k, _ in busy])
     out = []
     for (cid, country_id), p in busy:
         avg = p["cost"] / p["n"]
         main = max(p["by"], key=p["by"].get)
-        delivery = _delivery(list(usable | {main}), country_id, days)
+        delivery = _delivery(list(all_clients | {main}), country_id, days)
         bar = delivery.get(main)
-        best = None
-        for vid in usable:
+        best = {}  # True: can carry it after a route plan change; False: needs a bind or switching on first
+        for vid in all_clients:
             buy = rate_for(BuyRate, vid, country_id, None)
             if buy is None or buy >= avg:
                 continue
             pct = delivery.get(vid)
-            if bar is not None and (pct is None or pct < bar - QUALITY_SLACK):
-                continue  # cheaper but delivers worse (or unproven) than what we use now
-            if best is None or buy < best[1]:
-                best = (vid, buy, pct)
-        if not best:
-            continue
+            ready = vid in usable
+            if bar is not None and pct is not None and pct < bar - QUALITY_SLACK:
+                continue  # cheaper but delivers worse than what we use now
+            if ready and bar is not None and pct is None:
+                continue  # cheaper but unproven, while what we use now is proven
+            if best.get(ready) is None or buy < best[ready][1]:
+                best[ready] = (vid, buy, pct)
         month = Decimal(str(round(p["n"] / days * DAYS_IN_MONTH)))
-        out.append({"supplier_id": cid, "supplier": names.get(cid, "?"), "country_id": country_id,
-                    "country": countries.get(country_id, "?"), "messages": p["n"], "avg_cost_now": avg,
-                    "main_client": names.get(main, "?"),
-                    "main_client_delivered_pct": bar, "cheaper_client_id": best[0],
-                    "cheaper_client": names.get(best[0], "?"), "cheaper_rate": best[1],
-                    "cheaper_delivered_pct": best[2], "month_gain": (avg - best[1]) * month})
-    return sorted(out, key=lambda o: -o["month_gain"])[:limit]
+        for ready, (vid, buy, pct) in best.items():
+            if not ready and True in best and best[True][1] <= buy:
+                continue  # a ready client is as cheap: no need to mention the blocked one
+            split = len(p["by"]) > 1
+            if ready:
+                kind = "consolidate" if vid == main else "switch"
+                action = (f"Send all of it to {names.get(vid, '?')} instead of splitting it" if kind == "consolidate"
+                          else f"Move it to {names.get(vid, '?')}")
+                fix = ("Open Route plans", "/wholesale/routes/")
+            else:
+                kind = "blocked"
+                why = "is switched off" if vid not in enabled else "has no bind yet"
+                action = f"{names.get(vid, '?')} is cheaper but {why}"
+                fix = (("Switch it on", f"/wholesale/accounts/{vid}/") if vid not in enabled
+                       else ("Set up a bind", f"/accounts/{vid}/vendor-bind/new/"))
+            out.append({"supplier_id": cid, "supplier": names.get(cid, "?"), "country_id": country_id,
+                        "country": countries.get(country_id, "?"), "messages": p["n"], "avg_cost_now": avg,
+                        "main_client": names.get(main, "?"), "split_now": split,
+                        "main_client_delivered_pct": bar, "cheaper_client_id": vid,
+                        "cheaper_client": names.get(vid, "?"), "cheaper_rate": buy,
+                        "cheaper_delivered_pct": pct, "month_gain": (avg - buy) * month,
+                        "kind": kind, "ready": ready, "action": action, "fix": fix})
+    # Ready-to-do moves first, then ones that need a bind or switching on, each biggest gain first.
+    return sorted(out, key=lambda o: (not o["ready"], -o["month_gain"]))[:limit]
+
+
+def _pair_sizes(routes):
+    """Messages per supplier/country carried by a client: the routes the suggestions look at."""
+    out = {}
+    for r in routes:
+        if r["vendor_id"]:
+            k = (r["customer_id"], r["country_id"])
+            out[k] = out.get(k, 0) + r["n"]
+    return out
 
 
 def worth_a_look(total, losing, companies, wins, days):
@@ -250,11 +371,16 @@ def worth_a_look(total, losing, companies, wins, days):
         elif co["total"] < 0:
             notes.append(f"{co['company']} is {-co['total']:.2f} below cost overall"
                          + (" (both directions together)." if co["both"] else "."))
-    if wins:
-        w = wins[0]
+    ready = [w for w in wins if w["ready"]]
+    if ready:
+        w = ready[0]
         notes.append(f"Easiest win: {w['supplier']} to {w['country']} could earn about {w['month_gain']:.2f} more a "
-                     f"month on {w['cheaper_client']} at {w['cheaper_rate']}, with similar delivery. "
+                     f"month: {w['action'][0].lower() + w['action'][1:]} ({w['cheaper_rate']:.5f}, similar delivery). "
                      "Change it on Route plans if you want to.")
+    elif wins:
+        w = wins[0]
+        notes.append(f"{w['supplier']} to {w['country']} could earn about {w['month_gain']:.2f} more a month, but "
+                     f"{w['action'][0].lower() + w['action'][1:]}.")
     thin = total["margin_pct"]
     if thin is not None and thin < 2:
         notes.append(f"Overall margin is only {thin}%.")
