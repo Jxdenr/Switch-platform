@@ -4,6 +4,8 @@ Both do exactly the same work inside one database transaction. A check then roll
 back, so what the check report says is what the import will do. Each row has its own savepoint,
 so one bad row is reported and skipped without spoiling the rest.
 """
+import re
+
 from django.db import transaction
 from django.utils import timezone
 
@@ -26,6 +28,7 @@ class Context:
         self.pending_numbers = []
         self.numbers_seen = set()
         self.allocated = 0
+        self.by_group = {}  # billing group pk -> what happened to it and to the numbers put in it
         self.made = {"customers": set(), "vendors": set()}
         self.row_ref = None
         self.connections = {"smpp_logins": [], "connections": [], "endpoints": []}
@@ -45,6 +48,19 @@ class Context:
         self.problem_total += 1
         if len(self.problems) < MAX_PROBLEMS:
             self.problems.append({"kind": ref[0], "sheet": ref[1], "row": ref[2], "msg": msg})
+
+    def tally_group(self, group, status=None, numbers=None):
+        """Remember a billing group, and count the numbers that went into it, for the report's breakdown."""
+        t = self.by_group.get(group.pk)
+        if t is None:  # built once per group, so a big import doesn't look the supplier up per number
+            t = self.by_group[group.pk] = {
+                "title": group.title, "supplier": str(group.supplier),
+                "country": group.country.name if group.country_id else "",
+                "status": None, "new": 0, "updated": 0, "kept": 0}
+        if status:
+            t["status"] = status
+        if numbers:
+            t[numbers] += 1
 
     def make_customer(self, acc):
         from wholesale.models import Customer
@@ -127,6 +143,13 @@ def _report(ctx, batch):
         if k.key in ctx.counts:
             c = ctx.counts[k.key]
             kinds.append({"key": k.key, "label": k.sheet, **c})
+    groups = sorted(ctx.by_group.values(), key=lambda g: (_natural(g["title"]), g["supplier"].casefold()))
+    numbers = ctx.counts.get("numbers")
+    if numbers and "billing_groups" in ctx.counts:
+        for k in kinds:  # numbers live inside billing groups: say so, so the two lines read as one import
+            if k["key"] == "numbers":
+                k["label"] = "Numbers, inside those billing groups"
+                k["nested"] = True
     notes = list(ctx.notes)
     if ctx.allocated:
         notes.append(f"{ctx.allocated:,} numbers given to clients.")
@@ -138,9 +161,50 @@ def _report(ctx, batch):
     unread = [s["name"] for s in batch.sheets if s.get("kind") not in K.BY_KEY]
     return {"kinds": kinds, "problems": ctx.problems, "problem_total": ctx.problem_total, "notes": notes,
             "unread": unread, "connections": ctx.connections,
+            "groups": groups if any(g["new"] or g["updated"] or g["kept"] for g in groups) else [],
+            "headline": _headline(groups),
             "good": sum(c["new"] + c["updated"] for c in ctx.counts.values()),
             "kept": sum(c["kept"] for c in ctx.counts.values()),
             "checked_at": timezone.now().isoformat()}
+
+
+def _natural(text):
+    """Sort "Range 2" before "Range 10"."""
+    return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", text.casefold())]
+
+
+def _plural(n, word):
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
+
+
+def _headline(groups):
+    """One plain sentence tying billing groups and their numbers together, e.g.
+    "10 new billing groups, with 100 new numbers in them (10 in each)." Empty when no numbers are involved."""
+    if not any(g["new"] or g["updated"] or g["kept"] for g in groups):
+        return ""
+    in_file = [g for g in groups if g["status"]]
+    made = sum(1 for g in in_file if g["status"] == "new")
+    filled = [g for g in groups if g["new"] or g["updated"]]
+    added = sum(g["new"] for g in filled)
+    updated = sum(g["updated"] for g in filled)
+    kept = sum(g["kept"] for g in groups)
+    moved = " and ".join(p for p in (added and _plural(added, "new number"),
+                                     updated and _plural(updated, "updated number")) if p)
+    each = {g["new"] + g["updated"] for g in filled}
+    spread = f" ({next(iter(each)):,} in each)" if len(filled) > 1 and len(each) == 1 else ""
+    if in_file:
+        what = _plural(made, "new billing group") if made == len(in_file) else _plural(len(in_file), "billing group")
+        if moved and {id(g) for g in filled} == {id(g) for g in in_file}:
+            out = f"{what}, with {moved} in them{spread}."
+        elif moved:
+            out = f"{what}. {moved[0].upper() + moved[1:]} went into {_plural(len(filled), 'billing group')}{spread}."
+        else:
+            out = f"{what}."
+    else:
+        out = f"{moved[0].upper() + moved[1:]} put into {_plural(len(filled), 'billing group')} already in your portal{spread}." if moved else ""
+    if kept:
+        out += f" {_plural(kept, 'number')} {'was' if kept == 1 else 'were'} already in your portal and left as they were."
+    return out.strip()
 
 
 def import_now(batch, user):

@@ -8,11 +8,19 @@
 {% if batch.ai_note and not imported %}<div class="flash" role="status">{{ batch.ai_note }}</div>{% endif %}
 
 <div class="card"><h2>{% if imported %}What was imported{% else %}What would be imported{% endif %}</h2>
+{% if r.headline %}<p style="margin:0 0 10px"><b>{{ r.headline }}</b> {% if imported %}One import:{% else %}This is one import:{% endif %} each number is counted once, inside the billing group it belongs to.</p>{% endif %}
 <div class="tablewrap"><table><thead><tr><th>What</th><th>New</th><th>Updated</th><th>Already there</th><th>Problems</th></tr></thead><tbody>
-{% for k in r.kinds %}<tr><td>{{ k.label }}</td><td>{{ k.new|intcomma }}</td><td>{{ k.updated|intcomma }}</td><td>{{ k.kept|intcomma }}</td><td>{% if k.problems %}<b style="color:var(--bad)">{{ k.problems|intcomma }}</b>{% else %}0{% endif %}</td></tr>
+{% for k in r.kinds %}<tr><td>{% if k.nested %}<span style="padding-left:18px;display:inline-block" title="These numbers are part of the billing groups on the line above, not a separate set.">↳ {{ k.label }}</span>{% else %}{{ k.label }}{% endif %}</td><td>{{ k.new|intcomma }}</td><td>{{ k.updated|intcomma }}</td><td>{{ k.kept|intcomma }}</td><td>{% if k.problems %}<b style="color:var(--bad)">{{ k.problems|intcomma }}</b>{% else %}0{% endif %}</td></tr>
 {% empty %}<tr><td colspan="5" class="empty">No sheet in this file was recognised. Choose what each sheet holds below and press Check again.</td></tr>{% endfor %}
 </tbody></table></div>
 {% for n in r.notes %}<p style="margin:8px 0 0">{{ n }}</p>{% endfor %}
+{% if r.groups %}<h3 style="margin:16px 0 6px;font-size:14px">Numbers in each billing group</h3>
+<p class="muted small" style="margin:0 0 6px">Where the numbers above {% if imported %}went{% else %}will go{% endif %}: one line per billing group.</p>
+<div class="tablewrap"><table><thead><tr><th>Billing group</th><th>Supplier</th><th>Country</th><th>Group is</th><th>Numbers added</th><th>Numbers updated</th><th>Numbers already there</th></tr></thead><tbody>
+{% for g in r.groups %}<tr><td>{{ g.title }}</td><td>{{ g.supplier }}</td><td>{{ g.country }}</td>
+<td>{% if g.status == "new" %}New{% elif g.status == "updated" %}Updated{% elif g.status == "kept" %}Already there{% else %}Already in your portal{% endif %}</td>
+<td>{{ g.new|intcomma }}</td><td>{{ g.updated|intcomma }}</td><td>{{ g.kept|intcomma }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
 {% if r.unread %}<p class="muted" style="margin:8px 0 0">Not imported (we couldn't tell what these hold): {{ r.unread|join:", " }}.</p>{% endif %}
 </div>
 

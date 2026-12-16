@@ -53,6 +53,16 @@ TERMS = {
         "What has to happen": "Who needs to do what before this connection can carry traffic.",
         "Column": "Our field.", "Needed": "Yes: every row needs it. Optional: can be blank.",
         "Imported": "Saved into your portal.", "Checked": "Checked, not imported yet.",
+        "Numbers, inside those billing groups": "The numbers in this import. They belong to the billing groups "
+        "on the line above: one import, not two separate things.",
+        "Numbers in each billing group": "How many numbers went into each billing group in this import.",
+        "Billing group": "The number range the numbers belong to.", "Supplier": "Who the range comes from.",
+        "Country": "Where the numbers are.",
+        "Group is": "New: this import made the billing group. Updated: its details were replaced. Already "
+        "there / Already in your portal: the group existed before and was left as it was.",
+        "Numbers added": "Numbers this import put into the group that weren't on the switch before.",
+        "Numbers updated": "Numbers that were already yours and were moved into this group or given new details.",
+        "Numbers already there": "Numbers already in your portal, left exactly as they were.",
     },
     "import_guide": {"Column": "The column name in our template.", "Needed": "Yes: every row needs it. "
                      "Optional: can be blank.", "What it means": "What to put in it.",

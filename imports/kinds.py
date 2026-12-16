@@ -533,6 +533,7 @@ def apply_group(ctx, r):
     g = BillingGroup.objects.filter(supplier=sup, title__iexact=title).first()
     if g and not ctx.update:
         ctx.lookups.groups.pop(title.casefold(), None)
+        ctx.tally_group(g, "kept")
         return "kept", g
     status = "updated" if g else "new"
     g = g or BillingGroup(supplier=sup, title=title)
@@ -568,6 +569,7 @@ def apply_group(ctx, r):
             billing_group=g, channel=ch, slot=1, time_of_day=tod,
             defaults={"payment_terms": terms, "rate_in": i, "rate_out": o})
     ctx.lookups.groups.pop(title.casefold(), None)
+    ctx.tally_group(g, status)
     return status, g
 
 
@@ -675,6 +677,7 @@ def finish_numbers(ctx):
         existing = mine.get(n)
         if existing and not ctx.update:
             ctx.count(ref, "kept")
+            ctx.tally_group(existing.billing_group, numbers="kept")  # it stays in the group it was already in
             continue
         if existing and existing.billing_group_id != group.pk:
             Number.objects.filter(pk=existing.pk).update(billing_group=group)
@@ -682,6 +685,7 @@ def finish_numbers(ctx):
         if not existing:
             to_add.setdefault(group.pk, (group, []))[1].append(n)
         ctx.count(ref, "updated" if existing else "new")
+        ctx.tally_group(group, numbers="updated" if existing else "new")
         if client:
             allocs.setdefault((client.pk, rate, group.pk), (client, rate, group, []))[3].append(n)
     for group, nums in to_add.values():
