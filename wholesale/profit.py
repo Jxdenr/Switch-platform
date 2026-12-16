@@ -29,8 +29,17 @@ def _since(days, now=None):
 
 
 def _live(days, now=None):
-    """Real traffic we took in (test binds and refused messages left out)."""
-    return M.objects.filter(created_at__gte=_since(days, now), test=False).exclude(status=M.REFUSED)
+    """Real traffic we took in (test binds and refused messages left out), in the `days` before `now`
+    (now = the end of a custom date range, or the current time)."""
+    qs = M.objects.filter(created_at__gte=_since(days, now), test=False).exclude(status=M.REFUSED)
+    return qs.filter(created_at__lt=now) if now else qs
+
+
+def _in_period(days, label=None):
+    """'in the last 7 days', or 'in 1 Mar – 31 Mar 2026' for a custom range."""
+    if label:
+        return f"in {label}"
+    return f"in the last {days:g} days" if isinstance(days, (int, float)) else f"in the last {days} days"
 
 
 def _money(rev, cost):
@@ -54,8 +63,9 @@ def _country_names(ids):
     return {c.pk: str(c) for c in Country.objects.filter(pk__in={i for i in ids if i})}
 
 
-def summary(days=7, now=None):
-    """Totals, losing routes, each company's result both ways, and easy wins, for the last `days` days."""
+def summary(days=7, now=None, label=None):
+    """Totals, losing routes, each company's result both ways, and easy wins, for the `days` days before
+    `now` (default: up to the current time). `label` names a custom range in the sentences."""
     qs = _live(days, now)
     t = qs.aggregate(n=Count("pk"), revenue=Sum("charged"), cost=Sum("buy_rate", filter=Q(vendor__isnull=False)))
     total = {"messages": t["n"], **_money(t["revenue"], t["cost"])}
@@ -76,7 +86,7 @@ def summary(days=7, now=None):
     checked = sum(1 for (_, ctry), n in _pair_sizes(routes).items() if ctry and n >= MIN_VOLUME)
     return {"checked": checked, "days": days, "total": total, "losing": losing[:25], "losing_total": sum((r["margin"] for r in losing), ZERO),
             "top": earning[:10], "companies": companies, "opportunities": wins,
-            "worth_a_look": worth_a_look(total, losing, companies, wins, days)}
+            "worth_a_look": worth_a_look(total, losing, companies, wins, days, label)}
 
 
 def both_ways(qs, names=None):
@@ -178,7 +188,7 @@ def options(customer_id, country_id, network_id=None, days=7, now=None):
                      "month_change_vs_now": change})
     rows.sort(key=lambda r: (r["buy_rate"], -(r["delivered_pct"] or 0)))
     margin = _money(t["revenue"], t["cost"])
-    month_now = (margin["margin"] / days * DAYS_IN_MONTH) if days else ZERO
+    month_now = (margin["margin"] / Decimal(str(days)) * DAYS_IN_MONTH) if days else ZERO
     verdict = _verdict(c, country, sell, rows, t["n"], t["carried"], days, month)
     return {"found": True, "verdict": verdict, "supplier": str(c.account), "supplier_id": c.account_id, "country": str(country),
             "country_id": country.pk, "network": str(network) if network else None,
@@ -228,7 +238,7 @@ def _verdict(c, country, sell, rows, messages, carried, days, month=ZERO):
         extra = (f" {b['client']} is cheaper still ({b['buy_rate']:.5f}) but {state}"
                  + (f": about {more:.2f} a month more once it can carry it." if messages else "."))
     if not messages:
-        return {"tone": "ok", "title": f"No live traffic to {where} in the last {days} days",
+        return {"tone": "ok", "title": f"No live traffic to {where} {_in_period(days)}",
                 "text": f"Best margin if it starts: {best['client']} at {best['margin_per_message']:.5f} a message "
                         f"({_pct(best['delivered_pct'])}).{extra}",
                 "link": blocked[0]["fix"] if blocked else None}
@@ -352,12 +362,12 @@ def _pair_sizes(routes):
     return out
 
 
-def worth_a_look(total, losing, companies, wins, days):
+def worth_a_look(total, losing, companies, wins, days, label=None):
     """A few plain sentences, for the folded Summary and the AI's answer. Neutral words on purpose: running a
     route below cost is often a choice (to win return traffic or a customer), not a mistake."""
     notes = []
     if total["messages"] == 0:
-        return [f"No live outbound SMS in the last {days} days, so there's nothing to judge yet."]
+        return [f"No live outbound SMS {_in_period(days, label)}, so there's nothing to judge yet."]
     if losing:
         worst = losing[0]
         notes.append(f"{len(losing)} route{'s' if len(losing) != 1 else ''} ran below cost, "

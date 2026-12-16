@@ -20,9 +20,12 @@ def pct(n, d):
     return round(100.0 * n / d, 1) if d else None
 
 
-def vendor_quality(days=7, vendor_ids=None):
-    since = timezone.now() - timedelta(days=days)
+def vendor_quality(days=7, vendor_ids=None, now=None):
+    """Per-client delivery figures for the `days` days before `now` (default: the current time)."""
+    since = (now or timezone.now()) - timedelta(days=days)
     base = M.objects.filter(created_at__gte=since, test=False, vendor__isnull=False)
+    if now:
+        base = base.filter(created_at__lt=now)
     if vendor_ids:
         base = base.filter(vendor_id__in=vendor_ids)
     counts = {r["vendor_id"]: r for r in base.values("vendor_id").annotate(

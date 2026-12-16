@@ -1,8 +1,8 @@
 {% extends "base.html" %}{% load guide switch humanize %}
 {% block title %}Margins{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>Margins</h1><div class="sub">Outbound SMS · last {{ days }} day{{ days|pluralize }} · {{ currency }} · live traffic only</div></div>
-<div class="actions"><div class="seg"><a href="?days=1{% if sel_supplier %}&supplier={{ sel_supplier }}&country={{ sel_country }}{% endif %}" class="{% if days == 1 %}on{% endif %}">24h</a><a href="?days=7{% if sel_supplier %}&supplier={{ sel_supplier }}&country={{ sel_country }}{% endif %}" class="{% if days == 7 %}on{% endif %}">7 days</a><a href="?days=30{% if sel_supplier %}&supplier={{ sel_supplier }}&country={{ sel_country }}{% endif %}" class="{% if days == 30 %}on{% endif %}">30 days</a></div></div></div>
+<div class="pagehead"><div><h1>Margins</h1><div class="sub">Outbound SMS · {{ per.label }} · {{ currency }} · live traffic only</div></div>
+<div class="actions">{% period_picker per %}</div></div>
 {% page_help "ws_profit" %}
 <div class="statrow">
 <div class="stat accent"><b>Margin {% tip "margin" %}</b><span class="v">{{ d.total.margin|money }}</span><small>{% if d.total.margin_pct is not None %}{{ d.total.margin_pct }}% of money in{% tip "margin_pct" %}{% else %}Nothing charged yet{% endif %}</small></div>
@@ -17,17 +17,17 @@
 
 <details class="card fold" style="margin-top:12px"><summary><h2>Routes below cost</h2><span class="muted small">{{ d.losing|length }} in this period</span></summary>
 <div class="tablewrap"><table><thead><tr><th>Supplier</th><th>Country</th><th>Client</th><th class="num">Messages</th><th class="num">Per message</th><th class="num">Margin {% tip "margin" %}</th></tr></thead><tbody>
-{% for r in d.losing %}<tr><td><a data-whatif href="?days={{ days }}&supplier={{ r.customer_id }}&country={{ r.country_id }}#whatif">{{ r.supplier }}</a></td><td>{{ r.country }}</td><td>{{ r.client }}</td><td class="num mono">{{ r.n|intcomma }}</td><td class="num mono">{{ r.per_message|floatformat:5 }}</td><td class="num mono">{{ r.margin|money }}</td></tr>
+{% for r in d.losing %}<tr><td><a data-whatif href="?{{ per.query }}&supplier={{ r.customer_id }}&country={{ r.country_id }}#whatif">{{ r.supplier }}</a></td><td>{{ r.country }}</td><td>{{ r.client }}</td><td class="num mono">{{ r.n|intcomma }}</td><td class="num mono">{{ r.per_message|floatformat:5 }}</td><td class="num mono">{{ r.margin|money }}</td></tr>
 {% empty %}{% empty_row 6 "ws_losing" %}{% endfor %}</tbody></table></div></details>
 
 <details class="card fold" style="margin-top:12px"><summary><h2>Where you could earn more</h2><span class="muted small">{% if d.opportunities %}{{ d.opportunities|length }} suggestion{{ d.opportunities|length|pluralize }}{% elif d.checked %}Nothing to change on {{ d.checked }} busy route{{ d.checked|pluralize }}{% else %}No busy routes yet{% endif %}</span></summary>
 {% if d.opportunities %}<div class="tablewrap"><table><thead><tr><th>Route</th><th>Suggestion</th><th class="num">Extra a month {% tip "month_gain" %}</th><th></th></tr></thead><tbody>
-{% for o in d.opportunities %}<tr class="{% if not o.ready %}dim{% endif %}"><td>{{ o.supplier }} <span class="muted">to</span> {{ o.country }}<div class="muted small">{{ o.messages|intcomma }} in {{ days }} day{{ days|pluralize }} · now {% if o.split_now %}split, mostly {% endif %}{{ o.main_client }} · avg {{ o.avg_cost_now|floatformat:5 }}</div></td>
+{% for o in d.opportunities %}<tr class="{% if not o.ready %}dim{% endif %}"><td>{{ o.supplier }} <span class="muted">to</span> {{ o.country }}<div class="muted small">{{ o.messages|intcomma }} in {{ per.lower_label }} · now {% if o.split_now %}split, mostly {% endif %}{{ o.main_client }} · avg {{ o.avg_cost_now|floatformat:5 }}</div></td>
 <td>{{ o.action }}<div class="muted small">{{ o.cheaper_rate|floatformat:5 }} a message · {% if o.cheaper_delivered_pct is not None %}{{ o.cheaper_delivered_pct|floatformat:1 }}% delivered{% else %}delivery not proven yet{% endif %}</div></td>
 <td class="num mono">+{{ o.month_gain|money }}</td>
-<td class="num">{% if o.ready %}<a class="textlink" data-whatif href="?days={{ days }}&supplier={{ o.supplier_id }}&country={{ o.country_id }}#whatif">Compare</a>{% else %}<a class="textlink" href="{{ o.fix.1 }}">{{ o.fix.0 }}</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
-{% elif d.checked %}<p class="muted" style="margin:0">Checked {{ d.checked }} busy route{{ d.checked|pluralize }} (50+ messages in {{ days }} day{{ days|pluralize }}): each already uses the cheapest client that delivers about as well. Use What if below to compare any route yourself.</p>
-{% else %}<p class="muted" style="margin:0">No supplier sent 50 or more live messages to one country in {{ days }} day{{ days|pluralize }}, so there's nothing to compare yet.{% if days != 30 %} <a class="textlink" href="?days=30">Try 30 days</a>.{% endif %}</p>{% endif %}</details>
+<td class="num">{% if o.ready %}<a class="textlink" data-whatif href="?{{ per.query }}&supplier={{ o.supplier_id }}&country={{ o.country_id }}#whatif">Compare</a>{% else %}<a class="textlink" href="{{ o.fix.1 }}">{{ o.fix.0 }}</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% elif d.checked %}<p class="muted" style="margin:0">Checked {{ d.checked }} busy route{{ d.checked|pluralize }} (50+ messages in {{ per.lower_label }}): each already uses the cheapest client that delivers about as well. Use What if below to compare any route yourself.</p>
+{% else %}<p class="muted" style="margin:0">No supplier sent 50 or more live messages to one country in {{ per.lower_label }}, so there's nothing to compare yet.{% if per.key != "30" %} <a class="textlink" href="?days=30">Try 30 days</a>.{% endif %}</p>{% endif %}</details>
 
 <details class="card fold" style="margin-top:12px"><summary><h2>Each company, both ways</h2><span class="muted small">What they send us plus what we send them</span></summary>
 <div class="tablewrap"><table><thead><tr><th>Company</th><th class="num">They sent us</th><th class="num">Margin as supplier</th><th class="num">We sent them</th><th class="num">Margin as client</th><th class="num">Overall {% tip "both_ways" %}</th></tr></thead><tbody>
@@ -38,7 +38,7 @@
 {% empty %}{% empty_row 6 "ws_companies" %}{% endfor %}</tbody></table></div></details>
 
 <details class="card fold" id="whatif" style="margin-top:12px"{% if whatif %} open{% endif %}><summary><h2>What if</h2><span class="muted small">Compare every client for one supplier and country. Figures only: change routing on Route plans.</span></summary>
-<form class="filters wi-pick" method="get" action="#whatif" data-days="{{ days }}"><input type="hidden" name="days" value="{{ days }}">
+<form class="filters wi-pick" method="get" action="#whatif" data-q="{{ per.query }}">{% for k, v in per.params.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <label data-tipped="1"><span class="tiplabel">Supplier {% tip "wi_supplier" %}</span><select name="supplier" required><option value="">Choose</option>{% for c in choices %}<option value="{{ c.id }}" {% if sel_supplier == c.id|stringformat:"s" %}selected{% endif %}{% if not c.countries %} disabled{% endif %}>{{ c.name }}{% if not c.countries %} (no rates yet){% endif %}</option>{% endfor %}</select></label>
 <label data-tipped="1"><span class="tiplabel">Country {% tip "wi_country" %}</span><select name="country" required><option value="">Choose</option>{% for c in countries %}<option value="{{ c.id }}" {% if sel_country == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}{% if c.per_day %} · {{ c.per_day|floatformat:"-1" }}/day{% endif %}{% if sel_supplier and not c.rate %} · no rate{% elif not c.clients %} · no client rate{% endif %}</option>{% endfor %}</select></label>
 <button class="btn primary wi-go" type="submit">Compare</button></form>
@@ -49,7 +49,7 @@
 (()=>{
   const form=document.querySelector('.wi-pick'); if(!form||!window.fetch) return;
   const box=document.getElementById('whatif-result'), fold=document.getElementById('whatif');
-  const sup=form.elements.supplier, ctry=form.elements.country, days=form.dataset.days;
+  const sup=form.elements.supplier, ctry=form.elements.country, base=form.dataset.q;
   const data=JSON.parse(document.getElementById('whatif-choices').textContent);
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   form.querySelector('.wi-go').hidden=true;  // picks update the result by themselves
@@ -67,15 +67,23 @@
   let seq=0;
   async function load(){
     if(!sup.value||!ctry.value) return;
-    const q=new URLSearchParams({days,supplier:sup.value,country:ctry.value}), my=++seq;
+    const q=new URLSearchParams(base), my=++seq; q.set('supplier',sup.value); q.set('country',ctry.value);
     box.setAttribute('aria-busy','true');
     try{
       const r=await fetch('?'+q+'&partial=whatif',{headers:{Accept:'text/html'},credentials:'same-origin'});
       if(my!==seq) return;
       box.innerHTML=await r.text();
       history.replaceState(null,'','?'+q+'#whatif');
-      document.querySelectorAll('.pagehead .seg a').forEach(a=>{
+      document.querySelectorAll('.pagehead .seg a, .pagehead .menu-list a').forEach(a=>{
         const u=new URL(a.href); u.searchParams.set('supplier',sup.value); u.searchParams.set('country',ctry.value); u.hash='whatif'; a.href=u;
+      });
+      document.querySelectorAll('.pagehead .pp-pop').forEach(f=>{  // the Custom dates form keeps the pick too
+        for(const [k,v] of [['supplier',sup.value],['country',ctry.value]]){
+          let i=f.querySelector(`input[type=hidden][name=${k}]`);
+          if(!i){i=document.createElement('input');i.type='hidden';i.name=k;f.prepend(i)}
+          i.value=v;
+        }
+        f.action='#whatif';
       });
     }finally{ if(my===seq) box.removeAttribute('aria-busy'); }
   }

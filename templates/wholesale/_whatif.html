@@ -4,7 +4,7 @@
 <span>Traffic <b>{{ whatif.per_day|floatformat:"-1"|intcomma }}/day</b>{% if whatif.messages %}, about {{ whatif.month_estimate|intcomma }} a month{% endif %}</span>
 {% if whatif.messages %}<span>Margin now <b>{{ whatif.month_margin_now|money }}</b> a month{% if whatif.margin_pct is not None %} ({{ whatif.margin_pct }}%){% endif %}</span>{% endif %}
 <span>Plan <b>{{ whatif.route_plan }}</b></span>
-<span class="infostrip-end">Last {{ days }} day{{ days|pluralize }}</span></div>
+<span class="infostrip-end">{{ per.label }}</span></div>
 <div class="verdict {{ v.tone }}" role="status"><div><b>{{ v.title }}</b><span>{{ v.text }}</span></div>{% if v.link %}<a class="btn" href="{{ v.link.1 }}">{{ v.link.0 }}</a>{% endif %}</div>
 {% if whatif.clients and whatif.sell_rate is not None %}<div class="tablewrap wi-table"><table><thead><tr><th>Client</th><th class="num">Their rate</th><th class="num">Per message {% tip "margin_per_msg" %}</th><th class="num">Delivered {% tip "delivered_pct" %}</th><th class="num">A month if all here</th><th class="num">Vs now {% tip "month_change" %}</th><th>Can routing use it {% tip "routing_uses_it" %}</th></tr></thead><tbody>
 {% for o in whatif.clients %}<tr class="{% if not o.usable %}dim{% endif %}"><td>{{ o.client }}{% if o.messages_carried %}<div class="muted small">Carries {{ o.messages_carried|intcomma }} now</div>{% endif %}</td>
