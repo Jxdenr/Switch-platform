@@ -10,9 +10,9 @@
 <div class="node"><b>Our switch</b><span>{{ route.ours }}</span></div>
 <div class="wire"><span>{{ route.link }}</span></div>
 <div class="node them"><b>{{ acc }}</b><span class="rv-addr">{{ route.placeholder }}</span></div></div>
-<script>(function(){const r=document.querySelector('.route[data-host]');if(!r)return;const h=document.getElementById('id_'+r.dataset.host),p=r.dataset.port&&document.getElementById('id_'+r.dataset.port),o=r.querySelector('.rv-addr');
+<script>/* Runs once the form below exists. */document.addEventListener('DOMContentLoaded',function(){const r=document.querySelector('.route[data-host]');if(!r)return;const h=document.getElementById('id_'+r.dataset.host),p=r.dataset.port&&document.getElementById('id_'+r.dataset.port),o=r.querySelector('.rv-addr');
 function u(){let a=(h&&h.value.trim())||r.dataset.empty;if(r.classList.contains('in')&&h&&!h.value.trim())a='any address';o.textContent=p?a+' : '+(p.value.trim()||'2775'):a}
-[h,p].forEach(x=>x&&x.addEventListener('input',u));u()})();</script>{% endif %}
+[h,p].forEach(x=>x&&x.addEventListener('input',u));u()});</script>{% endif %}
 <form class="card stack formcard" method="post">{% csrf_token %}{% include "partials/form.html" %}
 <div class="fsave"><button class="btn primary">Save</button> <a class="btn" href="/accounts/{{ acc.pk }}/?tab={{ group }}">Cancel</a></div></form>
 {% if obj %}<form method="post" action="/accounts/{{ acc.pk }}/{{ kind }}/{{ obj.pk }}/delete/" onsubmit="return confirmDelete(this)">{% csrf_token %}
