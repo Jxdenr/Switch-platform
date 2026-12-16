@@ -2,10 +2,10 @@
 {% block title %}{{ acc }} · Outbound SMS{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ acc.list_url }}">{{ acc.list_label }}</a> / <a href="/accounts/{{ acc.pk }}/">{{ acc }}</a> / Outbound SMS</div>
-<div class="pagehead"><div><h1>{{ acc }}</h1><div class="sub">Outbound SMS{% if cust %} supplier{% endif %}{% if cust and vend %} and{% endif %}{% if vend %} client{% endif %} · all amounts in {{ currency }}</div></div>
+{% include "crm/_account_head.html" with tab="wholesale" %}
+<div class="subbar"><span class="muted">Outbound SMS{% if cust %} supplier{% endif %}{% if cust and vend %} and{% endif %}{% if vend %} client{% endif %} · all amounts in {{ currency }}</span>
 <div class="actions">{% if cust or vend %}{% period_picker per %}{% endif %}{% if cust %}<a class="btn" href="/wholesale/messages/?customer={{ acc.pk }}">Messages sent</a>{% endif %}{% if vend %}<a class="btn" href="/wholesale/messages/?vendor={{ acc.pk }}">Messages carried</a>{% endif %}</div></div>
 {% page_help "ws_account" %}
-<nav class="tabs"><a href="/accounts/{{ acc.pk }}/">SMS connections</a><a href="/accounts/{{ acc.pk }}/?tab=voice">Voice</a><a class="on" href="">Outbound SMS</a><a href="/accounts/{{ acc.pk }}/?tab=details">Contacts &amp; details</a>{% if can_money %}<a href="/accounts/{{ acc.pk }}/?tab=statement">Statement</a>{% endif %}</nav>
 
 {% if not cust or not vend %}<div class="card" style="margin-bottom:16px"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">{% csrf_token %}
 {% if not cust %}<button class="btn primary" name="action" value="enable_customer">Make outbound supplier</button><span class="muted small">They connect to us and send messages. Starts prepaid with balance 0.</span>{% endif %}
@@ -27,7 +27,7 @@
 <p class="muted small" style="margin-top:0">Add an SMPP user with the role "Outbound supplier". Receipts go back on any of their receiver or transceiver binds.</p>
 <div class="tablewrap"><table><thead><tr><th>Bind</th><th class="num">Max/s {% tip "tps" %}</th><th>Mode {% tip "test" %}</th><th>Status</th><th></th></tr></thead><tbody>
 {% for u in smpp_users %}<tr><td>{{ u.title }} <span class="mono muted">{{ u.username }}</span></td><td class="num mono">{{ u.wholesale.tps|default:20 }}</td><td>{% if u.wholesale.test_mode %}<span class="pill warn">Test: {{ u.wholesale.test_delivered_pct }}% delivered</span>{% else %}Live{% endif %}</td>
-<td>{% if not u.enabled %}<span class="pill free">Disabled</span>{% elif u.bound %}<span class="pill ok">Bound</span>{% else %}<span class="pill bad">Not bound</span>{% endif %}</td><td class="rowacts"><a href="/wholesale/smpp/{{ u.pk }}/">Speed &amp; test</a> <a href="/captures/new/smpp-user/{{ u.pk }}/" title="Record this bind's traffic for a few minutes and get a PCAP file plus a plain-English diagnosis.">Capture</a> <a href="/accounts/{{ acc.pk }}/smpp-user/{{ u.pk }}/">Edit</a></td></tr>
+<td>{% if not u.enabled %}<span class="pill free">Disabled</span>{% elif u.bound %}<span class="pill ok">Bound</span>{% else %}<span class="pill bad">Not bound</span>{% endif %}</td><td class="rowacts"><a href="/wholesale/smpp/{{ u.pk }}/" title="See this login's speed limit and send it a test message.">Test</a> <a href="/accounts/{{ acc.pk }}/smpp-user/{{ u.pk }}/">Edit</a></td></tr>
 {% empty %}<tr><td colspan="5" class="empty"><div class="emptystate"><span>No SMPP connection yet.</span><a class="btn primary sm" href="/accounts/{{ acc.pk }}/smpp-user/new/">Add an SMPP login</a></div></td></tr>{% endfor %}</tbody></table></div></section>
 <section class="card"><div class="panelhead"><h2>HTTP keys</h2><a class="btn sm" href="/accounts/{{ acc.pk }}/wholesale-key/new/">+ Add</a></div>
 <p class="muted small" style="margin-top:0">POST <span class="mono">/api/wholesale/send/</span> with header X-Api-Key and to, from, text. Receipts are POSTed to the DLR callback URL.</p>
@@ -59,7 +59,7 @@
 <div class="tablewrap"><table><thead><tr><th>Bind</th><th>Host</th><th class="num">Max/s</th><th>Status</th><th class="num">Unmatched receipts {% tip "unmatched" %}</th><th></th></tr></thead><tbody>
 {% for b in binds %}<tr><td>{{ b.title }}</td><td class="mono">{{ b.host }}:{{ b.port }}</td><td class="num mono">{{ b.tps }}</td>
 <td>{% if not b.enabled %}<span class="pill free">Disabled</span>{% elif b.bound %}<span class="pill ok">Bound</span>{% else %}<span class="pill bad" title="{{ b.last_error }}">Not bound</span>{% endif %}</td>
-<td class="num mono">{% if b.unmatched_dlrs %}<span class="pill warn" title="Receipts whose ID matched none of our messages. Usually a client ID format problem.">{{ b.unmatched_dlrs|intcomma }}</span>{% else %}0{% endif %}</td><td class="rowacts"><a href="/tests/new/vendor-bind/{{ b.pk }}/" title="Send one real test SMS on this bind only (no route plan, no failover) and see their answer, timing and delivery receipt.">Send test SMS</a> <a href="/captures/new/vendor-bind/{{ b.pk }}/" title="Record this bind's traffic for a few minutes and get a PCAP file plus a plain-English diagnosis.">Capture</a> <a href="/accounts/{{ acc.pk }}/vendor-bind/{{ b.pk }}/">Edit</a></td></tr>
+<td class="num mono">{% if b.unmatched_dlrs %}<span class="pill warn" title="Receipts whose ID matched none of our messages. Usually a client ID format problem.">{{ b.unmatched_dlrs|intcomma }}</span>{% else %}0{% endif %}</td><td class="rowacts"><a href="/tests/new/vendor-bind/{{ b.pk }}/" title="Send one real test SMS on this bind only (no route plan, no failover) and see their answer, timing and delivery receipt.">Test</a> <a href="/accounts/{{ acc.pk }}/vendor-bind/{{ b.pk }}/">Edit</a></td></tr>
 {% empty %}<tr><td colspan="6" class="empty"><div class="emptystate"><span>No connection to this client yet. They'll give you a host, port, system ID and password.</span><a class="btn primary sm" href="/accounts/{{ acc.pk }}/vendor-bind/new/">Add a bind</a></div></td></tr>{% endfor %}</tbody></table></div></section>
 </div>
 {% if vendor_failures30 %}<section class="card" style="margin-top:16px"><div class="panelhead"><h2>Top failure codes, {{ per.lower_label }} {% tip "failure_codes" %}</h2></div>

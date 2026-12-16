@@ -60,6 +60,19 @@ class Account(TenantOwned):
         return "suppliers" if self.is_supplier or not self.is_client else "clients"
 
     @property
+    def initials(self):
+        """Up to two letters for the badge at the top of the account page, e.g. "Client Charlie" -> "CC"."""
+        words = [w for w in self.title.replace("-", " ").split() if w[:1].isalnum()]
+        return "".join(w[0] for w in words[:2]).upper() or "?"
+
+    @property
+    def tone(self):
+        """Header colour of the account page: suppliers in the "into us" colour, clients in "we connect"."""
+        if self.is_supplier and self.is_client:
+            return ""
+        return "in" if self.is_supplier else ("out" if self.is_client else "set")
+
+    @property
     def kind(self):
         if self.is_supplier and self.is_client:
             return "Supplier & client"

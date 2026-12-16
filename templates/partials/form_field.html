@@ -1,4 +1,4 @@
-<div class="field{% if field.widget_type == 'checkbox' %} check{% endif %}">
+<div class="field{% if field.widget_type == 'checkbox' %} check{% endif %}" data-f="{{ field.name }}">
   <label for="{{ field.id_for_label }}">{{ field.label }}</label>
   {{ field }}
   {% if field.help_text %}<span class="help">{{ field.help_text }}</span>{% endif %}
