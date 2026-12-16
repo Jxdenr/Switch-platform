@@ -357,6 +357,9 @@ CHANGE_HELP = (
     "- set_customer_cap: id (the customer's account_id), cap (daily_message_cap, monthly_message_cap, "
     "daily_spend_cap or monthly_spend_cap), value (number or null for no cap)\n"
     "- retry_failed_sms: message_ids (list of inbound SMS ids in 'Forward failed')\n"
+    "- set_send_back: id (the Supplier's account_id), and any of smpp (hex like 0x0B / 0x45 or an ESME_ name), "
+    "http (404, 400 or 503), sip (404, 503, 480, 403, 502 or 604): the code we answer a Supplier for numbers "
+    "that aren't ours. Run send_back_check first.\n"
     "New companies, logins, connections, numbers, billing groups and prices: use prepare_import instead.")
 
 # name: (function, who, description, schema, kind). kind: read, prepare or confirm.
