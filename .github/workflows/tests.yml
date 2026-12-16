@@ -75,7 +75,7 @@ jobs:
           -e 's/CHANGE-test-db-password/ci-db-password/g'
           deploy/staging.env.example > .env
       - name: Start the database, the app and the voice switch, as on the test server
-        run: docker compose up -d --build db web freeswitch
+        run: docker compose up -d --build db web voiceapi freeswitch
       - name: Wait for the app
         run: |
           for i in $(seq 1 60); do
@@ -88,6 +88,14 @@ jobs:
         run: |
           docker compose exec -T web python manage.py route_test_call --expect answered
           docker compose exec -T web python manage.py route_test_call --target 127.0.0.1:5999 --expect failed
+      - name: SMS end to end over real SMPP binds (long SMS joined, receipts, send-back, outbound receipt)
+        run: |
+          docker compose up -d --build smpp
+          for i in $(seq 1 30); do
+            docker compose exec -T web python -c "import socket; socket.create_connection(('smpp', 2775), 2)" 2>/dev/null && break
+            sleep 2
+          done
+          docker compose exec -T web python manage.py smoke_test --host smpp --port 2775
       - name: Logs
         if: failure()
-        run: docker compose logs --no-color --tail 200 web freeswitch
+        run: docker compose logs --no-color --tail 200 web voiceapi freeswitch smpp

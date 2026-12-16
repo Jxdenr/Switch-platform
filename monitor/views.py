@@ -17,9 +17,36 @@ from .notify import admin_emails, email_ready, owner_emails, send_test, webhook_
 class AlertSettingsForm(forms.ModelForm):
     class Meta:
         model = AlertSettings
-        fields = ["enabled", "email_owners", "extra_emails", "down_after", "send_recovered", "webhook_url"]
+        fields = ["enabled", "email_owners", "extra_emails", "down_after", "send_recovered", "traffic_alerts",
+                  "telegram_bot_token", "telegram_chat_id", "webhook_url"]
         widgets = {"extra_emails": forms.TextInput(attrs={"placeholder": "noc@yourcompany.com, on-call@yourcompany.com"}),
-                   "webhook_url": forms.URLInput(attrs={"placeholder": "https://hooks.slack.com/services/..."})}
+                   "webhook_url": forms.URLInput(attrs={"placeholder": "https://hooks.slack.com/services/..."}),
+                   "telegram_bot_token": forms.PasswordInput(render_value=False, attrs={"autocomplete": "off"}),
+                   "telegram_chat_id": forms.TextInput(attrs={"placeholder": "-1001234567890 or @yournoc"})}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        if self.instance.telegram_bot_token:
+            self.fields["telegram_bot_token"].widget.attrs["placeholder"] = "Saved (type a new one to change it)"
+
+    def clean_telegram_bot_token(self):
+        import re
+        token = (self.cleaned_data.get("telegram_bot_token") or "").strip()
+        if not token:
+            return self.instance.telegram_bot_token  # blank keeps the saved one (it's never shown)
+        if token.lower() == "remove":
+            return ""
+        if not re.fullmatch(r"\d{5,15}:[A-Za-z0-9_-]{30,60}", token):
+            raise forms.ValidationError("That doesn't look like a bot token. It's two parts with a colon, like "
+                                        "123456789:AAE... Type remove to delete the saved one.")
+        return token
+
+    def clean_telegram_chat_id(self):
+        import re
+        chat = (self.cleaned_data.get("telegram_chat_id") or "").strip()
+        if chat and not re.fullmatch(r"-?\d{3,20}|@[A-Za-z][A-Za-z0-9_]{3,40}", chat):
+            raise forms.ValidationError("Use the chat's number (groups start with -100...) or a channel's @name.")
+        return chat
 
     def clean_extra_emails(self):
         raw = self.cleaned_data["extra_emails"]
@@ -54,7 +81,7 @@ class AttentionForm(forms.ModelForm):
 class PlatformAlertForm(AlertSettingsForm):
     class Meta(AlertSettingsForm.Meta):
         fields = ["enabled", "email_owners", "extra_emails", "all_portals", "down_after", "send_recovered",
-                  "webhook_url"]
+                  "telegram_bot_token", "telegram_chat_id", "webhook_url"]
         labels = {"email_owners": "Email the platform admins"}
         help_texts = {"email_owners": "Send alerts to the email address of every platform admin login.",
                       "down_after": "How long one of our own processes must stay stopped before we alert. "

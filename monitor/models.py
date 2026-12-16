@@ -39,6 +39,21 @@ class AlertSettings(models.Model):
         "Webhook address", max_length=400, blank=True,
         help_text="Optional. An https address we post each alert to, such as a Slack, Discord or Teams incoming "
                   "webhook, so alerts can reach a chat channel or phone app. Leave blank for email only.")
+    telegram_bot_token = models.CharField(
+        "Telegram bot token", max_length=100, blank=True,
+        help_text="Optional. Alerts straight to a Telegram chat, no email account needed. Make a bot by messaging "
+                  "@BotFather in Telegram (/newbot) and paste the token it gives you, like 123456789:AAE... "
+                  "Kept secret: it's never shown again. Leave blank to keep the saved one.")
+    telegram_chat_id = models.CharField(
+        "Telegram chat ID", max_length=40, blank=True,
+        help_text="Where the bot posts: your chat or group's ID (a number, groups start with -) or a public "
+                  "channel's @name. Add the bot to the group first. Send a test alert below to check.")
+    traffic_alerts = models.BooleanField(
+        "Also alert on traffic drops and delivery errors", default=False,
+        help_text="Optional. Off: only connections that drop are alerted. On: we also tell you (at most once a day "
+                  "each) when a Supplier's or Client's traffic falls by the amount chosen under Needs attention, "
+                  "or when far more SMS than usual fail. Checked every 15 minutes. Money and margins are never "
+                  "sent.")
     down_after = models.PositiveSmallIntegerField(
         "Alert when down for", default=3, choices=DELAYS,
         help_text="How long a connection must stay down before we alert. Short drops that fix themselves "
@@ -102,9 +117,9 @@ class Watch(models.Model):
 
 
 class AlertEvent(models.Model):
-    DOWN, UP, FLAPPING, STEADY, TEST = "down", "up", "flapping", "steady", "test"
+    DOWN, UP, FLAPPING, STEADY, TEST, TRAFFIC = "down", "up", "flapping", "steady", "test", "traffic"
     KINDS = [(DOWN, "Down"), (UP, "Back up"), (FLAPPING, "Keeps dropping"), (STEADY, "Steady again"),
-             (TEST, "Test")]
+             (TEST, "Test"), (TRAFFIC, "Traffic")]
 
     at = models.DateTimeField(auto_now_add=True, db_index=True)
     tenant = models.ForeignKey("core.Tenant", null=True, blank=True, on_delete=models.CASCADE, related_name="+")

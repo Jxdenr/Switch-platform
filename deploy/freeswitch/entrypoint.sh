@@ -6,6 +6,9 @@ xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>
 
 : "${INGEST_TOKEN:?INGEST_TOKEN must be set (the same value as the web app .env)}"
 SWITCH_WEB=${SWITCH_WEB:-http://127.0.0.1:${WEB_PORT:-8000}}
+# Call setup questions go to the voiceapi service (its own app processes, see docker-compose.yml), so a
+# busy portal can't slow calls down. Its port defaults to "1" + WEB_PORT (18000 live, 18001 test copy).
+SWITCH_VOICE=${SWITCH_VOICE:-http://127.0.0.1:${VOICE_API_PORT:-1${WEB_PORT:-8000}}}
 # Live copy: public SIP on 5060. Any other copy (test, local) defaults to 127.0.0.1 and ports of its
 # own, so it can share the live server without clashing and no carrier can reach it.
 if [ "${APP_ENV:-production}" = "production" ]; then
@@ -43,7 +46,7 @@ fi
 CONF=/etc/switch-fs
 {
   echo '<include>'
-  for kv in "switch_web=$SWITCH_WEB" "ingest_token=$INGEST_TOKEN" "sip_ip=$SIP_IP" "public_ip=$PUBLIC_IP" \
+  for kv in "switch_web=$SWITCH_WEB" "switch_voice=$SWITCH_VOICE" "ingest_token=$INGEST_TOKEN" "sip_ip=$SIP_IP" "public_ip=$PUBLIC_IP" \
             "sip_port=$SIP_PORT" "rtp_start=$RTP_START" "rtp_end=$RTP_END" "esl_port=$ESL_PORT" \
             "esl_password=$ESL_PASSWORD" "codecs=$CODECS" "max_sessions=$MAX_CALLS" \
             "sessions_per_second=$CALLS_PER_SECOND" "log_level=$LOG_LEVEL" "test_client_port=$TEST_CLIENT_PORT"; do

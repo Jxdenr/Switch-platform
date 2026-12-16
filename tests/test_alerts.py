@@ -326,3 +326,102 @@ class SmppHistoryTests(PortalMixin, TransactionTestCase):
         self.assertEqual(rows[1], ("up", "Bound as transceiver.", "127.0.0.1"))
         self.assertEqual(rows[2][0], "down")
         self.assertIn("unbind", rows[2][1])
+
+
+TOKEN = "123456789:AAEabcdefghijklmnopqrstuvwxyz012345"
+
+
+class TelegramTests(PortalMixin, TestCase):
+    """Alerts straight to a Telegram chat through the portal's own bot: no email account needed."""
+
+    def setUp(self):
+        self.owner = make_login("owner", self.tenant)
+        self.client.force_login(self.owner)
+
+    def save(self, **extra):
+        data = {"action": "save", "enabled": "on", "down_after": "3", **extra}
+        return self.client.post("/settings/alerts/", data)
+
+    def test_token_is_checked_kept_secret_and_kept_when_left_blank(self):
+        self.assertContains(self.save(telegram_bot_token="nope", telegram_chat_id="-100123"), "look like a bot token")
+        self.assertContains(self.save(telegram_bot_token=TOKEN, telegram_chat_id="not a chat"), "Use the chat")
+        self.save(telegram_bot_token=TOKEN, telegram_chat_id="-1001234567890")
+        cfg = AlertSettings.objects.get(tenant=self.tenant)
+        self.assertEqual((cfg.telegram_bot_token, cfg.telegram_chat_id), (TOKEN, "-1001234567890"))
+        page = self.client.get("/settings/alerts/").content.decode()
+        self.assertNotIn(TOKEN, page)
+        self.assertIn("Saved (type a new one", page)
+        self.save(telegram_bot_token="", telegram_chat_id="@ournoc")
+        cfg.refresh_from_db()
+        self.assertEqual((cfg.telegram_bot_token, cfg.telegram_chat_id), (TOKEN, "@ournoc"))
+        self.save(telegram_bot_token="remove", telegram_chat_id="")
+        cfg.refresh_from_db()
+        self.assertEqual(cfg.telegram_bot_token, "")
+
+    @override_settings(APP_ENV="production")
+    def test_test_alert_goes_to_the_chat(self):
+        AlertSettings.objects.create(tenant=self.tenant, email_owners=False, telegram_bot_token=TOKEN,
+                                     telegram_chat_id="-100555")
+        with mock.patch("monitor.notify.requests.post") as post:
+            post.return_value.status_code = 200
+            self.client.post("/settings/alerts/", {"action": "test"})
+        url = post.call_args.args[0]
+        self.assertEqual(url, f"https://api.telegram.org/bot{TOKEN}/sendMessage")
+        self.assertEqual(post.call_args.kwargs["json"]["chat_id"], "-100555")
+        self.assertIn("Test alert", post.call_args.kwargs["json"]["text"])
+        self.assertEqual(AlertEvent.objects.get().sent_to, "Telegram")
+
+    @override_settings(APP_ENV="production")
+    def test_wrong_token_is_explained(self):
+        AlertSettings.objects.create(tenant=self.tenant, email_owners=False, telegram_bot_token=TOKEN,
+                                     telegram_chat_id="-100555")
+        with mock.patch("monitor.notify.requests.post") as post:
+            post.return_value.status_code = 401
+            post.return_value.json.return_value = {"description": "Unauthorized"}
+            self.client.post("/settings/alerts/", {"action": "test"})
+        self.assertIn("bot token is wrong", AlertEvent.objects.get().error)
+
+    def test_test_copy_never_reaches_telegram(self):
+        AlertSettings.objects.create(tenant=self.tenant, email_owners=False, telegram_bot_token=TOKEN,
+                                     telegram_chat_id="-100555")
+        with mock.patch("monitor.notify.requests.post") as post:
+            self.client.post("/settings/alerts/", {"action": "test"})
+        post.assert_not_called()
+        self.assertIn("Telegram not sent", AlertEvent.objects.get().error)
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", EMAIL_HOST="smtp.test")
+class TrafficAlertTests(PortalMixin, TestCase):
+    """Traffic drops and error spikes from Needs attention, alerted only when the portal asks."""
+
+    def setUp(self):
+        self.owner = make_login("owner", self.tenant)
+        self.item = {"kind": "drop", "href": "/accounts/7/", "title": "MMD (Supplier): SMS stopped",
+                     "detail": "0 SMS in the last 24 hours, down 100% on the day before (5,000)."}
+
+    def run_check(self, items, now=None):
+        with mock.patch("core.attention._drop_items", return_value=items), \
+                mock.patch("core.attention._error_items", return_value=[]):
+            return engine.traffic(now=now)
+
+    def test_off_by_default(self):
+        AlertSettings.for_tenant(self.tenant)
+        self.assertEqual(self.run_check([self.item]), [])
+
+    def test_once_a_day_while_it_lasts_then_again_after_it_clears(self):
+        AlertSettings.objects.create(tenant=self.tenant, traffic_alerts=True)
+        [e] = self.run_check([self.item])
+        self.assertEqual((e.kind, e.label), ("traffic", "MMD (Supplier): SMS stopped"))
+        self.assertEqual(mail.outbox[-1].to, ["owner@example.com"])
+        self.assertEqual(self.run_check([self.item]), [])  # 15 minutes later: still there, already told
+        later = timezone.now() + timedelta(hours=25)
+        self.assertEqual(len(self.run_check([self.item], now=later)), 1)  # a day on and still there
+        self.assertEqual(self.run_check([], now=later), [])  # cleared
+        self.assertEqual(len(self.run_check([self.item], now=later)), 1)  # back again: told again
+
+    def test_setting_on_the_page(self):
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get("/settings/alerts/"), "Also alert on traffic drops")
+        self.client.post("/settings/alerts/", {"action": "save", "enabled": "on", "down_after": "3",
+                                               "traffic_alerts": "on"})
+        self.assertTrue(AlertSettings.objects.get(tenant=self.tenant).traffic_alerts)

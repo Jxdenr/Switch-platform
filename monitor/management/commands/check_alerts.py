@@ -25,6 +25,8 @@ class Command(BaseCommand):
                 created = engine.run()
                 if created:
                     self.stdout.write(f"{len(created)} alert(s) sent.")
+                if n % 15 == 0:
+                    engine.traffic()  # traffic drops and error spikes, for portals that asked
                 if n % 60 == 0:
                     prune()
             except Exception as e:  # keep checking whatever happens
