@@ -81,7 +81,7 @@
     <configuration name="xml_curl.conf" description="Call setup from the web app">
       <bindings>
         <binding name="dialplan">
-          <param name="gateway-url" value="$${switch_web}/api/voice/dialplan/?token=$${ingest_token}" bindings="dialplan"/>
+          <param name="gateway-url" value="$${switch_voice}/api/voice/dialplan/?token=$${ingest_token}" bindings="dialplan"/>
           <param name="timeout" value="4"/>
           <param name="disable-100-continue" value="true"/>
         </binding>

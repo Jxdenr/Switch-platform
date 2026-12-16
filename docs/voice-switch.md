@@ -7,7 +7,8 @@ the `freeswitch` service in `docker-compose.yml`, built from `deploy/freeswitch/
 ## What happens on a call
 
 1. A supplier sends a call (a SIP INVITE) to our server's IP on port **5060** (UDP or TCP).
-2. FreeSWITCH asks the portal what to do with it (`POST /api/voice/dialplan/`). The portal runs the
+2. FreeSWITCH asks the portal what to do with it (`POST /api/voice/dialplan/`, answered by the `voiceapi`
+   service: the same app in its own processes on port 1+WEB_PORT, so busy portal pages never slow a call). It runs the
    same rules as always (`voice/routing.py`):
    * Is the number dialled one of ours? (Or the caller's number, for an origination IP set to
      "Caller's number (A-number)".) Partial matches only where the billing group allows them.

@@ -25,6 +25,21 @@ services:
     volumes: [captures:/captures, calltests:/calltests, voicemedia:/voicemedia]
     restart: unless-stopped
 
+  voiceapi:
+    # Call setup for the voice switch: FreeSWITCH asks here, for every new call, whether to take it and
+    # where it goes (and for each step of a phone menu). Same app as web, in its own processes, so a busy
+    # portal page can never make a call wait or fail. If it doesn't answer within 4 seconds the switch
+    # refuses the call with 503. Port: VOICE_API_PORT, default "1" + WEB_PORT (18000 live, 18001 test).
+    build: .
+    env_file: .env
+    command: sh -c "python manage.py wait_for_migrations && exec gunicorn switch.wsgi:application --bind 0.0.0.0:8000 --workers ${VOICE_API_WORKERS:-4} --timeout 10"
+    ports: ["127.0.0.1:${VOICE_API_PORT:-1${WEB_PORT:-8000}}:8000"]
+    depends_on: [db]
+    environment:
+      VOICE_MEDIA_DIR: /voicemedia
+    volumes: [voicemedia:/voicemedia]
+    restart: unless-stopped
+
   capture:
     build: .
     # Bind captures (PCAP). Records one bind's SMPP traffic with tcpdump when someone presses
@@ -122,6 +137,7 @@ services:
       APP_ENV: ${APP_ENV:-production}
       INGEST_TOKEN: ${INGEST_TOKEN}
       WEB_PORT: ${WEB_PORT:-8000}
+      VOICE_API_PORT: ${VOICE_API_PORT:-}
       VOICE_SIP_IP: ${VOICE_SIP_IP:-}
       VOICE_SIP_PORT: ${VOICE_SIP_PORT:-}
       VOICE_PUBLIC_IP: ${VOICE_PUBLIC_IP:-}
@@ -142,7 +158,7 @@ services:
       - voicemedia:/voicemedia
     logging:
       options: {max-size: "20m", max-file: "5"}
-    depends_on: [web]
+    depends_on: [web, voiceapi]
     restart: unless-stopped
 
   redis:
