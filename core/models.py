@@ -149,6 +149,12 @@ class Tenant(models.Model):
         "Claude connector", default=True,
         help_text="Lets people in this portal connect their own Claude to it (Help, Claude connector). Each "
                   "login only gets its own rights, and every change needs a yes first.")
+    ai_routing_changes = models.BooleanField(
+        "AI may prepare routing changes", default=False,
+        help_text="Off: AI (the Ask anything chat and connected Claudes) only gives routing advice and the money "
+                  "in/out. On: it can also prepare a routing change (which Client a route goes via, its share or "
+                  "order), showing money per SMS before and after. Nothing changes until someone presses Confirm, "
+                  "and every change can be undone.")
     claude_read_only = models.BooleanField(
         "Claude can only read", default=False,
         help_text="Connected Claudes can look things up but can't prepare or make any change, whatever the login's "

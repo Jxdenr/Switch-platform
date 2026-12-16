@@ -6,6 +6,7 @@
 {% page_help "assistant_change" %}
 <div class="card stack">
 <div><b>What will change</b><p style="margin:4px 0 0">{{ c.summary }}.</p></div>
+{% if money %}<div><b title="Money in is what the Supplier pays us per SMS; money out is what we pay the Client. Worked out when this was prepared, from the rates and last week's traffic.">Money per SMS, before and after</b><ul style="margin:4px 0 0;padding-left:18px">{% for line in money %}<li>{{ line }}</li>{% endfor %}</ul></div>{% endif %}
 <div><b>{% if c.params.via == "connector" %}Why{% else %}Why AI help suggests it{% endif %}</b><p style="margin:4px 0 0">{{ c.reason|default:"No reason given." }}</p></div>
 {% if c.status == "pending" %}<div><b>Expires</b><p style="margin:4px 0 0">{{ c.expires_at|date:"d M H:i" }} ({{ c.expires_at|timeuntil }} from now). After that it can't be approved, because things may have changed.</p></div>{% endif %}
 {% if c.decided_by %}<div><b>Decided</b><p style="margin:4px 0 0">{{ c.decided_at|date:"d M H:i" }} by {{ c.decided_by.get_full_name|default:c.decided_by.email }}{% if c.result %}: {{ c.result }}{% endif %}</p></div>{% elif c.result %}<p style="margin:0">{{ c.result }}</p>{% endif %}

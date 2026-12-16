@@ -277,6 +277,7 @@ def prepare_change(ctx, kind, params=None, reason="", source=""):
     via = _via(ctx)
     k = ch.kind_for(kind)
     params = dict(params or {})
+    ch.check_routing(ctx.user, k)
     if not ch.may_request(ctx, k, params, via=VIA):  # the prepare-then-confirm flow allows every kind
         raise ToolError("This login can't make that kind of change.")
     obj = k.target(ctx, params)
@@ -287,7 +288,10 @@ def prepare_change(ctx, kind, params=None, reason="", source=""):
     if isinstance(k, ch.RetryMessages):
         params["message_ids"] = obj
     summary = k.describe(obj, before, after)[:300]
+    money = ch.money_lines(ctx, k, obj, after)
     stored = {**params, "after": {f: ch._plain(v) for f, v in after.items()}, "via": via}
+    if money:
+        stored["money"] = money
     stored.pop("set", None)  # the raw input can hold a password; "after" has what's needed
     if source:
         stored["source"] = source[:200]
@@ -299,11 +303,11 @@ def prepare_change(ctx, kind, params=None, reason="", source=""):
         if not may:
             from monitor.notify import owner_emails
             ch._email(c, owner_emails(c.tenant))
-        return {"change_id": c.pk, "summary": summary, "expires": "in 24 hours", "you_can_confirm": may,
-                "next": IN_PORTAL_NEXT if may else
+        return {"change_id": c.pk, "summary": summary, "money": money, "expires": "in 24 hours",
+                "you_can_confirm": may, "next": IN_PORTAL_NEXT if may else
                 "Nothing has changed yet. This login can't apply it, so it was sent to the portal owner (or a team "
                 "member allowed to change it) to approve. Say it's waiting for approval; never say it's done."}
-    return {"change_id": c.pk, "summary": summary, "expires": "in 24 hours",
+    return {"change_id": c.pk, "summary": summary, "money": money, "expires": "in 24 hours",
             "you_can_confirm": may,
             "next": ("Nothing has changed yet. Show the person the summary and ask them to confirm. Only call "
                      "confirm_change after they say yes in this chat." if may else
@@ -353,7 +357,10 @@ CHANGE_HELP = (
     "- set_block_rule_paused: id (rule id), paused (true/false)\n"
     "- edit_block_rule_value: id (rule id), value\n"
     "- set_route_share: id (route entry_id), share_pct (1-100 or null)\n"
-    "- set_route_vendor: id (route entry_id), vendor_id\n"
+    "- set_route_vendor: id (route entry_id), vendor_id (the Client to send via)\n"
+    "- set_route_priority: id (route entry_id), priority (1 = tried first)\n"
+    "Routing kinds work only when the portal owner switched on AI routing changes. The result's money lines show "
+    "money in/out per SMS before and after: always show them to the person before they confirm.\n"
     "- set_customer_cap: id (the customer's account_id), cap (daily_message_cap, monthly_message_cap, "
     "daily_spend_cap or monthly_spend_cap), value (number or null for no cap)\n"
     "- retry_failed_sms: message_ids (list of inbound SMS ids in 'Forward failed')\n"
