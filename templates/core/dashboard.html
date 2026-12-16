@@ -21,8 +21,8 @@
 
 <div class="statrow">
   {% if not is_client %}{% if can_money %}
-  <div class="stat accent"><b>Due in <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_in|money }}</span>{% include "core/_delta.html" with v=delta.due_in %}<small>Owed by suppliers · you keep <strong>{{ sym }}{{ t.margin|money }}</strong> ({{ t.margin_pct|floatformat:0 }}%)</small></div>
-  <div class="stat"><b>Due out <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_out|money }}</span>{% include "core/_delta.html" with v=delta.due_out neutral=1 %}<small>Owed to clients</small></div>{% endif %}
+  <div class="stat accent"><b>Money in <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_in|money }}</span>{% include "core/_delta.html" with v=delta.due_in %}<small>Owed by suppliers · you keep <strong>{{ sym }}{{ t.margin|money }}</strong> ({{ t.margin_pct|floatformat:0 }}%)</small></div>
+  <div class="stat"><b>Money out <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_out|money }}</span>{% include "core/_delta.html" with v=delta.due_out neutral=1 %}<small>Owed to clients</small></div>{% endif %}
   {% else %}
   <div class="stat accent"><b>Earned <i class="cur">{{ cur }}</i></b><span class="v">{{ sym }}{{ t.due_out|money }}</span>{% include "core/_delta.html" with v=delta.due_out %}<small>For traffic delivered to you</small></div>
   {% endif %}
@@ -38,7 +38,7 @@
 </div>
 {% if other_currencies and can_money %}<div class="infostrip" role="note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.8v.1"/></svg>
   <span>Also this period, shown separately because currencies are not added together:
-  {% for c, s, i, o in other_currencies %}<b>{{ c }}</b> due in {{ s }}{{ i|money }}{% if not is_client %}, due out {{ s }}{{ o|money }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
+  {% for c, s, i, o in other_currencies %}<b>{{ c }}</b> money in {{ s }}{{ i|money }}{% if not is_client %}, money out {{ s }}{{ o|money }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
   <span class="infostrip-end">Chart and top lists in {{ cur }}</span></div>{% endif %}
 
 <div class="dashgrid">
@@ -71,11 +71,11 @@
 {% if not is_client %}
 {% if can_money %}<div class="grid2">
   <section class="card"><div class="panelhead"><h2>Top suppliers</h2><a class="textlink" href="/sms/stats/?by=supplier">All</a></div>
-    <table class="rank"><thead><tr><th>Supplier</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Due in ({{ cur }})</th></tr></thead><tbody>
+    <table class="rank"><thead><tr><th>Supplier</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Money in ({{ cur }})</th></tr></thead><tbody>
     {% for r in top_suppliers %}<tr><td>{% if see.customers or see.money %}<a href="/accounts/{{ r.id }}/?tab=statement">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}<div class="bar thin"><i style="width:{{ r.share|floatformat:0 }}%"></i></div></td>{% if channel != "voice" %}<td class="num">{{ r.sms|intcomma }}</td>{% endif %}{% if channel != "sms" and has_voice %}<td class="num">{{ r.minutes|floatformat:0 }}</td>{% endif %}<td class="num"><b>{{ r.amount|money }}</b></td></tr>
     {% empty %}<tr><td colspan="4" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></section>
   <section class="card"><div class="panelhead"><h2>Top clients</h2><a class="textlink" href="/sms/stats/?by=client">All</a></div>
-    <table class="rank"><thead><tr><th>Client</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Due out ({{ cur }})</th></tr></thead><tbody>
+    <table class="rank"><thead><tr><th>Client</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Money out ({{ cur }})</th></tr></thead><tbody>
     {% for r in top_clients %}<tr><td>{% if see.customers or see.money %}<a href="/accounts/{{ r.id }}/?tab=statement">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}<div class="bar thin"><i style="width:{{ r.share|floatformat:0 }}%"></i></div></td>{% if channel != "voice" %}<td class="num">{{ r.sms|intcomma }}</td>{% endif %}{% if channel != "sms" and has_voice %}<td class="num">{{ r.minutes|floatformat:0 }}</td>{% endif %}<td class="num"><b>{{ r.amount|money }}</b></td></tr>
     {% empty %}<tr><td colspan="4" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></section>
 </div>{% endif %}

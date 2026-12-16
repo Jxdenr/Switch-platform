@@ -97,6 +97,8 @@ th,table.rates th{font-size:12.5px;font-weight:500}
 .chart.wave .line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .chart.wave .line.in{stroke:var(--wave-in);filter:drop-shadow(0 0 4px color-mix(in srgb,var(--wave-in) 45%,transparent))}
 .chart.wave .line.out{stroke:var(--wave-out);stroke-width:1.75}
+.chart.wave .tail{fill:none;stroke-width:2;stroke-dasharray:4 4;stroke-linecap:round;opacity:0;animation:wave-fade 400ms ease 900ms forwards}
+.chart.wave .tail.in{stroke:var(--wave-in)}.chart.wave .tail.out{stroke:var(--wave-out);stroke-width:1.75}
 .chart.wave .guide{stroke:color-mix(in srgb,var(--fg) 30%,transparent);stroke-width:1;stroke-dasharray:3 3}
 .chart.wave .dot{stroke:var(--surface);stroke-width:2}
 .chart.wave .dot.in{fill:var(--wave-in);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--wave-in) 70%,transparent))}
@@ -107,7 +109,7 @@ th,table.rates th{font-size:12.5px;font-weight:500}
 .chart.wave .area,.chart.wave .band{opacity:0;animation:wave-fade 600ms ease 420ms forwards}
 @keyframes wave-draw{to{stroke-dashoffset:0}}
 @keyframes wave-fade{to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.chart.wave .line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}.chart.wave .area,.chart.wave .band{animation:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.chart.wave .line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}.chart.wave .area,.chart.wave .band,.chart.wave .tail{animation:none;opacity:1}}
 .h2sub{font-weight:400;color:var(--muted);font-size:12px}
 .sw.ln{height:3px;width:14px;border-radius:2px}
 .chartcard .panelhead{flex-wrap:wrap;row-gap:4px}.chartcard .legend{margin-left:auto;white-space:nowrap}

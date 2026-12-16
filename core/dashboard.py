@@ -269,14 +269,40 @@ def chart(points, width=560, height=200, pad_b=22, pad_l=40, pad_r=10):
                     "due_in": i, "due_out": o, "margin": i - o,
                     "slot_x": round(max(pad_l, x - slot / 2), 1),
                     "slot_w": round(min(x + slot / 2, width - pad_r) - max(pad_l, x - slot / 2), 1) if n > 1 else plot_w})
-    line_in, line_out = _smooth(xy_in), _smooth(xy_out)
+    full_in = line_in = _smooth(xy_in)
+    full_out = line_out = _smooth(xy_out)
     x0, x1 = xy_in[0][0], xy_in[-1][0]
+    # Today (or this hour / week) isn't over yet, so its low figure isn't a drop: draw that last piece dashed.
+    partial = n > 1 and _unfinished(points[-1][0], unit)
+    tail_in = tail_out = ""
+    if partial:
+        pts[-1]["tip"] = pts[-1]["label"] + (" (so far)" if unit == "day" else " (not over yet)")
+        line_in, tail_in = _split_tail(line_in, xy_in)
+        line_out, tail_out = _split_tail(line_out, xy_out)
     return {"points": pts, "unit": unit, "w": width, "h": height, "base": plot_h, "top": top,
             "ly": height - 5, "grid": grid, "pad_l": pad_l, "gx": pad_l - 6, "right": width - pad_r,
             "line_in": line_in, "line_out": line_out, "single": n == 1,
-            "area_in": f"{line_in}L{x1:.1f},{plot_h}L{x0:.1f},{plot_h}Z",
-            "area_out": f"{line_out}L{x1:.1f},{plot_h}L{x0:.1f},{plot_h}Z",
-            "band": f"{line_in}{_reverse_curve(xy_out)}Z"}
+            "partial": partial, "tail_in": tail_in, "tail_out": tail_out,
+            "area_in": f"{full_in}L{x1:.1f},{plot_h}L{x0:.1f},{plot_h}Z",
+            "area_out": f"{full_out}L{x1:.1f},{plot_h}L{x0:.1f},{plot_h}Z",
+            "band": f"{full_in}{_reverse_curve(xy_out)}Z"}
+
+
+def _unfinished(key, unit):
+    """True when the last bucket is still running (today, this hour, or this week)."""
+    now = timezone.localtime()
+    if unit == "hour":
+        return key == now.replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    if unit == "week":
+        return key <= now.date() < key + timedelta(days=7)
+    return key == now.date()
+
+
+def _split_tail(path, xy):
+    """Split a smooth path into everything but the last piece, and the last piece on its own (with its own M)."""
+    cut = path.rindex("C")
+    x, y = xy[-2]
+    return path[:cut], f"M{x:.1f},{y:.1f}" + path[cut:]
 
 
 # Donut slice colours, in a fixed order (validated categorical palette: blue, orange, aqua, yellow, magenta).

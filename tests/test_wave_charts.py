@@ -51,3 +51,16 @@ class DashboardWave(PortalMixin, TestCase):
         self.assertIn("js/charts.js", html)
         self.assertIn("Money in", html)
         self.assertNotIn("{#", html)
+
+
+class PartialToday(TestCase):
+    def test_today_is_drawn_dashed(self):
+        from django.utils import timezone
+        today = timezone.localdate()
+        pts = [(today - timedelta(days=4 - i), Decimal(3), Decimal(1)) for i in range(5)]
+        c = chart(pts)
+        self.assertTrue(c["partial"])
+        self.assertTrue(c["tail_in"].startswith("M") and c["tail_in"].count("C") == 1)
+        self.assertEqual(c["line_in"].count("C"), 3)
+        self.assertIn("so far", c["points"][-1]["tip"])
+        self.assertFalse(chart([(d - timedelta(days=10), a, b) for d, a, b in pts])["partial"])
