@@ -39,7 +39,7 @@ class Theme(PortalMixin, TestCase):
 
     def test_chart_gradients_defined(self):
         self.assertIn("url(#g-in)", CSS)
-        tpl = (Path(settings.BASE_DIR) / "templates/core/dashboard.html").read_text()
+        tpl = (Path(settings.BASE_DIR) / "templates/partials/wave_chart.html").read_text()
         self.assertIn('id="g-in"', tpl)
         self.assertIn('id="g-m"', tpl)
 

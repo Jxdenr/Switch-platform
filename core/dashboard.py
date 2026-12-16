@@ -196,22 +196,53 @@ def _nice_step(top, lines=3):
     return 10 * mag
 
 
-def chart(points, width=640, height=230, pad_b=22, pad_l=40):
-    """SVG geometry for a bar chart: bar = due in, darker part = margin kept. Light gridlines with values on the left."""
+def _smooth(xy):
+    """SVG path through the points as a smooth curve that never overshoots (monotone cubic, Fritsch-Carlson),
+    so a wave never dips below zero or bulges above a peak that wasn't there."""
+    n = len(xy)
+    if n == 1:
+        return f"M{xy[0][0]:.1f},{xy[0][1]:.1f}"
+    d = [(xy[k + 1][1] - xy[k][1]) / ((xy[k + 1][0] - xy[k][0]) or 1) for k in range(n - 1)]
+    m = [d[0]] + [0.0 if d[k - 1] * d[k] <= 0 else (d[k - 1] + d[k]) / 2 for k in range(1, n - 1)] + [d[-1]]
+    for k in range(n - 1):
+        if d[k] == 0:
+            m[k] = m[k + 1] = 0.0
+            continue
+        a, b = m[k] / d[k], m[k + 1] / d[k]
+        h = a * a + b * b
+        if h > 9:
+            t = 3 / math.sqrt(h)
+            m[k], m[k + 1] = t * a * d[k], t * b * d[k]
+    out = [f"M{xy[0][0]:.1f},{xy[0][1]:.1f}"]
+    for k in range(n - 1):
+        (x0, y0), (x1, y1) = xy[k], xy[k + 1]
+        dx = (x1 - x0) / 3
+        out.append(f"C{x0 + dx:.1f},{y0 + m[k] * dx:.1f} {x1 - dx:.1f},{y1 - m[k + 1] * dx:.1f} {x1:.1f},{y1:.1f}")
+    return "".join(out)
+
+
+def _reverse_curve(xy):
+    """The same smooth curve walked right to left, to close the band between two curves."""
+    path = _smooth(list(reversed(xy)))
+    return "L" + path[1:]
+
+
+def chart(points, width=560, height=200, pad_b=22, pad_l=40, pad_r=10):
+    """SVG geometry for the money wave: a smooth Money in curve and a Money out curve, with the band between
+    them (the margin kept) shaded. Faint gridlines with round values on the left, a few date labels below,
+    and one hover point per day (or hour / week) for the tooltip."""
     if not points:
         return None
     unit = "hour" if isinstance(points[0][0], datetime) else "day"
     if unit == "day" and len(points) > MAX_DAILY_BARS:
         points, unit = by_week(points), "week"
-    top = max((float(i) for _, i, _ in points), default=0) or 1
+    top = max((max(float(i), float(o)) for _, i, o in points), default=0) or 1
     step = _nice_step(top)
     scale = step * math.ceil(top / step - 1e-9)
     n = len(points)
-    plot_w = width - pad_l
-    slot = plot_w / n
-    bw = min(max(2.0, slot * 0.7), 40.0)
+    plot_w = width - pad_l - pad_r
     plot_h = height - pad_b
-    usable = plot_h - 8
+    usable = plot_h - 10
     grid = []
     k = 1
     while k * step <= scale + 1e-9:
@@ -219,20 +250,72 @@ def chart(points, width=640, height=230, pad_b=22, pad_l=40):
         grid.append({"y": round(plot_h - v / scale * usable, 1),
                      "label": f"{v:,.0f}" if step >= 1 else f"{v:,.2f}"})
         k += 1
-    bars = []
-    every = max(1, n // 7)
+    gap = plot_w / (n - 1) if n > 1 else 0
+    slot = plot_w / n if n == 1 else gap
+    every = max(1, round(n / 6))
+    pts, xy_in, xy_out = [], [], []
     for idx, (key, i, o) in enumerate(points):
-        x = pad_l + idx * slot + (slot - bw) / 2
-        h_in = float(i) / scale * usable
-        h_m = max(0.0, float(i - o)) / scale * usable
+        x = pad_l + (idx * gap if n > 1 else plot_w / 2)
+        y_in = plot_h - float(i) / scale * usable
+        y_out = plot_h - max(0.0, float(o)) / scale * usable
+        xy_in.append((x, y_in))
+        xy_out.append((x, y_out))
         label = key.strftime("%H:%M") if isinstance(key, datetime) else (
             "w/c " + key.strftime("%d %b") if unit == "week" else key.strftime("%d %b"))
-        bars.append({"x": round(x, 1), "w": round(bw, 1), "y_in": round(plot_h - h_in, 1), "h_in": round(h_in, 1),
-                     "y_m": round(plot_h - h_m, 1), "h_m": round(h_m, 1), "label": label,
-                     "show_label": idx % every == 0, "lx": round(x + bw / 2, 1), "due_in": i, "margin": i - o,
-                     "slot_x": round(pad_l + idx * slot, 1), "slot_w": round(slot, 1)})
-    return {"bars": bars, "unit": unit, "w": width, "h": height, "base": plot_h, "top": top, "ly": height - 6,
-            "grid": grid, "pad_l": pad_l, "gx": pad_l - 6}
+        last = idx == n - 1
+        pts.append({"x": round(x, 1), "y_in": round(y_in, 1), "y_out": round(y_out, 1), "label": label,
+                    "show_label": idx % every == 0 and (last or n - 1 - idx >= every * 0.6),
+                    "anchor": "start" if idx == 0 and n > 1 else ("end" if last and n > 1 else "middle"),
+                    "due_in": i, "due_out": o, "margin": i - o,
+                    "slot_x": round(max(pad_l, x - slot / 2), 1),
+                    "slot_w": round(min(x + slot / 2, width - pad_r) - max(pad_l, x - slot / 2), 1) if n > 1 else plot_w})
+    line_in, line_out = _smooth(xy_in), _smooth(xy_out)
+    x0, x1 = xy_in[0][0], xy_in[-1][0]
+    return {"points": pts, "unit": unit, "w": width, "h": height, "base": plot_h, "top": top,
+            "ly": height - 5, "grid": grid, "pad_l": pad_l, "gx": pad_l - 6, "right": width - pad_r,
+            "line_in": line_in, "line_out": line_out, "single": n == 1,
+            "area_in": f"{line_in}L{x1:.1f},{plot_h}L{x0:.1f},{plot_h}Z",
+            "area_out": f"{line_out}L{x1:.1f},{plot_h}L{x0:.1f},{plot_h}Z",
+            "band": f"{line_in}{_reverse_curve(xy_out)}Z"}
+
+
+# Donut slice colours, in a fixed order (validated categorical palette: blue, orange, aqua, yellow, magenta).
+# "Others" is always the neutral grey. Each colourway steps them for its own surface in theme.css.
+SLICES = 5
+
+
+def volume_split(start, end, channel, field):
+    """Traffic volume per supplier (field='supplier') or client (field='client') for the donut: the five
+    biggest plus everyone else as "Others". Volume is SMS, or minutes when only voice is shown, never both
+    added together. Counts every currency (volume isn't money)."""
+    unit = "min" if channel == "voice" else "SMS"
+    rows = {}
+    if unit == "SMS":
+        for r in _sms(start, end).exclude(**{f"{field}__isnull": True}).values(f"{field}_id", f"{field}__title") \
+                .annotate(n=Count("pk")):
+            rows[r[f"{field}_id"]] = {"id": r[f"{field}_id"], "title": r[f"{field}__title"], "v": float(r["n"])}
+    else:
+        for r in _calls(start, end).exclude(**{f"{field}__isnull": True}).values(f"{field}_id", f"{field}__title") \
+                .annotate(s=Sum("billable_seconds")):
+            rows[r[f"{field}_id"]] = {"id": r[f"{field}_id"], "title": r[f"{field}__title"], "v": (r["s"] or 0) / 60}
+    ranked = sorted((r for r in rows.values() if r["v"] > 0), key=lambda r: r["v"], reverse=True)
+    total = sum(r["v"] for r in ranked)
+    if not total:
+        return {"unit": unit, "total": 0, "slices": []}
+    head, rest = ranked[:SLICES], ranked[SLICES:]
+    if len(rest) == 1:  # one leftover reads better by name than as "Others"
+        head, rest = ranked[:SLICES + 1], []
+    slices = [dict(r, slot=str(k + 1)) for k, r in enumerate(head)]
+    if rest:
+        slices.append({"id": None, "title": f"Others ({len(rest)})", "v": sum(r["v"] for r in rest), "slot": "x"})
+    # Ring geometry: circumference 100 so dash lengths are percentages; a small gap between slices.
+    off, gap = 0.0, (0.6 if len(slices) > 1 else 0)
+    for s in slices:
+        s["pct"] = s["v"] / total * 100
+        s["dash"] = round(max(s["pct"] - gap, 0.2), 2)
+        s["offset"] = round(25 - off, 2)  # start at 12 o'clock
+        off += s["pct"]
+    return {"unit": unit, "total": total, "slices": slices}
 
 
 def top_accounts(start, end, channel, field, currency=None):
