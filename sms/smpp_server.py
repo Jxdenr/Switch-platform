@@ -160,15 +160,70 @@ def parse_submit(body):
                 **part)
 
 
-def build_deliver(source, destination, text):
+def client_parts(text, ref=1):
+    """One SMS for a Client as the PDUs it goes in: [(data_coding, esm_class, short_message)].
+
+    Up to 160 GSM / 70 UCS-2 characters: one PDU. Longer: concatenated parts with a user data header
+    (153 / 67 characters each), the way phones and every SMSC send long SMS. We used to send long text
+    as one oversized short_message or a message_payload TLV, which many platforms refuse or cut off."""
     coding, payload = encode_text(text)
-    src_ton, src_npi = (1, 1) if source.lstrip("+").isdigit() else (5, 0)
-    head = (b"\0" + bytes([src_ton, src_npi]) + source.lstrip("+").encode("latin-1", "replace")[:20] + b"\0"
-            + bytes([1, 1]) + destination.encode()[:20] + b"\0" + bytes([0, 0, 0]) + b"\0\0"
+    single, size = (160, 153) if coding == 0 else (140, 134)
+    if len(payload) <= single:
+        return [(coding, 0, payload)]
+    chunks, i = [], 0
+    while i < len(payload):
+        end = min(i + size, len(payload))
+        if coding == 8 and end < len(payload) and 0xD8 <= payload[end - 2] <= 0xDB:
+            end -= 2  # never cut an emoji (a UTF-16 surrogate pair) in half
+        chunks.append(payload[i:end])
+        i = end
+    chunks = chunks[:255]
+    ref &= 0xFF
+    return [(coding, 0x40, bytes([5, 0, 3, ref, len(chunks), n + 1]) + c) for n, c in enumerate(chunks)]
+
+
+def message_head(source, destination, coding, esm_class, src_ton_npi=None):
+    s = source.lstrip("+")
+    src_ton, src_npi = src_ton_npi or ((1, 1) if s.isdigit() else (5, 0))
+    return (b"\0" + bytes([src_ton, src_npi]) + s.encode("latin-1", "replace")[:20] + b"\0"
+            + bytes([1, 1]) + destination.lstrip("+").encode()[:20] + b"\0" + bytes([esm_class, 0, 0]) + b"\0\0"
             + bytes([0, 0, coding, 0]))
-    if len(payload) <= 254:
-        return head + bytes([len(payload)]) + payload
-    return head + b"\0" + struct.pack(">HH", 0x0424, len(payload)) + payload
+
+
+def build_delivers(source, destination, text, ref=1):
+    """deliver_sm bodies for one SMS to a Client's bind: one, or one per part of a long SMS."""
+    return [message_head(source, destination, coding, esm) + bytes([len(sm)]) + sm
+            for coding, esm, sm in client_parts(text, ref)]
+
+
+def build_deliver(source, destination, text):
+    return build_delivers(source, destination, text)[0]
+
+
+class PartTracker:
+    """A long SMS goes to a Client as several PDUs. Its result is reported once: failed (or "slow down") at
+    the first part they don't take, delivered once they took every part."""
+
+    def __init__(self):
+        self.open = {}  # message key -> [answers still to come, already reported]
+
+    def sent(self, key, parts):
+        self.open[key] = [parts, False]
+
+    def answer(self, key, outcome):
+        """outcome "ok", "slow" or "fail". Returns the outcome to report now, or None."""
+        e = self.open.get(key)
+        if e is None:
+            return outcome
+        e[0] -= 1
+        report = None
+        if outcome != "ok" and not e[1]:
+            e[1], report = True, outcome
+        elif outcome == "ok" and e[0] <= 0 and not e[1]:
+            report = "ok"
+        if e[0] <= 0:
+            del self.open[key]
+        return report
 
 
 def data_sm_as_submit(body):
@@ -495,7 +550,8 @@ class Session:
     def __init__(self, server, reader, writer):
         self.server, self.reader, self.writer = server, reader, writer
         self.user, self.mode, self.seq = None, None, 0
-        self.inflight = {}  # seq -> (message id, sent at)
+        self.inflight = {}  # seq -> (message id, sent at); a long SMS has one entry per part
+        self.parts = PartTracker()
         self.dlr_inflight = {}  # seq -> (wholesale message pk, sent at)
         self.reply_inflight = {}  # seq -> (wholesale reply pk, sent at)
         self.receipt_inflight = {}  # seq -> (sms message pk, sent at): receipts to a supplier
@@ -579,9 +635,11 @@ class Session:
             return True
         if cmd == DELIVER_SM | RESP:
             msg = self.inflight.pop(seq, None)
-            if msg and status in SLOW_DOWN:
+            outcome = msg and self.parts.answer(msg[0], "ok" if status == ROK else "slow" if status in SLOW_DOWN
+                                                else "fail")
+            if outcome == "slow":
                 await delivery_throttled(msg[0], smpp_key(status))
-            elif msg:
+            elif outcome:
                 await delivery_result(msg[0], status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
                                       smpp_key(status))
             return True
@@ -717,7 +775,8 @@ class Session:
             for s, (key, sent) in list(inflight.items()):
                 if now - sent > DELIVERY_TIMEOUT and inflight.pop(s, None) is not None:
                     self.late[s] = (kind, key, now)
-                    await give_up(key, False, f"No deliver_sm_resp from {who}", "net:noresp")
+                    if kind != "sms" or self.parts.answer(key, "fail"):
+                        await give_up(key, False, f"No deliver_sm_resp from {who}", "net:noresp")
         if self.user and self.user.role in (self.user.WHOLESALE, self.user.SUPPLIER) and self.can_receive:
             # One bind carries both streams (sms/streams.py), so a Supplier login gets both kinds of receipt:
             # wholesale receipts and handset replies for SMS we carried on, and receipts for SMS to our numbers
@@ -741,13 +800,16 @@ class Session:
             return
         for mid, src, dst, text in await due_for(self.user.pk, [m for m, _ in self.inflight.values()],
                                                  self.room(self.inflight)):
-            seq = self.next_seq()
-            self.inflight[seq] = (mid, now)
-            await self.send(pdu(DELIVER_SM, ROK, seq, build_deliver(src, dst, text)))
+            bodies = build_delivers(src, dst, text, ref=self.next_seq())
+            self.parts.sent(mid, len(bodies))
+            for body in bodies:
+                seq = self.next_seq()
+                self.inflight[seq] = (mid, now)
+                await self.send(pdu(DELIVER_SM, ROK, seq, body))
 
     async def close(self):
         self.server.sessions.discard(self)
-        for mid, _ in self.inflight.values():
+        for mid in {mid for mid, _ in self.inflight.values()}:
             await delivery_result(mid, False, "Client disconnected before confirming", "net:disconnect")
         self.inflight.clear()
         for mid, _ in self.dlr_inflight.values():

@@ -341,6 +341,16 @@ class Command(BaseCommand):
             self.verify(n == 1, f"numbers: {kind} SMS, {WAY_NAMES[way]} -> {OUT_NAMES[out]}: arrived once, unchanged",
                         "" if n == 1 else f"arrived {n} times" + (f"; got {near[:70]!r}" if near and not n else ""))
 
+        # What a Client's platform can take: every PDU one SMS long (160 GSM / 140 bytes UCS-2), long ones
+        # in parts with a header, never one oversized message or a message_payload many platforms refuse.
+        for out, pdus in (("bind", [m for m in self.cli.delivered if not m["esm_class"] & 0x04]),
+                          ("smsc", list(self.client_srv.submits))):
+            pdus = [m for m in pdus if m["text"].startswith(f"PF{self.stamp}") or m["part_ref"] is not None]
+            big = [m for m in pdus if 0x0424 in m["tlvs"] or
+                   len(m["payload"]) > (140 if m["data_coding"] == 8 else 160)]
+            self.verify(pdus and not big, f"numbers: {OUT_NAMES[out]}: every PDU fits in one SMS, long ones in parts",
+                        f"{len(big)} of {len(pdus)} too long" if big else f"{len(pdus)} PDUs")
+
         smpp_ids = [mid for (w, o, k), a in answers.items() if w == "smpp" for st, mid in a]
         self.verify(all(st == 0 for (w, o, k), a in answers.items() if w == "smpp" for st, _ in a),
                     "numbers: every submit_sm from the Supplier answered 0x00 with our id",

@@ -192,3 +192,12 @@ Found by reading every background loop, before any carrier hit them:
   SMS from those binds refused (403) or sent nowhere, and lost after Jasmin's retries.
 - Fix: when the URL differs, the connector and its route are replaced.
 - Check: tests/test_smpp_limits_and_smsc_push.py.
+
+### 17. Preflight, 17 Dec: long SMS went to Clients as one oversized message
+- Cause: a long SMS (joined from the Supplier's parts) went to the Client as one PDU: up to 254 bytes in
+  short_message (over the 160/140 an SMS holds), longer in a message_payload TLV. Many platforms refuse both
+  or cut the text; phones and every SMSC expect concatenated parts.
+- Fix: over 160 GSM / 70 UCS-2 characters, it goes in parts of 153 / 67 with a user data header, on Clients'
+  binds to us and binds we make (never splitting an emoji). The SMS counts as delivered once every part was
+  taken; the first part refused (or "slow down") decides the result.
+- Check: `preflight` checks every PDU a Client gets fits in one SMS; tests/test_client_push.py.
