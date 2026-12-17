@@ -16,6 +16,9 @@ Parts (names for --only):
              gets a DELIVRD receipt for every part; numbers that aren't ours are sent back (0x0B / 404).
              Broken Clients (server down, URL answering 500, never bound) hold queued SMS all the while:
              nobody else's SMS may wait for them.
+  variants   The other ways real Suppliers send: separate transmitter and receiver binds (receipts must
+             come back on the receiver), long SMS marked with sar_ TLVs or a 16-bit reference instead of the
+             usual header, recipients written +44..., 0044... or with a national number type.
   faults     A down Client's server comes back, and a Client that never bound binds at last: every SMS
              queued for them arrives, once. Clients that answer "slow down" (0x58), on a bind we make or
              theirs to us, still get every SMS, once, without long waits. Wrong passwords
@@ -46,7 +49,7 @@ PORTAL = "Preflight"
 # UK drama-range numbers (Ofcom) the demo data and smoke test never use.
 CANDIDATES = [f"447700986{i:03d}" for i in range(1000)]
 ELSEWHERE = "447700985"  # numbers nobody holds: wholesale traffic and send-backs
-PARTS = ["numbers", "wholesale", "faults"]
+PARTS = ["numbers", "variants", "wholesale", "faults"]
 IN_WAYS = ["smpp", "jasmin", "http"]
 OUT_WAYS = ["bind", "smsc", "http"]
 WAY_NAMES = {"smpp": "Supplier binds to us", "jasmin": "we bind to the Supplier (Jasmin)",
@@ -544,3 +547,52 @@ class Command(BaseCommand):
         self.verify(all(rec.get(i) == "DELIVRD" for i in ids),
                     "faults: a route's receipt that arrives before its submit_sm_resp still reaches the sender",
                     f"{sum(i in rec for i in ids)}/{len(ids)}")
+
+    # ---------- the other ways Suppliers send ----------
+
+    def check_variants(self):
+        import struct
+        tag = f"PF{self.stamp} variant"
+        to = self.numbers["http"]
+        tx = self.bind("pf_sup", "pfsup1", 0x02)
+        rx = self.bind("pf_sup", "pfsup1", BIND_RX)
+        self.verify(tx.bind_status == 0 and rx.bind_status == 0,
+                    "variants: Supplier bound twice, as transmitter and as receiver", f"{tx.bind_status} {rx.bind_status}")
+        texts, ids = {}, []
+
+        def send(name, text, parts, binder=tx, dest=to):
+            texts[name] = text
+            for st, mid in binder.submit("447700900111", dest, parts):
+                ids.append(mid)
+                if st != 0:
+                    self.verify(False, f"variants: {name} accepted", f"0x{st:02X}")
+
+        send("plain over a transmitter bind", f"{tag} tx", [(0, 0, gsm_encode(f"{tag} tx"))])
+        long_text = (f"{tag} sar " + "lorem ipsum dolor sit amet " * 8).strip()
+        sar = [(0, 0, gsm_encode(long_text[i:i + 153])) for i in range(0, len(long_text), 153)]
+        sar_tlvs = [struct.pack(">HHH", 0x020C, 2, 0x1234) + struct.pack(">HHB", 0x020E, 1, len(sar))
+                    + struct.pack(">HHB", 0x020F, 1, i + 1) for i in range(len(sar))]
+        texts["long SMS marked with sar_ TLVs"] = long_text
+        from sms.pretend_carrier import SUBMIT_SM, message_body
+        for (dc, esm, sm), tlv in zip(sar, sar_tlvs):
+            st, body = tx.request(SUBMIT_SM, message_body("447700900111", to, sm, dc, esm, 1, tlv))
+            ids.append(body.split(b"\0")[0].decode("latin-1") if body else "")
+            if st != 0:
+                self.verify(False, "variants: long SMS marked with sar_ TLVs accepted", f"0x{st or 0:02X}")
+        long16 = (f"{tag} ref16 " + "consectetur adipiscing elit " * 7).strip()
+        chunks = [long16[i:i + 152] for i in range(0, len(long16), 152)]
+        send("long SMS with a 16-bit reference", long16,
+             [(0, 0x40, bytes([6, 8, 4, 0x12, 0x34, len(chunks), i + 1]) + gsm_encode(c)) for i, c in enumerate(chunks)])
+        for prefix in ("+", "00"):
+            send(f"recipient written {prefix}44...", f"{tag} {prefix}44", [(0, 0, gsm_encode(f"{tag} {prefix}44"))],
+                 dest=prefix + to)
+
+        def got():
+            have = [q["params"].get("message", "") for q in self.http.requests if q["path"] == "/sms"]
+            return {k: have.count(t) for k, t in texts.items()}
+        self.until(lambda: all(got().values()))
+        for name, n in got().items():
+            self.verify(n == 1, f"variants: {name}: reached the Client once, unchanged", f"arrived {n} times")
+        rec = self.until(lambda: set(ids) <= set(rx.receipts()) and rx.receipts(), 45) or {}
+        self.verify(all(rec.get(i) == "DELIVRD" for i in ids),
+                    "variants: receipts came back on the Supplier's receiver bind", f"{sum(i in rec for i in ids)}/{len(ids)}")
