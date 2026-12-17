@@ -306,6 +306,11 @@ def opportunities(days=7, now=None, routes=None, limit=10):
     usable = enabled & with_binds
     names = _names([k[0] for k, _ in busy] + list(all_clients) + [v for _, p in busy for v in p["by"]])
     countries = _country_names([k[1] for k, _ in busy])
+    # Every country-wide buy price at once (one query, not one per client per route).
+    country_buy = {}
+    for acc, ctry, rate in (BuyRate.objects.filter(network__isnull=True, country_id__in={k[1] for k, _ in busy})
+                            .order_by("-pk").values_list("account_id", "country_id", "rate")):
+        country_buy.setdefault((acc, ctry), rate)
     out = []
     for (cid, country_id), p in busy:
         avg = p["cost"] / p["n"]
@@ -314,7 +319,7 @@ def opportunities(days=7, now=None, routes=None, limit=10):
         bar = delivery.get(main)
         best = {}  # True: can carry it after a route plan change; False: needs a bind or switching on first
         for vid in all_clients:
-            buy = rate_for(BuyRate, vid, country_id, None)
+            buy = country_buy.get((vid, country_id))
             if buy is None or buy >= avg:
                 continue
             pct = delivery.get(vid)

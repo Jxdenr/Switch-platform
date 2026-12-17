@@ -6,6 +6,8 @@ from django.db import models
 
 from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
 from core.iplock import validate_ip_list
+from core.validators import (AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, VAT_PERCENT, validate_email_list,
+                             validate_host)
 from core.tenancy import TenantOwned
 
 
@@ -46,7 +48,7 @@ class Account(TenantOwned):
     currency = models.ForeignKey("core.Currency", null=True, blank=True, on_delete=models.PROTECT)
     payment_terms = models.ForeignKey("core.PaymentTerms", null=True, blank=True, on_delete=models.PROTECT)
     vat_rate = models.DecimalField(
-        "VAT on invoices (%)", max_digits=5, decimal_places=2, null=True, blank=True,
+        "VAT on invoices (%)", max_digits=5, decimal_places=2, null=True, blank=True, validators=VAT_PERCENT,
         help_text="Optional. Blank = the portal's rate (Settings). 0 = no VAT for this account, e.g. a "
                   "supplier abroad.")
     billing_time_zone = models.CharField(
@@ -156,7 +158,7 @@ class Account(TenantOwned):
     active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
     billing_email = models.CharField(
-        max_length=300, blank=True,
+        max_length=300, blank=True, validators=[validate_email_list],
         help_text="Where statements and invoices go. Separate several addresses with commas.")
     auto_statements = models.BooleanField(
         default=False, help_text="Email each invoice (suppliers) or statement (clients) when its week or month ends.")
@@ -296,8 +298,8 @@ class Smsc(TenantOwned):
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="smscs")
     title = models.CharField(max_length=80)
-    ip = models.CharField(max_length=120)
-    port = models.PositiveIntegerField(default=2775)
+    ip = models.CharField(max_length=120, validators=[validate_host])
+    port = models.PositiveIntegerField(default=2775, validators=PORT)
     username = models.CharField(max_length=16, validators=USERNAME_LIMIT)
     password = models.CharField(max_length=9, validators=PASSWORD_LIMIT)
     system_type = models.CharField(max_length=13, blank=True, validators=SYSTEM_TYPE_LIMIT)
@@ -379,13 +381,13 @@ class ClientSmsc(TenantOwned):
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="client_smscs")
     title = models.CharField(max_length=80)
-    host = models.CharField(max_length=120)
-    port = models.PositiveIntegerField(default=2775)
+    host = models.CharField(max_length=120, validators=[validate_host])
+    port = models.PositiveIntegerField(default=2775, validators=PORT)
     username = models.CharField(max_length=16, validators=USERNAME_LIMIT)
     password = models.CharField(max_length=9, validators=PASSWORD_LIMIT)
     system_type = models.CharField(max_length=13, blank=True, validators=SYSTEM_TYPE_LIMIT)
     transceiver = models.BooleanField(default=True)
-    tps = models.PositiveSmallIntegerField(default=10)
+    tps = models.PositiveSmallIntegerField(default=10, validators=AT_LEAST_ONE)
     enabled = models.BooleanField(default=True)
     bound = models.BooleanField(default=False, editable=False)
     last_status_at = models.DateTimeField(null=True, blank=True, editable=False)

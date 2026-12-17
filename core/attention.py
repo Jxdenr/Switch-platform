@@ -283,7 +283,14 @@ def items(user, see, now=None):
     if can(user, "customers"):
         out += _bind_items()
     if see.get("customers") or see.get("sms") or see.get("wholesale") or see.get("voice"):
-        out += _drop_items(w, cfg)
+        drops = _drop_items(w, cfg)
+        if not (see.get("customers") or see.get("money")):
+            # The company page is closed to this login: point at a traffic page it can open instead.
+            other = next((u for k, u in (("sms", "/sms/records/"), ("voice", "/voice/cdrs/"),
+                                          ("wholesale", "/wholesale/")) if see.get(k)), "/")
+            for d in drops:
+                d["href"], d["fix"] = other, "See traffic"
+        out += drops
     if see.get("sms") or see.get("wholesale"):
         out += _error_items(w, sms=bool(see.get("sms")), outbound=bool(see.get("wholesale")))
     if see.get("money"):

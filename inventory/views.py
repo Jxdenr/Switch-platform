@@ -3,7 +3,8 @@ import csv
 from django import forms
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -11,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from core.access import client_account, portal_view, require
 from core.models import Country, PaymentTerms
+from core.params import as_id, filter_id
 from crm.models import Account
 from . import services
 from .models import Allocation, BillingGroup, BillingGroupRate, Number
@@ -135,10 +137,13 @@ def _rate_formset(data, group, default_terms):
 
 
 def _group_qs():
+    # Counted per group in small sub-queries. Counting over a join of numbers and their allocations
+    # multiplied rows (numbers x allocations) and took seconds on a big portal.
+    numbers = Number.objects.filter(billing_group=OuterRef("pk")).order_by().values("billing_group")
     allocated = Allocation.objects.filter(number=OuterRef("pk"), ends_at__isnull=True)
     return BillingGroup.objects.select_related("supplier", "country", "currency", "number_type").annotate(
-        n_total=Count("numbers", distinct=True),
-        n_alloc=Count("numbers", filter=Q(numbers__allocations__isnull=False, numbers__allocations__ends_at__isnull=True), distinct=True),
+        n_total=Coalesce(Subquery(numbers.annotate(c=Count("pk")).values("c")), 0),
+        n_alloc=Coalesce(Subquery(numbers.filter(Exists(allocated)).annotate(c=Count("pk")).values("c")), 0),
     ).order_by("country__name", "title")
 
 
@@ -147,9 +152,9 @@ def group_list(request):
     qs = _group_qs()
     f = request.GET
     if f.get("supplier"):
-        qs = qs.filter(supplier_id=f["supplier"])
+        qs = filter_id(qs, "supplier_id", f["supplier"])
     if f.get("country"):
-        qs = qs.filter(country_id=f["country"])
+        qs = filter_id(qs, "country_id", f["country"])
     if f.get("routing"):
         qs = qs.filter(routing_type=f["routing"])
     if f.get("blocked") in ("0", "1"):
@@ -176,12 +181,12 @@ def group_list(request):
 def group_edit(request, pk=None):
     obj = get_object_or_404(BillingGroup, pk=pk) if pk else None
     form = BillingGroupForm(request.POST or None, instance=obj,
-                            initial={"supplier": request.GET.get("supplier")} if not obj else None)
+                            initial={"supplier": as_id(request.GET.get("supplier"))} if not obj else None)
     form.fields["supplier"].queryset = Account.objects.filter(is_supplier=True)
     for f, label in (("supplier", "Choose supplier"), ("country", "Choose country"), ("currency", "Choose currency"),
                      ("number_type", "Any")):
         form.fields[f].empty_label = label
-    sup = Account.objects.filter(pk=request.GET.get("supplier") or 0).first() if not obj else None
+    sup = Account.objects.filter(pk=as_id(request.GET.get("supplier")) or 0).first() if not obj else None
     default_terms = (sup.payment_terms_id if sup and sup.payment_terms_id else
                      PaymentTerms.objects.filter(title="30/45").values_list("pk", flat=True).first())
     if sup and sup.currency_id and not obj:
@@ -246,7 +251,7 @@ class AddNumbersForm(forms.Form):
 @require("numbers")
 def add_numbers(request):
     form = AddNumbersForm(request.POST or None, request.FILES or None,
-                          initial={"billing_group": request.GET.get("group")})
+                          initial={"billing_group": as_id(request.GET.get("group"))})
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         group = d["billing_group"]
@@ -327,15 +332,15 @@ def _numbers_qs(request):
         qs = qs.filter(allocations__client=acc, allocations__ends_at__isnull=True)
     f = request.GET
     if f.get("group"):
-        qs = qs.filter(billing_group_id=f["group"])
+        qs = filter_id(qs, "billing_group_id", f["group"])
     if f.get("supplier"):
-        qs = qs.filter(billing_group__supplier_id=f["supplier"])
+        qs = filter_id(qs, "billing_group__supplier_id", f["supplier"])
     if f.get("country"):
-        qs = qs.filter(billing_group__country_id=f["country"])
+        qs = filter_id(qs, "billing_group__country_id", f["country"])
     since = _parse_since(f.get("since"))
     if f.get("client"):
         extra = {"allocations__starts_at__gte": since} if since else {}
-        qs = qs.filter(allocations__client_id=f["client"], allocations__ends_at__isnull=True, **extra)
+        qs = filter_id(qs, "allocations__client_id", f["client"]).filter(allocations__ends_at__isnull=True, **extra)
     status = f.get("status")
     if status == "free":
         qs = qs.filter(is_alloc=False, blocked=False)
@@ -373,7 +378,7 @@ def number_list(request):
     return render(request, "inventory/number_list.html", {
         "page": page, "rows": rows, "f": request.GET, "nav": "numbers", "stats": stats, "per": per,
         "page_sizes": PAGE_SIZES, "since": _parse_since(request.GET.get("since")),
-        "since_client": Account.objects.filter(pk=request.GET.get("client") or 0).first()
+        "since_client": Account.objects.filter(pk=as_id(request.GET.get("client")) or 0).first()
         if request.GET.get("since") else None,
         "is_client": bool(client_account(request.user)),
         "groups": BillingGroup.objects.select_related("supplier"),
@@ -393,7 +398,7 @@ def _export_numbers(qs, own=None, f=None):
 
     name = "numbers"
     if f and f.get("client"):
-        c = Account.objects.filter(pk=f["client"]).first()
+        c = Account.objects.filter(pk=as_id(f["client"]) or 0).first()
         name = f"{c.title} numbers" if c else name
     name += f" {timezone.localdate():%Y-%m-%d}"
     alloc_qs = Allocation.objects.filter(ends_at__isnull=True, number__in=qs.values("pk"))
@@ -445,7 +450,7 @@ class AllocateForm(forms.Form):
                                                      "paid 45 days later.")
     all_terms = forms.BooleanField(required=False, label="Same rate for all payment terms",
                                    help_text="Tick to use this rate whatever terms the supplier pays on.")
-    rate_out = forms.DecimalField(required=False, max_digits=10, decimal_places=5,
+    rate_out = forms.DecimalField(required=False, max_digits=10, decimal_places=5, min_value=0,
                                   help_text="Client payout per SMS (or per minute for voice). Leave blank to use the billing group's default for each channel.")
     service = forms.CharField(required=False, help_text="Voice only. A label for the call service, "
                                                         "shown on call records, e.g. \"Premium\".")
@@ -573,14 +578,14 @@ def allocate_quantity(request):
     from sms.models import BlockRule
     from sms import rules as R
     data = request.POST if request.method == "POST" else None
-    qform = QuantityForm(data, initial={"billing_group": request.GET.get("group") or None,
-                                        "country": request.GET.get("country") or None})
-    form = AllocateForm(data, initial={"client": request.GET.get("client") or None})
+    qform = QuantityForm(data, initial={"billing_group": as_id(request.GET.get("group")),
+                                        "country": as_id(request.GET.get("country"))})
+    form = AllocateForm(data, initial={"client": as_id(request.GET.get("client"))})
     rules_form = R.QuickRulesForm(data, prefix="rules")
     g = qform["billing_group"].value()
     c = qform["country"].value()
     use_for = form["use_for"].value() or "both"
-    free = _free_numbers(BillingGroup.objects.filter(pk=g or 0).first(), Country.objects.filter(pk=c or 0).first(),
+    free = _free_numbers(BillingGroup.objects.filter(pk=as_id(g) or 0).first(), Country.objects.filter(pk=as_id(c) or 0).first(),
                          use_for)
     n_free = free.count()
     if data is not None and qform.is_valid() and form.is_valid() and rules_form.is_valid():

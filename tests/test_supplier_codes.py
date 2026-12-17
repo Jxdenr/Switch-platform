@@ -96,7 +96,7 @@ class SupplierCodeTests(PortalMixin, TestCase):
             self.assertEqual(r.context["page"].paginator.count, n, outcome)
             self.assertEqual({x.outcome for x in r.context["page"]}, {outcome})
         self.assertEqual(self.client.get("/sms/records/", {"status": "failed"}).context["page"].paginator.count, 1)
-        csv = self.client.get("/sms/records/", {"export": "csv"}).content.decode()
+        csv = self.client.get("/sms/records/", {"export": "csv"}).getvalue().decode()
         self.assertIn("Rejected", csv)
         self.assertIn("0x0B ESME_RINVDSTADR", csv)
 

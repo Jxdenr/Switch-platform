@@ -122,7 +122,7 @@ class InboundSmsCodeTests(PortalMixin, TestCase):
         r = self.client.get("/sms/stats/")
         self.assertEqual({c.key: n for c, n, p in r.context["codes"]},
                          {"http:503": 1, "http:200": 1, "net:timeout": 1})
-        csv = self.client.get("/sms/records/?export=csv&col=client_code").content.decode()
+        csv = self.client.get("/sms/records/?export=csv&col=client_code").getvalue().decode()
         self.assertIn("503 Service Unavailable", csv)
 
     def test_wrong_password_login_records_the_smpp_code(self):
