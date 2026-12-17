@@ -613,6 +613,12 @@ class Session:
             await refused_async(user, "A client login bound as transmitter only. Clients must bind as receiver "
                                       "or transceiver to get their SMS.", self.ip, RBINDFAIL)
             user, err = None, RBINDFAIL
+        if user and sum(1 for s in self.server.sessions if s.user and s.user.pk == user.pk) >= settings.SMPP_MAX_SESSIONS:
+            # A partner stuck in a reconnect loop (or a script gone wrong) opening hundreds of connections would
+            # slow every other partner on this process: each connection is checked for deliveries every second.
+            await refused_async(user, f"Already {settings.SMPP_MAX_SESSIONS} connections open on this login (the "
+                                      "most allowed per process). Close some before opening more.", self.ip, RBINDFAIL)
+            user, err = None, RBINDFAIL
         if not user:
             if self.server.failed_bind(self.ip):
                 from core import monitor

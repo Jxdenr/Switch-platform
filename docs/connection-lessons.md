@@ -128,3 +128,9 @@ Found by reading every background loop, before any carrier hit them:
   partner's items wait for the next pass, and no partner gets more than 25 items per pass.
 - Route Clients that count message ids from 1 again after a restart: receipts now go to the message still
   waiting for one, not an old finished message with the same id.
+- A NUL byte in an SMS (raw bytes from a partner's platform, or %00 over HTTP) made PostgreSQL refuse the
+  record, so that SMS failed every time it was resent. NULs are now dropped before saving.
+- One login opening hundreds of connections (a reconnect loop) slowed every partner on that SMPP process.
+  Now at most SMPP_MAX_SESSIONS (20) per login per process; others are refused with 0x0D and a reason.
+- SMS from Suppliers we bind to (Jasmin) were retried 3 times 30 s apart; a deploy that kept web down for
+  2 minutes lost them. Jasmin now retries every 15 s for 15 minutes.
