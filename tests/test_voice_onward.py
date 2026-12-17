@@ -105,8 +105,10 @@ class CarryOnTests(PortalMixin, TestCase):
         self.assertEqual(d.legs[0].client_id, self.cheap.pk)
 
     def test_supplier_calls_per_second(self):
+        from unittest import mock
         Account.objects.filter(pk=self.sup.pk).update(voice_cps=2)
-        got = [authorise(uuid=f"c{i}", to=UK_MOBILE, from_ip="203.0.113.1") for i in range(3)]
+        with mock.patch("time.time", return_value=1_800_000_000.5):  # all three in the same second
+            got = [authorise(uuid=f"c{i}", to=UK_MOBILE, from_ip="203.0.113.1") for i in range(3)]
         self.assertEqual([d.allow for d in got], [True, True, False])
         self.assertEqual(got[2].sip_code, 503)
 
