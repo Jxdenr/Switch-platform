@@ -232,6 +232,8 @@ SMPP_WORKERS = max(1, int(os.environ.get("SMPP_WORKERS", "4")))
 ROUTING_STATS_SECONDS = int(os.environ.get("ROUTING_STATS_SECONDS", "60"))
 # Port 2775 answers only addresses written on an SMPP login in some portal (a firewall kept up to date
 # by the portals). Off until every live login has its IPs filled in: check with `manage.py smpp_ip_check`.
+# Most connections one SMPP login may hold on one SMPP process (several processes: SMPP_WORKERS).
+SMPP_MAX_SESSIONS = int(os.environ.get("SMPP_MAX_SESSIONS", "20"))
 SMPP_ONLY_KNOWN_IPS = os.environ.get("SMPP_ONLY_KNOWN_IPS", "0") == "1"
 SMPP_ALWAYS_ALLOW = [x for x in os.environ.get("SMPP_ALWAYS_ALLOW", "").replace(",", " ").split() if x]
 

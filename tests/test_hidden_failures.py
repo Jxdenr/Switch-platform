@@ -13,7 +13,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.utils import timezone
 
 from crm.models import ClientSmsc, HttpEndpoint
@@ -115,6 +115,31 @@ class DeadClientUrlDoesntStallOthers(PortalMixin, TestCase):
         with mock.patch("sms.management.commands.forward_pending.forward", forward):
             Command().run_once()
         self.assertEqual(tried, ["d0", "g"])
+
+
+class BusyClientUrlDoesntHideOthers(PortalMixin, TestCase):
+    def test_a_backlog_for_one_url_doesnt_keep_others_out_of_the_pass(self):
+        from sms.management.commands.forward_pending import Command
+        world(self)
+        from crm.models import Account
+        other = Account.objects.create(title="Other", is_client=True)
+        busy = HttpEndpoint.objects.create(account=self.cust, title="busy", url="http://busy.test/sms")
+        good = HttpEndpoint.objects.create(account=other, title="good", url="http://good.test/sms")
+        now = timezone.now()
+        Message.objects.bulk_create([Message(received_at=now - timedelta(minutes=10) + timedelta(seconds=i), source="1",
+                                             destination="447378195842", body=f"b{i}", client=self.cust,
+                                             http_endpoint=busy, status=Message.RECEIVED) for i in range(250)])
+        Message.objects.create(received_at=now, source="1", destination="447378195891", body="g", client=other,
+                               http_endpoint=good, status=Message.RECEIVED)
+        tried = []
+
+        def forward(m):
+            tried.append(m.body)
+            return True
+        with mock.patch("sms.management.commands.forward_pending.forward", forward):
+            Command().run_once()
+        self.assertIn("g", tried)  # used to wait until all 250 of the other Client's SMS were through
+        self.assertEqual(len(tried), 26)
 
 
 class WaitingReceiptsDontHideNewOnes(TestCase):
@@ -255,3 +280,83 @@ class OneCustomerFloodDoesntHideOthers(PortalMixin, TestCase):
         due = wr._due_messages([], limit=10, per_customer=5)
         self.assertIn(late.pk, [m.pk for m in due])
         self.assertEqual(sum(1 for m in due if m.customer_id == self.cust_acc.pk), 5)
+
+
+class NulBytesInText(PortalMixin, TestCase):
+    def test_http_supplier_sms_with_a_nul_is_stored(self):
+        world(self)
+        from crm.models import HttpUser
+        key = HttpUser.objects.create(account=self.sup, title="h").api_key
+        r = self.client.post("/api/sms/inbound/", {"to": "447378195842", "from": "1", "message": "a\0b"},
+                             HTTP_X_API_KEY=key)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Message.objects.get().body, "ab")
+
+    def test_wholesale_sms_with_a_nul_is_stored(self):
+        from tests.test_wholesale import fields, world as ws_world
+        from wholesale import engine
+        ws_world(self)
+        r = engine.accept(self.cust_acc, fields(body="a\0b"))
+        self.assertEqual((r.status, r.message.body), (engine.ROK, "ab"))
+
+
+class TooManyConnectionsOnOneLogin(PortalMixin, TransactionTestCase):
+    def test_extra_connections_are_refused_and_others_still_bind(self):
+        from django.test import override_settings
+        from crm.models import Account, SmppUser
+        from sms.smpp_server import SmppServer
+        from tests.base import stop_loop
+        from tests.test_smpp_workers import bind, start
+        acc = Account.objects.create(title="Sup", is_supplier=True)
+        SmppUser.objects.create(account=acc, title="a", username="loopy", password="pw1")
+        SmppUser.objects.create(account=acc, title="b", username="calm", password="pw2")
+        srv = SmppServer("127.0.0.1", 0, poll=0.1)
+        loop, t = start(srv)
+        clients = []
+        try:
+            with override_settings(SMPP_MAX_SESSIONS=2):
+                clients += [bind(srv.port, "loopy", "pw1"), bind(srv.port, "loopy", "pw1")]
+                with self.assertRaises(Exception):
+                    bind(srv.port, "loopy", "pw1")
+                clients.append(bind(srv.port, "calm", "pw2"))  # another login is unaffected
+        finally:
+            for c in clients:
+                c.disconnect()
+            asyncio.run_coroutine_threadsafe(srv.stop(), loop).result(2)
+            stop_loop(loop, t)
+
+
+
+class SlowAiChatDoesntHoldUpOthers(SimpleTestCase):
+    def test_other_chats_are_answered_while_one_is_slow(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from assistant.management.commands.run_assistant import Command
+        release, answered = threading.Event(), []
+
+        class Engine:
+            @staticmethod
+            def pending(limit=5):
+                return [pk for pk in (1, 2) if pk not in answered][:limit]
+
+            @staticmethod
+            def answer(pk):
+                if pk == 1:
+                    release.wait(5)  # a chat that takes minutes (tool calls, slow API, retries)
+                answered.append(pk)
+
+        cmd = Command()
+        cmd.busy, cmd.lock = set(), threading.Lock()
+        pool = ThreadPoolExecutor(max_workers=4)
+        with mock.patch("assistant.management.commands.run_assistant.connection"):
+            self.assertEqual(cmd.answer_chats(Engine, pool), 2)
+            for _ in range(50):
+                if answered:
+                    break
+                __import__("time").sleep(0.05)
+            self.assertEqual(answered, [2])  # used to wait behind chat 1
+            self.assertEqual(cmd.answer_chats(Engine, pool), 0)  # chat 1 isn't started twice
+            release.set()
+            pool.shutdown(wait=True)
+        self.assertEqual(sorted(answered), [1, 2])
+        self.assertEqual(cmd.busy, set())

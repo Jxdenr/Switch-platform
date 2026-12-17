@@ -2,8 +2,14 @@
 # with its Redis and RabbitMQ. Put a TLS proxy (Caddy/nginx) in front of web.
 # The same file runs the live copy and the test copy; each folder's .env says which (APP_ENV) and,
 # for a second copy on the same server, its own name and ports. See docs/environments.md.
+# Docker keeps container logs forever by default; at SMS volume they fill the disk and then the
+# database stops saving. Every service keeps at most 5 x 20 MB.
+x-logs: &logs
+  options: {max-size: "20m", max-file: "5"}
+
 services:
   db:
+    logging: *logs
     image: postgres:16
     environment:
       POSTGRES_DB: switch
@@ -29,9 +35,11 @@ services:
       default:
         # Jasmin posts inbound SMS here (sync_jasmin). It only accepts a host name with a dot, not "web".
         aliases: [switchapp.internal]
+    logging: *logs
     restart: unless-stopped
 
   voiceapi:
+    logging: *logs
     # Call setup for the voice switch: FreeSWITCH asks here, for every new call, whether to take it and
     # where it goes (and for each step of a phone menu). Same app as web, in its own processes, so a busy
     # portal page can never make a call wait or fail. If it doesn't answer within 4 seconds the switch
@@ -47,6 +55,7 @@ services:
     restart: unless-stopped
 
   capture:
+    logging: *logs
     build: .
     # Bind captures (PCAP). Records one bind's SMPP traffic with tcpdump when someone presses
     # "Capture" in the portal. Needs the host's network to see real traffic, and NET_RAW for
@@ -62,6 +71,7 @@ services:
     restart: unless-stopped
 
   worker:
+    logging: *logs
     build: .
     env_file: .env
     command: sh -c "python manage.py wait_for_migrations && exec python manage.py forward_pending --loop"
@@ -69,6 +79,7 @@ services:
     restart: unless-stopped
 
   smpp:
+    logging: *logs
     build: .
     env_file: .env
     command: sh -c "python manage.py wait_for_migrations && exec python manage.py smpp_server"
@@ -83,9 +94,11 @@ services:
     # Wholesale: binds out to vendors, sends customers' traffic, takes in receipts. Run one copy only.
     command: sh -c "python manage.py wait_for_migrations && exec python manage.py wholesale_router"
     depends_on: [db, web]
+    logging: *logs
     restart: unless-stopped
 
   assistant:
+    logging: *logs
     build: .
     env_file: .env
     # AI help: answers portal support chats with Claude (needs ANTHROPIC_API_KEY in .env).
@@ -94,6 +107,7 @@ services:
     restart: unless-stopped
 
   statements:
+    logging: *logs
     build: .
     env_file: .env
     command: sh -c "python manage.py wait_for_migrations && exec python manage.py send_statements --loop"
@@ -101,6 +115,7 @@ services:
     restart: unless-stopped
 
   bindstatus:
+    logging: *logs
     build: .
     env_file: .env
     command: sh -c "python manage.py wait_for_migrations; while true; do python manage.py sync_jasmin --status || true; sleep 60; done"
@@ -108,6 +123,7 @@ services:
     restart: unless-stopped
 
   alerts:
+    logging: *logs
     build: .
     env_file: .env
     # Checks every bind and background process once a minute; emails/webhooks owners when one drops.
@@ -116,6 +132,7 @@ services:
     restart: unless-stopped
 
   backup:
+    logging: *logs
     # Nightly database backup to the host's ~/backups (the same folder deploy.sh uses), copied off
     # the server when BACKUP_REMOTE is set. Reports to the master admin page. See docs/backups.md.
     build: {context: ., dockerfile: deploy/backup.Dockerfile}
@@ -168,19 +185,27 @@ services:
     restart: unless-stopped
 
   redis:
+    logging: *logs
     image: redis:7-alpine
     restart: unless-stopped
 
   rabbitmq:
+    logging: *logs
     image: rabbitmq:3.13-alpine
     restart: unless-stopped
 
   jasmin:
+    logging: *logs
     image: jookies/jasmin:0.11.0  # pinned: sms/jcli.py is tested against its telnet login
     depends_on: [redis, rabbitmq]
     environment:
       REDIS_CLIENT_HOST: redis
       AMQP_BROKER_HOST: rabbitmq
+      # SMS from Suppliers we bind to are posted to our web service. Jasmin's default is 3 tries 30 s apart,
+      # so an SMS arriving while web restarts for a deploy (it can take up to 2 minutes) was dropped for good.
+      # Keep trying every 15 s for 15 minutes instead.
+      DELIVERSM_THROWER_RETRY_DELAY: "15"
+      DELIVERSM_THROWER_MAX_RETRIES: "60"
     # Only used for binds where WE connect out to a supplier's SMSC. No ports are published.
     volumes:
       - jasminstore:/etc/jasmin/store
