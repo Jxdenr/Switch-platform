@@ -89,6 +89,34 @@ class WaitingFailuresDontHideNewSms(PortalMixin, TestCase):
         self.assertEqual(Message.objects.get(body="m0").status, Message.FAILED)
 
 
+class DeadClientUrlDoesntStallOthers(PortalMixin, TestCase):
+    def test_after_one_network_failure_that_clients_other_sms_wait_for_the_next_pass(self):
+        from sms.management.commands.forward_pending import Command
+        world(self)
+        from crm.models import Account
+        other = Account.objects.create(title="Other", is_client=True)
+        dead = HttpEndpoint.objects.create(account=self.cust, title="dead", url="http://dead.test/sms")
+        good = HttpEndpoint.objects.create(account=other, title="good", url="http://good.test/sms")
+        now = timezone.now()
+        for i in range(30):
+            Message.objects.create(received_at=now - timedelta(minutes=10) + timedelta(seconds=i), source="1",
+                                   destination="447378195842", body=f"d{i}", client=self.cust, http_endpoint=dead,
+                                   status=Message.RECEIVED)
+        Message.objects.create(received_at=now, source="1", destination="447378195891", body="g", client=other,
+                               http_endpoint=good, status=Message.RECEIVED)
+        tried = []
+
+        def forward(m):
+            tried.append(m.body)
+            if m.http_endpoint_id == dead.pk:
+                m.client_code = "net:timeout"  # in real life this took FORWARD_TIMEOUT (10 s)
+                return False
+            return True
+        with mock.patch("sms.management.commands.forward_pending.forward", forward):
+            Command().run_once()
+        self.assertEqual(tried, ["d0", "g"])
+
+
 class WaitingReceiptsDontHideNewOnes(TestCase):
     def test_backoff_query(self):
         from core.backoff import ready

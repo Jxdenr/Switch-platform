@@ -67,8 +67,13 @@ def push_notifications(limit=200):
         ready |= Q(attempts=n, last_attempt_at__lte=now - timedelta(minutes=2 ** (n - 1)))
     qs = (NotificationEvent.objects.filter(sent_at__isnull=True, attempts__lt=MAX_ATTEMPTS).filter(ready)
           .select_related("notification").order_by("created_at")[:limit])
+    from core.backoff import Round, host_of
+    rnd = Round()
     done = 0
     for e in qs:
+        key = host_of(e.notification.url)
+        if rnd.skip(key):
+            continue  # that server is down or busy: its events wait, everyone else's go
         e.attempts += 1
         e.last_attempt_at = now
         try:
@@ -78,6 +83,9 @@ def push_notifications(limit=200):
             ok, err = 200 <= r.status_code < 300, f"HTTP {r.status_code}"
         except requests.RequestException as ex:
             ok, err = False, f"{type(ex).__name__}: {ex}"
+            rnd.done(key, True)
+        else:
+            rnd.done(key)
         e.sent_at, e.last_error = (now, "") if ok else (None, err[:200])
         e.save(update_fields=["attempts", "last_attempt_at", "sent_at", "last_error"])
         done += 1

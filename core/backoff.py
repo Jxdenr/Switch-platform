@@ -26,3 +26,32 @@ def ready(*, failed: Q, attempts: str, last: str, step: timedelta, max_attempts:
             due |= Q(**{f"{last}__isnull": True})
         q |= failed & Q(**{attempts: n}) & due
     return q
+
+
+class Round:
+    """One pass of a sender over many partners' URLs, done one request at a time.
+
+    A partner whose server doesn't answer costs a full timeout (FORWARD_TIMEOUT, 10 s) per item, so 200
+    queued items for one dead URL used to hold up every other partner's SMS, receipts and webhooks for over
+    half an hour. Once a partner fails with a network error in this pass, the rest of its items wait for the
+    next pass, and no partner gets more than `per_partner` items in one pass."""
+
+    def __init__(self, per_partner=25):
+        self.per_partner = per_partner
+        self.down, self.count = set(), {}
+
+    def skip(self, key):
+        return key in self.down or self.count.get(key, 0) >= self.per_partner
+
+    def done(self, key, network_failed=False):
+        self.count[key] = self.count.get(key, 0) + 1
+        if network_failed:
+            self.down.add(key)
+
+
+def host_of(url):
+    from urllib.parse import urlparse
+    try:
+        return (urlparse(url or "").hostname or "").lower()
+    except ValueError:
+        return ""

@@ -631,8 +631,13 @@ def push_http_dlrs(limit=200):
     qs = (M.objects.filter(api_key__isnull=False, dlr_attempts__lt=settings.WHOLESALE_DLR_MAX_ATTEMPTS)
           .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED)).filter(dlr_ready(now))
           .select_related("api_key").order_by("done_at")[:limit])
+    from core.backoff import Round, host_of
+    rnd = Round()
     done = 0
     for m in qs:
+        key = host_of(m.api_key.dlr_url)
+        if rnd.skip(key):
+            continue  # this customer's server is down or busy: their receipts wait, everyone else's go
         data = {"id": m.message_id, "status": m.stat, "err": m.err, "network_error": m.network_error,
                 "to": m.destination, "from": m.source,
                 "done_at": m.done_at.isoformat() if m.done_at else "", "test": "1" if m.test else "0"}
@@ -647,6 +652,7 @@ def push_http_dlrs(limit=200):
         except requests.RequestException as e:
             ok, err = False, f"{type(e).__name__}: {e}"
             m.dlr_code = "net:blocked" if not outbound_allowed(m.api_key.dlr_url) else from_exception(e)
+        rnd.done(key, m.dlr_code.startswith("net:"))
         m.dlr_state, m.dlr_error = (M.DLR_SENT, "") if ok else (M.DLR_FAILED, err[:200])
         m.save(update_fields=["dlr_state", "dlr_error", "dlr_attempts", "dlr_last_attempt", "dlr_code"])
         done += 1
@@ -722,10 +728,14 @@ def push_http_replies(limit=200):
     now = timezone.now()
     done = 0
     qs = Reply.objects.filter(api_key__isnull=False).select_related("api_key", "original")
+    from core.backoff import Round, host_of
+    rnd = Round()
     for r in _due(qs, now):
         if done >= limit:
             break
         url = r.api_key.reply_url
+        if rnd.skip(host_of(url)):
+            continue
         data = {"from": r.source, "to": r.destination, "text": r.body, "data_coding": r.data_coding,
                 "received_at": r.received_at.isoformat(), "reply_to_id": r.original.message_id if r.original else ""}
         r.attempts, r.last_attempt = r.attempts + 1, now
@@ -740,6 +750,7 @@ def push_http_replies(limit=200):
         except requests.RequestException as e:
             ok, err = False, f"{type(e).__name__}: {e}"
             r.code = "net:blocked" if url and not outbound_allowed(url) else from_exception(e)
+        rnd.done(host_of(url), (r.code or "").startswith("net:"))
         r.state, r.error = (Reply.SENT, "") if ok else (Reply.FAILED, err[:200])
         r.save(update_fields=["state", "error", "attempts", "last_attempt", "code"])
         done += 1

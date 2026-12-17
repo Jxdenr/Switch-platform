@@ -39,8 +39,10 @@ class Command(BaseCommand):
             return self.run_once(o)
         from core import monitor
         monitor.started("statements")
+        from core.dbhealth import heal
         while True:
             try:
+                heal()  # reconnect after a database restart (otherwise stuck until we restart)
                 self.run_once({**o, "month": None}, scheduled=True)  # safe to repeat: sent ones are skipped
             except Exception:
                 logging.getLogger("crm.statements").exception("Sending statements failed; trying again in an hour")
