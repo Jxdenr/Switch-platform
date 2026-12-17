@@ -66,8 +66,9 @@ def push_notifications(limit=200):
     for n in range(1, MAX_ATTEMPTS):
         ready |= Q(attempts=n, last_attempt_at__lte=now - timedelta(minutes=2 ** (n - 1)))
     qs = (NotificationEvent.objects.filter(sent_at__isnull=True, attempts__lt=MAX_ATTEMPTS).filter(ready)
-          .select_related("notification").order_by("created_at")[:limit])
-    from core.backoff import Round, host_of
+          .select_related("notification"))
+    from core.backoff import Round, fair, host_of
+    qs = fair(qs, "notification_id", "created_at", limit=limit)  # every webhook gets a turn
     rnd = Round()
     done = 0
     for e in qs:

@@ -152,6 +152,22 @@ class EngineTests(PortalMixin, TestCase):
         self.assertEqual(AlertEvent.objects.get().tenant_id, None)  # nothing sent to the portal
         self.assertTrue(all(m.to == ["jaden@switch.test"] for m in mail.outbox))
 
+    def test_stuck_queue_alerts_platform_even_while_the_service_beats(self):
+        from tests.test_wholesale import fields, world as ws_world
+        from wholesale import engine as wengine
+        from wholesale.models import OutboundMessage as OM
+        ws_world(self)
+        msg = wengine.accept(self.cust_acc, fields()).message
+        self.assertEqual(self.check(0, True), [])
+        OM.objects.filter(pk=msg.pk).update(created_at=self.t0 - 30 * M)  # never picked up, never refused
+        self.check(1)
+        created = self.check(5)
+        self.assertEqual([(e.kind, e.tenant_id) for e in created], [(AlertEvent.DOWN, None)])
+        self.assertIn("Outgoing SMS", created[0].label)
+        OM.objects.filter(pk=msg.pk).update(status=OM.REJECTED)
+        self.check(6)
+        self.assertEqual([e.kind for e in self.check(8)], [AlertEvent.UP])
+
     def test_webhook_gets_one_post(self):
         AlertSettings.objects.create(tenant=self.tenant, webhook_url="https://hooks.example.com/x")
         self.check(0, True)

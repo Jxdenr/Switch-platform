@@ -50,8 +50,9 @@ class Command(BaseCommand):
         # hide newer SMS behind them)
         qs = (Message.objects.filter(http_endpoint__isnull=False, forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
               .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now))
-              .filter(sms_ready(now)).select_related("http_endpoint").order_by("received_at")[:200])
-        from core.backoff import Round
+              .filter(sms_ready(now)).select_related("http_endpoint"))
+        from core.backoff import Round, fair
+        qs = fair(qs, "http_endpoint_id", "received_at")  # every Client's URL gets a turn
         rnd = Round()
         done = 0
         for m in qs:

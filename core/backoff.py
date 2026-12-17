@@ -55,3 +55,13 @@ def host_of(url):
         return (urlparse(url or "").hostname or "").lower()
     except ValueError:
         return ""
+
+
+def fair(qs, by, order, per=25, limit=200):
+    """The first `limit` rows of `qs`, at most `per` for each value of `by`, taking every partner's oldest
+    first in turn. Plain "oldest 200" let one partner with a backlog (a flood, or a server that's down) fill
+    every pass, so nobody else's items were even looked at until that backlog cleared."""
+    from django.db.models import F, Window
+    from django.db.models.functions import RowNumber
+    rank = Window(RowNumber(), partition_by=[F(by)], order_by=F(order).asc())
+    return qs.annotate(turn=rank).filter(turn__lte=per).order_by("turn", order)[:limit]

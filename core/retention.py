@@ -8,6 +8,7 @@ outbound messages are never touched.
 
     manage.py clear_old_records --dry-run     # say what would go, change nothing
 """
+import os
 import logging
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -97,6 +98,9 @@ def _month_totals(tenant, start, end):
     return out
 
 
+DELETE_BATCH = int(os.environ.get("RETENTION_DELETE_BATCH", "5000"))
+
+
 def clear_portal(tenant, dry_run=False, today: date | None = None):
     """Clear every month older than the portal keeps. Returns the number of records cleared
     (or that would be, on a dry run)."""
@@ -127,7 +131,16 @@ def clear_portal(tenant, dry_run=False, today: date | None = None):
                             amount=amount or ZERO)
                     for model, field, qs in sources:
                         part = qs.filter(**{f"{field}__gte": start, f"{field}__lt": end})
-                        total += part.count() if dry_run else part.delete()[0]
+                        if dry_run:
+                            total += part.count()
+                            continue
+                        # In batches: a busy month is millions of rows, and one delete() loads every row (and
+                        # what points at it) into memory first, which would kill the service.
+                        while True:
+                            ids = list(part.values_list("pk", flat=True)[:DELETE_BATCH])
+                            if not ids:
+                                break
+                            total += model.objects.filter(tenant=tenant, pk__in=ids).delete()[0]
                 month = _next_month(month)
         if not dry_run and tenant.records_cleared_before != keep_from and (
                 tenant.records_cleared_before is None or keep_from > tenant.records_cleared_before):

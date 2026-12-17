@@ -631,8 +631,9 @@ def push_http_dlrs(limit=200):
     now = timezone.now()
     qs = (M.objects.filter(api_key__isnull=False, dlr_attempts__lt=settings.WHOLESALE_DLR_MAX_ATTEMPTS)
           .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED)).filter(dlr_ready(now))
-          .select_related("api_key").order_by("done_at")[:limit])
-    from core.backoff import Round, host_of
+          .select_related("api_key"))
+    from core.backoff import Round, fair, host_of
+    qs = fair(qs, "api_key_id", "done_at", limit=limit)  # every customer gets a turn
     rnd = Round()
     done = 0
     for m in qs:

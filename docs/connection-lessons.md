@@ -134,3 +134,16 @@ Found by reading every background loop, before any carrier hit them:
   Now at most SMPP_MAX_SESSIONS (20) per login per process; others are refused with 0x0D and a reason.
 - SMS from Suppliers we bind to (Jasmin) were retried 3 times 30 s apart; a deploy that kept web down for
   2 minutes lost them. Jasmin now retries every 15 s for 15 minutes.
+
+### 13. Fair turns and stuck queues, 17 Dec
+- Symptom (found by test, not yet seen live): one Client with a backlog (a flood, or a URL that's slow or
+  down) kept every other Client's SMS, receipts and webhooks waiting, because each pass took the oldest 200
+  items and they were all that Client's.
+- Fix: each pass now takes every partner's oldest items in turn (`core.backoff.fair`, at most 25 each).
+  The router's queue gets the same treatment in the capacity work.
+- A service can keep its heartbeat while its work is stuck. The alert checker now also looks at the work:
+  incoming SMS for Clients' URLs nobody has tried for 10 minutes, and outgoing SMS left in the queue past
+  its time limit, alert the platform admin.
+- Clearing old records deleted a whole month in one go, which at volume loads millions of rows into memory.
+  It now deletes in batches of 5,000 (RETENTION_DELETE_BATCH).
+- Check: `manage.py check_connection --all`, and the Alerts page for "not sent on" / "left in the queue".

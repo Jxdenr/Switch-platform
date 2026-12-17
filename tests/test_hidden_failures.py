@@ -117,6 +117,31 @@ class DeadClientUrlDoesntStallOthers(PortalMixin, TestCase):
         self.assertEqual(tried, ["d0", "g"])
 
 
+class BusyClientUrlDoesntHideOthers(PortalMixin, TestCase):
+    def test_a_backlog_for_one_url_doesnt_keep_others_out_of_the_pass(self):
+        from sms.management.commands.forward_pending import Command
+        world(self)
+        from crm.models import Account
+        other = Account.objects.create(title="Other", is_client=True)
+        busy = HttpEndpoint.objects.create(account=self.cust, title="busy", url="http://busy.test/sms")
+        good = HttpEndpoint.objects.create(account=other, title="good", url="http://good.test/sms")
+        now = timezone.now()
+        Message.objects.bulk_create([Message(received_at=now - timedelta(minutes=10) + timedelta(seconds=i), source="1",
+                                             destination="447378195842", body=f"b{i}", client=self.cust,
+                                             http_endpoint=busy, status=Message.RECEIVED) for i in range(250)])
+        Message.objects.create(received_at=now, source="1", destination="447378195891", body="g", client=other,
+                               http_endpoint=good, status=Message.RECEIVED)
+        tried = []
+
+        def forward(m):
+            tried.append(m.body)
+            return True
+        with mock.patch("sms.management.commands.forward_pending.forward", forward):
+            Command().run_once()
+        self.assertIn("g", tried)  # used to wait until all 250 of the other Client's SMS were through
+        self.assertEqual(len(tried), 26)
+
+
 class WaitingReceiptsDontHideNewOnes(TestCase):
     def test_backoff_query(self):
         from core.backoff import ready
@@ -277,3 +302,4 @@ class TooManyConnectionsOnOneLogin(PortalMixin, TransactionTestCase):
                 c.disconnect()
             asyncio.run_coroutine_threadsafe(srv.stop(), loop).result(2)
             stop_loop(loop, t)
+
