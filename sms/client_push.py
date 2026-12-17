@@ -23,7 +23,7 @@ from core.codes import smpp_key
 from core.environment import blocked_reason, outbound_allowed
 
 from .smpp_server import (BIND_NAMES, BIND_TRX, BIND_TX, DELIVER_SM, ENQUIRE_LINK, GENERIC_NACK, RESP, SUBMIT_SM,
-                          UNBIND, _retry, delivery_result, encode_text, pdu)
+                          UNBIND, _retry, delivery_result, delivery_throttled, encode_text, pdu)
 
 logger = logging.getLogger("smpp.push")
 
@@ -32,6 +32,7 @@ KEEPALIVE = 30
 RELOAD_EVERY = 30
 WINDOW = 10  # messages sent before waiting for their answers
 RTHROTTLED, RMSGQFUL = 0x58, 0x14
+THROTTLE_PAUSE = 1.0  # seconds a link waits after the Client says "slow down"
 
 
 def build_submit(source, destination, text):
@@ -103,6 +104,7 @@ class ClientLink:
         self.up = False
         self.stopping = False
         self.tokens, self.last = float(max(1, smsc.tps)), 0.0
+        self.paused_until = 0.0
         self.task = None
         self._tasks = []
 
@@ -204,10 +206,13 @@ class ClientLink:
         mid, _ = entry
         if status == 0:
             await delivery_result(mid, True, "", smpp_key(0))
+        elif status in (RTHROTTLED, RMSGQFUL):
+            # Slow down: pause this link a moment and send it again, without using up a try.
+            self.paused_until = asyncio.get_running_loop().time() + THROTTLE_PAUSE
+            self.tokens = 0.0
+            await delivery_throttled(mid, smpp_key(status))
         else:
-            why = "They were busy and asked us to slow down." if status in (RTHROTTLED, RMSGQFUL) else \
-                f"Their server refused it (SMPP error 0x{status:08X})."
-            await delivery_result(mid, False, why, smpp_key(status))
+            await delivery_result(mid, False, f"Their server refused it (SMPP error 0x{status:08X}).", smpp_key(status))
 
     async def keep_alive(self):
         missed = 0
@@ -228,6 +233,8 @@ class ClientLink:
         if not self.up or len(self.inflight) >= WINDOW:
             return False
         now = asyncio.get_running_loop().time()
+        if now < self.paused_until:
+            return False
         tps = float(max(1, self.smsc.tps))
         self.tokens = min(tps, self.tokens + (now - self.last) * tps)
         self.last = now

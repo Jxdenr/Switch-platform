@@ -16,6 +16,11 @@ Parts (names for --only):
              gets a DELIVRD receipt for every part; numbers that aren't ours are sent back (0x0B / 404).
              Broken Clients (server down, URL answering 500, never bound) hold queued SMS all the while:
              nobody else's SMS may wait for them.
+  faults     A down Client's server comes back, and a Client that never bound binds at last: every SMS
+             queued for them arrives, once. Clients that answer "slow down" (0x58), on a bind we make or
+             theirs to us, still get every SMS, once, without long waits. Wrong passwords
+             and unknown logins are refused with the right codes. A route that sends its receipt before
+             its submit_sm_resp still gets the receipt to the sender.
   wholesale  SMS to numbers that aren't ours, through the router to route Clients: from a sender's bind,
              a full-stream Supplier's bind and the HTTP API. The first route refuses everything (0x45), so
              every message must fail over to the second. Receipts come back to the sender (deliver_sm, or
@@ -41,7 +46,7 @@ PORTAL = "Preflight"
 # UK drama-range numbers (Ofcom) the demo data and smoke test never use.
 CANDIDATES = [f"447700986{i:03d}" for i in range(1000)]
 ELSEWHERE = "447700985"  # numbers nobody holds: wholesale traffic and send-backs
-PARTS = ["numbers", "wholesale"]
+PARTS = ["numbers", "wholesale", "faults"]
 IN_WAYS = ["smpp", "jasmin", "http"]
 OUT_WAYS = ["bind", "smsc", "http"]
 WAY_NAMES = {"smpp": "Supplier binds to us", "jasmin": "we bind to the Supplier (Jasmin)",
@@ -99,6 +104,8 @@ class Command(BaseCommand):
         self.supplier_srv = PretendSmpp(tag="S").start()      # a Supplier's server we bind to (Jasmin)
         self.route_srv = PretendSmpp(tag="R").start()         # a route Client's server (router)
         self.refusing_srv = PretendSmpp(tag="X", submit_status=0x45).start()  # a route that refuses everything
+        self.slow_srv = PretendSmpp(tag="T", throttle_first=5).start()        # a Client that says "slow down"
+        self.comeback_srv = None
         dead = socket.socket()
         dead.bind(("0.0.0.0", 0))
         self.dead_port = dead.getsockname()[1]
@@ -118,8 +125,10 @@ class Command(BaseCommand):
                 b.close()
             for line in self.results:
                 self.stdout.write(line)
-            for s in (self.client_srv, self.supplier_srv, self.route_srv, self.refusing_srv):
-                s.stop()
+            for s in (self.client_srv, self.supplier_srv, self.route_srv, self.refusing_srv, self.slow_srv,
+                      self.comeback_srv):
+                if s:
+                    s.stop()
             self.http.stop()
         failed = [r for r in self.results if r.startswith("FAIL")]
         if failed:
@@ -139,8 +148,8 @@ class Command(BaseCommand):
             time.sleep(0.5)
         return test()
 
-    def bind(self, system_id, password, mode=BIND_TRX):
-        b = PretendBinder(self.o["smpp_host"], self.o["smpp_port"], system_id, password, mode)
+    def bind(self, system_id, password, mode=BIND_TRX, **kw):
+        b = PretendBinder(self.o["smpp_host"], self.o["smpp_port"], system_id, password, mode, **kw)
         self.binders.append(b)
         return b
 
@@ -160,7 +169,7 @@ class Command(BaseCommand):
         self.tenant = tenant
         held = dict(Number.unscoped.filter(number__in=CANDIDATES).values_list("number", "tenant_id"))
         free = [n for n in CANDIDATES if held.get(n) in (None, tenant.pk)]
-        names = ["bind", "smsc", "http", "dead-smsc", "dead-http", "dead-bind"]
+        names = ["bind", "smsc", "http", "dead-smsc", "dead-http", "dead-bind", "slow"]
         self.numbers = dict(zip(names, free))
         self.not_ours = ELSEWHERE + self.stamp[-3:]
         uk, gbp = Country.objects.get(name="United Kingdom"), Currency.objects.get(code="GBP")
@@ -201,6 +210,7 @@ class Command(BaseCommand):
                 "dead-smsc": acc("Preflight broken Client (server down)", is_client=True, client_kind="numbers"),
                 "dead-http": acc("Preflight broken Client (URL answers 500)", is_client=True, client_kind="numbers"),
                 "dead-bind": acc("Preflight broken Client (never binds)", is_client=True, client_kind="numbers"),
+                "slow": acc("Preflight Client (asks us to slow down)", is_client=True, client_kind="numbers"),
             }
             login("pf_cli", clients["bind"], SmppUser.CLIENT, "pfcli1")
             login("pf_dead", clients["dead-bind"], SmppUser.CLIENT, "pfdead1")
@@ -208,6 +218,8 @@ class Command(BaseCommand):
                 host=self.me, port=self.client_srv.port, username="pfcli", password="pfcli1", enabled=True, tps=50))
             ClientSmsc.objects.update_or_create(account=clients["dead-smsc"], title="Preflight dead server", defaults=dict(
                 host=self.me, port=self.dead_port, username="pfdead", password="pfdead1", enabled=True, tps=50))
+            ClientSmsc.objects.update_or_create(account=clients["slow"], title="Preflight slow server", defaults=dict(
+                host=self.me, port=self.slow_srv.port, username="pfslow", password="pfslow1", enabled=True, tps=50))
             HttpEndpoint.objects.update_or_create(account=clients["http"], title="Preflight endpoint", defaults=dict(
                 url=f"http://{self.me}:{self.http.port}/sms", method="POST", enabled=True))
             HttpEndpoint.objects.update_or_create(account=clients["dead-http"], title="Preflight broken endpoint",
@@ -442,3 +454,83 @@ class Command(BaseCommand):
         stuck = M.unscoped.filter(customer__title__startswith="Preflight", body__startswith=f"PF{self.stamp}",
                                   status=M.QUEUED).count()
         self.verify(stuck == 0, "wholesale: nothing left queued", f"{stuck} still queued")
+
+    # ---------- things going wrong ----------
+
+    def check_faults(self):
+        from crm.models import ClientSmsc
+        from sms.models import Message
+        tag = f"PF{self.stamp} fault"
+
+        # Wrong logins are refused with the codes carriers' platforms understand.
+        for user, pw, want, what in (("pf_sup", "wrongpw", 0x0E, "wrong password"),
+                                     ("pf_nobody", "x", 0x0F, "unknown login")):
+            b = self.bind(user, pw)
+            self.verify(b.bind_status == want, f"faults: {what} refused with 0x{want:02X}",
+                        f"got {b.bind_status if b.bind_status is None else hex(b.bind_status)}")
+
+        # A Client that answers "slow down" for its first 5 SMS.
+        self.until(lambda: [b for b in self.slow_srv.binds if b[1] == "pfslow"] and self.slow_srv.sessions,
+                   max(self.o["wait"], 60))
+        slow = [text_for(f"{tag} slow #{i}", "plain") for i in range(10)]
+        started = time.time()
+        for t in slow:
+            self.send_in("http", self.numbers["slow"], t, "plain", 0)
+        got = self.until(lambda: all(t in [x for _, _, x, _ in self.slow_srv.received()] for t in slow))
+        took = time.time() - started
+        texts = [x for _, _, x, _ in self.slow_srv.received()]
+        self.verify(bool(got) and all(texts.count(t) == 1 for t in slow),
+                    "faults: a Client that answers 'slow down' (0x58) still gets every SMS, once",
+                    f"{sum(t in texts for t in slow)}/10 arrived, {self.slow_srv.throttled} slow-downs")
+        self.verify(bool(got) and took < 30, "faults: SMS asked to slow down are tried again within seconds, not minutes",
+                    f"last one arrived after {took:.0f} s" if got else "not all arrived")
+
+        # The Client that never bound binds at last, and answers "slow down" for its first 3 SMS.
+        waiting = list(Message.unscoped.filter(destination=self.numbers["dead-bind"],
+                                               status__in=[Message.RECEIVED, Message.FAILED])
+                       .exclude(last_error__startswith="Preflight").values_list("body", flat=True))
+        extra = [f"{tag} late bind #{i}" for i in range(5)]
+        for t in extra:
+            self.send_in("http", self.numbers["dead-bind"], t, "plain", 0)
+        late = self.bind("pf_dead", "pfdead1", BIND_RX, throttle_first=3)
+        want = waiting + extra
+        got = self.until(lambda: all(t in {x for _, _, x, _ in late.messages()} for t in want))
+        texts = [x for _, _, x, _ in late.messages()]
+        twice = [t for t in want if texts.count(t) > 1]
+        self.verify(bool(got) and not twice and late.throttled == 3,
+                    f"faults: a Client that binds late, saying 'slow down' at first, gets all {len(want)} SMS "
+                    "waiting for it, once each",
+                    f"{sum(t in texts for t in want)}/{len(want)} arrived, {late.throttled} slow-downs"
+                    + (f", {len(twice)} twice" if twice else ""))
+
+        # The down Client's server comes back: everything queued for it arrives, once each.
+        queued = list(Message.unscoped.filter(destination=self.numbers["dead-smsc"],
+                                              status__in=[Message.RECEIVED, Message.FAILED])
+                      .exclude(last_error__startswith="Preflight").values_list("body", flat=True))
+        extra = [f"{tag} comeback #{i}" for i in range(5)]
+        for t in extra:
+            self.send_in("http", self.numbers["dead-smsc"], t, "plain", 0)
+        want = queued + extra
+        from sms.pretend_carrier import PretendSmpp
+        self.comeback_srv = PretendSmpp(tag="B", port=self.dead_port).start()
+        got = self.until(lambda: all(t in {x for _, _, x, _ in self.comeback_srv.received()} for t in want),
+                         self.o["wait"] + 90)
+        texts = [x for _, _, x, _ in self.comeback_srv.received()]
+        twice = [t for t in want if texts.count(t) > 1]
+        self.verify(bool(got) and not twice, f"faults: a Client server that comes back gets all {len(want)} SMS "
+                    "queued while it was down, once each",
+                    f"{sum(t in texts for t in want)}/{len(want)} arrived" + (f", {len(twice)} twice" if twice else ""))
+        dead = ClientSmsc.unscoped.filter(title="Preflight dead server").first()
+        self.verify(bool(dead and dead.bound), "faults: and it shows as up again")
+
+        # A route that sends the receipt before answering the submit_sm.
+        self.route_srv.receipt_first = True
+        ws = self.bind("pf_ws", "pfws1")
+        ids = []
+        for i in range(3):
+            ids += [mid for st, mid in ws.submit("PFShop", self.not_ours, [(0, 0, gsm_encode(f"{tag} early #{i}"))])]
+        rec = self.until(lambda: set(ids) <= set(ws.receipts()) and ws.receipts(), 60) or {}
+        self.route_srv.receipt_first = False
+        self.verify(all(rec.get(i) == "DELIVRD" for i in ids),
+                    "faults: a route's receipt that arrives before its submit_sm_resp still reaches the sender",
+                    f"{sum(i in rec for i in ids)}/{len(ids)}")

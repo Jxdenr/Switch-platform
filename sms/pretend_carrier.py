@@ -158,9 +158,14 @@ class PretendSmpp:
     """A carrier's SMPP server. refuse_bind: answer every bind with this status (a carrier that won't let us
     in). submit_status: answer every submit_sm with this status (a route that refuses everything)."""
 
-    def __init__(self, host="0.0.0.0", port=0, receipts=True, refuse_bind=0, submit_status=0, tag="P"):
+    def __init__(self, host="0.0.0.0", port=0, receipts=True, refuse_bind=0, submit_status=0, tag="P",
+                 throttle_first=0, receipt_first=False):
+        """throttle_first: answer the first N submit_sm with 0x58 (slow down) before taking any.
+        receipt_first: send the receipt BEFORE the submit_sm_resp, as some busy platforms do."""
         self.host, self.port, self.receipts = host, port, receipts
         self.refuse_bind, self.submit_status, self.tag = refuse_bind, submit_status, tag
+        self.throttle_left, self.receipt_first = throttle_first, receipt_first
+        self.throttled = 0
         self.binds, self.submits, self.answered = [], [], []
         self.sessions = []
         self.loop = asyncio.new_event_loop()
@@ -210,13 +215,18 @@ class PretendSmpp:
                         self.sessions.append(w)
                 elif cmd == ENQUIRE_LINK:
                     w.write(_pdu(cmd | RESP, 0, seq))
+                elif cmd == SUBMIT_SM and self.throttle_left > 0:
+                    self.throttle_left -= 1
+                    self.throttled += 1
+                    w.write(_pdu(SUBMIT_SM | RESP, 0x58, seq, b"\0"))
                 elif cmd == SUBMIT_SM:
                     m = parse_message(body)
                     m["id"] = self.next_id()
                     m["status"] = self.submit_status
                     self.submits.append(m)
-                    w.write(_pdu(SUBMIT_SM | RESP, self.submit_status, seq,
-                                 (m["id"] if not self.submit_status else "").encode() + b"\0"))
+                    resp = _pdu(SUBMIT_SM | RESP, self.submit_status, seq,
+                                (m["id"] if not self.submit_status else "").encode() + b"\0")
+                    receipt = b""
                     if m["registered"] & 1 and self.receipts and not self.submit_status:
                         stamp = time.strftime("%y%m%d%H%M")
                         text = (f"id:{m['id']} sub:001 dlvrd:001 submit date:{stamp} done date:{stamp} stat:DELIVRD "
@@ -224,8 +234,9 @@ class PretendSmpp:
                         tlvs = struct.pack(">HH", 0x001E, len(m["id"]) + 1) + m["id"].encode() + b"\0" + \
                             struct.pack(">HHB", 0x0427, 1, 2)
                         self._seq += 1
-                        w.write(_pdu(DELIVER_SM, 0, self._seq,
-                                     message_body(m["destination"], m["source"], text, 0, 0x04, tlvs=tlvs)))
+                        receipt = _pdu(DELIVER_SM, 0, self._seq,
+                                       message_body(m["destination"], m["source"], text, 0, 0x04, tlvs=tlvs))
+                    w.write(receipt + resp if self.receipt_first else resp + receipt)
                 elif cmd == DELIVER_SM | RESP:
                     self.answered.append((seq, status))
                 elif cmd == UNBIND:
@@ -299,17 +310,26 @@ class PretendHttp:
         self.httpd.shutdown()
 
 
+def body_is_receipt(body):
+    try:
+        return bool(parse_message(body)["esm_class"] & 0x04)
+    except (ValueError, IndexError):
+        return False
+
+
 class PretendBinder:
     """A carrier's platform binding TO us (a Supplier sending, a Client receiving, a sender of wholesale
     traffic). Plain socket and a reader thread: every deliver_sm is recorded and answered 0x00 (or
     `deliver_status`), every submit_sm gets its submit_sm_resp back through submit()."""
 
-    def __init__(self, host, port, system_id, password, mode=BIND_TRX, deliver_status=0, timeout=15):
+    def __init__(self, host, port, system_id, password, mode=BIND_TRX, deliver_status=0, timeout=15,
+                 throttle_first=0):
         import socket
         self.sock = socket.create_connection((host, port), timeout)
         self.sock.settimeout(None)
         self.delivered, self.resps, self.lock = [], {}, threading.Lock()
         self.deliver_status, self.seq, self.closed = deliver_status, 0, False
+        self.throttle_left, self.throttled = throttle_first, 0  # answer the first N SMS 0x58 "slow down"
         self.cond = threading.Condition()
         threading.Thread(target=self._read, daemon=True).start()
         status, _ = self.request(mode, system_id.encode() + b"\0" + password.encode() + b"\0\0" + bytes([0x34, 0, 0]) + b"\0",
@@ -334,6 +354,10 @@ class PretendBinder:
                     with self.cond:
                         self.resps[seq] = (status, body)
                         self.cond.notify_all()
+                elif cmd == DELIVER_SM and self.throttle_left > 0 and not body_is_receipt(body):
+                    self.throttle_left -= 1
+                    self.throttled += 1
+                    self._write(_pdu(DELIVER_SM | RESP, 0x58, seq, b"\0"))
                 elif cmd == DELIVER_SM:
                     m = parse_message(body)
                     m["at"] = time.time()

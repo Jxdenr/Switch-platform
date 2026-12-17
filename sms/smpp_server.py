@@ -456,6 +456,26 @@ def supplier_receipt_result(msg_pk, ok, error="", code=""):
     receipts.result(msg_pk, ok)
 
 
+RMSGQFUL = 0x14
+SLOW_DOWN = (RTHROTTLED, RMSGQFUL)  # "you're sending too fast" / "my queue is full": try again soon
+
+
+@sync_to_async
+@_retry
+def delivery_throttled(msg_id, code=""):
+    """The Client asked us to slow down (0x58 / 0x14). That isn't a failed delivery: put the SMS back in
+    the queue without using up one of its tries, so it goes again in seconds, not after the minutes-long
+    back-off for real failures (an OTP held for minutes is a lost OTP)."""
+    from django.db.models import F
+    from routetests import service as route_tests
+    from .models import Message
+    if route_tests.is_key(msg_id):
+        return route_tests.answered(msg_id, False, "They asked us to slow down", code)
+    Message.objects.filter(pk=msg_id, forward_attempts__gt=0).update(
+        status=Message.RECEIVED, forward_attempts=F("forward_attempts") - 1, client_code=code,
+        last_error="They asked us to slow down; trying again in a moment.")
+
+
 @sync_to_async
 @_retry
 def delivery_result(msg_id, ok, error="", code=""):
@@ -559,7 +579,9 @@ class Session:
             return True
         if cmd == DELIVER_SM | RESP:
             msg = self.inflight.pop(seq, None)
-            if msg:
+            if msg and status in SLOW_DOWN:
+                await delivery_throttled(msg[0], smpp_key(status))
+            elif msg:
                 await delivery_result(msg[0], status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
                                       smpp_key(status))
             return True
