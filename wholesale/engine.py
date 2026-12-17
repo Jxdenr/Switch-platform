@@ -484,9 +484,22 @@ STAT_TO_STATUS = {"DELIVRD": M.DELIVERED, "UNDELIV": M.UNDELIVERED, "EXPIRED": M
 def find_by_vendor_id(vendor_id, dlr_id):
     ids = pdu.id_candidates(dlr_id)
     since = timezone.now() - timedelta(days=7)
-    return (M.objects.filter(vendor_id=vendor_id, created_at__gte=since)
-            .filter(Q(vendor_message_id__in=ids) | Q(vendor_message_id_alt__in=ids))
-            .order_by("-created_at").first())
+    qs = (M.objects.filter(vendor_id=vendor_id, created_at__gte=since)
+          .filter(Q(vendor_message_id__in=ids) | Q(vendor_message_id_alt__in=ids)).order_by("-created_at"))
+    # Many platforms count message ids from 1 again after a restart, so an id can match an old, finished
+    # message too. A message still waiting for its receipt wins. An old finished one only counts as a repeat
+    # receipt if it is recent; otherwise this receipt is for a message whose id we haven't saved yet (the
+    # receipt beat the submit_sm_resp), so say "not found" and the caller retries for a while.
+    waiting = qs.exclude(status__in=M.FINAL).first() or qs.filter(no_receipt=True).first()
+    if waiting:
+        return waiting
+    done = qs.first()
+    if done and done.created_at < timezone.now() - timedelta(minutes=REPEAT_RECEIPT_MINUTES):
+        return None
+    return done
+
+
+REPEAT_RECEIPT_MINUTES = 30
 
 
 def count_unmatched(bind_id, dlr_id):

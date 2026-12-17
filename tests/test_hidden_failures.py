@@ -7,6 +7,7 @@
 """
 import asyncio
 from datetime import timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest import mock
 
@@ -177,3 +178,30 @@ class OneAlertStepDoesntStopTheOthers(SimpleTestCase):
         self.assertFalse(prune.called)
 
 
+
+
+class ReusedSupplierMessageIds(PortalMixin, TestCase):
+    """Route Clients' platforms often count message ids from 1 again after a restart."""
+
+    def test_receipt_goes_to_the_waiting_message_not_an_old_finished_one(self):
+        from tests.test_wholesale import fields, world as ws_world
+        from wholesale import engine
+        from wholesale.models import OutboundMessage as M
+        ws_world(self)
+        old = engine.accept(self.cust_acc, fields()).message
+        engine.vendor_accepted(old.pk, self.v1.pk, self.b1.pk, "1", Decimal("0.01"))
+        M.objects.filter(pk=old.pk).update(status=M.DELIVERED, stat="DELIVRD",
+                                           created_at=timezone.now() - timedelta(hours=2))
+        new = engine.accept(self.cust_acc, fields()).message
+        engine.vendor_accepted(new.pk, self.v1.pk, self.b1.pk, "1", Decimal("0.01"))
+        self.assertEqual(engine.find_by_vendor_id(self.v1.pk, "1").pk, new.pk)
+
+    def test_receipt_before_our_id_is_saved_is_retried_not_swallowed(self):
+        from tests.test_wholesale import fields, world as ws_world
+        from wholesale import engine
+        from wholesale.models import OutboundMessage as M
+        ws_world(self)
+        old = engine.accept(self.cust_acc, fields()).message
+        engine.vendor_accepted(old.pk, self.v1.pk, self.b1.pk, "1", Decimal("0.01"))
+        M.objects.filter(pk=old.pk).update(status=M.DELIVERED, created_at=timezone.now() - timedelta(hours=2))
+        self.assertIsNone(engine.find_by_vendor_id(self.v1.pk, "1"))  # the router retries for ~30 s
