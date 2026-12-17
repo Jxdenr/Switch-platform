@@ -31,7 +31,9 @@ def smpp_submit(user_id, body):
     """One submit_sm from a Supplier login (numbers or outbound role). Returns (command_status, our message id)."""
     from .routing import receive
     from .smpp_server import parse_submit
-    u = SmppUser.unscoped.select_related("account").get(pk=user_id)
+    from core.hotcache import cached
+    u = cached("smpp_login", user_id, lambda: SmppUser.unscoped.select_related("account", "wholesale").get(pk=user_id),
+               shared=True)
     fields = parse_submit(body)
     carries_on = u.role == SmppUser.WHOLESALE or u.account.sms_onward
     test_bind = u.role == SmppUser.WHOLESALE and getattr(getattr(u, "wholesale", None), "test_mode", False)

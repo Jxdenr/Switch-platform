@@ -33,7 +33,7 @@ class BusyVendorTests(SimpleTestCase):
 
         async def go():
             with mock.patch.object(wr, "due_messages", mock.AsyncMock(return_value=[msg])), \
-                    mock.patch.object(wr, "plan_for", mock.AsyncMock(return_value=cands)), \
+                    mock.patch.object(wr, "_plan_one", lambda m, customers, shared: cands), \
                     mock.patch.object(r, "send", send):
                 await r.dispatch_once()
                 await asyncio.sleep(0)
