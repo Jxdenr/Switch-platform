@@ -7,6 +7,7 @@ Shared by the account page and its Outbound SMS page so both look and switch the
 <div class="actions">{% if acc.is_supplier and see.numbers and can_change %}<a class="btn" href="/billing-groups/new/?supplier={{ acc.pk }}">+ Billing group</a>{% endif %}
 {% if acc.is_client and see.numbers %}<a class="btn" href="/numbers/?client={{ acc.pk }}">Allocated numbers</a>{% endif %}
 {% if see.sms %}<a class="btn" href="/sms/records/?{% if acc.is_client %}client{% else %}supplier{% endif %}={{ acc.pk }}">SMS records</a>{% endif %}
+{% if acc.is_supplier and can_money %}<a class="btn" href="/suppliers/traffic/?supplier={{ acc.pk }}" title="Everything they send us on their bind, with filters for Our numbers and Wholesale">Traffic</a>{% endif %}
 {% if see.customers and can_change %}<a class="btn primary" href="/accounts/{{ acc.pk }}/edit/">Edit account</a>{% endif %}</div>
 <nav class="tabs" aria-label="Account sections">
   {% if see.customers %}<a href="/accounts/{{ acc.pk }}/?tab=connections" class="{% if tab == 'connections' or tab == 'sms' %}on{% endif %}">SMS connections</a>

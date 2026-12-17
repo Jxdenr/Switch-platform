@@ -21,7 +21,7 @@ class BillingGroupForm(forms.ModelForm):
     class Meta:
         model = BillingGroup
         fields = ["supplier", "title", "routing_type", "number_type", "country", "network", "currency",
-                  "blocked", "active", "note", "billing_increment_first", "billing_increment_next",
+                  "blocked", "active", "own_use", "note", "billing_increment_first", "billing_increment_next",
                   "min_duration", "allow_partial_match", "acd", "asr", "max_duration",
                   "restrict_overlapping", "concurrent_limit"]
         widgets = {"note": forms.Textarea(attrs={"rows": 2}), "routing_type": forms.RadioSelect}

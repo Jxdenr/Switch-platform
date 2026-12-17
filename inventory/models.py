@@ -31,6 +31,11 @@ class BillingGroup(TenantOwned):
     currency = models.ForeignKey("core.Currency", on_delete=models.PROTECT)
     blocked = models.BooleanField(default=False)
     active = models.BooleanField(default=True)
+    own_use = models.BooleanField(
+        "Own use", default=False,
+        help_text="Tick for numbers we keep for our own services (our websites, apps, tests). Traffic to them "
+                  "still earns Money in from the Supplier, but there is never Money out: no Client is paid. They "
+                  "show as \"Own use\" under Our numbers on the Supplier traffic page.")
     note = models.TextField(blank=True)
     # Voice-only settings (kept so voice can be added without a schema change)
     billing_increment_first = models.PositiveIntegerField(default=1)

@@ -139,6 +139,8 @@ def _route(msg, number, dest, body, channel="", sent_back=False):
         msg.rate_in, msg.rate_out, msg.payment_terms, card_currency = _rates_for(allocation, number)
         if card_currency:
             msg.currency = card_currency
+        if number.billing_group.own_use:
+            msg.rate_out = 0  # our own service: Money in from the Supplier, nobody to pay
         if number.billing_group.routing_type == "voice":
             allocation = None  # voice-only numbers don't route SMS
         if allocation and not number.blocked:

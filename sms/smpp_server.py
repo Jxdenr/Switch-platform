@@ -306,6 +306,13 @@ def store_submit(username, fields):
 
 
 @sync_to_async
+def split_submit(user_id, body):
+    """Returns (command_status, our message id or ""). Our numbers or wholesale, by the number (sms/streams.py)."""
+    from . import streams
+    return streams.smpp_submit(user_id, body)
+
+
+@sync_to_async
 def flush_refusals():
     refusals.flush()
 
@@ -396,11 +403,11 @@ def query_state(user_id, message_id):
     u = SmppUser.objects.select_related("account").filter(pk=user_id).first()
     if not u or not message_id:
         return RQUERYFAIL, b""
-    if u.role == u.WHOLESALE:
-        from wholesale.models import OutboundMessage as O
-        m = O.unscoped.filter(customer_id=u.account_id, message_id=message_id).first()
-        if not m:
-            return RQUERYFAIL, b""
+    from wholesale.models import OutboundMessage as O
+    # One bind carries both streams (sms/streams.py): a wholesale message id, else one of our numbers' records.
+    m = O.unscoped.filter(customer_id=u.account_id, message_id=message_id).first() if u.role in (
+        u.WHOLESALE, u.SUPPLIER) else None
+    if m:
         if m.status in O.FINAL:
             stat = m.stat or {O.DELIVERED: "DELIVRD", O.EXPIRED: "EXPIRED", O.REJECTED: "REJECTD"}.get(m.status, "UNDELIV")
             return ROK, query_answer(message_id, smpp_time(m.done_at or m.dlr_received_at or m.created_at),
@@ -423,6 +430,14 @@ def query_state(user_id, message_id):
     if Message.unscoped.filter(pk=m.pk).filter(final_q()).exists():
         return ROK, query_answer(message_id, smpp_time(m.last_attempt_at or m.received_at), 5)
     return ROK, query_answer(message_id, "", 1)
+
+
+@sync_to_async
+@_retry
+def carries_on(account_id):
+    """Does this Supplier send wholesale SMS on their numbers bind (crm.Account.sms_onward)?"""
+    from crm.models import Account
+    return Account.unscoped.filter(pk=account_id, sms_onward=True).exists()
 
 
 @sync_to_async
@@ -632,7 +647,7 @@ class Session:
                 await self.send(pdu(resp_cmd, RTHROTTLED, seq, b"\0"))
                 return True
             try:
-                status, msg_id = await wholesale_submit(self.user.pk, body)
+                status, msg_id = await split_submit(self.user.pk, body)
             except Exception:
                 logger.exception("wholesale submit_sm from %s failed", self.user.username)
                 status, msg_id = RSYSERR, ""
@@ -642,7 +657,7 @@ class Session:
             await self.send(pdu(resp_cmd, RSUBMITFAIL, seq, b"\0"))
             return True
         try:
-            status, msg_id = await store_submit(self.user.username, parse_submit(body))
+            status, msg_id = await split_submit(self.user.pk, body)
         except Exception:
             logger.exception("submit_sm from %s failed", self.user.username)
             await self.send(pdu(resp_cmd, RSYSERR, seq, b"\0"))
@@ -664,18 +679,19 @@ class Session:
                 if now - sent > DELIVERY_TIMEOUT and inflight.pop(s, None) is not None:
                     self.late[s] = (kind, key, now)
                     await give_up(key, False, f"No deliver_sm_resp from {who}", "net:noresp")
-        if self.user and self.user.role == self.user.WHOLESALE and self.can_receive:
-            for mid, body in await wholesale_dlrs(self.user.account_id):
-                seq = self.next_seq()
-                self.dlr_inflight[seq] = (mid, now)
-                await self.send(pdu(DELIVER_SM, ROK, seq, body))
-            for rid, body in await wholesale_replies(self.user.account_id):
-                seq = self.next_seq()
-                self.reply_inflight[seq] = (rid, now)
-                await self.send(pdu(DELIVER_SM, ROK, seq, body))
-            return
-        if self.user and self.user.role == self.user.SUPPLIER and self.can_receive:
-            # Receipts for SMS they sent us, if they asked and their account says so (sms/receipts.py).
+        if self.user and self.user.role in (self.user.WHOLESALE, self.user.SUPPLIER) and self.can_receive:
+            # One bind carries both streams (sms/streams.py), so a Supplier login gets both kinds of receipt:
+            # wholesale receipts and handset replies for SMS we carried on, and receipts for SMS to our numbers
+            # (if they asked and their account says so, sms/receipts.py).
+            if self.user.role == self.user.WHOLESALE or await carries_on(self.user.account_id):
+                for mid, body in await wholesale_dlrs(self.user.account_id):
+                    seq = self.next_seq()
+                    self.dlr_inflight[seq] = (mid, now)
+                    await self.send(pdu(DELIVER_SM, ROK, seq, body))
+                for rid, body in await wholesale_replies(self.user.account_id):
+                    seq = self.next_seq()
+                    self.reply_inflight[seq] = (rid, now)
+                    await self.send(pdu(DELIVER_SM, ROK, seq, body))
             for mid, body in await supplier_receipts(self.user.pk):
                 seq = self.next_seq()
                 self.receipt_inflight[seq] = (mid, now)

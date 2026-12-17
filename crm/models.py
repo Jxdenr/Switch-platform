@@ -101,6 +101,16 @@ class Account(TenantOwned):
         help_text="Suppliers only. On: every SMS we send back is listed in SMS records as No route. Off: it isn't "
                   "stored at all, only counted per country on the SMS stats page. Turn off for suppliers that "
                   "send us a whole country's traffic, so the records hold only real messages.")
+    # SMS to any number on the same bind (Jaden, 2026-12-17). A Supplier with sms_onward on sends everything on
+    # one bind: an SMS for one of our numbers is "Our numbers" (revenue share, sms.Message); any other number is
+    # "Wholesale" and goes to the outbound SMS router (wholesale.engine) instead of being sent back. What the
+    # router can't take (no price, no route) is still sent back with the code above. See sms/streams.py.
+    sms_onward = models.BooleanField(
+        "Carry their SMS to numbers that aren't ours", default=False,
+        help_text="Suppliers only. Off: an SMS for a number that isn't ours is sent back with the code above. On: "
+                  "it is wholesale traffic, carried on to a Client at this Supplier's outbound SMS price (Outbound "
+                  "SMS > Accounts), on the SAME bind they use for our numbers. SMS for our numbers still land "
+                  "on our numbers. Countries with no outbound price or no Client are still sent back.")
     # Calls to any number (termination). A Supplier with voice_onward on gets the calls it sends us for
     # numbers that aren't ours carried on to Clients that take calls to any number, cheapest first, instead
     # of sending them back. See voice/onward.py.

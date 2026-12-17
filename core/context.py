@@ -54,6 +54,7 @@ NAV = [
                ("voice_margins", "Voice margins", "/voice/margins/", "phone", ("voice", "money")),
                ("reconcile", "Check a bill", "/billing/checks/", "doc", "money")]),
     ("Customers", [("suppliers", "Suppliers", "/suppliers/", "acc", "customers|money"),
+                   ("supplier_traffic", "Supplier traffic", "/suppliers/traffic/", "stat", "money"),
                    ("clients", "Clients", "/clients/", "acc", "customers|money"),
                    ("binds", "Bind status", "/binds/", "bind", "customers"),
                    ("route_tests", "Route tests", "/tests/", "live", "customers|wholesale")]),
