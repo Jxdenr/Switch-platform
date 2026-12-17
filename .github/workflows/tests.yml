@@ -39,7 +39,35 @@ jobs:
       - name: No database changes left out of a migration
         run: python manage.py makemigrations --check --dry-run
       - name: Tests
-        run: python manage.py test tests
+        run: python manage.py test tests --exclude-tag crawl
+
+  crawl:
+    name: Every page as every login (crawl)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_DB: switch
+          POSTGRES_USER: switch
+          POSTGRES_PASSWORD: switch
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U switch" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://switch:switch@localhost:5432/switch
+      APP_ENV: local
+      DEBUG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # same as the Dockerfile
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Tests
+        run: python manage.py test tests --tag crawl
 
   build:
     name: Server image builds and the settings start

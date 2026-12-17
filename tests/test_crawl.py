@@ -9,7 +9,7 @@ import re
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from core import tenancy
 from core.models import Profile, Tenant
@@ -21,6 +21,7 @@ A_ONLY = "Example Wholesale"   # a name that only exists in portal A's demo data
 B_ONLY = "Bravo Only Telecom"  # and one that only exists in portal B
 
 
+@tag("crawl")  # own CI job, run in parallel with the rest
 class CrawlTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -52,16 +53,11 @@ class CrawlTests(TestCase):
         self.assertGreaterEqual(len(crawler.seen), min_pages, "the crawl stopped early:\n" + crawler.report())
         self.assertEqual(crawler.problems, [], "\n" + crawler.report())
 
-    def test_owner_every_page_and_save(self):
-        c = self.crawl(self.owner)
+    def test_owner_every_page_filter_and_form(self):
+        # One walk, three checks: pages and saves, odd filter values, bad settings in forms.
+        c = self.crawl(self.owner).fuzz_filters(max_urls=250).fuzz_forms()
         self.assertClean(c, 120)
         self.assertGreater(len(c.saved_forms), 10)
-
-    def test_owner_odd_filters_dont_crash(self):
-        self.assertClean(self.crawl(self.owner, post_forms=False).fuzz_filters(max_urls=250), 120)
-
-    def test_owner_forms_refuse_bad_settings(self):
-        self.assertClean(self.crawl(self.owner).fuzz_forms(), 120)
 
     def test_limited_team_member_sees_only_what_they_can_open(self):
         self.assertClean(self.crawl(self.member).fuzz_filters(max_urls=80), 15)
