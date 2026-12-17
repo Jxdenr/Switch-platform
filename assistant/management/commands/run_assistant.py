@@ -23,6 +23,8 @@ class Command(BaseCommand):
         while True:
             done = 0
             try:
+                from core.dbhealth import heal
+                heal()  # reconnect after a database restart (otherwise stuck until we restart)
                 done += telegram.poll()  # questions and links from Telegram chats
                 if time.monotonic() - last_briefing >= 60:
                     last_briefing = time.monotonic()

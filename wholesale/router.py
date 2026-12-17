@@ -386,7 +386,12 @@ class Router:
         return any(link.can_send and link.bind.account_id == vendor_id for link in self.links.values())
 
     async def dispatch_loop(self):
+        from core.dbhealth import aheal
         while True:
+            try:
+                await aheal()  # reconnect after a database restart (otherwise stuck until we restart)
+            except Exception:
+                logger.exception("Database check failed")
             try:
                 await self.dispatch_tests()  # route tests first: one person is waiting on each
             except Exception:
