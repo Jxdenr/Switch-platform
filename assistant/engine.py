@@ -78,11 +78,15 @@ Platform guide (how this switch works):
 
 @lru_cache(maxsize=1)
 def guide():
-    path = Path(settings.BASE_DIR) / "docs" / "platform-knowledge.md"
-    try:
-        return path.read_text()
-    except OSError:
-        return ""
+    # The platform guide, then the lessons from real carriers' first connections (one "##" section the
+    # assistant reads when a bind or connection question needs it).
+    parts = []
+    for name in ("platform-knowledge.md", "connection-lessons.md"):
+        try:
+            parts.append((Path(settings.BASE_DIR) / "docs" / name).read_text())
+        except OSError:
+            pass
+    return "\n\n".join(parts)
 
 
 ALWAYS = ("Safety rules for the assistant",)  # guide sections always in the instructions

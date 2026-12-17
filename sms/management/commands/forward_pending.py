@@ -2,15 +2,14 @@
 Run as a long-lived worker: `manage.py forward_pending --loop`."""
 import logging
 import time
-from datetime import timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
-from django.db.models import F, Q
+from django.db.models import Q
 from django.utils import timezone
 
 from sms.models import Message
-from sms.parts import deliverable
+from sms.parts import deliverable, sms_ready
 from sms.routing import forward
 
 logger = logging.getLogger("sms.worker")
@@ -26,8 +25,10 @@ class Command(BaseCommand):
         from core import monitor
         if opts["loop"]:
             monitor.started("worker")
+        from core.dbhealth import heal
         while True:
             try:
+                heal()  # reconnect after a database restart (otherwise stuck until we restart)
                 n = self.run_once()
             except Exception:
                 if not opts["loop"]:
@@ -45,17 +46,33 @@ class Command(BaseCommand):
 
     def run_once(self):
         now = timezone.now()
+        # back-off: wait 2^attempts minutes between retries (in the query, so waiting failures can't
+        # hide newer SMS behind them)
         qs = (Message.objects.filter(http_endpoint__isnull=False, forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
               .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now))
-              .select_related("http_endpoint").order_by("received_at")[:200])
+              .filter(sms_ready(now)).select_related("http_endpoint"))
+        from core.backoff import Round, fair
+        qs = fair(qs, "http_endpoint_id", "received_at")  # every Client's URL gets a turn
+        rnd = Round()
         done = 0
         for m in qs:
-            # back-off: wait 2^attempts minutes between retries
-            last = m.last_attempt_at or m.received_at
-            if m.status == Message.FAILED and last + timedelta(minutes=2 ** m.forward_attempts) > now:
-                continue
-            forward(m)
+            if rnd.skip(m.http_endpoint_id):
+                continue  # this Client's server is down or busy: their SMS wait, everyone else's go
+            try:
+                ok = forward(m)
+                rnd.done(m.http_endpoint_id, not ok and (m.client_code or "").startswith("net:"))
+            except Exception:  # one bad message must not stop the others (or the receipts below)
+                logger.exception("Forwarding SMS %s failed", m.pk)
+                Message.objects.filter(pk=m.pk).update(status=Message.FAILED, forward_attempts=m.forward_attempts + 1,
+                                                       last_attempt_at=now)
             done += 1
         from crm.notify import push_notifications
         from wholesale.engine import push_http_dlrs, push_http_replies
-        return done + push_http_dlrs() + push_http_replies() + push_notifications()
+        # Each on its own: a failure in one must not stop the others.
+        for step in (push_http_dlrs, push_http_replies, push_notifications):
+            try:
+                done += step()
+            except Exception:
+                logger.exception("%s failed", getattr(step, "__name__", step))
+        return done
+

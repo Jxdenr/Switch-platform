@@ -39,8 +39,10 @@ class Command(BaseCommand):
             return self.run_once(o)
         from core import monitor
         monitor.started("statements")
+        from core.dbhealth import heal
         while True:
             try:
+                heal()  # reconnect after a database restart (otherwise stuck until we restart)
                 self.run_once({**o, "month": None}, scheduled=True)  # safe to repeat: sent ones are skipped
             except Exception:
                 logging.getLogger("crm.statements").exception("Sending statements failed; trying again in an hour")
@@ -70,29 +72,42 @@ class Command(BaseCommand):
             accounts = accounts.filter(auto_statements=True).exclude(billing_email="")
         sent = skipped = failed = 0
         for acc in accounts:
-            with use_tenant(acc.tenant_id), billing_time(acc):  # the account's own cut-off
-                if o.get("month"):
-                    first, last = st.month_bounds(o["month"])
-                else:
-                    first, last = st.last_period(acc)
-                    if scheduled and not st.is_weekly(acc) and timezone.localdate().day < settings.STATEMENT_SEND_DAY:
-                        continue  # monthly documents wait for the send day
-                start, end = st.aware_range(first, last)
-                for side in st.sides(acc):
-                    t = st.totals(st.volumes(acc, side, start, end))
-                    if not t["sms"] and not t["out_sms"] and not t["calls"]:
-                        continue  # no traffic, nothing to send
-                    doc = st.create_document(acc, st.kind_for(side), first, last)
-                    if doc.sent_at and not o.get("resend"):
-                        skipped += 1
-                        continue
-                    if o.get("dry_run"):
-                        self.stdout.write(f"Would send {doc} ({doc.total_due} {doc.currency}) to {st.recipients(acc)}")
-                        continue
-                    if st.send_document(doc):
-                        sent += 1
-                    else:
-                        failed += 1
-                        self.stderr.write(f"{acc}: {doc.last_error}")
+            try:
+                s, k, f = self.send_for(acc, o, scheduled)
+            except Exception:
+                # One account's bad data must not stop everyone else's invoices (it used to, every hour).
+                logging.getLogger("crm.statements").exception("Statements for %s failed", acc)
+                self.stderr.write(f"{acc}: failed, see the log")
+                failed += 1
+                continue
+            sent, skipped, failed = sent + s, skipped + k, failed + f
         if o.get("verbosity", 1) and not scheduled:
             self.stdout.write(f"{sent} sent, {skipped} already sent, {failed} failed.")
+
+    def send_for(self, acc, o, scheduled):
+        sent = skipped = failed = 0
+        with use_tenant(acc.tenant_id), billing_time(acc):  # the account's own cut-off
+            if o.get("month"):
+                first, last = st.month_bounds(o["month"])
+            else:
+                first, last = st.last_period(acc)
+                if scheduled and not st.is_weekly(acc) and timezone.localdate().day < settings.STATEMENT_SEND_DAY:
+                    return sent, skipped, failed  # monthly documents wait for the send day
+            start, end = st.aware_range(first, last)
+            for side in st.sides(acc):
+                t = st.totals(st.volumes(acc, side, start, end))
+                if not t["sms"] and not t["out_sms"] and not t["calls"]:
+                    continue  # no traffic, nothing to send
+                doc = st.create_document(acc, st.kind_for(side), first, last)
+                if doc.sent_at and not o.get("resend"):
+                    skipped += 1
+                    continue
+                if o.get("dry_run"):
+                    self.stdout.write(f"Would send {doc} ({doc.total_due} {doc.currency}) to {st.recipients(acc)}")
+                    continue
+                if st.send_document(doc):
+                    sent += 1
+                else:
+                    failed += 1
+                    self.stderr.write(f"{acc}: {doc.last_error}")
+        return sent, skipped, failed

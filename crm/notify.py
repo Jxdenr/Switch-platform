@@ -60,12 +60,21 @@ def push_notifications(limit=200):
 
     from .models import NotificationEvent
     now = timezone.now()
-    qs = (NotificationEvent.objects.filter(sent_at__isnull=True, attempts__lt=MAX_ATTEMPTS)
-          .select_related("notification").order_by("created_at")[:limit])
+    from django.db.models import Q
+    # The retry wait is in the query, so events waiting to retry can't hide newer ones behind them.
+    ready = Q(attempts=0) | Q(last_attempt_at__isnull=True)
+    for n in range(1, MAX_ATTEMPTS):
+        ready |= Q(attempts=n, last_attempt_at__lte=now - timedelta(minutes=2 ** (n - 1)))
+    qs = (NotificationEvent.objects.filter(sent_at__isnull=True, attempts__lt=MAX_ATTEMPTS).filter(ready)
+          .select_related("notification"))
+    from core.backoff import Round, fair, host_of
+    qs = fair(qs, "notification_id", "created_at", limit=limit)  # every webhook gets a turn
+    rnd = Round()
     done = 0
     for e in qs:
-        if e.attempts and e.last_attempt_at and e.last_attempt_at + timedelta(minutes=2 ** (e.attempts - 1)) > now:
-            continue
+        key = host_of(e.notification.url)
+        if rnd.skip(key):
+            continue  # that server is down or busy: its events wait, everyone else's go
         e.attempts += 1
         e.last_attempt_at = now
         try:
@@ -75,6 +84,9 @@ def push_notifications(limit=200):
             ok, err = 200 <= r.status_code < 300, f"HTTP {r.status_code}"
         except requests.RequestException as ex:
             ok, err = False, f"{type(ex).__name__}: {ex}"
+            rnd.done(key, True)
+        else:
+            rnd.done(key)
         e.sent_at, e.last_error = (now, "") if ok else (None, err[:200])
         e.save(update_fields=["attempts", "last_attempt_at", "sent_at", "last_error"])
         done += 1

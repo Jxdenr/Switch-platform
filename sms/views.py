@@ -306,12 +306,15 @@ def ingest_jasmin(request):
         return HttpResponseForbidden("bad token")
     p = request.POST
     body = p.get("content", "")
-    if not body and p.get("binary"):
+    if p.get("binary"):
+        # Jasmin posts the SMS's raw bytes as `content` and the same bytes in hex as `binary`. Raw UCS-2
+        # (Arabic, Chinese, emoji...) read as a form field turns into garbage, so always decode `binary`
+        # with the message's own coding: the same reading as our own SMPP server, incl. mislabelled UTF-8.
         try:
-            from .smpp_server import decode_text  # same reading as our own SMPP server, incl. mislabelled UTF-8
+            from .smpp_server import decode_text
             body = decode_text(bytes.fromhex(p["binary"]), int(p.get("coding") or 0), 0)
         except ValueError:
-            body = p["binary"]
+            body = body or p["binary"]
     routing.receive(channel="jasmin", source=p.get("from", ""), destination=p.get("to", ""), body=body,
                     origin_connector=p.get("origin-connector", ""), smpp_username=request.GET.get("smpp_user", ""),
                     source_ton=_int(p.get("source_addr_ton")), source_npi=_int(p.get("source_addr_npi")),

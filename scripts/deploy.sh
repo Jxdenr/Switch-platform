@@ -50,6 +50,14 @@ else
   backup="(none: database wasn't running)"
 fi
 
+# Recreating the containers throws away their logs, so after an incident we couldn't see what happened
+# before the deploy (Dec 2026, Febo). Keep the last 3 days of every service's log, compressed, for 30 days.
+mkdir -p ~/logs
+if docker compose logs --no-color --timestamps --since 72h 2>/dev/null | gzip > ~/logs/${APP_ENV}-predeploy-${stamp}.log.gz; then
+  echo "Logs saved to ~/logs/${APP_ENV}-predeploy-${stamp}.log.gz"
+fi
+find ~/logs -name '*.log.gz' -mtime +30 -delete 2>/dev/null || true
+
 git -c advice.detachedHead=false checkout -q "$target"
 docker compose up -d --build --remove-orphans
 

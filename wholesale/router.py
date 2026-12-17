@@ -386,7 +386,12 @@ class Router:
         return any(link.can_send and link.bind.account_id == vendor_id for link in self.links.values())
 
     async def dispatch_loop(self):
+        from core.dbhealth import aheal
         while True:
+            try:
+                await aheal()  # reconnect after a database restart (otherwise stuck until we restart)
+            except Exception:
+                logger.exception("Database check failed")
             try:
                 await self.dispatch_tests()  # route tests first: one person is waiting on each
             except Exception:
@@ -399,7 +404,17 @@ class Router:
 
     async def dispatch_once(self):
         for msg in await due_messages(list(self.inflight)):
-            cands = await plan_for(msg)
+            try:
+                cands = await plan_for(msg)
+            except Exception as e:
+                # One message we can't plan (its customer's settings deleted, bad data...) used to stop this
+                # whole batch every time, so no queued SMS from anyone went out. Refuse it and move on.
+                logger.exception("Couldn't plan a route for %s", msg.message_id)
+                try:
+                    await give_up(msg.pk, f"Couldn't work out a route: {type(e).__name__}")
+                except Exception:
+                    logger.exception("Couldn't refuse %s either", msg.message_id)
+                continue
             if not cands:
                 await give_up(msg.pk, "No route left: every vendor refused it or none is available")
                 continue

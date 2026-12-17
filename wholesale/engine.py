@@ -260,7 +260,8 @@ def _accept(account, fields, smpp_user=None, api_key=None, send_back=False):
             source=fields["source"][:21], source_ton=fields.get("source_ton") or 0,
             source_npi=fields.get("source_npi") or 0, destination=dest[:21],
             esm_class=fields.get("esm_class", 0), data_coding=fields.get("data_coding", 0),
-            payload=fields.get("payload", b""), body=fields.get("body", ""),
+            # PostgreSQL can't store NUL in text: one such SMS used to fail with a database error (0x08)
+            payload=fields.get("payload", b""), body=(fields.get("body") or "").replace("\0", ""),
             part_ref=fields.get("part_ref"), part_num=fields.get("part_num"), part_total=fields.get("part_total"),
             registered_delivery=fields.get("registered_delivery", 0))
 
@@ -484,9 +485,22 @@ STAT_TO_STATUS = {"DELIVRD": M.DELIVERED, "UNDELIV": M.UNDELIVERED, "EXPIRED": M
 def find_by_vendor_id(vendor_id, dlr_id):
     ids = pdu.id_candidates(dlr_id)
     since = timezone.now() - timedelta(days=7)
-    return (M.objects.filter(vendor_id=vendor_id, created_at__gte=since)
-            .filter(Q(vendor_message_id__in=ids) | Q(vendor_message_id_alt__in=ids))
-            .order_by("-created_at").first())
+    qs = (M.objects.filter(vendor_id=vendor_id, created_at__gte=since)
+          .filter(Q(vendor_message_id__in=ids) | Q(vendor_message_id_alt__in=ids)).order_by("-created_at"))
+    # Many platforms count message ids from 1 again after a restart, so an id can match an old, finished
+    # message too. A message still waiting for its receipt wins. An old finished one only counts as a repeat
+    # receipt if it is recent; otherwise this receipt is for a message whose id we haven't saved yet (the
+    # receipt beat the submit_sm_resp), so say "not found" and the caller retries for a while.
+    waiting = qs.exclude(status__in=M.FINAL).first() or qs.filter(no_receipt=True).first()
+    if waiting:
+        return waiting
+    done = qs.first()
+    if done and done.created_at < timezone.now() - timedelta(minutes=REPEAT_RECEIPT_MINUTES):
+        return None
+    return done
+
+
+REPEAT_RECEIPT_MINUTES = 30
 
 
 def count_unmatched(bind_id, dlr_id):
@@ -580,15 +594,20 @@ def due_dlrs(account_id, limit=50):
                            dlr_attempts__lt=settings.WHOLESALE_DLR_MAX_ATTEMPTS)
           .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED) |
                   Q(dlr_state=M.DLR_SENDING, dlr_last_attempt__lt=now - timedelta(seconds=60)))
-          .order_by("done_at")[:limit])
+          .filter(dlr_ready(now)).order_by("done_at")[:limit])
     out = []
     for m in qs:
-        if m.dlr_state == M.DLR_FAILED and (m.dlr_last_attempt or now) + timedelta(
-                seconds=30 * 2 ** m.dlr_attempts) > now:
-            continue
         if claim_dlr(m, now):
             out.append(m)
     return out
+
+
+def dlr_ready(now):
+    """Receipts not failed, or failed and past their retry wait (30s * 2^attempts), in the query so receipts
+    waiting to retry can't hide newer ones behind them."""
+    from core.backoff import ready
+    return ready(failed=Q(dlr_state=M.DLR_FAILED), attempts="dlr_attempts", last="dlr_last_attempt",
+                 step=timedelta(seconds=30), max_attempts=settings.WHOLESALE_DLR_MAX_ATTEMPTS, now=now)
 
 
 def claim_dlr(m, now):
@@ -611,13 +630,16 @@ def push_http_dlrs(limit=200):
     import requests
     now = timezone.now()
     qs = (M.objects.filter(api_key__isnull=False, dlr_attempts__lt=settings.WHOLESALE_DLR_MAX_ATTEMPTS)
-          .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED)).select_related("api_key")
-          .order_by("done_at")[:limit])
+          .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED)).filter(dlr_ready(now))
+          .select_related("api_key"))
+    from core.backoff import Round, fair, host_of
+    qs = fair(qs, "api_key_id", "done_at", limit=limit)  # every customer gets a turn
+    rnd = Round()
     done = 0
     for m in qs:
-        if m.dlr_state == M.DLR_FAILED and (m.dlr_last_attempt or now) + timedelta(
-                seconds=30 * 2 ** m.dlr_attempts) > now:
-            continue
+        key = host_of(m.api_key.dlr_url)
+        if rnd.skip(key):
+            continue  # this customer's server is down or busy: their receipts wait, everyone else's go
         data = {"id": m.message_id, "status": m.stat, "err": m.err, "network_error": m.network_error,
                 "to": m.destination, "from": m.source,
                 "done_at": m.done_at.isoformat() if m.done_at else "", "test": "1" if m.test else "0"}
@@ -632,6 +654,7 @@ def push_http_dlrs(limit=200):
         except requests.RequestException as e:
             ok, err = False, f"{type(e).__name__}: {e}"
             m.dlr_code = "net:blocked" if not outbound_allowed(m.api_key.dlr_url) else from_exception(e)
+        rnd.done(key, m.dlr_code.startswith("net:"))
         m.dlr_state, m.dlr_error = (M.DLR_SENT, "") if ok else (M.DLR_FAILED, err[:200])
         m.save(update_fields=["dlr_state", "dlr_error", "dlr_attempts", "dlr_last_attempt", "dlr_code"])
         done += 1
@@ -660,7 +683,7 @@ def vendor_reply(vendor_id, bind_id, fields):
     msg = match_reply(vendor_id, fields["source"], fields["destination"])
     r = Reply(received_at=timezone.now(), vendor_id=vendor_id, vendor_bind_id=bind_id, source=fields["source"],
               destination=fields["destination"], esm_class=fields["esm_class"], data_coding=fields["data_coding"],
-              payload=fields["payload"], body=fields["body"])
+              payload=fields["payload"], body=(fields["body"] or "").replace("\0", ""))
     if not msg:
         r.state, r.error = Reply.NO_MATCH, "No message to this handset in the last " \
                                            f"{settings.WHOLESALE_REPLY_DAYS} days"
@@ -707,10 +730,14 @@ def push_http_replies(limit=200):
     now = timezone.now()
     done = 0
     qs = Reply.objects.filter(api_key__isnull=False).select_related("api_key", "original")
+    from core.backoff import Round, host_of
+    rnd = Round()
     for r in _due(qs, now):
         if done >= limit:
             break
         url = r.api_key.reply_url
+        if rnd.skip(host_of(url)):
+            continue
         data = {"from": r.source, "to": r.destination, "text": r.body, "data_coding": r.data_coding,
                 "received_at": r.received_at.isoformat(), "reply_to_id": r.original.message_id if r.original else ""}
         r.attempts, r.last_attempt = r.attempts + 1, now
@@ -725,6 +752,7 @@ def push_http_replies(limit=200):
         except requests.RequestException as e:
             ok, err = False, f"{type(e).__name__}: {e}"
             r.code = "net:blocked" if url and not outbound_allowed(url) else from_exception(e)
+        rnd.done(host_of(url), (r.code or "").startswith("net:"))
         r.state, r.error = (Reply.SENT, "") if ok else (Reply.FAILED, err[:200])
         r.save(update_fields=["state", "error", "attempts", "last_attempt", "code"])
         done += 1
