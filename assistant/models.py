@@ -115,6 +115,8 @@ class Conversation(TenantOwned):
     cache_read_tokens = models.PositiveIntegerField(default=0)
     cache_write_tokens = models.PositiveIntegerField(default=0)
     model = models.CharField(max_length=40, blank=True, help_text="The Claude model that answered (for its price)")
+    # Asked from a linked Telegram chat: the answer is sent back there too (assistant/telegram.py).
+    telegram_chat = models.CharField(max_length=40, blank=True)
 
     class Meta:
         ordering = ["-updated_at", "-pk"]
@@ -181,3 +183,32 @@ class ChangeRequest(TenantOwned):
             ChangeRequest.objects.filter(pk=self.pk, status=self.PENDING).update(status=self.EXPIRED)
             self.status = self.EXPIRED
         return self
+
+
+class TelegramLink(TenantOwned):
+    """One login's own Telegram chat with the portal's bot: ask the AI help questions from the phone, and get a
+    morning briefing. Each login links its own chat with a one-time code; nobody shares a chat."""
+    HOURS = [(h, f"{h:02d}:00") for h in range(5, 12)]
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="telegram")
+    bot = models.ForeignKey("monitor.AlertSettings", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                            help_text="Whose bot the chat is with: the portal's own, or the platform's.")
+    chat_id = models.CharField(max_length=40, blank=True, db_index=True)
+    code = models.CharField(max_length=12, blank=True, db_index=True)
+    code_expires = models.DateTimeField(null=True, blank=True)
+    linked_at = models.DateTimeField(null=True, blank=True)
+    briefing = models.BooleanField(
+        "Morning briefing", default=True,
+        help_text="A short message each morning: connections down, anything that needs attention, and yesterday's "
+                  "money (only if your login can see money).")
+    briefing_hour = models.PositiveSmallIntegerField(
+        "Send it at", default=8, choices=HOURS, help_text="In your portal's time zone.")
+    last_briefing = models.DateField(null=True, blank=True)
+    conversation = models.ForeignKey(Conversation, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    def __str__(self):
+        return f"Telegram for {self.user}"
+
+    @property
+    def linked(self):
+        return bool(self.chat_id)

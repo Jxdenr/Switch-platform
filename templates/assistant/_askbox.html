@@ -1,5 +1,5 @@
-{# The chat box: on every portal page when AI help is on. Talks to /help/send/ and /help/<id>/live/.
-   The AI's name comes from settings.ASSISTANT_NAME (one place to change it). Styles: static/css/askbox.css. #}
+{% comment %}The chat box: on every portal page when AI help is on. Talks to /help/send/ and /help/<id>/live/.
+   The AI's name comes from settings.ASSISTANT_NAME (one place to change it). Styles: static/css/askbox.css.{% endcomment %}
 <div class="askbox" id="askbox" data-csrf="{{ csrf_token }}" data-from="{{ request.path }}" data-name="{{ assistant_name }}"{% if not ai_configured %} data-off="1"{% endif %}>
   <button type="button" class="askbox-open" aria-expanded="false" aria-controls="askbox-panel" title="Open {{ assistant_name }}. Ask anything about this portal, or ask for something to be set up. It reads your live data and answers here, without leaving this page.">
     <span class="askbox-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg></span>

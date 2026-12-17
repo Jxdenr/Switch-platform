@@ -44,6 +44,8 @@ class AlertSettings(models.Model):
         help_text="Optional. Alerts straight to a Telegram chat, no email account needed. Make a bot by messaging "
                   "@BotFather in Telegram (/newbot) and paste the token it gives you, like 123456789:AAE... "
                   "Kept secret: it's never shown again. Leave blank to keep the saved one.")
+    telegram_offset = models.BigIntegerField(default=0, editable=False,
+                                             help_text="The last Telegram update read by the AI help chat.")
     telegram_chat_id = models.CharField(
         "Telegram chat ID", max_length=40, blank=True,
         help_text="Where the bot posts: your chat or group's ID (a number, groups start with -) or a public "

@@ -16,12 +16,17 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         from core import monitor
 
-        from assistant import engine
+        from assistant import engine, telegram
         if opts["loop"]:
             monitor.started("assistant")
+        last_briefing = 0.0
         while True:
             done = 0
             try:
+                done += telegram.poll()  # questions and links from Telegram chats
+                if time.monotonic() - last_briefing >= 60:
+                    last_briefing = time.monotonic()
+                    telegram.briefings()
                 for pk in engine.pending():
                     engine.answer(pk)
                     done += 1
@@ -36,4 +41,4 @@ class Command(BaseCommand):
                 return
             monitor.beat("assistant", "" if engine.configured() else "No ANTHROPIC_API_KEY: AI help is off")
             if not done:
-                time.sleep(1)
+                time.sleep(2)

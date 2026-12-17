@@ -1,5 +1,6 @@
 from functools import wraps
 
+from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -12,7 +13,8 @@ from core.access import can_edit, client_account, is_owner, is_platform_admin, i
 
 from . import changes as ch
 from . import engine
-from .models import ChangeRequest, ChatMessage, Conversation
+from core.models import log
+from .models import ChangeRequest, ChatMessage, Conversation, TelegramLink
 
 TOPICS = [
     ("bind", "My bind is down", "My bind is down. Can you check what's wrong and whose side it's on?"),
@@ -274,3 +276,41 @@ def change_detail(request, pk):
         "nav": "assistant_inbox" if inbox_user(request.user) else "assistant", "c": c, "may": may,
         "can_undo": may and ch.can_undo(c), "kind": ch.KINDS.get(c.kind),
         "money": c.params.get("money") if _sees_money(request.user) else None})
+
+
+class TelegramForm(forms.ModelForm):
+    class Meta:
+        model = TelegramLink
+        fields = ["briefing", "briefing_hour"]
+
+
+def telegram_page(request):
+    """Link this login's own Telegram chat: ask AI help from the phone and get a morning briefing."""
+    from . import telegram
+    if request.user.is_superuser or not getattr(request.user.profile, "tenant_id", None):
+        return redirect("/")
+    link = TelegramLink.objects.filter(user=request.user).first()
+    bot = telegram.bot_for(request.tenant)
+    form = TelegramForm(request.POST if request.POST.get("action") == "settings" else None, instance=link)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "connect":
+            if not bot:
+                messages.error(request, "There's no Telegram bot yet. The portal owner adds one on Alerts.")
+            else:
+                telegram.new_code(request.user)
+            return redirect("telegram")
+        if action == "disconnect" and link:
+            telegram.unlink(link)
+            log(request.user, "telegram.unlink", str(request.user))
+            messages.success(request, "Telegram is unlinked. The bot won't answer that chat any more.")
+            return redirect("telegram")
+        if action == "settings" and link and form.is_valid():
+            form.save()
+            messages.success(request, "Saved.")
+            return redirect("telegram")
+    waiting = link and not link.linked and link.code and link.code_expires and link.code_expires > timezone.now()
+    return render(request, "assistant/telegram.html", {
+        "link": link, "bot": bot, "form": form, "waiting": waiting, "nav": "telegram",
+        "bot_name": telegram.bot_name(bot) if waiting else "", "ai_on": engine.configured() and request.tenant.assistant_enabled,
+        "own_bot": bool(bot and bot.tenant_id)})

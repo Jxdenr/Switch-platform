@@ -38,6 +38,7 @@ addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation
       {% if user.is_authenticated %}<details class="user"><summary><i>{{ user.first_name|default:user.username|slice:":2"|upper }}</i><span class="who">{{ user.get_full_name|default:user.email|default:user.username }}<small>{{ user_role }}</small></span></summary>
         <form class="pop" method="post" action="/ui/">{% csrf_token %}
           <a class="btn" href="/account/security/">Password and two-factor</a>
+          {% if not user.is_superuser %}<a class="btn" href="/account/telegram/">Telegram</a>{% endif %}
           <input type="hidden" name="back" value="{{ request.get_full_path }}">
           <label for="ui-cw">Colourway</label>
           <select name="colourway" id="ui-cw">{% for v,l in ui_choices_cw %}{% endfor %}
