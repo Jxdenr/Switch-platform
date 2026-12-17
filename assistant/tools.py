@@ -598,6 +598,8 @@ BIND_TYPE = {"type": "string", "enum": ["smpp_user", "smsc", "client_smsc", "ven
                             "vendor_bind = we bind to an outbound vendor; http_user = a supplier posts SMS to us; "
                             "http_endpoint = we post SMS to a client."}
 
+from .traffic import traffic_changes  # noqa: E402  (it imports ToolError from here)
+
 # name: (function, who may use it, description, input schema).
 # who: a section key, "team" (any team member), "all" (team and clients), or (section, "client").
 TOOLS = {
@@ -659,6 +661,18 @@ TOOLS = {
                       "today. Read-only: it never changes routing.",
                       _obj({"supplier_id": {"type": "integer"}, "country": {"type": "string"}, **PERIOD},
                            ["supplier_id", "country"])),
+    "traffic_changes": (traffic_changes, "team",
+                        "Which routes dropped or grew: each route's traffic today so far (or the last N hours) vs the "
+                        "same hours the day before and a week earlier. Outbound SMS by Supplier > country > Client, "
+                        "SMS to our numbers by Supplier > Client, calls in minutes by Supplier > country > Client. "
+                        "Biggest drops first. Use it for 'which route dropped the most today?', 'what's down on "
+                        "yesterday?', 'did Core's traffic stop?'. Volumes only; read-only.",
+                        _obj({"period": {"type": "string", "enum": ["today", "hours"],
+                                         "description": "today = midnight (portal time) to now (default); "
+                                                        "hours = the last N hours."},
+                              "hours": {"type": "integer", "description": "With period=hours: 1 to 168 (default 24)."},
+                              "what": {"type": "string", "enum": ["outbound_sms", "inbound_sms", "calls"],
+                                       "description": "Only this kind of traffic. Default: all this login can see."}})),
     "statement": (statement, ("money", "client"),
                   "Volumes and amounts for one account and month (default last month).",
                   _obj({"account_id": {"type": "integer"},
