@@ -386,6 +386,7 @@ def account(request, pk):
             messages.success(request, f"{acc} can now send wholesale traffic. No limits are on: add any you want below.")
         elif action == "enable_vendor" and not vend:
             Vendor.objects.create(account=acc)
+            acc.make_route()
             messages.success(request, f"{acc} is now a client. Add a bind and buy rates.")
         elif action == "customer" and cust:
             form = CustomerForm(request.POST, instance=cust)

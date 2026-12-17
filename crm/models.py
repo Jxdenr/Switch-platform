@@ -24,9 +24,20 @@ def validate_smpp_status(value):
 
 
 class Account(TenantOwned):
+    # What a Client is for. A numbers Client only gets traffic for the numbers (DDIs) we give them; a
+    # wholesale route takes traffic to any number and is the only kind least-cost routing may pick.
+    NUMBERS, ROUTE, BOTH = "numbers", "route", "both"
+    CLIENT_KINDS = [(NUMBERS, "Numbers client"), (ROUTE, "Wholesale route (carrier)"), (BOTH, "Both")]
+    ROUTE_KINDS = (ROUTE, BOTH)
+
     title = models.CharField(max_length=120)
     is_supplier = models.BooleanField(default=False)
     is_client = models.BooleanField(default=False)
+    client_kind = models.CharField(
+        "What this Client is for", max_length=8, choices=CLIENT_KINDS, default=NUMBERS,
+        help_text="Clients only. Numbers client: they only get SMS and calls to the numbers we give them, and are "
+                  "never picked as a route for other traffic. Wholesale route: they take SMS or calls to any "
+                  "number at their rates, and least-cost routing may pick them. Both: one company doing both.")
     tags = models.CharField(max_length=200, blank=True)
     account_manager = models.ForeignKey(
         "auth.User", null=True, blank=True, on_delete=models.SET_NULL,
@@ -117,7 +128,7 @@ class Account(TenantOwned):
                   "refused with SIP 503, so a burst can't swamp the switch. Blank = no limit.")
     voice_termination = models.BooleanField(
         "Takes calls to any number", default=False,
-        help_text="Clients only. On: this Client can be sent calls to any number (termination), not only calls "
+        help_text="Wholesale routes only. On: this Client can be sent calls to any number (termination), not only calls "
                   "to our numbers given to them. Which countries and at what price come from their Calls rate "
                   "card (Money out). Leave off for Clients who only take calls to the numbers they were given.")
     voice_channels = models.PositiveIntegerField(
@@ -179,6 +190,20 @@ class Account(TenantOwned):
         if self.is_supplier and self.is_client:
             return "Supplier & client"
         return "Supplier" if self.is_supplier else ("Client" if self.is_client else "Contact")
+
+    @property
+    def is_route(self):
+        """May least-cost routing (SMS or calls to any number) pick this Client?"""
+        return self.is_client and self.client_kind in self.ROUTE_KINDS
+
+    def make_route(self):
+        """Someone set this account up as a route: a numbers Client becomes a wholesale route, or Both if
+        it already has numbers from us."""
+        kind = self.client_kind
+        if kind == self.NUMBERS:
+            kind = self.BOTH if self.allocations.exists() else self.ROUTE
+        type(self).objects.filter(pk=self.pk).update(client_kind=kind)
+        self.client_kind = kind
 
 
 class Address(TenantOwned):

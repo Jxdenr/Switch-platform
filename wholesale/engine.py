@@ -147,7 +147,8 @@ def candidates(customer: Customer, country, network, sell_rate, exclude=(), rng=
     """Vendors that may carry this message, best first. rank=False: just which vendors could (used when
     accepting a message, where only "is there any route?" matters), without reading delivery stats."""
     plan = customer.route_plan
-    vendors = {v.account_id for v in Vendor.objects.filter(enabled=True)}
+    # Numbers Clients are never a route for SMS to other numbers, even if a route row exists for them.
+    vendors = {v.account_id for v in Vendor.objects.filter(enabled=True).exclude(account__client_kind="numbers")}
     with_binds = set(VendorBind.objects.filter(enabled=True).values_list("account_id", flat=True))
     allowed = (vendors & with_binds) - set(exclude)
     prio, shares = {}, {}

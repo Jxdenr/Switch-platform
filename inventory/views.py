@@ -434,8 +434,10 @@ def _channels(value):
 
 
 class AllocateForm(forms.Form):
-    client = forms.ModelChoiceField(Account.objects.filter(is_client=True),
-                                    help_text="Who gets the numbers. Their traffic is passed on to this client.")
+    client = forms.ModelChoiceField(Account.objects.filter(is_client=True).exclude(client_kind=Account.ROUTE),
+                                    help_text="Who gets the numbers. Their traffic is passed on to this client. "
+                                              "Only numbers Clients are listed: a wholesale route takes traffic to "
+                                              "any number, not numbers of its own.")
     use_for = forms.ChoiceField(choices=CHANNEL_CHOICES, initial="both", label="Use for",
                                 help_text="Which traffic the client gets on these numbers.")
     payment_terms = forms.ModelChoiceField(PaymentTerms.objects.all(), required=False,

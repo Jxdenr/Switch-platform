@@ -89,6 +89,10 @@ back with the Supplier's send-back code. Tick **Carry their calls to numbers tha
 Supplier and they are carried on instead (`voice/onward.py`):
 
 * Money in comes from the Supplier's **Calls rate card (Money in)**. A country not on it is sent back.
+* Only Clients whose **What this Client is for** is *Wholesale route (carrier)* or *Both* can be picked.
+  A *Numbers client* (the default) only ever gets calls and SMS for the numbers we gave them; the same
+  rule keeps them out of SMS least-cost routing (`wholesale/engine.candidates`). Setting an account up as
+  an SMS route makes it a wholesale route; giving a wholesale route numbers makes it *Both*.
 * Clients with **Takes calls to any number** on, a **Calls rate card (Money out)** price for that country
   in the same currency, and a usable termination IP are tried cheapest first (up to 4 Clients, 3 IPs each).
   A Client dearer than the Money in is left out unless the Supplier has **Also use Clients that cost more

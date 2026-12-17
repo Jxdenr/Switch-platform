@@ -77,10 +77,12 @@ def plan(supplier, dialled, at=None, *, live_counts=True):
         p.reason = f"{country.name} isn't on {supplier}'s Calls rate card (Money in), so there's no price to carry it"
         return p
     p.rate_in, p.currency = money_in
-    clients = list(Account.objects.filter(is_client=True, voice_termination=True, active=True)
+    # Numbers Clients only ever get calls to the numbers we gave them, never carried-on calls.
+    clients = list(Account.objects.filter(is_client=True, client_kind__in=Account.ROUTE_KINDS,
+                                          voice_termination=True, active=True)
                    .exclude(pk=supplier.pk).order_by("pk"))
     if not clients:
-        p.reason = "No Client has \"Takes calls to any number\" switched on"
+        p.reason = "No Client set up as a wholesale route has \"Takes calls to any number\" switched on"
         return p
     ips = {}
     for t in TerminationIp.objects.filter(account__in=clients).order_by("priority", "pk"):

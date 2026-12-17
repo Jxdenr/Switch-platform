@@ -223,6 +223,12 @@ class Vendor(TenantOwned):
                                   help_text="What they claim, e.g. Direct, Premium, SIM. Verify with live tests.")
     notes = models.CharField(max_length=300, blank=True)
 
+    def save(self, *a, **kw):
+        new = self._state.adding
+        super().save(*a, **kw)
+        if new:
+            self.account.make_route()  # an SMS route is a wholesale route (carrier), never a numbers Client
+
     def __str__(self):
         return str(self.account)
 
