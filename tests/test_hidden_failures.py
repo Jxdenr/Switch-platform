@@ -1,0 +1,179 @@
+"""Failures that used to stop everything after them (found in the Dec 2026 back-end crawl after Febo).
+
+* retry waits checked after reading the oldest N rows: N waiting failures hid every newer SMS;
+* one message the wholesale router couldn't plan stopped the whole queue;
+* Jasmin's raw UCS-2 `content` was used instead of its hex `binary`;
+* one account's error stopped every other account's invoices; one alert step stopped the others.
+"""
+import asyncio
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest import mock
+
+from django.conf import settings
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+
+from crm.models import ClientSmsc, HttpEndpoint
+from sms.models import Message
+from tests.base import PortalMixin
+from tests.test_client_push import world
+from wholesale import router as wr
+
+
+class WaitingFailuresDontHideNewSms(PortalMixin, TestCase):
+    def setUp(self):
+        world(self)
+
+    def make(self, n, failed, **where):
+        now = timezone.now()
+        newer = timedelta(minutes=0 if failed else 30)  # the new SMS arrived after the failures
+        for i in range(n):
+            Message.objects.create(
+                received_at=now - timedelta(hours=1) + newer + timedelta(seconds=i), source="447700900001",
+                destination="447378195842", body=f"m{i}", client=self.cust, supplier=self.sup,
+                status=Message.FAILED if failed else Message.RECEIVED,
+                forward_attempts=1 if failed else 0, last_attempt_at=now if failed else None, **where)
+
+    def test_client_bind_to_us(self):
+        from sms import smpp_server
+        login = self.their_login
+        self.make(60, True, client_bind=login)  # more than the 50 read each time, all still waiting
+        self.make(1, False, client_bind=login)
+        got = smpp_server.due_for.func(login.pk, [])
+        self.assertEqual([body for *_, body in got], ["m0"])
+
+    def test_bind_we_make_to_the_client(self):
+        from sms import client_push
+        smsc = ClientSmsc.objects.create(account=self.cust, title="theirs", host="127.0.0.1", port=1,
+                                         username="u", password="p")
+        self.make(15, True, client_smsc=smsc)
+        self.make(1, False, client_smsc=smsc)
+        got = client_push.due_for.func(smsc.pk, [], 10)
+        self.assertEqual(len(got), 1)
+
+    def test_http_forwarding(self):
+        from sms.management.commands.forward_pending import Command
+        ep = HttpEndpoint.objects.create(account=self.cust, title="h", url="http://client.test/sms")
+        self.make(201, True, http_endpoint=ep)
+        self.make(1, False, http_endpoint=ep)
+        with mock.patch("sms.management.commands.forward_pending.forward") as fwd:
+            Command().run_once()
+        self.assertEqual(fwd.call_count, 1)
+        self.assertEqual(fwd.call_args[0][0].status, Message.RECEIVED)
+
+    def test_failed_sms_past_its_wait_is_retried(self):
+        from sms import smpp_server
+        self.make(1, True, client_bind=self.their_login)
+        Message.objects.update(last_attempt_at=timezone.now() - timedelta(minutes=3))  # wait for 1 attempt: 2 min
+        self.assertEqual(len(smpp_server.due_for.func(self.their_login.pk, [])), 1)
+
+    def test_one_bad_sms_does_not_stop_forwarding_or_receipts(self):
+        from sms.management.commands.forward_pending import Command
+        ep = HttpEndpoint.objects.create(account=self.cust, title="h", url="http://client.test/sms")
+        self.make(2, False, http_endpoint=ep)
+        calls = []
+
+        def forward(m):
+            calls.append(m.body)
+            if m.body == "m0":
+                raise RuntimeError("boom")
+        with mock.patch("sms.management.commands.forward_pending.forward", forward), \
+                mock.patch("wholesale.engine.push_http_dlrs", side_effect=RuntimeError("x")) as dlrs, \
+                mock.patch("crm.notify.push_notifications", return_value=0) as notes:
+            Command().run_once()
+        self.assertEqual(calls, ["m0", "m1"])
+        self.assertTrue(dlrs.called and notes.called)
+        self.assertEqual(Message.objects.get(body="m0").status, Message.FAILED)
+
+
+class WaitingReceiptsDontHideNewOnes(TestCase):
+    def test_backoff_query(self):
+        from core.backoff import ready
+        from django.db.models import Q
+        now = timezone.now()
+        q = ready(failed=Q(status="failed"), attempts="forward_attempts", last="last_attempt_at",
+                  step=timedelta(minutes=1), max_attempts=5, now=now)
+        sql = str(Message.objects.filter(q).query)
+        self.assertIn("forward_attempts", sql)
+
+
+class OneBadWholesaleMessage(SimpleTestCase):
+    def test_router_skips_it_and_sends_the_rest(self):
+        r = wr.Router()
+        link = SimpleNamespace(bind=SimpleNamespace(account_id=1), can_send=True, has_capacity=lambda: True)
+        r.links = {0: link}
+        now = timezone.now()
+        bad, good = SimpleNamespace(pk=1, message_id="bad", created_at=now), SimpleNamespace(
+            pk=2, message_id="good", created_at=now)
+        sent, refused = [], []
+
+        async def plan(m):
+            if m.pk == 1:
+                raise LookupError("customer settings gone")
+            return [SimpleNamespace(vendor_id=1)]
+
+        async def send(link, m, c):
+            sent.append(m.pk)
+
+        async def give_up(pk, why):
+            refused.append(pk)
+
+        async def go():
+            with mock.patch.object(wr, "due_messages", mock.AsyncMock(return_value=[bad, good])), \
+                    mock.patch.object(wr, "plan_for", plan), mock.patch.object(wr, "give_up", give_up), \
+                    mock.patch.object(r, "send", send):
+                await r.dispatch_once()
+                await asyncio.sleep(0)
+        asyncio.run(go())
+        self.assertEqual((sent, refused), ([2], [1]))
+
+
+class JasminUnicode(PortalMixin, TestCase):
+    def test_ucs2_from_a_bind_we_make_is_read_from_binary(self):
+        world(self)
+        from crm.models import Smsc
+        smsc = Smsc.objects.create(account=self.sup, title="Febo", ip="10.0.0.9", username="u", password="p")
+        text = "مرحبا 你好"
+        raw = text.encode("utf-16-be")
+        r = self.client.post(f"/ingest/jasmin/?token={settings.INGEST_TOKEN}", {
+            "from": "447700900123", "to": "447378195842", "origin-connector": smsc.connector_id,
+            "content": raw.decode("latin-1"), "binary": raw.hex(), "coding": "8"})
+        self.assertEqual(r.content, b"ACK/Jasmin")
+        self.assertEqual(Message.objects.get().body, text)
+
+
+class OneAccountDoesntStopInvoices(PortalMixin, TestCase):
+    def test_other_accounts_still_run(self):
+        from crm.management.commands.send_statements import Command
+        world(self)
+        for a in (self.sup, self.cust):
+            a.auto_statements, a.billing_email = True, "x@example.com"
+            a.save()
+        seen = []
+
+        def send_for(acc, o, scheduled):
+            seen.append(acc.pk)
+            if acc.pk == self.sup.pk:
+                raise RuntimeError("bad data")
+            return 1, 0, 0
+        cmd = Command()
+        with mock.patch.object(cmd, "send_for", send_for):
+            cmd.run_once({"verbosity": 0}, scheduled=True)
+        self.assertEqual(sorted(seen), sorted([self.sup.pk, self.cust.pk]))
+
+
+class OneAlertStepDoesntStopTheOthers(SimpleTestCase):
+    def test_traffic_failure_still_checks_binds(self):
+        from monitor.management.commands import check_alerts
+        with mock.patch.object(check_alerts.engine, "run", return_value=[]) as run, \
+                mock.patch.object(check_alerts.engine, "traffic", side_effect=RuntimeError("x")), \
+                mock.patch.object(check_alerts, "prune") as prune, \
+                mock.patch.object(check_alerts.service, "beat"):
+            with self.assertRaises(RuntimeError):
+                call_command("check_alerts")  # not looping: the error is raised, after the bind check ran
+        self.assertTrue(run.called)
+        self.assertFalse(prune.called)
+
+

@@ -1,0 +1,114 @@
+## Connection lessons (problems real carriers hit, and the check for each)
+
+Every new Supplier or Client so far found a problem nobody had hit before, because each used a way of
+connecting that no live connection had used yet. This list is the memory of those problems. The AI help
+reads it, and each lesson names the check that now catches it (`manage.py check_connection`, the
+`preflight` run on the test copy and in CI, or a test). Add an entry whenever a new carrier finds a new
+problem: symptom, cause, fix, check.
+
+The connection types, and which have carried real traffic on live (Dec 2026):
+
+| They are | How we connect | Way | Real traffic on live? |
+| --- | --- | --- | --- |
+| Supplier | They bind to us | SMPP | Yes (Core, MMD) |
+| Supplier | We bind to them (Jasmin) | SMPP | Bound since 17 Dec (Febo), no SMS seen yet |
+| Supplier | They post to us | HTTP | No |
+| Supplier | They send calls to us | SIP | No (SIP closed on live) |
+| Client (numbers) | They bind to us | SMPP | No real Client yet |
+| Client (numbers) | We bind to them | SMPP | Yes (Dream) |
+| Client (numbers) | We post to them | HTTP | No |
+| Client (wholesale route) | We bind to them (router) | SMPP | No (only the ZZ TEST route) |
+| Client | We send calls to them | SIP | No |
+
+Rule: before the first real carrier of a type in the "No" rows goes live, run `manage.py preflight` on
+the test copy for that type, then `manage.py check_connection` on live right after adding them.
+
+### 1. Core: SMS for numbers we don't hold were accepted and dropped (14 Dec)
+- Symptom: Core sent 32 SMS to numbers we don't hold. We answered 0x00 (accepted), so Core thought they
+  were delivered.
+- Cause: the SMPP server accepted everything it could parse.
+- Fix: PR 47. Numbers that aren't ours are refused with the Supplier's send-back code (default 0x0B,
+  HTTP 404), and the Status column shows the real code.
+- Check: smoke_test step 6 (send-back), `check_connection` shows each Supplier's send-back code.
+
+### 2. Core: Arabic/Unicode SMS arrived as garbage (14 Dec)
+- Symptom: UCS-2 SMS showed as Chinese-looking characters.
+- Cause: some senders label UTF-8 text as UCS-2 (data_coding 8).
+- Fix: PR 47, `decode_text` spots mislabelled UTF-8.
+- Check: tests in tests/test_status_codes.py. The same reading now also applies to SMS from binds we make
+  (lesson 9).
+
+### 3. SMPP passwords longer than 8 characters
+- Symptom: a carrier's login is refused, or works on one side only.
+- Cause: SMPP allows at most 8 characters of password and 16 of System ID; some platforms cut longer ones
+  silently, others refuse them.
+- Fix: the portal refuses longer values; the Capture explains "sent 10 characters, SMPP allows 8".
+- Check: `check_connection` checks lengths on every login, Supplier and Client.
+
+### 4. MMD: bound with the login we asked them to create for us (14 Dec)
+- Symptom: MMD's binds refused with 0x0F (unknown System ID) for a day.
+- Cause: our Supplier form asked for a login on THEIR side (for us to bind to them). MMD read it as the
+  login to use on OUR side and bound to us with it. Refusals for unknown usernames were only in the logs.
+- Fix: created that login for MMD on our side. Forms must say plainly which way the bind goes.
+- Check: `check_connection` lists recent refused binds for a login; for unknown usernames read the smpp
+  log (`docker compose logs smpp | grep "Bind refused"`). Ask every new carrier: "do you bind to us, or
+  do we bind to you?" before creating anything.
+
+### 5. MMD: the send-back code their system re-routes on (16 Dec)
+- Symptom: we refused non-ours SMS with 0x1F7 ("503" as asked); MMD's screen showed "Undelivered", so
+  they did not re-route.
+- Cause: every platform maps refusal codes differently. 0x0B showed as "Route failed / ESME_RSUBMITFAIL",
+  which is what MMD wanted.
+- Fix: per-Supplier send-back code (PR 84/85), MMD set to 0x0B. 0x0B is the default; 503 is for SIP.
+- Check: with each new full-stream Supplier, send one test SMS to a number we don't hold and ask what
+  their screen shows. A Supplier's words describe what they SAW, not the code to send.
+
+### 6. Dream: their platform only takes SMS if we bind to them (14 Dec)
+- Symptom: Dream couldn't receive SMS over a bind to us.
+- Cause: we had no way to bind out to a Client.
+- Fix: PR 48, Client SMSC (sms/client_push.py inside the smpp process).
+- Known gap: receipts Dream sends on that bind are acknowledged and dropped.
+- Check: `preflight` "We bind to the Client" pushes an SMS to a pretend Client server.
+
+### 7. Deploys: services started before the database was ready (14 Dec)
+- Symptom: smpp crashed once on deploy.
+- Cause: services started before migrations had run.
+- Fix: PR 49, every service waits for migrations.
+- Check: CI starts the stack the same way.
+
+### 8. Deploys: two changes added the same migration number; a stale deploy rolled live back
+- Symptom: main wouldn't migrate (PRs 30 and 31 both added crm 0009); on 8 Dec an old prepared deploy
+  command rolled live back for a minute.
+- Fix: merge migration (PR 32); deploy only current main, after checking live's commit.
+- Check: CI runs `makemigrations --check`; `scripts/deploy.sh` refuses commits not on main.
+
+### 9. Febo: no bind we make to a Supplier was ever pushed (17 Dec)
+- Symptom: Febo stayed down for hours. Jasmin refused to create its inbound HTTP connector every minute.
+- Cause: Jasmin only accepts connector URLs whose host has a dot; ours was http://web:8000. The refused
+  jCli block stayed open and swallowed every later command, so no bind was pushed and Jasmin's config was
+  never saved to disk. No live connection had used this path before; the test copy can't bind to real
+  carriers, so it never ran there either.
+- Fix: PR 102 (alias switchapp.internal, abandon refused blocks, stop if the connector is refused).
+- Found in the follow-up crawl: Unicode SMS from these binds were read from Jasmin's raw `content`
+  instead of its hex `binary`, so Arabic/Chinese would have arrived as garbage (or crashed on a NUL byte).
+- Check: `preflight` "We bind to the Supplier" runs real Jasmin against a pretend Supplier and needs a
+  Unicode SMS to arrive intact. `check_connection` on an SMSC checks the Jasmin connector, MO route and
+  bind state.
+
+### 10. Load test: duplicate receipts and a crash under overload (15 Dec)
+- Symptom: at ~45/s, 31 duplicate receipts and a KeyError in the SMPP server.
+- Cause: Supplier acks read late, 30 s timeout, resend; `dict.pop` without a default.
+- Fix: PR 67 (several SMPP processes, receipts claimed once, late answers accepted).
+
+### 11. Crawl, 17 Dec: one failure stopping everything after it
+Found by reading every background loop, before any carrier hit them:
+- Retry waits were checked after reading the oldest 50/200 rows. One Client's server down long enough to
+  pile up 50 failures (10 for a bind we make) and every other Client's new SMS stopped too. Now the wait is
+  part of the database query (core/backoff.py), for SMS to Clients (HTTP, their bind, our bind to them),
+  wholesale receipts and webhook notifications.
+- One wholesale message the router couldn't plan stopped the whole queue every 0.2 s. Now it is refused
+  on its own.
+- One SMS that crashed HTTP forwarding stopped all forwarding and all HTTP receipts.
+- One account's error stopped every other account's invoices, every hour.
+- One failing alert step (traffic check) stopped bind-down alerts.
+- Deploys threw away all logs from before the deploy; `scripts/deploy.sh` now saves 3 days of logs first.

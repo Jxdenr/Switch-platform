@@ -60,12 +60,15 @@ def push_notifications(limit=200):
 
     from .models import NotificationEvent
     now = timezone.now()
-    qs = (NotificationEvent.objects.filter(sent_at__isnull=True, attempts__lt=MAX_ATTEMPTS)
+    from django.db.models import Q
+    # The retry wait is in the query, so events waiting to retry can't hide newer ones behind them.
+    ready = Q(attempts=0) | Q(last_attempt_at__isnull=True)
+    for n in range(1, MAX_ATTEMPTS):
+        ready |= Q(attempts=n, last_attempt_at__lte=now - timedelta(minutes=2 ** (n - 1)))
+    qs = (NotificationEvent.objects.filter(sent_at__isnull=True, attempts__lt=MAX_ATTEMPTS).filter(ready)
           .select_related("notification").order_by("created_at")[:limit])
     done = 0
     for e in qs:
-        if e.attempts and e.last_attempt_at and e.last_attempt_at + timedelta(minutes=2 ** (e.attempts - 1)) > now:
-            continue
         e.attempts += 1
         e.last_attempt_at = now
         try:

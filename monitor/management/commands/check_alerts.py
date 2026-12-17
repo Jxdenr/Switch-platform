@@ -1,4 +1,5 @@
 """Check every bind and background process, and send alerts. Run with --loop as its own service."""
+import logging
 import time
 
 from django.core.management.base import BaseCommand
@@ -21,19 +22,26 @@ class Command(BaseCommand):
             service.started("alerts")
         while True:
             service.beat("alerts", force=True)
-            try:
-                created = engine.run()
-                if created:
-                    self.stdout.write(f"{len(created)} alert(s) sent.")
-                if n % 15 == 0:
-                    engine.traffic()  # traffic drops and error spikes, for portals that asked
-                if n % 60 == 0:
-                    prune()
-            except Exception as e:  # keep checking whatever happens
-                self.stderr.write(f"Alert check failed: {type(e).__name__}: {e}")
-                if not o["loop"]:
-                    raise
+            # Each step on its own: a failure in one (say the traffic check) must not stop bind alerts.
+            steps = [("Alert check", self.binds)]
+            if n % 15 == 0:
+                steps.append(("Traffic alert check", engine.traffic))  # drops and error spikes, for portals that asked
+            if n % 60 == 0:
+                steps.append(("Clearing old alerts", prune))
+            for label, step in steps:
+                try:
+                    step()
+                except Exception as e:  # keep checking whatever happens
+                    logging.getLogger("monitor").exception("%s failed", label)
+                    self.stderr.write(f"{label} failed: {type(e).__name__}: {e}")
+                    if not o["loop"]:
+                        raise
             if not o["loop"]:
                 return
             n += 1
             time.sleep(o["every"])
+
+    def binds(self):
+        created = engine.run()
+        if created:
+            self.stdout.write(f"{len(created)} alert(s) sent.")
