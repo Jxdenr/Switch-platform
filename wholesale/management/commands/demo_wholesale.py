@@ -57,6 +57,7 @@ class Command(BaseCommand):
         for v, kind, rate, port in ((direct, "Direct", "0.0210", 2776), (bulk, "Direct (claimed)", "0.0140", 2777),
                                     (spare, "Premium", "0.0260", 2778)):
             Vendor.objects.get_or_create(account=v, defaults={"route_type": kind})
+            v.make_route()
             BuyRate.objects.update_or_create(account=v, country=uk, network=None, defaults={"rate": Decimal(rate)})
             VendorBind.objects.get_or_create(account=v, title=f"{v.title} SMSC",
                                              defaults={"host": "203.0.113.20", "port": port, "username": "switch",
@@ -92,6 +93,7 @@ class Command(BaseCommand):
         de = Country.objects.get(name="Germany")
         euro = acc("EuroHop Example")
         Vendor.objects.get_or_create(account=euro, defaults={"route_type": "Direct"})
+        euro.make_route()
         for v, rate in ((bulk, "0.0330"), (direct, "0.0290"), (euro, "0.0240")):
             BuyRate.objects.update_or_create(account=v, country=de, network=None, defaults={"rate": Decimal(rate)})
         for v, prio in ((bulk, 1), (direct, 2)):

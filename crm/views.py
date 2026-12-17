@@ -78,7 +78,7 @@ class FoldMixin:
 class AccountForm(FoldMixin, forms.ModelForm):
     class Meta:
         model = m.Account
-        fields = ["title", "is_supplier", "is_client", "currency", "payment_terms", "account_manager",
+        fields = ["title", "is_supplier", "is_client", "client_kind", "currency", "payment_terms", "account_manager",
                   "billing_email", "auto_statements", "billing_time_zone", "vat_rate", "tags", "active", "notes",
                   "send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip",
                   "send_back_undeliverable", "record_sent_back", "send_receipts", "voice_onward", "voice_allow_loss",
@@ -108,7 +108,7 @@ class AccountForm(FoldMixin, forms.ModelForm):
                         "record_sent_back", "send_receipts"]
     sections = [
         ("The account", "Who they are, and how they're billed.",
-         ["title", "is_supplier", "is_client", "currency", "payment_terms", "billing_email", "auto_statements",
+         ["title", "is_supplier", "is_client", "client_kind", "currency", "payment_terms", "billing_email", "auto_statements",
           "active", "notes", "account_manager", "billing_time_zone", "vat_rate", "tags"]),
         ("Numbers that aren't ours", "Suppliers only. Some suppliers send us all their traffic for a country and "
          "expect us to take only our numbers. We send the rest back straight away with the code below, so they "
@@ -142,8 +142,10 @@ class AccountForm(FoldMixin, forms.ModelForm):
             for name in self.supplier_voice_fields:
                 del self.fields[name]
         if not (self.instance.is_client or self.initial.get("is_client") or self.data.get("is_client")):
-            for name in self.client_voice_fields:
+            for name in self.client_voice_fields + ["client_kind"]:
                 del self.fields[name]
+        else:
+            self.fields["client_kind"].required = False  # left out of a post: keep what the account has
         for name in self.send_back_fields + self.supplier_voice_fields + self.client_voice_fields:
             if name in self.fields:
                 self.fields[name].required = False  # left out of a post: keep what the account has
@@ -170,6 +172,11 @@ class AccountForm(FoldMixin, forms.ModelForm):
                 data[name] = getattr(self.instance, name)
             elif name in self.fields and data.get(name) in (None, "") and name != "send_back_smpp_custom":
                 data[name] = getattr(self.instance, name)
+        if "client_kind" in self.fields and not data.get("client_kind"):
+            data["client_kind"] = self.instance.client_kind or m.Account.NUMBERS
+        if data.get("voice_termination") and data.get("client_kind") == m.Account.NUMBERS:
+            self.add_error("voice_termination", "A numbers Client only gets calls to the numbers we give them. "
+                           "Set \"What this Client is for\" to Wholesale route or Both first.")
         if data.get("send_back_smpp") == "custom" and not data.get("send_back_smpp_custom"):
             self.add_error("send_back_smpp_custom", "Type the code to send back, e.g. 0x45, or pick one from the list.")
         return data

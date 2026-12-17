@@ -84,7 +84,8 @@ class Command(BaseCommand):
         from inventory import ratecards as rc
         france = Country.objects.get(name="France")
         dead, _ = Account.objects.get_or_create(title="Pretend dead client", defaults={"is_client": True})
-        Account.objects.filter(pk__in=[dead.pk, cli.pk]).update(voice_termination=True)
+        Account.objects.filter(pk=dead.pk).update(voice_termination=True, client_kind=Account.ROUTE)
+        Account.objects.filter(pk=cli.pk).update(voice_termination=True, client_kind=Account.BOTH)
         Account.objects.filter(pk=sup.pk).update(voice_onward=True)
         TerminationIp.objects.filter(account=dead).delete()
         TerminationIp.objects.create(account=dead, title="Nothing listens here", ip="127.0.0.1:5999")

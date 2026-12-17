@@ -1343,6 +1343,13 @@ OPTIONS["*"]["send_back_sip"] = {
     "502": "Bad gateway: the next hop failed. Most switches try their next route.",
     "604": "This number doesn't exist anywhere. Switches stop trying everywhere, so use it only if asked.",
 }
+OPTIONS["*"]["client_kind"] = {
+    "numbers": "They only get SMS and calls to the numbers we give them (their DDIs). Least-cost routing never "
+               "picks them for other traffic. Most service companies are this.",
+    "route": "A termination route: they take SMS or calls to any number at the prices on their rate card. "
+             "Least-cost routing may pick them. They don't get numbers of their own.",
+    "both": "One company that has our numbers and also takes traffic to any number. Both rules apply.",
+}
 OPTIONS["*"]["voice_increment"] = {
     "1/1": "Charged per second: a 61-second call counts as 61 seconds. The usual way calls to any number are billed.",
     "6/6": "Rounded up to the next 6 seconds: 61 seconds counts as 66.",

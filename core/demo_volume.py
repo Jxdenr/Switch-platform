@@ -334,6 +334,7 @@ class Volume:
         for vi, (name, kind, price, ok, delay, isos) in enumerate(OUT_CLIENTS):
             a = self.account(name, is_client=True)
             Vendor.objects.get_or_create(account=a, defaults={"route_type": kind})
+            a.make_route()
             bind, _ = VendorBind.objects.get_or_create(account=a, title=f"{name} SMSC", defaults={
                 "host": f"203.0.113.{120 + vi}", "port": 2775, "username": f"konekta{vi}", "password": "tvpass1",
                 "tps": self.rnd.choice([50, 100, 200])})

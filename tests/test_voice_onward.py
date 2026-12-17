@@ -37,9 +37,12 @@ class CarryOnTests(PortalMixin, TestCase):
                                           voice_onward=True)
         OriginationIp.objects.create(account=self.sup, title="sbc", ip="203.0.113.1")
         card(self.sup, rc.IN, self.uk, "0.0100")
-        self.cheap = Account.objects.create(title="Cheap", is_client=True, voice_termination=True)
-        self.dear = Account.objects.create(title="Dear", is_client=True, voice_termination=True)
-        self.mid = Account.objects.create(title="Mid", is_client=True, voice_termination=True)
+        self.cheap = Account.objects.create(title="Cheap", is_client=True, voice_termination=True,
+                                           client_kind="route")
+        self.dear = Account.objects.create(title="Dear", is_client=True, voice_termination=True,
+                                           client_kind="route")
+        self.mid = Account.objects.create(title="Mid", is_client=True, voice_termination=True,
+                                           client_kind="route")
         for acc, rate, ip in ((self.cheap, "0.0050", "198.51.100.1"), (self.mid, "0.0080", "198.51.100.3"),
                               (self.dear, "0.0200", "198.51.100.2")):
             card(acc, rc.OUT, self.uk, rate)

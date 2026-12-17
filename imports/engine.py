@@ -72,6 +72,7 @@ class Context:
         from wholesale.models import Vendor
         if not Vendor.objects.filter(account=acc).exists():
             Vendor.objects.create(account=acc)
+            acc.make_route()
             self.made["vendors"].add(acc.title)
 
 

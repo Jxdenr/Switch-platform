@@ -148,6 +148,10 @@ def allocate(numbers, client, payment_terms=None, all_terms=False, rates=None, s
     Works in bulk (a handful of queries per 2,000 numbers) so 10k+ numbers allocate in seconds.
     """
     now = timezone.now()
+    if client.is_client and client.client_kind == client.ROUTE:
+        # Given numbers of its own, a wholesale route is now both kinds (import, AI, setup API).
+        type(client).objects.filter(pk=client.pk).update(client_kind=client.BOTH)
+        client.client_kind = client.BOTH
     plan = []  # (number, [channels])
     for num in numbers:
         if num.blocked:
