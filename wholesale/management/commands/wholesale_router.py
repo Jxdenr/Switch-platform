@@ -2,6 +2,7 @@
 import asyncio
 import logging
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from core import monitor
@@ -20,7 +21,7 @@ class Command(BaseCommand):
         VendorBind.objects.update(bound=False)
 
         async def main():
-            await Router().start()
+            await Router(db_processes=settings.WHOLESALE_ROUTER_DB_PROCESSES).start()
             asyncio.get_running_loop().create_task(monitor.beat_forever("router"))
             await asyncio.Event().wait()
 
