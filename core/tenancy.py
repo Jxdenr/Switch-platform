@@ -86,24 +86,52 @@ def _parent_fields(model):
             if f.related_model is not None and issubclass(f.related_model, TenantOwned)]
 
 
-def _parent_tenants(obj):
-    """{field name: tenant id} for every tenant-owned parent this object points at."""
+# Which portal a parent row is in never changes, so lookups are kept briefly: saving an SMS or a receipt
+# used to cost one query per parent (customer, login, client, bind...) every time. A cached answer that
+# would refuse a write is checked again in the database first, so the cache can only save time.
+_PARENT_TTL = 60.0
+_parent_cache = {}
+
+
+def _cached_tenant(model, pk, fresh=False):
+    import time
+    from django.conf import settings
+    if not getattr(settings, "HOT_CACHE_SECONDS", 0):  # off in tests, where ids are reused between tests
+        return model.unscoped.filter(pk=pk).values_list("tenant_id", flat=True).first()
+    key, now = (model._meta.label, pk), time.monotonic()
+    hit = None if fresh else _parent_cache.get(key)
+    if hit and hit[0] > now:
+        return hit[1]
+    t = model.unscoped.filter(pk=pk).values_list("tenant_id", flat=True).first()
+    if len(_parent_cache) > 20000:
+        _parent_cache.clear()
+    _parent_cache[key] = (now + _PARENT_TTL, t)
+    return t
+
+
+def _parent_tenants(obj, only=None, fresh=False):
+    """{field name: tenant id} for every tenant-owned parent this object points at.
+    only: just these fields (a save with update_fields writes no others)."""
     out = {}
     for f in _parent_fields(type(obj)):
+        if only is not None and f.name not in only and f.attname not in only:
+            continue
         pk = getattr(obj, f.attname)
         if pk is None:
             continue
         if f.is_cached(obj):
             out[f.name] = getattr(obj, f.name).tenant_id
         else:
-            out[f.name] = (f.related_model.unscoped.filter(pk=pk)
-                           .values_list("tenant_id", flat=True).first())
+            out[f.name] = _cached_tenant(f.related_model, pk, fresh)
     return out
 
 
-def stamp(obj):
+def stamp(obj, update_fields=None):
     """Give ``obj`` its portal and check it against its parents and the current portal."""
-    parents = _parent_tenants(obj)
+    only = set(update_fields) if update_fields is not None and obj.tenant_id is not None else None
+    parents = _parent_tenants(obj, only)
+    if obj.tenant_id is not None and any(t != obj.tenant_id for t in parents.values()):
+        parents = _parent_tenants(obj, only, fresh=True)  # never refuse on a cached answer
     if obj.tenant_id is None:
         found = {t for t in parents.values() if t is not None}
         if len(found) == 1:
@@ -207,7 +235,7 @@ class TenantOwned(models.Model):
         abstract = True
 
     def save(self, *args, **kwargs):
-        stamp(self)
+        stamp(self, kwargs.get("update_fields"))
         super().save(*args, **kwargs)
 
     def validate_unique(self, exclude=None):

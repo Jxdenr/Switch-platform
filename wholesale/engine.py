@@ -19,6 +19,7 @@ from core.models import Country
 from core.tenancy import use_tenant
 from inventory.services import normalise
 from core.codes import from_exception, smpp_key
+from core.hotcache import cached
 from sms.models import BlockRule
 from . import pdu
 from .models import BuyRate, Customer, Network, NetworkPrefix, OutboundMessage as M, Reply, RouteEntry, SellRate, \
@@ -33,10 +34,49 @@ RX_NO_CREDIT = 0x45
 
 # ---------- numbering ----------
 
+NUMBERING_SECONDS = 300
+MAX_PREFIXES_IN_MEMORY = 300000
+
+
+def _numbering():
+    """Every network prefix and country code, held in memory (reloaded every few minutes). None if the prefix
+    table is too big to hold, and then each number is looked up in the database."""
+    if NetworkPrefix.objects.count() > MAX_PREFIXES_IN_MEMORY:
+        return None
+    prefixes = {p.prefix: (p.network.country, p.network)
+                for p in NetworkPrefix.objects.select_related("network__country")}
+    codes = []
+    for c in Country.objects.exclude(dial_code=""):
+        for code in [c.dial_code, *EXTRA_PREFIXES.get(c.iso2, ())]:
+            codes.append((code, c))
+    return prefixes, codes
+
+
 def lookup(number):
     """(country, network) for an international number, by longest matching prefix.
     Network is None when only the country is known. Ported numbers need an HLR/MNP lookup to be
     exact; prefix data gives the network the number was first issued to."""
+    table = cached("numbering", None, _numbering, seconds=NUMBERING_SECONDS, shared=True)
+    if table is None:
+        return _lookup_db(number)
+    prefixes, codes = table
+    for i in range(min(len(number), 15), 0, -1):
+        hit = prefixes.get(number[:i])
+        if hit:
+            return hit
+    return _by_country_code(number, codes)
+
+
+def _by_country_code(number, codes):
+    hits = [(code, c) for code, c in codes if number.startswith(code)]
+    if not hits:
+        return None, None
+    best = max(len(code) for code, _ in hits)
+    countries = [c for code, c in hits if len(code) == best]
+    return (countries[0] if len(countries) == 1 else _shared_code(countries)), None
+
+
+def _lookup_db(number):
     prefixes = [number[:i] for i in range(min(len(number), 15), 0, -1)]
     hits = list(NetworkPrefix.objects.filter(prefix__in=prefixes).select_related("network__country"))
     if hits:
@@ -175,6 +215,12 @@ def candidates(customer: Customer, country, network, sell_rate, exclude=(), rng=
         out.append(Candidate(vid, buy, prio.get(vid, 1), share=shares.get(vid)))
     if not out or not rank:
         return out
+    return rank_candidates(customer, out, country, rng)
+
+
+def rank_candidates(customer, out, country, rng=random):
+    """Put a message's possible vendors in the order to try them, by the customer's route plan mode."""
+    plan = customer.route_plan
     stats = recent_delivery([c.vendor_id for c in out], country)
     for c in out:
         n, pct = stats.get(c.vendor_id, (0, None))
@@ -229,7 +275,8 @@ def _limit_hit(rule, destination, at):
 
 
 def check_rules(customer_account, source, destination, body, at):
-    for r in BlockRule.applying(customer=customer_account):
+    rules = cached("ws_rules", customer_account.pk, lambda: list(BlockRule.applying(customer=customer_account)))
+    for r in rules:
         if r.matches(source, destination, body):
             return r
         if r.rule_type == BlockRule.LIMIT and r.value.isdigit() and _limit_hit(r, destination, at):
@@ -273,7 +320,7 @@ def _accept(account, fields, smpp_user=None, api_key=None, send_back=False):
         msg.save()
         return Result(code, msg, reason)
 
-    customer = Customer.objects.filter(account=account).first()
+    customer = cached("ws_customer", account.pk, lambda: Customer.objects.filter(account=account).first())
     if not customer or not customer.enabled or not account.active:
         return refuse(RSUBMITFAIL, "Wholesale traffic is not enabled for this account", route=True)
     if not dest.isdigit() or not 7 <= len(dest) <= 15:
@@ -303,18 +350,23 @@ def _accept(account, fields, smpp_user=None, api_key=None, send_back=False):
     msg.country, msg.network = lookup(dest)
     if not msg.country:
         return refuse(RINVDSTADR, "Unknown country for this number", route=True)
-    if customer.blocked_countries.filter(pk=msg.country.pk).exists():
+    blocked = cached("ws_blocked", customer.pk, lambda: set(customer.blocked_countries.values_list("pk", flat=True)))
+    if msg.country.pk in blocked:
         return refuse(RINVDSTADR, f"{msg.country} is a blocked destination for this customer", route=True)
     msg.charge_on = customer.charge_on
 
     if is_test:
         msg.sell_rate = test_cfg.test_price
     else:
-        sell = rate_for(SellRate, account, msg.country, msg.network)
+        sell = cached("ws_sell", (account.pk, msg.country.pk, getattr(msg.network, "pk", None)),
+                      lambda: rate_for(SellRate, account, msg.country, msg.network))
         if sell is None:
             return refuse(RINVDSTADR, f"No rate for {msg.network or msg.country} on this customer", route=True)
         msg.sell_rate = sell
-        if not candidates(customer, msg.country, msg.network, sell, rank=False):
+        routes = cached("ws_routes", (customer.pk, customer.route_plan_id, customer.allow_loss, msg.country.pk,
+                                      getattr(msg.network, "pk", None), sell),
+                        lambda: bool(candidates(customer, msg.country, msg.network, sell, rank=False)))
+        if not routes:
             return refuse(RSUBMITFAIL, f"No route to {msg.network or msg.country}", route=True)
 
     with transaction.atomic():
@@ -482,10 +534,11 @@ STAT_TO_STATUS = {"DELIVRD": M.DELIVERED, "UNDELIV": M.UNDELIVERED, "EXPIRED": M
                   "DELETED": M.UNDELIVERED, "REJECTD": M.REJECTED, "UNKNOWN": M.UNKNOWN}
 
 
-def find_by_vendor_id(vendor_id, dlr_id):
+def find_by_vendor_id(vendor_id, dlr_id, lock=False):
     ids = pdu.id_candidates(dlr_id)
     since = timezone.now() - timedelta(days=7)
-    qs = (M.objects.filter(vendor_id=vendor_id, created_at__gte=since)
+    qs = (M.objects.select_for_update() if lock else M.objects)
+    qs = (qs.filter(vendor_id=vendor_id, created_at__gte=since)
           .filter(Q(vendor_message_id__in=ids) | Q(vendor_message_id_alt__in=ids)).order_by("-created_at"))
     # Many platforms count message ids from 1 again after a restart, so an id can match an old, finished
     # message too. A message still waiting for its receipt wins. An old finished one only counts as a repeat
@@ -517,10 +570,9 @@ def vendor_receipt(vendor_id, bind_id, receipt):
     receipts are kept in dlr_raw for support but change nothing. The one exception is our own
     "no receipt in time" UNKNOWN, which a late real receipt replaces."""
     with transaction.atomic():
-        msg = find_by_vendor_id(vendor_id, receipt["id"])
+        msg = find_by_vendor_id(vendor_id, receipt["id"], lock=True)
         if not msg:
             return None
-        msg = M.objects.select_for_update().get(pk=msg.pk)
         stat = receipt["stat"]
         msg.dlr_raw, msg.dlr_received_at = receipt["raw"], timezone.now()
         already_final = msg.status in M.FINAL and not msg.no_receipt
@@ -533,8 +585,13 @@ def vendor_receipt(vendor_id, bind_id, receipt):
         msg.no_receipt = False
         settle(msg)
         _queue_dlr(msg)
-        msg.save()
+        msg.save(update_fields=RECEIPT_FIELDS)
         return msg
+
+
+# What a receipt changes on a message (settle may change the charge, _queue_dlr the receipt to the customer).
+RECEIPT_FIELDS = ["dlr_raw", "dlr_received_at", "stat", "err", "network_error", "done_at", "status", "no_receipt",
+                  "charged", "dlr_state", "dlr_attempts", "dlr_error"]
 
 
 def expire_unanswered(now=None):
@@ -594,11 +651,16 @@ def due_dlrs(account_id, limit=50):
                            dlr_attempts__lt=settings.WHOLESALE_DLR_MAX_ATTEMPTS)
           .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED) |
                   Q(dlr_state=M.DLR_SENDING, dlr_last_attempt__lt=now - timedelta(seconds=60)))
-          .filter(dlr_ready(now)).order_by("done_at")[:limit])
-    out = []
-    for m in qs:
-        if claim_dlr(m, now):
-            out.append(m)
+          .filter(dlr_ready(now)).order_by("done_at"))
+    # Claimed in one go: rows another SMPP process is claiming right now are skipped, not waited for, and
+    # one UPDATE marks the whole batch as being sent (it was one UPDATE per receipt).
+    with transaction.atomic():
+        out = list(qs.select_for_update(skip_locked=True)[:limit])
+        if out:
+            M.objects.filter(pk__in=[m.pk for m in out]).update(
+                dlr_state=M.DLR_SENDING, dlr_attempts=F("dlr_attempts") + 1, dlr_last_attempt=now)
+    for m in out:
+        m.dlr_state, m.dlr_attempts, m.dlr_last_attempt = M.DLR_SENDING, m.dlr_attempts + 1, now
     return out
 
 
