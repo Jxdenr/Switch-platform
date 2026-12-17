@@ -401,7 +401,7 @@ class Command(BaseCommand):
 
     def check_wholesale(self):
         from wholesale.models import OutboundMessage as M, Reply
-        ws = self.bind("pf_ws", "pfws1")
+        ws = self.ws = self.bind("pf_ws", "pfws1")
         self.verify(ws.bind_status == 0, "wholesale: sender bound to us", f"status {ws.bind_status}")
         full = self.bind("pf_full", "pffull1")
         self.verify(full.bind_status == 0, "wholesale: full-stream Supplier bound to us", f"status {full.bind_status}")
@@ -557,7 +557,8 @@ class Command(BaseCommand):
 
         # A route that sends the receipt before answering the submit_sm.
         self.route_srv.receipt_first = True
-        ws = self.bind("pf_ws", "pfws1")
+        # Receipts go to any of the sender's binds that can take them, so use the one already open, if any.
+        ws = getattr(self, "ws", None) or self.bind("pf_ws", "pfws1")
         ids = []
         for i in range(3):
             ids += [mid for st, mid in ws.submit("PFShop", self.not_ours, [(0, 0, gsm_encode(f"{tag} early #{i}"))])]
