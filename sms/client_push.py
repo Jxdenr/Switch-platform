@@ -72,21 +72,17 @@ def set_status(smsc_id, bound, reason="", code=""):
 def due_for(smsc_id, exclude, limit):
     from routetests.service import claim
     from .models import Message
-    from datetime import timedelta
     now = timezone.now()
     # Route tests ("Send test SMS" on this client SMSC) go first; their keys are "t<id>" strings.
     out = claim("client-smsc", smsc_id, limit)
     limit -= len(out)
     exclude = [e for e in exclude if isinstance(e, int)]
-    from .parts import deliverable
+    from .parts import deliverable, sms_ready
     qs = (Message.objects.filter(client_smsc_id=smsc_id, http_endpoint__isnull=True,
                                   forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
           .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now)).exclude(pk__in=exclude)
-          .order_by("received_at")[:max(limit, 0)])
+          .filter(sms_ready(now)).order_by("received_at")[:max(limit, 0)])
     for m in qs:
-        last = m.last_attempt_at or m.received_at
-        if m.status == Message.FAILED and last + timedelta(minutes=2 ** m.forward_attempts) > now:
-            continue
         m.forward_attempts += 1
         m.last_attempt_at = now
         m.save(update_fields=["forward_attempts", "last_attempt_at"])

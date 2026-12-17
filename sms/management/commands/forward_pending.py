@@ -2,15 +2,14 @@
 Run as a long-lived worker: `manage.py forward_pending --loop`."""
 import logging
 import time
-from datetime import timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
-from django.db.models import F, Q
+from django.db.models import Q
 from django.utils import timezone
 
 from sms.models import Message
-from sms.parts import deliverable
+from sms.parts import deliverable, sms_ready
 from sms.routing import forward
 
 logger = logging.getLogger("sms.worker")
@@ -45,17 +44,27 @@ class Command(BaseCommand):
 
     def run_once(self):
         now = timezone.now()
+        # back-off: wait 2^attempts minutes between retries (in the query, so waiting failures can't
+        # hide newer SMS behind them)
         qs = (Message.objects.filter(http_endpoint__isnull=False, forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
               .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now))
-              .select_related("http_endpoint").order_by("received_at")[:200])
+              .filter(sms_ready(now)).select_related("http_endpoint").order_by("received_at")[:200])
         done = 0
         for m in qs:
-            # back-off: wait 2^attempts minutes between retries
-            last = m.last_attempt_at or m.received_at
-            if m.status == Message.FAILED and last + timedelta(minutes=2 ** m.forward_attempts) > now:
-                continue
-            forward(m)
+            try:
+                forward(m)
+            except Exception:  # one bad message must not stop the others (or the receipts below)
+                logger.exception("Forwarding SMS %s failed", m.pk)
+                Message.objects.filter(pk=m.pk).update(status=Message.FAILED, forward_attempts=m.forward_attempts + 1,
+                                                       last_attempt_at=now)
             done += 1
         from crm.notify import push_notifications
         from wholesale.engine import push_http_dlrs, push_http_replies
-        return done + push_http_dlrs() + push_http_replies() + push_notifications()
+        # Each on its own: a failure in one must not stop the others.
+        for step in (push_http_dlrs, push_http_replies, push_notifications):
+            try:
+                done += step()
+            except Exception:
+                logger.exception("%s failed", getattr(step, "__name__", step))
+        return done
+

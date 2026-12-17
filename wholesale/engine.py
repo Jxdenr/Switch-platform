@@ -484,9 +484,22 @@ STAT_TO_STATUS = {"DELIVRD": M.DELIVERED, "UNDELIV": M.UNDELIVERED, "EXPIRED": M
 def find_by_vendor_id(vendor_id, dlr_id):
     ids = pdu.id_candidates(dlr_id)
     since = timezone.now() - timedelta(days=7)
-    return (M.objects.filter(vendor_id=vendor_id, created_at__gte=since)
-            .filter(Q(vendor_message_id__in=ids) | Q(vendor_message_id_alt__in=ids))
-            .order_by("-created_at").first())
+    qs = (M.objects.filter(vendor_id=vendor_id, created_at__gte=since)
+          .filter(Q(vendor_message_id__in=ids) | Q(vendor_message_id_alt__in=ids)).order_by("-created_at"))
+    # Many platforms count message ids from 1 again after a restart, so an id can match an old, finished
+    # message too. A message still waiting for its receipt wins. An old finished one only counts as a repeat
+    # receipt if it is recent; otherwise this receipt is for a message whose id we haven't saved yet (the
+    # receipt beat the submit_sm_resp), so say "not found" and the caller retries for a while.
+    waiting = qs.exclude(status__in=M.FINAL).first() or qs.filter(no_receipt=True).first()
+    if waiting:
+        return waiting
+    done = qs.first()
+    if done and done.created_at < timezone.now() - timedelta(minutes=REPEAT_RECEIPT_MINUTES):
+        return None
+    return done
+
+
+REPEAT_RECEIPT_MINUTES = 30
 
 
 def count_unmatched(bind_id, dlr_id):
@@ -580,15 +593,20 @@ def due_dlrs(account_id, limit=50):
                            dlr_attempts__lt=settings.WHOLESALE_DLR_MAX_ATTEMPTS)
           .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED) |
                   Q(dlr_state=M.DLR_SENDING, dlr_last_attempt__lt=now - timedelta(seconds=60)))
-          .order_by("done_at")[:limit])
+          .filter(dlr_ready(now)).order_by("done_at")[:limit])
     out = []
     for m in qs:
-        if m.dlr_state == M.DLR_FAILED and (m.dlr_last_attempt or now) + timedelta(
-                seconds=30 * 2 ** m.dlr_attempts) > now:
-            continue
         if claim_dlr(m, now):
             out.append(m)
     return out
+
+
+def dlr_ready(now):
+    """Receipts not failed, or failed and past their retry wait (30s * 2^attempts), in the query so receipts
+    waiting to retry can't hide newer ones behind them."""
+    from core.backoff import ready
+    return ready(failed=Q(dlr_state=M.DLR_FAILED), attempts="dlr_attempts", last="dlr_last_attempt",
+                 step=timedelta(seconds=30), max_attempts=settings.WHOLESALE_DLR_MAX_ATTEMPTS, now=now)
 
 
 def claim_dlr(m, now):
@@ -611,13 +629,10 @@ def push_http_dlrs(limit=200):
     import requests
     now = timezone.now()
     qs = (M.objects.filter(api_key__isnull=False, dlr_attempts__lt=settings.WHOLESALE_DLR_MAX_ATTEMPTS)
-          .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED)).select_related("api_key")
-          .order_by("done_at")[:limit])
+          .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED)).filter(dlr_ready(now))
+          .select_related("api_key").order_by("done_at")[:limit])
     done = 0
     for m in qs:
-        if m.dlr_state == M.DLR_FAILED and (m.dlr_last_attempt or now) + timedelta(
-                seconds=30 * 2 ** m.dlr_attempts) > now:
-            continue
         data = {"id": m.message_id, "status": m.stat, "err": m.err, "network_error": m.network_error,
                 "to": m.destination, "from": m.source,
                 "done_at": m.done_at.isoformat() if m.done_at else "", "test": "1" if m.test else "0"}

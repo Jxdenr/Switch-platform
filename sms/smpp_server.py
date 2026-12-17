@@ -22,7 +22,6 @@ import logging
 import string
 import struct
 from time import monotonic as _monotonic
-from datetime import timedelta
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
@@ -378,15 +377,12 @@ def due_for(user_id, exclude):
     # Route tests ("Send test SMS" on this client's bind) go first; their keys are "t<id>" strings.
     out = claim("smpp-user", user_id)
     exclude = [e for e in exclude if isinstance(e, int)]
-    from .parts import deliverable
+    from .parts import deliverable, sms_ready
     qs = (Message.objects.filter(client_bind_id=user_id, http_endpoint__isnull=True,
                                  forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
           .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now)).exclude(pk__in=exclude)
-          .order_by("received_at")[:50])
+          .filter(sms_ready(now)).order_by("received_at")[:50])
     for m in qs:
-        last = m.last_attempt_at or m.received_at
-        if m.status == Message.FAILED and last + timedelta(minutes=2 ** m.forward_attempts) > now:
-            continue
         # Claim it only if no other SMPP process took it since we read it (same attempts count).
         if not Message.objects.filter(pk=m.pk, forward_attempts=m.forward_attempts).update(
                 forward_attempts=m.forward_attempts + 1, last_attempt_at=now):

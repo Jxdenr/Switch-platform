@@ -66,3 +66,11 @@ def copy_result(msg_id, fields):
     """The joined record's delivery result also stands for the parts inside it."""
     from .models import Message
     Message.objects.filter(joined_into_id=msg_id).update(**fields)
+
+
+def sms_ready(now):
+    """Received SMS, or failed ones whose retry wait (2^attempts minutes) is over."""
+    from core.backoff import ready
+    from .models import Message
+    return ready(failed=Q(status=Message.FAILED), attempts="forward_attempts", last="last_attempt_at",
+                 fallback="received_at", step=timedelta(minutes=1), max_attempts=settings.FORWARD_MAX_ATTEMPTS, now=now)
