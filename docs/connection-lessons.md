@@ -158,8 +158,7 @@ Found by reading every background loop, before any carrier hit them:
   the platform admin (it was only shown on the status page before).
 - Check: `manage.py check_connection --all`, and the Alerts page for "not sent on" / "left in the queue".
 
-
-### 13. Preflight, 17 Dec: Unicode SMS from binds we make were lost
+### 14. Preflight, 17 Dec: Unicode SMS from binds we make were lost
 - Symptom (pretend Supplier against real Jasmin 0.11): Jasmin bound and answered the Supplier 0x00, but no
   Unicode SMS ever reached us. Jasmin retried, then dropped them. Any GSM SMS with "@" in it went the same way.
 - Cause: Jasmin posts `coding` as the raw data_coding byte ("\x08"), not "8". Reading it as digits failed,
@@ -169,7 +168,7 @@ Found by reading every background loop, before any carrier hit them:
 - Check: `preflight` sends plain (with "@"), Unicode, long and long Unicode SMS from a pretend Supplier
   through Jasmin to every kind of Client.
 
-### 14. Preflight, 17 Dec: changing a bind we make (IP, port, password) didn't reach Jasmin
+### 15. Preflight, 17 Dec: changing a bind we make (IP, port, password) didn't reach Jasmin
 - Symptom: after editing the pretend Supplier's port, Jasmin kept dialling the old one.
 - Cause: Jasmin answers an update with "Restarting connector ... for updates to take effect ..." and only
   then "jcli : ". Our jCli client took the "..." for a prompt, so from then on every command read the previous
@@ -178,7 +177,7 @@ Found by reading every background loop, before any carrier hit them:
 - Fix: only "jcli : " and "> " are prompts (sms/jcli.py).
 - Check: tests/test_jcli.py; `preflight` changes the pretend Supplier's port on every run.
 
-### 15. Preflight, 17 Dec: a Client saying "slow down" held SMS for minutes
+### 16. Preflight, 17 Dec: a Client saying "slow down" held SMS for minutes
 - Symptom (pretend Client answering 0x58 to its first 5 SMS): those 5 arrived only after 2+ minutes.
 - Cause: "slow down" (0x58, and 0x14 "queue full") was treated as a failed delivery, so the SMS waited the
   failure back-off (2, 4, 8... minutes). An OTP that arrives minutes late is a lost OTP.
@@ -186,14 +185,14 @@ Found by reading every background loop, before any carrier hit them:
   1 s. Same on a Client's bind to us.
 - Check: `preflight --only faults` (a Client server and a Client bind that both say "slow down" first).
 
-### 16. Preflight, 17 Dec: a changed inbound address or token never reached Jasmin
+### 17. Preflight, 17 Dec: a changed inbound address or token never reached Jasmin
 - Cause: `sync_jasmin` only created Jasmin's HTTP connector (where inbound SMS from binds we make are posted)
   when it was missing. Jasmin can't update one, so a new INGEST_TOKEN or address kept the old one: every inbound
   SMS from those binds refused (403) or sent nowhere, and lost after Jasmin's retries.
 - Fix: when the URL differs, the connector and its route are replaced.
 - Check: tests/test_smpp_limits_and_smsc_push.py.
 
-### 17. Preflight, 17 Dec: long SMS went to Clients as one oversized message
+### 18. Preflight, 17 Dec: long SMS went to Clients as one oversized message
 - Cause: a long SMS (joined from the Supplier's parts) went to the Client as one PDU: up to 254 bytes in
   short_message (over the 160/140 an SMS holds), longer in a message_payload TLV. Many platforms refuse both
   or cut the text; phones and every SMSC expect concatenated parts.

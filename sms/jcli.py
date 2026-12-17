@@ -13,7 +13,7 @@ import time
 # is a prompt: an update ends with "Restarting connector [x] for updates to take effect ..." and only then,
 # once the connector restarted, "Successfully updated" and "jcli : ". Stopping at the "..." left that answer
 # unread, so every later command read the previous one's answer and a second update in the same session
-# landed outside its block and was refused (lesson 14 in docs/connection-lessons.md).
+# landed outside its block and was refused (lesson 15 in docs/connection-lessons.md).
 PROMPT = re.compile(rb"(jcli : |> )$")
 BLOCK_FAILED = re.compile(r"\b(error|unknown|invalid|cannot|failed)\b", re.I)
 
