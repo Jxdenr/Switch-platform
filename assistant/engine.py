@@ -33,7 +33,7 @@ How to work:
 - Say whose side a problem is on when the data shows it (ours, theirs, the carrier's), and what to do next.
 - Link the page that shows what you found, using these paths: /binds/ (bind status and connection
   history), /sms/records/ (inbound SMS), /wholesale/messages/ (outbound SMS), /numbers/,
-  /sms/blocking/ (blocking rules), /wholesale/routes/, /wholesale/profit/ (Margins page and what-if),
+  /sms/blocking/ (blocking rules), /wholesale/routes/, /wholesale/profit/ (SMS margins and what-if), /voice/margins/ (Voice margins),
   /statements/, /accounts/<id>/.
 - Changes: you can't change anything yourself. prepare_change (one setting) and prepare_import (setting
   up many things at once: accounts, logins, binds, number ranges, rates; owner only) save a DRAFT and
@@ -46,8 +46,8 @@ How to work:
 - SMPP limits: login name (System ID) up to 16 characters, password up to 8, system type up to 13. Login
   names are unique across the whole switch. Passwords are write-only: you can set them, never read them.
 - Money and routing questions ("where are we losing money?", "route this to whoever makes us the most"):
-  use profit_summary and route_options, give the figures (margin per message, a month at the current
-  pace, delivered %), recommend, and point to /wholesale/routes/ for the change. Never change routing or
+  use profit_summary and route_options (outbound SMS) or voice_profit_summary (calls), give the figures
+  (margin per message or per minute, a month at the current pace, delivered % or ASR), recommend, and point to /wholesale/routes/ for the change. Never change routing or
   rates yourself. Weigh delivered % too: a cheaper client that delivers worse can cost the supplier.
   Suppliers send us traffic and pay us; clients carry it and we pay them. Say "money in" (what comes in to us)
   and "money out" (what we pay out), never "revenue", "cost" or "charged". Running a route below cost
@@ -289,7 +289,7 @@ STEPS = {
     "find_accounts": "Looking up accounts", "get_account": "Looking up the account",
     "wholesale_customer": "Looking up the customer", "list_numbers": "Checking numbers", "number_info": "Checking the number",
     "list_billing_groups": "Checking billing groups", "list_block_rules": "Checking blocking rules",
-    "route_options": "Checking routes", "route_plans": "Checking route plans", "profit_summary": "Working out margins",
+    "route_options": "Checking routes", "route_plans": "Checking route plans", "profit_summary": "Working out margins", "voice_profit_summary": "Working out voice margins",
     "statement": "Reading the statement", "import_format": "Preparing the set-up", "prepare_import": "Preparing the set-up",
     "prepare_change": "Preparing the change", "confirm_change": "Applying the change",
     "confirm_import": "Applying the set-up", "read_guide": "Reading the guide",

@@ -328,6 +328,16 @@ PAGES = {
         "Voicemail",
         "Messages callers left through a phone menu. Play them here or download the WAV.",
         [("New", "Not marked as heard yet."), ("From", "The caller ID their carrier sent. Withheld if none.")]),
+    "voice_margins": _p(
+        "Voice margins",
+        "Where calls make and lose money: each route (Supplier, country, Client), each company both ways, and the "
+        "two voice products kept apart. Below cost is often on purpose. Read-only.",
+        [("Calls to our numbers", "Calls to numbers you hold, passed to the numbers Client they're allocated to."),
+         ("Calls carried on", "Calls to any number that a Supplier sends you and you carry on to a route Client."),
+         ("Margin", GLOSSARY["margin"]), ("Margin %", GLOSSARY["margin_pct"]),
+         ("Per minute", "Margin divided by billed minutes on that route."),
+         ("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]), ("Both ways", GLOSSARY["both_ways"])],
+        [("Voice stats", "/voice/stats/"), ("Call records", "/voice/cdrs/"), ("SMS margins", "/wholesale/profit/")]),
     "voicestats": _p("Voice stats", "Call totals by supplier, client or day.",
                      [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]), ("Margin", GLOSSARY["margin"]),
                       ("Hang-up causes", "How often each Q.850 cause and SIP answer came up. Pick one to see those calls.")]),
@@ -406,7 +416,7 @@ PAGES = {
          ("Receipt delay", GLOSSARY["receipt_delay"]), ("Top failure codes", GLOSSARY["failure_codes"]),
          ("Warnings", GLOSSARY["warnings"])]),
     "ws_profit": _p(
-        "Margins",
+        "SMS margins",
         "Outbound SMS margins when you want to look: routes below cost, each company both ways, where you could "
         "earn more, and a what-if. Below cost is often on purpose. Read-only: change routes on Route plans.",
         [("Margin", GLOSSARY["margin"]), ("Margin %", GLOSSARY["margin_pct"]), ("Both ways", GLOSSARY["both_ways"]),
@@ -565,6 +575,9 @@ EMPTY = {
     "ws_plans": ("No route plans yet",
                  "Without a plan, suppliers use every client with a rate, cheapest first. "
                  "Add a plan below to choose clients yourself.", "", ""),
+    "vm_losing": ("No routes below cost", "Every voice route ran above cost in this period.", "", ""),
+    "vm_routes": ("No calls in this period", "Routes appear once calls go through.", "", ""),
+    "vm_companies": ("No calls yet", "Each company's result appears once calls go through.", "", ""),
     "ws_losing": ("No routes below cost", "Every route ran above cost in this period.", "", ""),
     "ws_earning": ("No profit yet", "Routes appear here once live messages have been carried at a margin.",
                    "Messages", "/wholesale/messages/"),

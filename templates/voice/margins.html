@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% load guide switch humanize %}
+{% block title %}Voice margins{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Voice margins</h1><div class="sub">Calls · {{ per.label }} · {{ d.currency }}{% if see.wholesale %} · <a class="textlink" href="/wholesale/profit/?{{ per.query }}">SMS margins</a>{% endif %}</div></div>
+<div class="actions">{% if d.other_currencies %}<div class="seg" role="group" aria-label="Currency"><a class="on" aria-current="true" href="?{{ per.query }}&cur={{ d.currency }}" title="Calls billed in {{ d.currency }}">{{ d.currency }}</a>{% for c in d.other_currencies %}<a href="?{{ per.query }}&cur={{ c }}" title="Calls billed in {{ c }}">{{ c }}</a>{% endfor %}</div>{% endif %}{% period_picker per %}</div></div>
+{% page_help "voice_margins" %}
+<div class="statrow">
+<div class="stat accent"><b>Margin {% tip "margin" %}</b><span class="v">{{ d.total.margin|money }}</span><small>{% if d.total.margin_pct is not None %}{{ d.total.margin_pct }}% of money in{% tip "margin_pct" %}{% else %}Nothing billed yet{% endif %}</small></div>
+<div class="stat"><b>Money in {% tip "money_in" %}</b><span class="v">{{ d.total.revenue|money }}</span><small>What Suppliers pay us</small></div>
+<div class="stat"><b>Money out {% tip "money_out" %}</b><span class="v">{{ d.total.cost|money }}</span><small>What we pay Clients</small></div>
+<div class="stat"><b>Billed minutes</b><span class="v">{{ d.total.minutes|intcomma }}</span><small>{{ d.total.calls|intcomma }} calls{% if d.total.asr is not None %} · ASR {{ d.total.asr }}%{% tip "asr" %}{% endif %}</small></div>
+</div>
+
+<p class="muted small" style="margin:16px 0 0">Each section stays folded until you open it. Running some routes below cost is often on purpose, so nothing here is a warning.{% if d.other_currencies %} Figures are calls billed in {{ d.currency }} only. Calls in {{ d.other_currencies|join:", " }} are never converted: pick the currency at the top.{% endif %}</p>
+<details class="card fold" style="margin-top:12px"><summary><h2>Summary</h2><span class="muted small">A few lines on what stands out</span></summary>
+<ul class="worthlist">{% for n in d.worth_a_look %}<li>{{ n }}</li>{% endfor %}</ul></details>
+
+{% for key, p in d.products.items %}
+<details class="card fold" style="margin-top:12px"><summary><h2>{{ p.title }}</h2><span class="muted small">{% if p.total.calls %}Margin {{ p.total.margin|money }} on {{ p.total.minutes|intcomma }} minutes · {{ p.route_count }} route{{ p.route_count|pluralize }}{% else %}No calls in this period{% endif %}</span></summary>
+<p class="muted small" style="margin:0 0 8px">{% if key == "numbers" %}Calls to numbers you hold, passed to the numbers Client each number is allocated to.{% else %}Calls to any number that a Supplier sends you and you carry on to a route Client, cheapest first.{% endif %}</p>
+<div class="tablewrap"><table><thead><tr><th>Supplier</th><th>Country</th><th>Client</th><th class="num">Calls</th><th class="num">ASR {% tip "asr" %}</th><th class="num">ACD {% tip "acd" %}</th><th class="num">Minutes</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Per minute</th><th class="num">Margin {% tip "margin" %}</th></tr></thead><tbody>
+{% for r in p.routes %}<tr><td>{{ r.supplier }}</td><td>{{ r.country }}</td><td>{{ r.client }}</td><td class="num mono">{{ r.calls|intcomma }}</td><td class="num mono">{% if r.asr is not None %}{{ r.asr }}%{% else %}–{% endif %}</td><td class="num mono">{% if r.acd is not None %}{{ r.acd }} min{% else %}–{% endif %}</td><td class="num mono">{{ r.minutes|intcomma }}</td><td class="num mono">{{ r.revenue|money }}</td><td class="num mono">{{ r.cost|money }}</td><td class="num mono">{{ r.per_minute|floatformat:5 }}</td><td class="num mono"><strong>{{ r.margin|money }}</strong></td></tr>
+{% empty %}{% empty_row 11 "vm_routes" %}{% endfor %}</tbody></table></div>
+{% if p.route_count > p.routes|length %}<p class="muted small">Showing the {{ p.routes|length }} routes that earned most of {{ p.route_count }}.</p>{% endif %}</details>
+{% endfor %}
+
+<details class="card fold" style="margin-top:12px"><summary><h2>Routes below cost</h2><span class="muted small">{{ d.losing|length }} in this period</span></summary>
+<div class="tablewrap"><table><thead><tr><th>Product</th><th>Supplier</th><th>Country</th><th>Client</th><th class="num">Minutes</th><th class="num">Per minute</th><th class="num">Margin {% tip "margin" %}</th></tr></thead><tbody>
+{% for r in d.losing %}<tr><td>{% if r.product == "numbers" %}Our numbers{% else %}Carried on{% endif %}</td><td>{{ r.supplier }}</td><td>{{ r.country }}</td><td>{{ r.client }}</td><td class="num mono">{{ r.minutes|intcomma }}</td><td class="num mono">{{ r.per_minute|floatformat:5 }}</td><td class="num mono">{{ r.margin|money }}</td></tr>
+{% empty %}{% empty_row 7 "vm_losing" %}{% endfor %}</tbody></table></div></details>
+
+<details class="card fold" style="margin-top:12px"><summary><h2>Each company, both ways</h2><span class="muted small">Calls they send us plus calls we send them</span></summary>
+<div class="tablewrap"><table><thead><tr><th>Company</th><th class="num">Calls they sent us</th><th class="num">Margin as Supplier</th><th class="num">Calls we sent them</th><th class="num">Margin as Client</th><th class="num">Overall {% tip "both_ways" %}</th></tr></thead><tbody>
+{% for c in d.companies %}<tr><td><a href="/accounts/{{ c.account_id }}/">{{ c.company }}</a></td>
+<td class="num mono">{{ c.sent_us|intcomma }}</td><td class="num mono">{{ c.margin_as_supplier|money }}</td>
+<td class="num mono">{{ c.we_sent_them|intcomma }}</td><td class="num mono">{{ c.margin_as_client|money }}</td>
+<td class="num mono"><strong>{{ c.total|money }}</strong></td></tr>
+{% empty %}{% empty_row 6 "vm_companies" %}{% endfor %}</tbody></table></div></details>
+{% endblock %}

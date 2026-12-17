@@ -115,7 +115,7 @@ class ProfitTests(PortalMixin, TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, "Losing money")
         self.assertContains(r, '<details class="card fold" id="whatif" style="margin-top:12px" open>')
-        for words in ("Margins", "Summary", "Routes below cost", "Each company, both ways", "Cheap Vendor", "What if",
+        for words in ("SMS margins", "Summary", "Routes below cost", "Each company, both ways", "Cheap Vendor", "What if",
                       'href="/wholesale/profit/"'):
             self.assertContains(r, words)
         # Folded until opened: without a what-if picked, no section starts open.

@@ -52,7 +52,7 @@ def per_sms(entry, vendor_id):
 def lines(entry, after):
     """Plain lines for the person, or [] when there's nothing to price (no Suppliers on the plan, all countries)."""
     if not entry.country_id:
-        return ["This entry covers every country, so there's no single price to compare. Check the Margins page."]
+        return ["This entry covers every country, so there's no single price to compare. Check the SMS margins page."]
     suppliers = _suppliers_on(entry.plan)
     if not suppliers:
         return [f"No Supplier uses route plan {entry.plan} yet, so no traffic or money changes for now."]
