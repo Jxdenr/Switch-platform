@@ -10,6 +10,7 @@ import socket
 import time
 
 PROMPT = re.compile(rb"(jcli : |> |\.+ )$")
+BLOCK_FAILED = re.compile(r"\b(error|unknown|invalid|cannot|failed)\b", re.I)
 
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
 
@@ -105,7 +106,12 @@ class JCli:
         out = [self.run(opener)]
         for k, v in fields.items():
             out.append(self.run(f"{k} {v}"))
-        out.append(self.run("ok"))
+        done = self.run("ok")
+        out.append(done)
+        if BLOCK_FAILED.search(done):
+            # Jasmin refused the object but keeps the add/update session open, so every later command
+            # would land in it as a bad key ("Unknown Httpcc key: ..."). Abandon it.
+            out.append(self.run("ko"))
         return "".join(out)
 
     def close(self):
