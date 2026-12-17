@@ -77,7 +77,15 @@ def queues(now):
     # The router refuses queued SMS after WHOLESALE_QUEUE_TIMEOUT, so anything older wasn't even looked at.
     late = cut - timedelta(seconds=settings.WHOLESALE_QUEUE_TIMEOUT)
     queued = M.unscoped.filter(status=M.QUEUED, test=False, created_at__lt=late).exists()
-    return [("queue:forward", "Incoming SMS for Clients' URLs not sent on for 10 minutes", not fwd, "worker"),
+    import shutil
+    try:
+        du = shutil.disk_usage("/")
+        disk_ok = du.used / du.total < 0.9
+    except OSError:
+        disk_ok = True
+    return [("queue:disk", "Server disk over 90% full: the database will stop saving SMS when it's full",
+             disk_ok, "alerts"),
+            ("queue:forward", "Incoming SMS for Clients' URLs not sent on for 10 minutes", not fwd, "worker"),
             ("queue:wholesale", "Outgoing SMS left in the queue past its time limit", not queued, "router")]
 
 

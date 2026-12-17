@@ -168,6 +168,17 @@ class EngineTests(PortalMixin, TestCase):
         self.check(6)
         self.assertEqual([e.kind for e in self.check(8)], [AlertEvent.UP])
 
+    def test_disk_nearly_full_alerts_platform(self):
+        from collections import namedtuple
+        du = namedtuple("du", "total used free")
+        beat("alerts", self.t0)
+        with mock.patch("shutil.disk_usage", return_value=du(100, 95, 5)):
+            self.check(0, True)
+            beat("alerts", self.t0 + 5 * M)
+            created = self.check(5)
+        self.assertEqual([(e.kind, e.tenant_id) for e in created], [(AlertEvent.DOWN, None)])
+        self.assertIn("disk", created[0].label)
+
     def test_webhook_gets_one_post(self):
         AlertSettings.objects.create(tenant=self.tenant, webhook_url="https://hooks.example.com/x")
         self.check(0, True)

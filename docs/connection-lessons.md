@@ -149,4 +149,7 @@ Found by reading every background loop, before any carrier hit them:
 - AI help answered chats one at a time, so one long answer (many tool calls, slow API, retries: minutes)
   held up every portal's chats, and a Telegram failure stopped web chats too. Now up to ASSISTANT_WORKERS
   (4) chats are answered at once, and Telegram, briefings and chats each run on their own.
+- Container logs had no size limit (only the voice switch's did), so months of traffic logs would fill the
+  disk and stop the database. Every service now keeps at most 5 x 20 MB, and a disk over 90% full alerts
+  the platform admin (it was only shown on the status page before).
 - Check: `manage.py check_connection --all`, and the Alerts page for "not sent on" / "left in the queue".
