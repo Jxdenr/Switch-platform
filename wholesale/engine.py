@@ -219,6 +219,7 @@ class Result:
     status: int
     message: M | None
     reason: str = ""
+    send_back: bool = False  # no price or no route on a one-bind Supplier: the caller sends it back (sms/streams.py)
 
 
 def _limit_hit(rule, destination, at):
@@ -236,13 +237,17 @@ def check_rules(customer_account, source, destination, body, at):
     return None
 
 
-def accept(account, fields, smpp_user=None, api_key=None):
-    """Everything about one message happens inside the customer's own portal."""
+def accept(account, fields, smpp_user=None, api_key=None, send_back=False):
+    """Everything about one message happens inside the customer's own portal.
+
+    send_back: the Supplier sends everything on one bind (crm.Account.sms_onward). A message we can't carry
+    for want of a price or a route is then not stored here: the Result says send_back and the caller answers
+    the Supplier's own send-back code and counts it, like any number that isn't ours (sms/streams.py)."""
     with use_tenant(account.tenant_id):
-        return _accept(account, fields, smpp_user, api_key)
+        return _accept(account, fields, smpp_user, api_key, send_back)
 
 
-def _accept(account, fields, smpp_user=None, api_key=None):
+def _accept(account, fields, smpp_user=None, api_key=None, send_back=False):
     """Check a customer's message and either queue it (charging the customer) or refuse it.
 
     Refused messages are recorded too, with the reason, so customers' support questions can be
@@ -259,7 +264,9 @@ def _accept(account, fields, smpp_user=None, api_key=None):
             part_ref=fields.get("part_ref"), part_num=fields.get("part_num"), part_total=fields.get("part_total"),
             registered_delivery=fields.get("registered_delivery", 0))
 
-    def refuse(code, reason, rule=None):
+    def refuse(code, reason, rule=None, route=False):
+        if route and send_back:
+            return Result(code, None, reason, send_back=True)
         msg.status, msg.reason, msg.block_rule = M.REFUSED, reason[:200], rule
         msg.answer_code = smpp_key(code)
         msg.save()
@@ -267,9 +274,9 @@ def _accept(account, fields, smpp_user=None, api_key=None):
 
     customer = Customer.objects.filter(account=account).first()
     if not customer or not customer.enabled or not account.active:
-        return refuse(RSUBMITFAIL, "Wholesale traffic is not enabled for this account")
+        return refuse(RSUBMITFAIL, "Wholesale traffic is not enabled for this account", route=True)
     if not dest.isdigit() or not 7 <= len(dest) <= 15:
-        return refuse(RINVDSTADR, "Destination is not a valid international number")
+        return refuse(RINVDSTADR, "Destination is not a valid international number", route=True)
     if not msg.source:
         return refuse(RINVSRCADR, "Sender ID is missing")
     if not customer.sender_allowed(msg.source):
@@ -294,9 +301,9 @@ def _accept(account, fields, smpp_user=None, api_key=None):
         return refuse(RSUBMITFAIL, f"Blocked by rule: {rule}", rule)
     msg.country, msg.network = lookup(dest)
     if not msg.country:
-        return refuse(RINVDSTADR, "Unknown country for this number")
+        return refuse(RINVDSTADR, "Unknown country for this number", route=True)
     if customer.blocked_countries.filter(pk=msg.country.pk).exists():
-        return refuse(RINVDSTADR, f"{msg.country} is a blocked destination for this customer")
+        return refuse(RINVDSTADR, f"{msg.country} is a blocked destination for this customer", route=True)
     msg.charge_on = customer.charge_on
 
     if is_test:
@@ -304,10 +311,10 @@ def _accept(account, fields, smpp_user=None, api_key=None):
     else:
         sell = rate_for(SellRate, account, msg.country, msg.network)
         if sell is None:
-            return refuse(RINVDSTADR, f"No rate for {msg.network or msg.country} on this customer")
+            return refuse(RINVDSTADR, f"No rate for {msg.network or msg.country} on this customer", route=True)
         msg.sell_rate = sell
         if not candidates(customer, msg.country, msg.network, sell, rank=False):
-            return refuse(RSUBMITFAIL, f"No route to {msg.network or msg.country}")
+            return refuse(RSUBMITFAIL, f"No route to {msg.network or msg.country}", route=True)
 
     with transaction.atomic():
         c = Customer.objects.select_for_update().get(pk=customer.pk)

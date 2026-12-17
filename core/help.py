@@ -328,6 +328,19 @@ PAGES = {
         "Voicemail",
         "Messages callers left through a phone menu. Play them here or download the WAV.",
         [("New", "Not marked as heard yet."), ("From", "The caller ID their carrier sent. Withheld if none.")]),
+    "supplier_traffic": _p(
+        "Supplier traffic",
+        "Everything a Supplier sends us on their bind, SMS and calls, in one place. Use Stream to see only our "
+        "numbers or only wholesale. Read-only.",
+        [("Our numbers", "Traffic to numbers we hold. The Supplier pays us their revenue share for each one "
+                         "(the billing group's rate, else their Money in rate card)."),
+         ("Own use", "Number blocks we keep for our own services. Money in from the Supplier, no Money out."),
+         ("Wholesale: carried on", "Traffic to numbers that aren't ours that we passed to a Client, at the "
+                                   "Supplier's outbound price."),
+         ("Wholesale: sent back", "Traffic to numbers that aren't ours that we refused with the Supplier's "
+                                  "send-back code. Only counted per day and country, never stored one by one."),
+         ("Money in", GLOSSARY["money_in"]), ("Money out", GLOSSARY["money_out"]), ("Margin", GLOSSARY["margin"])],
+        [("SMS stats", "/sms/stats/"), ("SMS margins", "/wholesale/profit/"), ("Voice margins", "/voice/margins/")]),
     "voice_margins": _p(
         "Voice margins",
         "Where calls make and lose money: each route (Supplier, country, Client), each company both ways, and the "
@@ -576,6 +589,8 @@ EMPTY = {
                  "Without a plan, suppliers use every client with a rate, cheapest first. "
                  "Add a plan below to choose clients yourself.", "", ""),
     "vm_losing": ("No routes below cost", "Every voice route ran above cost in this period.", "", ""),
+    "supplier_traffic": ("No traffic in this period", "Rows appear once a Supplier sends SMS or calls. Try a "
+                         "longer period or another Stream.", "", ""),
     "vm_routes": ("No calls in this period", "Routes appear once calls go through.", "", ""),
     "vm_companies": ("No calls yet", "Each company's result appears once calls go through.", "", ""),
     "ws_losing": ("No routes below cost", "Every route ran above cost in this period.", "", ""),

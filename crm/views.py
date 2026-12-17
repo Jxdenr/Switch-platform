@@ -81,7 +81,7 @@ class AccountForm(FoldMixin, forms.ModelForm):
         fields = ["title", "is_supplier", "is_client", "client_kind", "currency", "payment_terms", "account_manager",
                   "billing_email", "auto_statements", "billing_time_zone", "vat_rate", "tags", "active", "notes",
                   "send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip",
-                  "send_back_undeliverable", "record_sent_back", "send_receipts", "voice_onward", "voice_allow_loss",
+                  "send_back_undeliverable", "record_sent_back", "send_receipts", "sms_onward", "voice_onward", "voice_allow_loss",
                   "voice_increment", "voice_cps", "voice_termination", "voice_channels"]
         labels = {"is_supplier": "Supplier", "is_client": "Client", "account_manager": "Account manager",
                   "auto_statements": "Email statements / invoices automatically"}
@@ -104,8 +104,8 @@ class AccountForm(FoldMixin, forms.ModelForm):
     # Shown folded away under "More options" so the everyday form stays short.
     advanced_fields = ["account_manager", "billing_time_zone", "vat_rate", "tags"]
     # How we refuse a supplier's traffic for numbers that aren't ours. Only shown for suppliers.
-    send_back_fields = ["send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip", "send_back_undeliverable",
-                        "record_sent_back", "send_receipts"]
+    send_back_fields = ["sms_onward", "send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip",
+                        "send_back_undeliverable", "record_sent_back", "send_receipts"]
     sections = [
         ("The account", "Who they are, and how they're billed.",
          ["title", "is_supplier", "is_client", "client_kind", "currency", "payment_terms", "billing_email", "auto_statements",

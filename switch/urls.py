@@ -78,6 +78,7 @@ urlpatterns = [
     path("accounts/", crm.account_list, name="account_list"),
     path("suppliers/", crm.account_list, {"kind": "supplier"}, name="supplier_list"),
     path("clients/", crm.account_list, {"kind": "client"}, name="client_list"),
+    path("suppliers/traffic/", sms.supplier_traffic, name="supplier_traffic"),
     path("accounts/<int:pk>/documents/<slug:kind>/<str:period>/", crm.document_view, name="document"),
     path("accounts/<int:pk>/documents/send/", crm.document_send, name="document_send"),
     path("accounts/new/", crm.account_edit, name="account_new"),

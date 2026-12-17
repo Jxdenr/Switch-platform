@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% load guide switch humanize %}
+{% block title %}Supplier traffic{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Supplier traffic</h1><div class="sub">{% if supplier %}{{ supplier.title }}{% else %}Every Supplier{% endif %} · {{ per.label }}</div></div>
+<div class="actions">{% period_picker per %}</div></div>
+{% page_help "supplier_traffic" %}
+<form class="filters" method="get">
+  {% for k, v in per.params.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <label>Supplier<select name="supplier" data-help="Whose traffic to show. Every Supplier adds them all up." title="Whose traffic to show.">
+    <option value="">Every Supplier</option>
+    {% for s in suppliers %}<option value="{{ s.pk }}" {% if supplier and supplier.pk == s.pk %}selected{% endif %}>{{ s.title }}</option>{% endfor %}</select></label>
+  <label>Stream<select name="stream" data-help="Which part of their traffic: our numbers (revenue share) or wholesale (numbers that aren't ours). All traffic shows both." title="Our numbers, wholesale, or both.">
+    {% for k, l, h in streams %}<option value="{{ k }}" title="{{ h }}" {% if k == stream %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label>Traffic<select name="channel" data-help="SMS, calls, or both." title="SMS, calls, or both.">
+    {% for k, l in channels %}<option value="{{ k }}" {% if k == channel %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <button class="btn primary" title="Show the figures for these choices.">Show</button>
+</form>
+<p class="muted small" style="margin:8px 0 0">{{ stream_note }} Everything arrives on the Supplier's same bind: the number decides the stream. Money is shown in the currency it was billed in, never converted.</p>
+
+<div class="statrow" style="margin-top:12px">
+{% for kind, t in d.totals.items %}<div class="stat{% if forloop.first %} accent{% endif %}"><b>{{ t.label }}</b>
+<span class="v">{{ t.sms|intcomma }} SMS · {{ t.calls|intcomma }} calls</span>
+<small>{% for cur, m in t.money.items %}{{ cur }}: Money in {{ m.money_in|money }} · Money out {{ m.money_out|money }} · Margin {{ m.margin|money }}{% if not forloop.last %}<br>{% endif %}{% empty %}{% if kind == "sent_back" %}Refused with the Supplier's send-back code: no money{% else %}Nothing billed{% endif %}{% endfor %}</small></div>{% endfor %}
+</div>
+
+<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Supplier</th><th>Stream {% tip "Our numbers: numbers we hold (revenue share). Wholesale: any other number, carried on to a Client or sent back." %}</th><th>Traffic</th><th>Country</th><th class="num">Count</th><th class="num">Minutes</th><th>Currency</th><th class="num">Money in {% tip "money_in" %}</th><th class="num">Money out {% tip "money_out" %}</th><th class="num">Margin {% tip "margin" %}</th></tr></thead><tbody>
+{% for r in d.rows %}<tr><td><a href="/accounts/{{ r.supplier_id }}/">{{ r.supplier }}</a></td><td>{{ r.stream }}</td><td>{{ r.channel_label }}</td><td>{{ r.country }}</td>
+<td class="num mono">{{ r.count|intcomma }}</td><td class="num mono">{% if r.minutes is not None %}{{ r.minutes|intcomma }}{% else %}–{% endif %}</td><td>{{ r.currency|default:"–" }}</td>
+{% if r.kind == "sent_back" %}<td class="num muted" colspan="3">Sent back, not billed</td>{% else %}<td class="num mono">{{ r.money_in|money }}</td><td class="num mono">{{ r.money_out|money }}</td><td class="num mono"><strong>{{ r.margin|money }}</strong></td>{% endif %}</tr>
+{% empty %}{% empty_row 10 "supplier_traffic" %}{% endfor %}</tbody></table></div>
+{% endblock %}

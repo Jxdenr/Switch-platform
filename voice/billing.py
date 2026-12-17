@@ -193,6 +193,8 @@ def _bill(call, number, billsec):
                                            channel=ratecards.VOICE)
                 if card_out and (not card_in or card_out[1] == call.currency):
                     call.rate_out = card_out[0]
+        if g.own_use:
+            call.rate_out = Decimal(0)  # our own service: Money in from the Supplier, nobody to pay
         t = terms or (gr.payment_terms if gr else None)
         call.payment_terms = t.title if t else ""  # the short name, e.g. 30/45
         # The allocation's min/max duration (if set) overrides the billing group's.

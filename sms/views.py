@@ -361,3 +361,25 @@ def api_inbound(request):
             body["id"] = str(msg.uuid)
         return JsonResponse(body, status=int(msg.supplier_code.partition(":")[2]))
     return JsonResponse({"status": "ok", "id": str(msg.uuid), "routed": msg.client_id is not None})
+
+
+@require("money")
+def supplier_traffic(request):
+    """Everything Suppliers send us, with filters for each stream: Our numbers / Wholesale (sms/traffic.py)."""
+    from core.periods import rolling
+    from . import traffic
+    per = rolling(request.GET)
+    suppliers = Account.objects.filter(is_supplier=True).order_by("title")
+    try:
+        supplier = suppliers.filter(pk=int(request.GET.get("supplier") or 0)).first()
+    except ValueError:
+        supplier = None
+    stream = request.GET.get("stream", traffic.ALL)
+    stream = stream if stream in traffic.SHOWS else traffic.ALL
+    channel = request.GET.get("channel", "all")
+    channel = channel if channel in ("all", "sms", "voice") else "all"
+    d = traffic.summary(per.start, per.end, supplier.pk if supplier else None, stream, channel)
+    return render(request, "sms/supplier_traffic.html", {
+        "nav": "supplier_traffic", "per": per, "d": d, "suppliers": suppliers, "supplier": supplier,
+        "stream": stream, "streams": traffic.STREAMS, "channel": channel, "channels": traffic.CHANNELS,
+        "stream_note": {k: h for k, _, h in traffic.STREAMS}[stream]})

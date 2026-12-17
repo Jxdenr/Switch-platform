@@ -15,6 +15,7 @@
 </div>
 <div class="field" style="margin-top:14px"><span class="label">Used for</span>
 <div class="seg seg-radio" id="routing">{% for r in form.routing_type %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div></div>
+<div class="field" style="margin-top:14px"><label>{{ form.own_use }} {{ form.own_use.label }}</label><span class="help">{{ form.own_use.help_text }}</span></div>
 <details class="more" {% if obj.network or obj.number_type or obj.note or obj.blocked %}open{% endif %}><summary>Network, number type, notes</summary>
 <div class="grid-form" style="margin-top:10px">
 {% for field in form %}{% if field.name in "number_type network" %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endif %}{% endfor %}
