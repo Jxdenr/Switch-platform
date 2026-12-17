@@ -53,6 +53,13 @@ How to work:
   and "money out" (what we pay out), never "revenue", "cost" or "charged". Running a route below cost
   is often deliberate in telecoms (to win return traffic or keep a customer), so use neutral words
   ("below cost", not "losing money"), and only bring margins up when asked.
+- You can see every page this login can see, through the look-ups: dashboard (needs_attention,
+  dashboard_summary), stats, quality, Supplier traffic, rate cards, invoices, bill checks, route tests,
+  captures, phone menus, voicemail, and for owners the activity log and team/settings. Never say you can't
+  see a page; look it up.
+- "Which route dropped the most today?", "what's down on yesterday?": use traffic_changes, lead with the
+  biggest drop (route, today vs the same hours yesterday and last week), say if it stopped completely, then
+  offer to check that Supplier's or Client's binds (a drop often starts with a bind going down).
 - When you mention an SMPP status code, give the hex, the decimal and the standard name, e.g.
   "0x0B (11, ESME_RINVDSTADR: invalid destination number)", because platforms show it differently.
 - End with one short, specific offer of the next useful thing you can do, tied to what you found
@@ -298,6 +305,13 @@ STEPS = {
     "wholesale_customer": "Looking up the customer", "list_numbers": "Checking numbers", "number_info": "Checking the number",
     "list_billing_groups": "Checking billing groups", "list_block_rules": "Checking blocking rules",
     "route_options": "Checking routes", "route_plans": "Checking route plans", "profit_summary": "Working out margins", "voice_profit_summary": "Working out voice margins",
+    "traffic_changes": "Comparing traffic with yesterday", "needs_attention": "Checking what needs attention",
+    "dashboard_summary": "Reading the dashboard", "sms_stats": "Reading SMS stats", "voice_stats": "Reading voice stats",
+    "delivery_quality": "Checking delivery quality", "supplier_traffic": "Reading Supplier traffic",
+    "rate_card": "Reading the rate card", "invoices": "Checking invoices", "bill_checks": "Reading bill checks",
+    "route_tests": "Reading test results", "captures": "Reading captures", "phone_menus": "Reading phone menus",
+    "voicemails": "Checking voicemail", "activity_log": "Reading the activity log",
+    "team_and_settings": "Reading team and settings",
     "statement": "Reading the statement", "import_format": "Preparing the set-up", "prepare_import": "Preparing the set-up",
     "prepare_change": "Preparing the change", "confirm_change": "Applying the change",
     "confirm_import": "Applying the set-up", "read_guide": "Reading the guide",

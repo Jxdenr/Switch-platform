@@ -598,6 +598,9 @@ BIND_TYPE = {"type": "string", "enum": ["smpp_user", "smsc", "client_smsc", "ven
                             "vendor_bind = we bind to an outbound vendor; http_user = a supplier posts SMS to us; "
                             "http_endpoint = we post SMS to a client."}
 
+from .traffic import traffic_changes  # noqa: E402  (it imports ToolError from here)
+from . import lookups as lk  # noqa: E402
+
 # name: (function, who may use it, description, input schema).
 # who: a section key, "team" (any team member), "all" (team and clients), or (section, "client").
 TOOLS = {
@@ -659,6 +662,75 @@ TOOLS = {
                       "today. Read-only: it never changes routing.",
                       _obj({"supplier_id": {"type": "integer"}, "country": {"type": "string"}, **PERIOD},
                            ["supplier_id", "country"])),
+    "traffic_changes": (traffic_changes, "team",
+                        "Which routes dropped or grew: each route's traffic today so far (or the last N hours) vs the "
+                        "same hours the day before and a week earlier. Outbound SMS by Supplier > country > Client, "
+                        "SMS to our numbers by Supplier > Client, calls in minutes by Supplier > country > Client. "
+                        "Biggest drops first. Use it for 'which route dropped the most today?', 'what's down on "
+                        "yesterday?', 'did Core's traffic stop?'. Volumes only; read-only.",
+                        _obj({"period": {"type": "string", "enum": ["today", "hours"],
+                                         "description": "today = midnight (portal time) to now (default); "
+                                                        "hours = the last N hours."},
+                              "hours": {"type": "integer", "description": "With period=hours: 1 to 168 (default 24)."},
+                              "what": {"type": "string", "enum": ["outbound_sms", "inbound_sms", "calls"],
+                                       "description": "Only this kind of traffic. Default: all this login can see."}})),
+    "needs_attention": (lk.needs_attention, "team",
+                        "The dashboard's Needs attention box as this login sees it: connections down, traffic drops, "
+                        "error spikes, routes below cost. Use it for 'anything wrong?', 'what needs me today?'.", _obj({})),
+    "dashboard_summary": (lk.dashboard_summary, "team",
+                          "The dashboard's figures for a period: SMS and calls to our numbers, minutes, money in/out "
+                          "and margin per currency (Money only), change on the period before, delivery %, unrouted "
+                          "traffic, top Suppliers and Clients. 'How did we do this week/last month?'",
+                          _obj({**PERIOD, "channel": {"type": "string", "enum": ["all", "sms", "voice"]}})),
+    "sms_stats": (lk.sms_stats, "money",
+                  "SMS stats page: SMS to our numbers grouped by Supplier+Client, Supplier, Client, day or billing "
+                  "group, with counts and money in/out; the Clients' answer codes; what we sent back.",
+                  _obj({**PERIOD, "by": {"type": "string", "enum": list(lk.SMS_BY)}})),
+    "voice_stats": (lk.voice_stats, ("voice", "money"),
+                    "Voice stats page: calls, ASR, ACD, minutes and money grouped by Supplier+Client, Supplier, "
+                    "Client, day or billing group; hang-up causes and SIP answers.",
+                    _obj({**PERIOD, "by": {"type": "string", "enum": list(lk.VOICE_BY)}})),
+    "delivery_quality": (lk.delivery_quality, "wholesale",
+                         "Outbound SMS quality page: each Client's delivered %, no-receipt %, receipt delay and top "
+                         "errors. 'Which Client delivers worst?'",
+                         _obj({"days": {"type": "integer", "description": "1 to 92, default 7."}})),
+    "supplier_traffic": (lk.supplier_traffic, "money",
+                         "Supplier traffic page: what each Supplier sends us split into streams (our numbers, own use, "
+                         "wholesale carried on, sent back), by country, SMS and calls, with money in/out.",
+                         _obj({**PERIOD, "supplier_id": {"type": "integer"},
+                               "stream": {"type": "string", "description": "all (default), ours, own, carried, sent_back"},
+                               "channel": {"type": "string", "enum": ["all", "sms", "voice"]}})),
+    "rate_card": (lk.rate_card, "customers",
+                  "An account's rate card (Money in if they're a Supplier, Money out if a Client): the version in use "
+                  "with every country/network rate and full-stream flags, and upcoming versions with their dates.",
+                  _obj({"account_id": {"type": "integer"}, "side": {"type": "string", "enum": ["in", "out"]},
+                        "channel": {"type": "string", "enum": ["sms", "voice"]}}, ["account_id"])),
+    "invoices": (lk.invoices, "money",
+                 "Invoices and statements: number, account, period, SMS/outbound/voice amounts, VAT, due date, "
+                 "overdue, sent, send errors, paid. 'Who hasn't paid?'",
+                 _obj({"account_id": {"type": "integer"}, "unpaid_only": {"type": "boolean"},
+                       "limit": {"type": "integer"}})),
+    "bill_checks": (lk.bill_checks, "money", "Past 'Check a bill' comparisons and what differed.",
+                    _obj({"limit": {"type": "integer"}})),
+    "route_tests": (lk.route_tests, "team",
+                    "Recent 'Send test SMS' / 'Place test call' results: connection, answer code, receipt, SIP code, "
+                    "hang-up cause, PDD.", _obj({"limit": {"type": "integer"}})),
+    "captures": (lk.captures, "team", "Bind captures (PCAPs) taken: bind, when, verdict and findings.",
+                 _obj({"limit": {"type": "integer"}})),
+    "phone_menus": (lk.phone_menus, "voice", "Phone menus (IVRs): greeting, each key and where it goes, unheard voicemails.",
+                    _obj({})),
+    "voicemails": (lk.voicemails, "voice", "Voicemails left on our numbers: when, length, menu, heard or not.",
+                   _obj({"unheard_only": {"type": "boolean"}, "limit": {"type": "integer"}})),
+    "activity_log": (lk.activity_log, "owner",
+                     "Owner only. The activity log: who changed what and when, through the portal, AI help, the "
+                     "Claude connector or the API, with before/after values. 'Who changed Egypt routing?'",
+                     _obj({"days": {"type": "integer", "description": "1 to 366, default 7."},
+                           "area": {"type": "string", "description": "Optional area name, e.g. Routing."},
+                           "query": {"type": "string", "description": "Words in the item changed, e.g. a company."},
+                           "limit": {"type": "integer"}})),
+    "team_and_settings": (lk.team_and_settings, "owner",
+                          "Owner only. Team logins (role, sections, can change, 2-step sign-in, IP lock, last sign-in), "
+                          "alert settings and the portal's AI switches. Never passwords or tokens.", _obj({})),
     "statement": (statement, ("money", "client"),
                   "Volumes and amounts for one account and month (default last month).",
                   _obj({"account_id": {"type": "integer"},
@@ -693,6 +765,9 @@ def allowed(ctx, who):
         return "client" in parts
     if who == "team":
         return is_team(ctx.user)
+    if who == "owner":
+        from core.access import is_owner
+        return is_owner(ctx.user)
     return all(ctx.can(p) for p in parts if p != "client")
 
 
