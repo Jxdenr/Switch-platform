@@ -51,7 +51,7 @@ DELIVERY_TIMEOUT = 30  # seconds to wait for deliver_sm_resp
 # write that can't go out in SEND_TIMEOUT closes that one connection instead.
 SEND_TIMEOUT = 10
 DELIVER_ROUND_TIMEOUT = 20  # one partner's delivery round can't hold up the others longer than this
-WINDOW = 50  # deliver_sm (SMS, receipts, replies) sent to one partner before we wait for their answers
+WINDOW = 100  # deliver_sm (SMS, receipts, replies) sent to one partner before we wait for their answers
 LATE_ANSWER_SECONDS = 300  # still accept an answer this long after giving up on it
 SHARE_SECONDS = 5  # how often each process re-reads how many connections a login has in all processes
 
@@ -404,7 +404,8 @@ def wholesale_settings(user_id):
 def wholesale_dlrs(account_id, limit=50):
     from wholesale import engine, pdu as wpdu
     return [(m.pk, wpdu.build_receipt(m.source, m.destination, m.message_id, m.stat, m.err, m.created_at,
-                                      m.done_at, m.body, m.network_error)) for m in engine.due_dlrs(account_id, limit)]
+                                      m.done_at, m.body, m.network_error))
+            for m in engine.due_dlrs(account_id, limit=limit)]
 
 
 @sync_to_async
@@ -416,10 +417,10 @@ def wholesale_dlr_result(msg_pk, ok, error="", code=""):
 
 @sync_to_async
 @_retry
-def wholesale_replies(account_id):
+def wholesale_replies(account_id, limit=50):
     from wholesale import engine, pdu as wpdu
     return [(r.pk, wpdu.build_mo(r.source, r.destination, r.esm_class, r.data_coding, bytes(r.payload)))
-            for r in engine.due_replies(account_id)]
+            for r in engine.due_replies(account_id, limit=limit)]
 
 
 @sync_to_async
@@ -442,7 +443,7 @@ def due_for(user_id, exclude, limit=50):
     qs = (Message.objects.filter(client_bind_id=user_id, http_endpoint__isnull=True,
                                  forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
           .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now)).exclude(pk__in=exclude)
-          .filter(sms_ready(now)).order_by("received_at")[:max(limit, 0)])
+          .filter(sms_ready(now)).order_by("received_at")[:limit])
     for m in qs:
         # Claim it only if no other SMPP process took it since we read it (same attempts count).
         if not Message.objects.filter(pk=m.pk, forward_attempts=m.forward_attempts).update(
@@ -494,15 +495,17 @@ def query_state(user_id, message_id):
 @_retry
 def carries_on(account_id):
     """Does this Supplier send wholesale SMS on their numbers bind (crm.Account.sms_onward)?"""
+    from core.hotcache import cached
     from crm.models import Account
-    return Account.unscoped.filter(pk=account_id, sms_onward=True).exists()
+    return cached("sms_onward", account_id,
+                  lambda: Account.unscoped.filter(pk=account_id, sms_onward=True).exists(), shared=True)
 
 
 @sync_to_async
 @_retry
-def supplier_receipts(user_id):
+def supplier_receipts(user_id, limit=50):
     from . import receipts
-    return receipts.claim(user_id)
+    return receipts.claim(user_id, limit=limit)
 
 
 @sync_to_async
@@ -558,6 +561,7 @@ class Session:
         self.receipt_inflight = {}  # seq -> (sms message pk, sent at): receipts to a supplier
         self.late = {}  # seq -> (kind, id, timed out at): answers that came after DELIVERY_TIMEOUT
         self.tps = 0
+        self.delivering = None  # the task sending them what's due, if one is running
         self.ip = (writer.get_extra_info("peername") or ("?",))[0]
 
     def next_seq(self):
@@ -574,8 +578,6 @@ class Session:
             self.writer.close()
             raise ConnectionError("partner not reading")
 
-    def room(self, inflight):
-        return max(0, WINDOW - len(inflight))
 
     @property
     def can_receive(self):
@@ -765,7 +767,7 @@ class Session:
 
     async def deliver_pending(self):
         now = asyncio.get_running_loop().time()
-        for seq, (_, at) in list(self.late.items()):
+        for seq, (_, _, at) in list(self.late.items()):
             if now - at > LATE_ANSWER_SECONDS:
                 self.late.pop(seq, None)
         # An answer can arrive (and remove the entry) while we await below, so pop with a default.
@@ -778,35 +780,55 @@ class Session:
                     self.late[s] = (kind, key, now)
                     if kind != "sms" or self.parts.answer(key, "fail"):
                         await give_up(key, False, f"No deliver_sm_resp from {who}", "net:noresp")
-        if self.user and self.user.role in (self.user.WHOLESALE, self.user.SUPPLIER) and self.can_receive:
+        if not (self.user and self.can_receive):
+            return False
+        room = self.room()
+        if room <= 0:
+            return False  # their window is full: nothing more until they answer (or the answers time out)
+        more = False
+        if self.user.role in (self.user.WHOLESALE, self.user.SUPPLIER):
             # One bind carries both streams (sms/streams.py), so a Supplier login gets both kinds of receipt:
             # wholesale receipts and handset replies for SMS we carried on, and receipts for SMS to our numbers
             # (if they asked and their account says so, sms/receipts.py).
-            if (self.user.role == self.user.WHOLESALE or await carries_on(self.user.account_id)) and \
-                    self.room(self.dlr_inflight) and self.room(self.reply_inflight):
-                for mid, body in await wholesale_dlrs(self.user.account_id, self.room(self.dlr_inflight)):
+            if self.user.role == self.user.WHOLESALE or await carries_on(self.user.account_id):
+                got = await wholesale_dlrs(self.user.account_id, limit=room)
+                for mid, body in got:
                     seq = self.next_seq()
                     self.dlr_inflight[seq] = (mid, now)
                     await self.send(pdu(DELIVER_SM, ROK, seq, body))
-                for rid, body in await wholesale_replies(self.user.account_id):
+                more |= len(got) >= room
+                if self.room() > 0:
+                    got = await wholesale_replies(self.user.account_id, limit=self.room())
+                    for rid, body in got:
+                        seq = self.next_seq()
+                        self.reply_inflight[seq] = (rid, now)
+                        await self.send(pdu(DELIVER_SM, ROK, seq, body))
+            if self.room() > 0:
+                room = self.room()
+                got = await supplier_receipts(self.user.pk, limit=room)
+                for mid, body in got:
                     seq = self.next_seq()
-                    self.reply_inflight[seq] = (rid, now)
+                    self.receipt_inflight[seq] = (mid, now)
                     await self.send(pdu(DELIVER_SM, ROK, seq, body))
-            for mid, body in (await supplier_receipts(self.user.pk)) if self.room(self.receipt_inflight) else ():
-                seq = self.next_seq()
-                self.receipt_inflight[seq] = (mid, now)
-                await self.send(pdu(DELIVER_SM, ROK, seq, body))
-            return
-        if not (self.user and self.user.role == self.user.CLIENT and self.can_receive) or not self.room(self.inflight):
-            return
-        for mid, src, dst, text in await due_for(self.user.pk, [m for m, _ in self.inflight.values()],
-                                                 self.room(self.inflight)):
+                more |= len(got) >= room
+            return more
+        if self.user.role != self.user.CLIENT:
+            return False
+        got = await due_for(self.user.pk, [m for m, _ in self.inflight.values()], limit=room)
+        for mid, src, dst, text in got:
+            # A long SMS goes as parts (lesson 18), each its own deliver_sm in the window.
             bodies = build_delivers(src, dst, text, ref=self.next_seq())
             self.parts.sent(mid, len(bodies))
             for body in bodies:
                 seq = self.next_seq()
                 self.inflight[seq] = (mid, now)
                 await self.send(pdu(DELIVER_SM, ROK, seq, body))
+        return len(got) >= room
+
+    def room(self):
+        """How many more deliver_sm we may send them before they answer some (WINDOW in all, of every kind)."""
+        busy = len(self.inflight) + len(self.dlr_inflight) + len(self.reply_inflight) + len(self.receipt_inflight)
+        return max(0, WINDOW - busy)
 
     async def close(self):
         self.server.sessions.discard(self)
@@ -986,13 +1008,24 @@ class SmppServer:
             if _monotonic() - self.flushed_at >= refusals.FLUSH_SECONDS:
                 self.flushed_at = _monotonic()
                 await flush_refusals()  # counts of SMS sent back, kept in memory between writes
+            # Each connection is served by its own task. A partner whose connection is slow to take data (a full
+            # TCP buffer makes our send wait) or slow to answer only holds up its own deliveries, never anyone
+            # else's. A connection that had a full batch waiting is served again straight away.
+            more = False
             for s in list(self.sessions):
-                try:
-                    await asyncio.wait_for(s.deliver_pending(), DELIVER_ROUND_TIMEOUT)
-                except asyncio.TimeoutError:
-                    logger.warning("Delivery to %s took over %s s; moving on to the others", s.user, DELIVER_ROUND_TIMEOUT)
-                except (ConnectionError, OSError):
-                    pass  # that connection is closing; its own task tidies up
-                except Exception:
-                    logger.exception("Delivery to %s failed", s.user)
-            await asyncio.sleep(self.poll)
+                task = s.delivering
+                if task is None or task.done():
+                    more |= bool(task and not task.cancelled() and task.result())
+                    s.delivering = asyncio.get_running_loop().create_task(self._deliver(s))
+            await asyncio.sleep(self.poll / 10 if more else self.poll)
+
+    async def _deliver(self, s):
+        try:
+            return await asyncio.wait_for(s.deliver_pending(), DELIVER_ROUND_TIMEOUT)
+        except asyncio.TimeoutError:
+            logger.warning("Delivery to %s took over %s s", s.user, DELIVER_ROUND_TIMEOUT)
+        except (ConnectionError, OSError):
+            pass  # that connection is closing; its own task tidies up
+        except Exception:
+            logger.exception("Delivery to %s failed", s.user)
+        return False

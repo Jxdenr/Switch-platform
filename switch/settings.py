@@ -1,5 +1,6 @@
 """Django settings. Configure with environment variables (see .env.example)."""
 import os
+import sys
 import re
 from pathlib import Path
 
@@ -250,6 +251,12 @@ WHOLESALE_MAX_VENDOR_ATTEMPTS = int(os.environ.get("WHOLESALE_MAX_VENDOR_ATTEMPT
 # When the first-choice vendor is up but at its speed limit (TPS) or window, a message waits this many
 # seconds for it before moving to the next vendor in the plan (which usually costs more). 0 = move at once.
 WHOLESALE_BUSY_WAIT_SECONDS = int(os.environ.get("WHOLESALE_BUSY_WAIT_SECONDS", "5"))
+# The outbound router keeps every SMPP link in one process but does its database work (route choice, answers,
+# receipts) in this many processes side by side, so it can use more than one CPU core. 0 = all in one process.
+# Logins, customers, rates, rules and routes read for every message are kept this many seconds per process
+# (core/hotcache.py), so an edit reaches traffic within this time. 0 = read every time (tests do).
+HOT_CACHE_SECONDS = 0 if sys.argv[1:2] == ["test"] else int(os.environ.get("HOT_CACHE_SECONDS", "5"))
+WHOLESALE_ROUTER_DB_PROCESSES = int(os.environ.get("WHOLESALE_ROUTER_DB_PROCESSES", "4"))
 WHOLESALE_DLR_MAX_ATTEMPTS = int(os.environ.get("WHOLESALE_DLR_MAX_ATTEMPTS", "8"))
 # A handset's reply goes to the customer whose message it got within this many days.
 WHOLESALE_REPLY_DAYS = int(os.environ.get("WHOLESALE_REPLY_DAYS", "7"))

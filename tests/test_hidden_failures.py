@@ -163,7 +163,7 @@ class OneBadWholesaleMessage(SimpleTestCase):
             pk=2, message_id="good", created_at=now)
         sent, refused = [], []
 
-        async def plan(m):
+        def plan(m, customers, shared):  # how the router plans each message of a batch
             if m.pk == 1:
                 raise LookupError("customer settings gone")
             return [SimpleNamespace(vendor_id=1)]
@@ -176,7 +176,7 @@ class OneBadWholesaleMessage(SimpleTestCase):
 
         async def go():
             with mock.patch.object(wr, "due_messages", mock.AsyncMock(return_value=[bad, good])), \
-                    mock.patch.object(wr, "plan_for", plan), mock.patch.object(wr, "give_up", give_up), \
+                    mock.patch.object(wr, "_plan_one", plan), mock.patch.object(wr, "give_up", give_up), \
                     mock.patch.object(r, "send", send):
                 await r.dispatch_once()
                 await asyncio.sleep(0)
@@ -273,6 +273,28 @@ class ReusedSupplierMessageIds(PortalMixin, TestCase):
         engine.vendor_accepted(old.pk, self.v1.pk, self.b1.pk, "1", Decimal("0.01"))
         M.objects.filter(pk=old.pk).update(status=M.DELIVERED, created_at=timezone.now() - timedelta(hours=2))
         self.assertIsNone(engine.find_by_vendor_id(self.v1.pk, "1"))  # the router retries for ~30 s
+
+
+class OneCustomerFloodDoesntHideOthers(PortalMixin, TestCase):
+    """From the back-end bug hunt: the router read the oldest queued messages from everyone, so one customer's
+    flood waiting for a busy Client kept every other customer's SMS out of each round until it expired."""
+
+    def test_every_customer_gets_a_turn_in_the_queue(self):
+        from crm.models import Account
+        from tests.test_wholesale import fields, world as ws_world
+        from wholesale import engine
+        from wholesale.models import Customer, OutboundMessage as M, SellRate
+        ws_world(self)
+        for _ in range(30):  # a flood from one customer, all older than the other's message
+            engine.accept(self.cust_acc, fields())
+        other = Account.objects.create(title="Small customer")
+        Customer.objects.create(account=other, balance=Decimal("10"))
+        SellRate.objects.create(account=other, country=self.uk, rate=Decimal("0.030"))
+        late = engine.accept(other, fields()).message
+        self.assertEqual(M.objects.filter(status=M.QUEUED).count(), 31)
+        due = wr._due_messages([], limit=10, per_customer=5)
+        self.assertIn(late.pk, [m.pk for m in due])
+        self.assertEqual(sum(1 for m in due if m.customer_id == self.cust_acc.pk), 5)
 
 
 class NulBytesInText(PortalMixin, TestCase):

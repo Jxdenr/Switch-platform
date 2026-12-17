@@ -14,7 +14,7 @@ import logging
 import re
 import struct
 
-from asgiref.sync import sync_to_async
+from core.dbpool import DbPool
 from django.conf import settings
 from django.utils import timezone
 
@@ -32,6 +32,11 @@ RTHROTTLED, RMSGQFUL = 0x58, 0x14
 RETRY_SAME = {RTHROTTLED, RMSGQFUL}
 SUBMIT_TIMEOUT = 30
 KEEPALIVE = 30
+RECEIPTS_AT_ONCE = 50   # receipts per link being stored at the same time; more waits (and slows the Client down)
+PLAN_SECONDS = 5        # a waiting message's route plan is kept this long before being worked out again
+HOLD_SECONDS = 1        # a message nobody can take right now steps aside this long, so others behind it go
+BATCH = 500             # queued messages read per round
+PER_CUSTOMER = 200      # at most this many of them from one customer
 
 
 class Link:
@@ -46,6 +51,7 @@ class Link:
         self.tokens, self.last = float(bind.tps), 0.0
         self.task = None
         self.stopping = False
+        self.receipt_slots = asyncio.Semaphore(RECEIPTS_AT_ONCE)
 
     @property
     def can_send(self):
@@ -131,7 +137,11 @@ class Link:
             elif cmd == ENQUIRE_LINK:
                 await self.send(pdu(ENQUIRE_LINK | RESP, 0, seq))
             elif cmd == DELIVER_SM:
-                await self.on_deliver(seq, body)
+                # Stored in the background, so submit_sm_resps on the same link are never held up behind
+                # receipts. Each receipt is acknowledged once it's stored. When too many are being stored,
+                # we stop reading until some finish, which slows the Client's receipts, not anything else.
+                await self.receipt_slots.acquire()
+                asyncio.get_running_loop().create_task(self.on_deliver(seq, body))
             elif cmd == UNBIND:
                 await self.send(pdu(UNBIND | RESP, 0, seq))
                 raise ConnectionError("vendor unbound")
@@ -139,6 +149,12 @@ class Link:
                 await self.send(pdu(GENERIC_NACK, 0x03, seq))
 
     async def on_deliver(self, seq, body):
+        try:
+            await self._on_deliver(seq, body)
+        finally:
+            self.receipt_slots.release()
+
+    async def _on_deliver(self, seq, body):
         try:
             esm, sm, tlvs = wpdu.parse_deliver(body)
             if wpdu.is_receipt(esm, sm, tlvs):
@@ -150,7 +166,8 @@ class Link:
         except Exception:
             logger.exception("Bad deliver_sm from vendor %s", self.bind)
         # Always acknowledge, or the vendor resends the same receipt forever.
-        await self.send(pdu(DELIVER_SM | RESP, 0, seq, b"\0"))
+        if self.writer:
+            await self.send(pdu(DELIVER_SM | RESP, 0, seq, b"\0"))
 
     async def retry_receipt(self, receipt, tries=10, wait=3.0):
         """A receipt can beat our own record of the vendor's message ID. Try again for ~30s."""
@@ -199,8 +216,7 @@ class Link:
 
 # ---------- database helpers ----------
 
-@sync_to_async
-def set_status(bind_id, bound, error):
+def _set_status(bind_id, bound, error):
     from monitor.events import changed
     reason = "Bound." if bound else (_explain(error) or "Connection dropped.")
     m = re.search(r"bind refused 0x([0-9A-Fa-f]+)", error or "")
@@ -231,114 +247,194 @@ def _explain(error):
     return e
 
 
-@sync_to_async
-def store_receipt(vendor_id, bind_id, receipt):
+def _store_receipt(vendor_id, bind_id, receipt):
     from routetests.service import receipt as test_receipt
     return engine.vendor_receipt(vendor_id, bind_id, receipt) or test_receipt(bind_id, receipt)
 
 
-@sync_to_async
-def store_reply(vendor_id, bind_id, fields):
+def _store_reply(vendor_id, bind_id, fields):
     return engine.vendor_reply(vendor_id, bind_id, fields)
 
 
-@sync_to_async
-def unmatched(bind_id, dlr_id):
+def _unmatched(bind_id, dlr_id):
     engine.count_unmatched(bind_id, dlr_id)
 
 
-@sync_to_async
-def load_binds():
+def _load_binds():
     return list(VendorBind.objects.filter(enabled=True, account__wholesale_vendor__enabled=True))
 
 
-@sync_to_async
-def due_messages(exclude, limit=200):
+def _due_messages(exclude, limit=BATCH, per_customer=PER_CUSTOMER):
+    """The next queued messages, oldest first, but at most `per_customer` from any one customer, so one
+    customer's flood (say 10,000 waiting for a busy Client) never hides another customer's SMS behind it."""
+    from django.db.models import F, Window
+    from django.db.models.functions import RowNumber
     now = timezone.now()
-    return list(M.objects.filter(status=M.QUEUED, test=False, next_attempt_at__lte=now)
-                .exclude(pk__in=exclude).select_related("customer").order_by("next_attempt_at")[:limit])
+    return list(M.objects.filter(status=M.QUEUED, test=False, next_attempt_at__lte=now).exclude(pk__in=exclude)
+                .annotate(turn=Window(RowNumber(), partition_by=[F("customer_id")], order_by=F("next_attempt_at").asc()))
+                .filter(turn__lte=per_customer).order_by("next_attempt_at")[:limit])
 
 
-@sync_to_async
-def plan_for(msg):
-    """Vendors to try for this message, best first, skipping ones that already refused it.
+def _plan_for(msg):
+    """Vendors to try for this message, best first, skipping ones that already refused it."""
+    return _plan_batch([msg])[0]
+
+
+def _plan_batch(msgs):
+    """Route plans for many messages at once. Messages from one customer to one network with the same
+    vendors already tried share one plan, so a busy batch costs a few queries, not a few per message.
+    Each plan is worked out inside the message's own portal, so only that portal's Clients are used.
     Parts of one long message stay on the vendor that took the first part."""
-    customer = Customer.objects.select_related("route_plan").get(account_id=msg.customer_id)
-    cands = engine.candidates(customer, msg.country, msg.network, msg.sell_rate, exclude=engine.tried_vendors(msg))
-    if msg.part_ref is not None:
-        sibling = (M.objects.filter(customer_id=msg.customer_id, destination=msg.destination, source=msg.source,
-                                    part_ref=msg.part_ref, vendor__isnull=False,
-                                    created_at__gte=msg.created_at - timezone.timedelta(minutes=10))
-                   .exclude(pk=msg.pk).values_list("vendor_id", flat=True).first())
-        if sibling:
-            cands.sort(key=lambda c: c.vendor_id != sibling)
-    return cands
+    customers, shared, out = {}, {}, []
+    for msg in msgs:
+        try:
+            out.append(_plan_one(msg, customers, shared))
+        except Exception as e:
+            # One message we can't plan (its customer's settings deleted, bad data...) must not stop the
+            # rest of the batch: it is refused on its own (see dispatch_once).
+            logger.exception("Couldn't plan a route for %s", msg.message_id)
+            out.append(PlanError(type(e).__name__))
+    return out
 
 
-@sync_to_async
-def give_up(msg_pk, reason):
+class PlanError:
+    def __init__(self, name):
+        self.name = name
+
+
+def _plan_one(msg, customers, shared):
+    from core.tenancy import use_tenant
+    with use_tenant(msg.tenant_id):
+        if msg.customer_id not in customers:
+            customers[msg.customer_id] = (Customer.objects.select_related("route_plan")
+                                          .filter(account_id=msg.customer_id).first())
+        customer = customers[msg.customer_id]
+        if customer is None:
+            return []
+        tried = tuple(sorted(engine.tried_vendors(msg)))
+        key = (msg.customer_id, msg.country_id, msg.network_id, msg.sell_rate, tried)
+        split = customer.route_plan and customer.route_plan.mode == "split"
+        if key not in shared:
+            shared[key] = engine.candidates(customer, msg.country_id, msg.network_id, msg.sell_rate,
+                                            exclude=tried, rank=not split)
+        cands = [engine.Candidate(**vars(c)) for c in shared[key]]
+        if split:  # a fresh draw per message, or a 70/30 split would send a whole batch one way
+            cands = engine.rank_candidates(customer, cands, msg.country_id)
+        if msg.part_ref is not None:
+            sibling = (M.objects.filter(customer_id=msg.customer_id, destination=msg.destination,
+                                        source=msg.source, part_ref=msg.part_ref, vendor__isnull=False,
+                                        created_at__gte=msg.created_at - timezone.timedelta(minutes=10))
+                       .exclude(pk=msg.pk).values_list("vendor_id", flat=True).first())
+            if sibling:
+                cands.sort(key=lambda c: c.vendor_id != sibling)
+        return cands
+
+
+def _hold(pks, seconds=HOLD_SECONDS):
+    """Messages nobody could take this round step to the back of the queue for a moment, so the next round
+    reads the messages behind them (a busy Client must never hold up another customer's traffic)."""
+    M.objects.filter(pk__in=pks, status=M.QUEUED).update(
+        next_attempt_at=timezone.now() + timezone.timedelta(seconds=seconds))
+
+
+def _give_up(msg_pk, reason):
     engine.reject(M.objects.get(pk=msg_pk), reason, stat="UNDELIV")
 
 
-@sync_to_async
-def accepted(msg_pk, vendor_id, bind_id, vendor_msg_id, buy):
+def _accepted(msg_pk, vendor_id, bind_id, vendor_msg_id, buy):
     engine.vendor_accepted(msg_pk, vendor_id, bind_id, vendor_msg_id, buy)
 
 
-@sync_to_async
-def failed(msg_pk, vendor_id, bind_id, error, retry_same=False, code=""):
+def _failed(msg_pk, vendor_id, bind_id, error, retry_same=False, code=""):
     engine.vendor_failed(msg_pk, vendor_id, bind_id, error, retry_same, code)
 
 
-@sync_to_async
-def silent(msg_pk, vendor_id, bind_id, error, code, buy):
+def _silent(msg_pk, vendor_id, bind_id, error, code, buy):
     engine.vendor_silent(msg_pk, vendor_id, bind_id, error, code, buy)
 
 
-@sync_to_async
-def due_tests():
+def _due_tests():
     from routetests.service import due_outbound
     return due_outbound()
 
 
-@sync_to_async
-def claim_test(pk):
+def _claim_test(pk):
     from routetests.models import RouteTest as T
     if not T.unscoped.filter(pk=pk, state=T.QUEUED).update(state=T.SENT, sent_at=timezone.now()):
         return None
     return T.unscoped.get(pk=pk)
 
 
-@sync_to_async
-def test_answered(key, ok, note, code, remote_id=""):
+def _test_answered(key, ok, note, code, remote_id=""):
     from routetests.service import answered
     answered(key, ok, note, code, remote_id)
 
 
-@sync_to_async
-def test_failed(pk, code, note):
+def _test_failed(pk, code, note):
     from routetests.service import failed
     failed(pk, code, note)
 
 
-@sync_to_async
-def sweep():
+def _sweep():
     return engine.expire_unanswered()
 
 
+# Every helper above runs through DB: in the router's pool of database processes when it has one
+# (WHOLESALE_ROUTER_DB_PROCESSES), otherwise on the usual helper thread.
+DB = DbPool(0)
+
+
+def _via_db(fn):
+    async def run(*a, **k):
+        return await DB.run(fn, *a, **k)
+    run.__name__ = fn.__name__.lstrip("_")
+    return run
+
+
+set_status = _via_db(_set_status)
+store_receipt = _via_db(_store_receipt)
+store_reply = _via_db(_store_reply)
+unmatched = _via_db(_unmatched)
+load_binds = _via_db(_load_binds)
+due_messages = _via_db(_due_messages)
+plan_for = _via_db(_plan_for)
+plan_batch = _via_db(_plan_batch)
+hold = _via_db(_hold)
+give_up = _via_db(_give_up)
+accepted = _via_db(_accepted)
+failed = _via_db(_failed)
+silent = _via_db(_silent)
+due_tests = _via_db(_due_tests)
+claim_test = _via_db(_claim_test)
+test_answered = _via_db(_test_answered)
+test_failed = _via_db(_test_failed)
+sweep = _via_db(_sweep)
+
+
 class Router:
-    def __init__(self, poll=0.2, reload_every=30):
+    def __init__(self, poll=0.2, reload_every=30, db_processes=0):
         self.links = {}  # (bind id, mode) -> Link
         self.inflight = set()
+        self.plans = {}  # message pk -> (keep until, attempts so far, route plan)
         self.poll, self.reload_every = poll, reload_every
+        self.db_processes = db_processes
 
     async def start(self):
+        global DB
+        if self.db_processes:
+            DB = DbPool(self.db_processes)
+            await DB.warm_up()
+            logger.info("Router database work runs in %s processes", self.db_processes)
         self.tasks = [asyncio.get_running_loop().create_task(t) for t in
                       (self.manage_links(), self.dispatch_loop(), self.sweep_loop())]
 
     async def stop(self):
+        global DB
         for t in self.tasks:
             t.cancel()
+        if DB.pool:
+            DB.close()
+            DB = DbPool(0)
         for link in self.links.values():
             link.stopping = True
             link.drop()
@@ -403,19 +499,21 @@ class Router:
             await asyncio.sleep(self.poll)
 
     async def dispatch_once(self):
-        for msg in await due_messages(list(self.inflight)):
-            try:
-                cands = await plan_for(msg)
-            except Exception as e:
-                # One message we can't plan (its customer's settings deleted, bad data...) used to stop this
-                # whole batch every time, so no queued SMS from anyone went out. Refuse it and move on.
-                logger.exception("Couldn't plan a route for %s", msg.message_id)
+        msgs = await due_messages(list(self.inflight))
+        if not msgs:
+            return
+        plans = await self.plans_for(msgs)
+        held = []
+        for msg, cands in zip(msgs, plans):
+            if isinstance(cands, PlanError):
+                self.plans.pop(msg.pk, None)
                 try:
-                    await give_up(msg.pk, f"Couldn't work out a route: {type(e).__name__}")
+                    await give_up(msg.pk, f"Couldn't work out a route: {cands.name}")
                 except Exception:
                     logger.exception("Couldn't refuse %s either", msg.message_id)
                 continue
             if not cands:
+                self.plans.pop(msg.pk, None)
                 await give_up(msg.pk, "No route left: every vendor refused it or none is available")
                 continue
             waited = (timezone.now() - msg.created_at).total_seconds()
@@ -423,13 +521,36 @@ class Router:
                 link = self.link_for(c.vendor_id)
                 if link:
                     self.inflight.add(msg.pk)
+                    self.plans.pop(msg.pk, None)
                     asyncio.get_running_loop().create_task(self.send(link, msg, c))
                     break
                 if self.vendor_up(c.vendor_id) and waited < settings.WHOLESALE_BUSY_WAIT_SECONDS:
                     # The better vendor is up but at its speed limit or window: wait a moment for it
                     # rather than spilling onto a dearer or worse vendor. A vendor that is down is skipped.
+                    held.append(msg.pk)
                     break
-            # Nobody has capacity right now: it stays queued until the queue timeout.
+            else:
+                held.append(msg.pk)  # nobody has capacity right now: it stays queued until the queue timeout
+        if held and len(msgs) >= BATCH // 2:
+            # Lots waiting: step them aside so the next round reaches the messages behind them.
+            await hold(held)
+
+    async def plans_for(self, msgs):
+        """Route plans, kept a few seconds for messages that wait (they'd be worked out again every round),
+        worked out in parallel chunks when the router has database processes."""
+        now = asyncio.get_running_loop().time()
+        for pk in [pk for pk, (until, _, _) in self.plans.items() if until < now]:
+            del self.plans[pk]
+        need = [m for m in msgs if not (m.pk in self.plans and self.plans[m.pk][1] == len(getattr(m, "tried", ())))]
+        if need:
+            n = max(1, DB.workers)
+            size = max(10, -(-len(need) // n))
+            chunks = [need[i:i + size] for i in range(0, len(need), size)]
+            results = await asyncio.gather(*(plan_batch(c) for c in chunks))
+            for chunk, plans in zip(chunks, results):
+                for m, cands in zip(chunk, plans):
+                    self.plans[m.pk] = (now + PLAN_SECONDS, len(getattr(m, "tried", ())), cands)
+        return [self.plans[m.pk][2] for m in msgs]
 
     async def send(self, link, msg, cand):
         b = link.bind
