@@ -574,7 +574,7 @@ def money_lines(ctx, kind, obj, after):
     except Exception:  # noqa: BLE001 - a pricing hiccup mustn't stop the proposal; the person can check Margins
         import logging
         logging.getLogger(__name__).exception("Couldn't price a routing change")
-        return ["Couldn't work out the money for this change. Check the Margins page before confirming."]
+        return ["Couldn't work out the money for this change. Check the SMS margins page before confirming."]
 
 
 def _email(change, to):

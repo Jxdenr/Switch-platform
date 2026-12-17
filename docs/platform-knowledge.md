@@ -69,6 +69,14 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - Due in = rate in × billable minutes; due out = rate out × billable minutes. Rates are copied onto the call when it arrives.
 - Voice stats: calls, connected, ASR (connected ÷ calls), ACD (average answered seconds), billable minutes, due in, due out, margin.
 
+## Voice margins (Money > Voice margins, /voice/margins/)
+- Where calls make and lose money, for any period (24h, 7 days, 30 days or Custom dates). Read-only; needs Voice and Money.
+- Two products, always shown apart: "Calls to our numbers" (DIDs we hold, passed to the numbers Client they're allocated to) and "Calls carried on (routes)" (calls to any number a Supplier sends us that we carry on to a route Client).
+- Each route is Supplier, country, Client, with calls, ASR, ACD, billed minutes, Money in, Money out, margin per minute and margin. Also: routes below cost, and each company both ways (as Supplier and as Client).
+- Figures are in the currency most money came in; calls billed in other currencies are named but not added in. Calls we sent back (not ours) aren't counted.
+- The AI tool voice_profit_summary answers the same for the last N days or any dates (e.g. "last month"). profit_summary and route_options (outbound SMS) take dates too.
+- The SMS page is now called "SMS margins" (/wholesale/profit/).
+
 ## Statements and invoices
 - Statement tab on each account: volumes and amounts for a date range, SMS and/or voice, broken down by month, day, billing group, country or number. Export CSV.
 - Supplier side = traffic they sent to our numbers, priced at rate in (they pay us) -> Invoice (INV-YYYYMM-account id).

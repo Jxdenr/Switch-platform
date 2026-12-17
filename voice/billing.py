@@ -90,6 +90,7 @@ def _carried_on(call, supplier_id, client_id):
         call.client = Account.objects.filter(pk=client_id).first() if client_id else None
         call.service = "Carried on"
         country, _network = lookup(call.number_called)
+        call.country = country
         at = call.start_stamp
         if country:
             got = ratecards.price(sup.pk, ratecards.IN, country.pk, call.number_called, at=at, channel=ratecards.VOICE)
@@ -153,6 +154,7 @@ def _bill(call, number, billsec):
     if number:
         g = number.billing_group
         call.number, call.billing_group, call.supplier, call.currency = number, g, g.supplier, g.currency.code
+        call.country_id = g.country_id
         alloc = (Allocation.objects.filter(number=number, channel="voice", ends_at__isnull=True)
                  .select_related("client", "payment_terms").first())
         if alloc and not number.blocked and g.routing_type in ("voice", "both"):

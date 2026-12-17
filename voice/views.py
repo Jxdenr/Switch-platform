@@ -106,6 +106,17 @@ def cdrs(request):
         "clients": [] if is_client else Account.objects.filter(is_client=True)})
 
 
+@require("voice", "money")
+def margins(request):
+    """Where calls make and lose money, by route, company and product. Read-only."""
+    from core.periods import rolling
+    from . import profit
+    per = rolling(request.GET)
+    d = profit.summary(per.days, now=per.end, start=per.start, label=per.label if per.custom else None,
+                       currency=request.GET.get("cur", "").upper()[:3] or None)
+    return render(request, "voice/margins.html", {"nav": "voice_margins", "per": per, "d": d})
+
+
 @require("money")
 def stats(request):
     qs, start, end = _filtered(request)

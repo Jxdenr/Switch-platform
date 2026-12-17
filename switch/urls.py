@@ -141,6 +141,7 @@ urlpatterns = [
     # Voice
     path("voice/cdrs/", voice.cdrs, name="cdrs"),
     path("voice/stats/", voice.stats, name="voice_stats"),
+    path("voice/margins/", voice.margins, name="voice_margins"),
     path("voice/menus/", voice_ivr.menu_list, name="ivr_list"),
     path("voice/menus/new/", voice_ivr.menu_edit, name="ivr_new"),
     path("voice/menus/<int:pk>/", voice_ivr.menu_edit, name="ivr_edit"),

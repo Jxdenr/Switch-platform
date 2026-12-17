@@ -422,19 +422,69 @@ def _profit_check(ctx):
         raise ToolError("Profit needs the Wholesale and Money sections.")
 
 
-def profit_summary(ctx, days=7):
+def _window(ctx, days=7, date_from=None, date_to=None):
+    """(days, end, label) for a profit question: the last `days` days (1 to 92), or whole days from `date_from`
+    to `date_to` (YYYY-MM-DD, both included; up to 366 days)."""
+    from datetime import date, datetime, time, timedelta
+    from django.utils import timezone
+    if date_from or date_to:
+        try:
+            a = date.fromisoformat(str(date_from or date_to))
+            b = date.fromisoformat(str(date_to or date_from))
+        except ValueError:
+            raise ToolError("Dates must look like 2026-11-01.")
+        if b < a:
+            a, b = b, a
+        if (b - a).days > 365:
+            raise ToolError("Ask about at most a year at a time.")
+        tz = timezone.get_current_timezone()
+        start = timezone.make_aware(datetime.combine(a, time()), tz)
+        end = min(timezone.make_aware(datetime.combine(b + timedelta(days=1), time()), tz), ctx.now or timezone.now())
+        label = f"{a:%-d %b %Y}" if a == b else f"{a:%-d %b} – {b:%-d %b %Y}"
+        return max((end - start).total_seconds(), 3600) / 86400, end, label
+    try:
+        days = int(days)
+    except (TypeError, ValueError):
+        days = 7
+    return max(1, min(days, 92)), ctx.now, None
+
+
+def profit_summary(ctx, days=7, date_from=None, date_to=None):
     """Outbound SMS profit: totals, losing routes, each company both ways, cheaper-client wins."""
     from wholesale import profit
     _profit_check(ctx)
-    days = days if days in (1, 7, 30) else 7
-    d = profit.summary(days, now=ctx.now)
+    days, end, label = _window(ctx, days, date_from, date_to)
+    d = profit.summary(days, now=end, label=label)
     keep = ("supplier", "customer_id", "country", "country_id", "client", "vendor_id", "n", "revenue", "cost",
             "margin", "margin_pct", "per_message")
-    out = {"days": days, "page": "/wholesale/profit/", "worth_a_look": d["worth_a_look"], "total": d["total"],
-           "losing_total": d["losing_total"],
+    out = {"period": label or f"last {days:g} days", "page": "/wholesale/profit/", "worth_a_look": d["worth_a_look"],
+           "total": d["total"], "losing_total": d["losing_total"],
            "losing_routes": [{k: r[k] for k in keep} for r in d["losing"][:15]],
            "top_routes": [{k: r[k] for k in keep} for r in d["top"][:10]],
            "companies_both_ways": d["companies"][:25], "cheaper_client_wins": d["opportunities"]}
+    return _plain(out)
+
+
+def voice_profit_summary(ctx, days=7, date_from=None, date_to=None, currency=None):
+    """Voice margins: totals, each product (calls to our numbers / calls carried on), routes, companies both ways."""
+    from voice import profit
+    if ctx.is_client or not (ctx.can("voice") and ctx.can("money")):
+        raise ToolError("Voice margins need the Voice and Money sections.")
+    days, end, label = _window(ctx, days, date_from, date_to)
+    d = profit.summary(days, now=end, label=label, currency=(currency or "").upper()[:3] or None)
+    keep = ("product", "supplier", "supplier_id", "country", "client", "client_id", "calls", "asr", "acd", "minutes",
+            "revenue", "cost", "margin", "margin_pct", "per_minute")
+    out = {"period": label or f"last {days:g} days", "currency": d["currency"], "page": "/voice/margins/",
+           "worth_a_look": d["worth_a_look"], "total": d["total"],
+           "products": {k: {"title": p["title"], "total": p["total"], "routes": p["route_count"],
+                            "top_routes": [{f: r[f] for f in keep} for r in p["routes"][:10]]}
+                        for k, p in d["products"].items()},
+           "losing_total": d["losing_total"], "losing_routes": [{f: r[f] for f in keep} for r in d["losing"][:15]],
+           "low_answer_rate_routes": [{f: r[f] for f in keep} for r in d["low_asr"][:5]],
+           "companies_both_ways": d["companies"][:25],
+           "other_currencies": d["other_currencies"],
+           "note": "Only calls billed in this currency. Ask again with currency set for each of other_currencies."
+           if d["other_currencies"] else ""}
     return _plain(out)
 
 
@@ -447,12 +497,12 @@ def _by_dial_code(code):
             or Country.objects.filter(dial_code=code).order_by("pk").first())
 
 
-def route_options(ctx, supplier_id, country, days=7):
+def route_options(ctx, supplier_id, country, days=7, date_from=None, date_to=None):
     """What-if for one supplier and country: every client's rate, margin and delivery."""
     from core.models import Country
     from wholesale import profit
     _profit_check(ctx)
-    days = days if days in (1, 7, 30) else 7
+    days, end, _label = _window(ctx, days, date_from, date_to)
     c = str(country).strip()
     hit = (Country.objects.filter(pk=int(c)).first() if c.isdigit() and len(c) > 3 else None) \
         or Country.objects.filter(iso2__iexact=c).first() or Country.objects.filter(name__iexact=c).first() \
@@ -460,8 +510,8 @@ def route_options(ctx, supplier_id, country, days=7):
     if not hit:
         raise ToolError(f"No country matches {country!r}. Use a name, a two-letter code or a dial code.")
     country_id = hit.pk
-    return _plain({**profit.options(supplier_id, country_id, days=days, now=ctx.now),
-                   "page": f"/wholesale/profit/?days={days}&supplier={supplier_id}&country={country_id}#whatif"})
+    return _plain({**profit.options(supplier_id, country_id, days=days, now=end),
+                   "page": f"/wholesale/profit/?supplier={supplier_id}&country={country_id}#whatif"})
 
 
 # --- Money and accounts -----------------------------------------------------------------------
@@ -537,6 +587,9 @@ def _obj(props, required=()):
 
 
 NUM = {"type": "string", "description": "A phone number, with or without + and country code."}
+PERIOD = {"days": {"type": "integer", "description": "The last N days, 1 to 92 (default 7). Ignored when dates are given."},
+          "date_from": {"type": "string", "description": "First day, YYYY-MM-DD (e.g. the 1st of last month)."},
+          "date_to": {"type": "string", "description": "Last day, YYYY-MM-DD, included."}}
 HOURS = {"type": "integer", "description": "How far back to look, in hours (default 24, max 720)."}
 BIND_TYPE = {"type": "string", "enum": ["smpp_user", "smsc", "client_smsc", "vendor_bind", "http_user",
                                         "http_endpoint"],
@@ -587,17 +640,25 @@ TOOLS = {
                            "A wholesale customer's settings, caps, credit and today's counts.",
                            _obj({"account_id": {"type": "integer"}})),
     "profit_summary": (profit_summary, ("wholesale", "money"),
-                       "Outbound SMS profit for the last 1, 7 or 30 days: totals, routes that lost money, routes "
+                       "Outbound SMS profit for the last N days or any dates (e.g. last month): totals, routes that lost money, routes "
                        "that earned most, each company's margin both ways (as supplier and as client), and busy "
                        "routes where a cheaper client with similar delivery would earn more a month. Read-only.",
-                       _obj({"days": {"type": "integer", "enum": [1, 7, 30]}})),
+                       _obj(PERIOD)),
+    "voice_profit_summary": (voice_profit_summary, ("voice", "money"),
+                             "Voice (calls) margins for the last N days or any dates: totals, each product kept "
+                             "apart (calls to our numbers passed to numbers Clients / calls carried on to route "
+                             "Clients), each route (Supplier, country, Client) with calls, ASR, ACD, minutes, money "
+                             "in, money out and margin, routes below cost, busy routes with a low answer rate, and "
+                             "each company both ways. One currency per answer (default the main one; others are "
+                             "listed so you can ask again). Read-only.",
+                             _obj({**PERIOD, "currency": {"type": "string", "description": "e.g. GBP. Optional."}})),
     "route_options": (route_options, ("wholesale", "money"),
                       "What-if for one supplier (account id) and one country (name, ISO code or dial code): the supplier's rate, "
                       "current traffic and margin, and every client with a rate: margin per message, delivered %, "
                       "a month's margin if all traffic went there, change vs now, and whether routing can use it "
                       "today. Read-only: it never changes routing.",
-                      _obj({"supplier_id": {"type": "integer"}, "country": {"type": "string"},
-                            "days": {"type": "integer", "enum": [1, 7, 30]}}, ["supplier_id", "country"])),
+                      _obj({"supplier_id": {"type": "integer"}, "country": {"type": "string"}, **PERIOD},
+                           ["supplier_id", "country"])),
     "statement": (statement, ("money", "client"),
                   "Volumes and amounts for one account and month (default last month).",
                   _obj({"account_id": {"type": "integer"},

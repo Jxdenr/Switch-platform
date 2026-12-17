@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load guide switch humanize %}
-{% block title %}Margins{% endblock %}
+{% block title %}SMS margins{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>Margins</h1><div class="sub">Outbound SMS · {{ per.label }} · {{ currency }} · live traffic only</div></div>
+<div class="pagehead"><div><h1>SMS margins</h1><div class="sub">Outbound SMS · {{ per.label }} · {{ currency }} · live traffic only{% if see.voice %} · <a class="textlink" href="/voice/margins/?{{ per.query }}">Voice margins</a>{% endif %}</div></div>
 <div class="actions">{% period_picker per %}</div></div>
 {% page_help "ws_profit" %}
 <div class="statrow">

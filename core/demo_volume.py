@@ -149,6 +149,22 @@ BRANDS = ["Google", "WhatsApp", "Telegram", "TikTok", "Microsoft", "Amazon", "Ub
 TEXTS = ["<#> Your {b} code is {c}. Don't share it with anyone.", "{c} is your {b} verification code",
          "{b}: your login code is {c}", "Use {c} to verify your {b} account", "{b} code: {c}. Valid for 10 minutes."]
 
+# ---- Calls carried on (voice termination): Outbound Suppliers also send us calls to any number, and we carry
+# them on to route Clients. supplier, country, client, rate in and rate out per minute, share of carried calls,
+# answer-rate factor. One lane runs below cost on purpose, one answers badly.
+CARRIED = [
+    ("Kestrel Messaging", "GB", "Meridian Direct", "0.0095", "0.0062", 22, 1.0),
+    ("Kestrel Messaging", "DE", "Brightwave Telecom", "0.0180", "0.0131", 12, 1.0),
+    ("Kestrel Messaging", "US", "Fennick Routes", "0.0060", "0.0041", 14, 0.95),
+    ("Ardent Carrier", "IN", "Corvus Wholesale", "0.0210", "0.0168", 16, 0.8),
+    ("Ardent Carrier", "PH", "Saltmarsh Global", "0.1150", "0.0990", 6, 0.85),
+    ("Vantor SMS", "AE", "Aldwych Premium", "0.1900", "0.1450", 8, 1.0),
+    ("Orbis OTP", "NG", "Aldwych Premium", "0.1350", "0.1420", 10, 1.0),   # below cost on purpose
+    ("Orbis OTP", "KE", "Corvus Wholesale", "0.1100", "0.0790", 6, 0.55),  # answers badly
+    ("Cobalt Verify", "FR", "Meridian Direct", "0.0220", "0.0161", 6, 1.0),
+]
+CARRIED_SHARE = 0.6  # carried-on calls a day, as a share of calls to our numbers
+
 # Why a call ended: (FreeSWITCH cause, Q.850, SIP, weight)
 CALL_CAUSES = [("NORMAL_CLEARING", 16, 200, 64), ("NO_ANSWER", 19, 480, 12), ("USER_BUSY", 17, 486, 9),
                ("ORIGINATOR_CANCEL", 487, 487, 6), ("CALL_REJECTED", 21, 603, 3),
@@ -200,6 +216,7 @@ class Volume:
         else:
             self.log(f"Adding traffic from {start:%d %b %Y} to now ...")
             self.traffic(start)
+        self.carried_on()
         self.binds()
         self.money()
         self.documents()
@@ -520,9 +537,64 @@ class Volume:
                 hangup_cause=cause, hangup_cause_q850=q850, sip_code=sip,
                 sip_hangup_disposition=rnd.choice(["send_bye", "recv_bye"]) if billsec else "send_refuse",
                 mos_in=D(str(round(rnd.uniform(3.4, 4.4), 2))) if billsec else None,
-                number_id=pk, billing_group=g["group"], supplier=g["supplier"], client_id=client_id,
+                number_id=pk, billing_group=g["group"], country_id=g["group"].country_id, supplier=g["supplier"],
+                client_id=client_id,
                 service="Route" if client_id else "", currency=g["currency"], payment_terms="30/45",
                 rate_in=rin, rate_out=rout, due_in=(rin * mins).quantize(D("0.00001")),
+                due_out=(rout * mins).quantize(D("0.00001"))))
+        _bulk(Call, rows)
+        return len(rows)
+
+    def carried_on(self):
+        """Calls to any number that Suppliers send us and we carry on to route Clients (the voice routes
+        product, kept apart from calls to our numbers). Has its own cursor, so a test copy filled before this
+        existed gets the whole period on the next run, and later runs only top up."""
+        accs = {a.title: a for a in Account.objects.filter(title__in={c[0] for c in CARRIED} | {c[2] for c in CARRIED})}
+        if len(accs) < len({c[0] for c in CARRIED} | {c[2] for c in CARRIED}):
+            return
+        Account.objects.filter(title__in={c[0] for c in CARRIED}).update(voice_onward=True)
+        Account.objects.filter(title__in={c[2] for c in CARRIED}).update(voice_termination=True)
+        last = Call.objects.filter(uuid__startswith="tvc-").order_by("-start_stamp").values_list(
+            "start_stamp", flat=True).first()
+        if last and last > self.now - timedelta(minutes=30):
+            return
+        keep_after, self.after = self.after, last
+        day = max((self.now - timedelta(days=self.days)).date(), last.astimezone(dt_tz.utc).date()) if last \
+            else (self.now - timedelta(days=self.days)).date()
+        total = 0
+        while day <= self.now.date():
+            total += self.carried_day(day, int(self.per_day["calls"] * CARRIED_SHARE * self.day_factor(day)), accs)
+            day += timedelta(days=1)
+        self.after = keep_after
+        self.log(f"  {total:,} calls carried on to route Clients")
+
+    def carried_day(self, day, n, accs):
+        rnd = self.rnd
+        rows = []
+        for at in self.moments(day, n):
+            sup, iso, cli, rin, rout, _w, answers = rnd.choices(CARRIED, weights=[c[5] for c in CARRIED])[0]
+            cause, q850, sip = rnd.choices([c[:3] for c in CALL_CAUSES],
+                                           weights=[w * (answers if c[0] == "NORMAL_CLEARING" else 1)
+                                                    for *c, w in CALL_CAUSES])[0]
+            ring = rnd.randint(2, 14)
+            billsec = min(int(rnd.lognormvariate(4.0, 0.9)) + 1, 3600) if cause == "NORMAL_CLEARING" else 0
+            bill = billable_seconds(billsec, 6, 6)
+            mins = D(bill) / 60
+            prefix = next(p for p, i, _n in self.prefix_net if i == iso)
+            number = prefix + "".join(str(rnd.randint(0, 9)) for _ in range(max(self.length[iso] - len(prefix), 4)))
+            rin, rout = D(rin), D(rout)
+            rows.append(Call(
+                uuid=f"tvc-{at:%Y%m%d%H%M%S}-{rnd.getrandbits(48):012x}", start_stamp=at,
+                answer_stamp=at + timedelta(seconds=ring) if billsec else None,
+                end_stamp=at + timedelta(seconds=ring + billsec), duration=ring + billsec, billsec=billsec,
+                billable_seconds=bill, pdd_ms=rnd.randint(900, 3800), number_called=number,
+                caller_id=f"{rnd.choice(['44', '49', '33', '1', '91'])}{rnd.randint(10 ** 8, 10 ** 9 - 1)}",
+                from_ip=f"192.0.2.{30 + [c[0] for c in OUT_SUPPLIERS].index(sup)}",
+                hangup_cause=cause, hangup_cause_q850=q850, sip_code=sip,
+                sip_hangup_disposition=rnd.choice(["send_bye", "recv_bye"]) if billsec else "send_refuse",
+                mos_in=D(str(round(rnd.uniform(3.5, 4.4), 2))) if billsec else None,
+                supplier=accs[sup], client=accs[cli], service="Carried on", country=self.country[iso],
+                currency="GBP", rate_in=rin, rate_out=rout, due_in=(rin * mins).quantize(D("0.00001")),
                 due_out=(rout * mins).quantize(D("0.00001"))))
         _bulk(Call, rows)
         return len(rows)

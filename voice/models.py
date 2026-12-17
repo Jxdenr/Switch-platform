@@ -35,6 +35,9 @@ class Call(TenantOwned):
     supplier = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     client = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     service = models.CharField(max_length=30, blank=True)
+    country = models.ForeignKey("core.Country", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                help_text="Where the call went: our number's country, or the number dialled for "
+                                          "calls carried on. Used for margins by route.")
     # phone menu (IVR): which one answered, the key pressed, and how long the Client then had the call
     ivr = models.ForeignKey("voice.Ivr", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     ivr_key = models.CharField(max_length=4, blank=True)
