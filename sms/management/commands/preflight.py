@@ -391,6 +391,20 @@ class Command(BaseCommand):
             else:
                 self.verify(n == BROKEN_QUEUE and not qs.filter(status=Message.FORWARDED).exists(),
                             f"numbers: SMS for a Client that can't be reached ({name}) wait for them ({n} kept)")
+        # ...but not for ever: after SMS_DELIVERY_TIMEOUT_HOURS the worker gives up and the Supplier hears back.
+        from django.conf import settings
+        from datetime import timedelta
+        from django.utils import timezone
+        a = self.sup.submit("447700900222", self.numbers["dead-bind"], [(0, 0, f"PF{self.stamp} too old".encode())])
+        if a[0][0] == 0 and settings.SMS_DELIVERY_TIMEOUT_HOURS > 0:
+            mid = a[0][1]
+            Message.unscoped.filter(uuid=mid).update(
+                received_at=timezone.now() - timedelta(hours=settings.SMS_DELIVERY_TIMEOUT_HOURS, minutes=5))
+            got = self.until(lambda: self.sup.receipts().get(mid), 150)
+            m = Message.unscoped.filter(uuid=mid).first()
+            self.verify(got == "EXPIRED" and m and m.client_code == "net:expired",
+                        "numbers: an SMS no Client takes in time is given up, and the Supplier gets EXPIRED",
+                        f"receipt {got!r}, record {m.status if m else '-'} {m.client_code if m else ''}")
         from crm.models import ClientSmsc
         dead = ClientSmsc.unscoped.filter(title="Preflight dead server").first()
         self.verify(bool(dead and not dead.bound and dead.last_error),
@@ -520,7 +534,8 @@ class Command(BaseCommand):
         # The Client that never bound binds at last, and answers "slow down" for its first 3 SMS.
         waiting = list(Message.unscoped.filter(destination=self.numbers["dead-bind"],
                                                status__in=[Message.RECEIVED, Message.FAILED])
-                       .exclude(last_error__startswith="Preflight").values_list("body", flat=True))
+                       .exclude(last_error__startswith="Preflight").exclude(client_code="net:expired")
+                       .values_list("body", flat=True))
         extra = [f"{tag} late bind #{i}" for i in range(5)]
         for t in extra:
             self.send_in("http", self.numbers["dead-bind"], t, "plain", 0)
@@ -538,7 +553,8 @@ class Command(BaseCommand):
         # The down Client's server comes back: everything queued for it arrives, once each.
         queued = list(Message.unscoped.filter(destination=self.numbers["dead-smsc"],
                                               status__in=[Message.RECEIVED, Message.FAILED])
-                      .exclude(last_error__startswith="Preflight").values_list("body", flat=True))
+                      .exclude(last_error__startswith="Preflight").exclude(client_code="net:expired")
+                       .values_list("body", flat=True))
         extra = [f"{tag} comeback #{i}" for i in range(5)]
         for t in extra:
             self.send_in("http", self.numbers["dead-smsc"], t, "plain", 0)

@@ -6,6 +6,7 @@ receipts" on. The receipt goes back as a deliver_sm on any of that login's binds
 
 * DELIVRD: the Client took the SMS (their deliver_sm_resp 0x00, or HTTP 2xx).
 * UNDELIV: no Client has the number, it was blocked, or every delivery try failed.
+* EXPIRED: the Client didn't take it within SMS_DELIVERY_TIMEOUT_HOURS (sms/expiry.py).
 
 The message id in the receipt is the one we gave in submit_sm_resp. A receipt nobody confirms is tried
 again (up to MAX_ATTEMPTS), then left as failed.
@@ -46,7 +47,8 @@ def claim(user_id, limit=50):
                 receipt_state="sending", receipt_attempts=m.receipt_attempts + 1):
             continue  # another process took it
         ok = m.status == Message.FORWARDED
-        stat, err = ("DELIVRD", "000") if ok else ("UNDELIV", "001")
+        stat, err = ("DELIVRD", "000") if ok else (
+            ("EXPIRED", "001") if m.client_code == "net:expired" else ("UNDELIV", "001"))
         done = m.forwarded_at or m.last_attempt_at or m.received_at
         out.append((m.pk, build_receipt(m.source, m.destination, str(m.uuid), stat, err, m.received_at, done,
                                         m.body)))

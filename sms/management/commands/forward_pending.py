@@ -69,9 +69,10 @@ class Command(BaseCommand):
                                                        last_attempt_at=now)
             done += 1
         from crm.notify import push_notifications
+        from sms.expiry import expire_waiting
         from wholesale.engine import push_http_dlrs, push_http_replies
         # Each on its own: a failure in one must not stop the others.
-        for step in (push_http_dlrs, push_http_replies, push_notifications):
+        for step in (push_http_dlrs, push_http_replies, push_notifications, expire_waiting):
             try:
                 done += step()
             except Exception:

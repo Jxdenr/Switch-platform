@@ -485,7 +485,8 @@ def query_state(user_id, message_id):
     if m.status == Message.FORWARDED:
         return ROK, query_answer(message_id, smpp_time(m.forwarded_at or m.received_at), 2)
     if Message.unscoped.filter(pk=m.pk).filter(final_q()).exists():
-        return ROK, query_answer(message_id, smpp_time(m.last_attempt_at or m.received_at), 5)
+        return ROK, query_answer(message_id, smpp_time(m.last_attempt_at or m.received_at),
+                                 3 if m.client_code == "net:expired" else 5)
     return ROK, query_answer(message_id, "", 1)
 
 

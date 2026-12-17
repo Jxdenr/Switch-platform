@@ -200,3 +200,12 @@ Found by reading every background loop, before any carrier hit them:
   binds to us and binds we make (never splitting an emoji). The SMS counts as delivered once every part was
   taken; the first part refused (or "slow down") decides the result.
 - Check: `preflight` checks every PDU a Client gets fits in one SMS; tests/test_client_push.py.
+
+### 19. Preflight, 17 Dec: SMS for a Client that can't be reached waited for ever
+- Symptom: a Client whose server stays down, or who never binds to us, kept its SMS as "Received" with no
+  end. The record never went final and the Supplier never got a receipt, so they couldn't re-route.
+- Cause: retries only count when we actually try; with no connection nothing is tried, so nothing gives up.
+- Fix: the worker gives up on SMS no Client took within `SMS_DELIVERY_TIMEOUT_HOURS` (default 24, `0` = never):
+  failed with code net:expired, EXPIRED receipt to the Supplier, query_sm answers EXPIRED (sms/expiry.py).
+  Wholesale already did this (wholesale.engine.expire_unanswered).
+- Check: `preflight` (numbers part) and tests/test_sms_expiry.py.
