@@ -95,6 +95,9 @@ _parent_cache = {}
 
 def _cached_tenant(model, pk, fresh=False):
     import time
+    from django.conf import settings
+    if not getattr(settings, "HOT_CACHE_SECONDS", 0):  # off in tests, where ids are reused between tests
+        return model.unscoped.filter(pk=pk).values_list("tenant_id", flat=True).first()
     key, now = (model._meta.label, pk), time.monotonic()
     hit = None if fresh else _parent_cache.get(key)
     if hit and hit[0] > now:

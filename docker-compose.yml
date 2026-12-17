@@ -13,9 +13,11 @@ services:
     restart: unless-stopped
 
   web:
+    # Portal pages and the machine endpoints (SMS from HTTP Suppliers and from Jasmin, the outbound SMS API).
+    # Threads in each worker (gthread) so a few slow portal pages can't leave SMS waiting for a free worker.
     build: .
     env_file: .env
-    command: sh -c "python manage.py migrate --noinput && python manage.py seed_lookups && python manage.py seed_networks && gunicorn switch.wsgi:application --bind 0.0.0.0:8000 --workers 3"
+    command: sh -c "python manage.py migrate --noinput && python manage.py seed_lookups && python manage.py seed_networks && gunicorn switch.wsgi:application --bind 0.0.0.0:8000 --workers ${WEB_WORKERS:-3} --worker-class gthread --threads ${WEB_THREADS:-4}"
     ports: ["127.0.0.1:${WEB_PORT:-8000}:8000"]
     depends_on: [db]
     environment:
