@@ -12,4 +12,5 @@ urlpatterns = [
     path("help/<int:pk>/escalate/", views.escalate, name="assistant_escalate"),
     path("help/chats/<int:pk>/", views.chat_detail, name="assistant_chat"),
     path("help/changes/<int:pk>/", views.change_detail, name="assistant_change"),
+    path("account/telegram/", views.telegram_page, name="telegram"),
 ]

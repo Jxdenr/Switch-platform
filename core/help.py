@@ -1392,6 +1392,7 @@ BUTTONS = {
     "*": {
         "Save": "Save your changes.", "Cancel": "Go back without saving.", "Log out": "Sign out of the portal.",
         "Menu": "Open the menu.", "Password and two-factor": "Change your password or turn on authenticator codes.",
+        "Telegram": "Link your own Telegram chat: ask AI help from your phone and get a morning briefing.",
         "Search": "Apply the filters.", "Filter": "Apply the filters.", "Show": "Apply the choices.",
         "Clear": "Remove all filters.", "Next": "Next page.", "Previous": "Previous page.", "Prev": "Previous page.",
         "Export CSV": "Download these rows as a spreadsheet (CSV).", "Export N to CSV": "Download every matching row as a spreadsheet (CSV).",

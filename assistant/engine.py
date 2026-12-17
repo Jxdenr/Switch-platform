@@ -151,6 +151,10 @@ def who_is_asking(conv):
                f"{'They can change things in them.' if u.profile.can_edit else 'View only.'} "
                f"{'' if 'money' in sections(u) else 'No Money section: never show rates, amounts or balances.'}")
     page = f" They opened help from the page {conv.page}." if conv.page else ""
+    if conv.telegram_chat:
+        page = (" They're asking from Telegram on their phone: answer in short plain text (no tables, no "
+                "headings), lead with the figure or the answer. You can't prepare changes from Telegram: if a change "
+                "would help, say what to change and that they can do it in the portal (give the page path).")
     zone = timezone.get_current_timezone_name()
     return (f"Portal: {tenant.name} (time zone {zone}; each question shows when it was asked). Asking: "
             f"{u.get_full_name() or u.email}. {who}{page}")
@@ -247,6 +251,9 @@ def answer(conv_id, api=None):
                      "Send to support.")
         conv.updated_at = timezone.now()
         conv.save()
+    if conv.telegram_chat:
+        from . import telegram
+        telegram.deliver(conv)
     return conv
 
 
@@ -255,7 +262,8 @@ def chat_ctx(conv):
     (read only, private data) that also apply to people's own connected Claude."""
     ctx = tools.Ctx(conv.user, conv)
     ctx.via = "assistant"
-    ctx.read_only = conv.tenant.claude_read_only
+    # From Telegram it only looks things up: changes are made in the portal, where the person sees them.
+    ctx.read_only = conv.tenant.claude_read_only or bool(conv.telegram_chat)
     ctx.private = conv.tenant.claude_private_data
     return ctx
 

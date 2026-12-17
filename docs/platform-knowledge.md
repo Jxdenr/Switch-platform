@@ -136,6 +136,13 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - It sees only the asker's portal, and only what that login can see: team members only their sections (no money without Money), client logins only their own account.
 - Fixes it can propose (never apply): switch a connection on or off, change a login's allowed IPs, pause/resume or change a blocking rule, change a Supplier's send-back code, change a wholesale customer's message or spend cap, retry failed inbound SMS. Routing (which Client a route entry goes via, its share, its order) only when the portal owner switched on "AI may prepare routing changes" (Help > Claude connector > Settings); off by default. Not possible: rates and prices, credit limits, passwords, deleting anything.
 
+## Telegram (ask from your phone, morning briefing)
+- Each login links its own private Telegram chat: their name (top right) > Telegram > Connect Telegram, then send `/start CODE` to the bot. The code works once, for 15 minutes. Groups can't be linked.
+- The bot is the portal's own (set on Alerts) or, if it has none, the platform's.
+- Questions from Telegram go to AI help with the login's own rights and the portal's daily limit. From Telegram the AI only looks things up: it can't prepare changes, so it says what to change and where in the portal.
+- In the chat: /briefing (summary now), /new (fresh chat), /stop (unlink), /help.
+- Morning briefing (on by default, 08:00 portal time, 05:00 to 11:00): connections down, Needs attention, and yesterday's money in and out by product (only for logins that see Money). Built without AI.
+
 ## Helping with a bind
 - When someone asks for help with a bind, diagnose before proposing anything: list_binds (is it connected, enabled, allowed IPs, last error), then bind_history (connects, drops, refused logins with the code we answered and the IP they came from), then explain_code for any code.
 - Common causes and the fix to propose: refused 0x0F unknown System ID or 0x0E wrong password (they use different details than we set: fix with the connection's details, connector only, or tell them the right ones); 0x0D from an IP not on the allowed list (propose adding that IP if the person confirms it's theirs); bind switched off (propose switching it on); our bind to a Client failing (wrong host/port/login on our side, or their side is down: say which, from the error).

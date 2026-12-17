@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Telegram{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Telegram</h1><div class="sub">Your own chat with the portal on your phone</div></div></div>
+<section class="card stack" style="max-width:640px"><h2>Ask from your phone</h2>
+<p style="margin:0">Link your own Telegram chat to this login. Then ask questions like "which binds are down?" or "how did voice do yesterday?" and get answers from AI help, with the same rights as your login. Each person links their own chat.</p>
+<p class="muted" style="margin:0">From Telegram it only looks things up. If a change would help, it tells you what to change and you make it here in the portal.{% if not ai_on %} AI help isn't switched on for this portal yet, so for now only the morning briefing works.{% endif %}</p>
+{% if link.linked %}
+  <p style="margin:0"><span class="pill ok">Linked</span> since {{ link.linked_at|date:"j M Y H:i" }}. In the chat, /briefing sends the summary now, /new starts a fresh chat and /stop unlinks it.</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="disconnect"><button class="btn danger" title="The bot stops answering that chat straight away.">Unlink Telegram</button></form>
+{% elif waiting %}
+  <ol style="margin:0"><li>Open Telegram and start a chat with {% if bot_name %}<a class="textlink" href="https://t.me/{{ bot_name }}?start={{ link.code }}" target="_blank" rel="noopener">@{{ bot_name }}</a> (opens Telegram with the code ready){% else %}the portal's bot{% endif %}.</li>
+  <li>Send: <code style="font-size:15px">/start {{ link.code }}</code></li>
+  <li>Come back here and refresh. The code works once and runs out at {{ link.code_expires|time:"H:i" }}.</li></ol>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="connect"><button class="btn" title="Makes a new code and cancels this one.">New code</button></form>
+{% elif bot %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="connect"><button class="btn primary" title="Gives you a one-time code to send to the bot from your own Telegram.">Connect Telegram</button></form>
+  <p class="muted small" style="margin:0">You'll chat with {% if own_bot %}your portal's own bot (set on Alerts){% else %}the platform's bot{% endif %}. Only private chats can be linked, never groups.</p>
+{% else %}
+  <p class="muted" style="margin:0">There's no Telegram bot yet. The portal owner can add one on <a class="textlink" href="/settings/alerts/">Alerts</a> (it's the same bot that sends alerts).</p>
+{% endif %}
+</section>
+{% if link %}
+<section class="card stack" style="max-width:640px"><h2>Morning briefing</h2>
+<p class="muted" style="margin:0">Once a day: connections down, anything under Needs attention, and yesterday's money in and out by product (only if your login can see money). No AI, so it works even with AI help off.</p>
+<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="settings">{% include "partials/form.html" with form=form %}
+<div><button class="btn primary">Save</button></div></form></section>
+{% endif %}
+{% endblock %}
