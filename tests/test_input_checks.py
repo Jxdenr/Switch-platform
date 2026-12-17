@@ -57,6 +57,21 @@ class FormTests(PortalMixin, TestCase):
             self.assertEqual(r.status_code, 200, over)
         self.assertFalse(VendorBind.objects.exists())
 
+    def test_account_refuses_bad_vat_and_billing_email(self):
+        from core.validators import validate_email_list
+        validate_email_list("a@acme.com, b@acme.com; c@acme.com")
+        r = self.client.get(f"/accounts/{self.sup.pk}/edit/")
+        self.assertEqual(r.status_code, 200)
+        base = {"title": "Acme Telecom", "is_supplier": "on", "is_client": "on"}
+        for over in ({"vat_rate": "-5"}, {"vat_rate": "500"}, {"billing_email": "nope"},
+                     {"billing_email": "a@acme.com, finance at acme"}):
+            r = self.client.post("/accounts/new/?kind=supplier", {**base, "title": "Bad Co", **over})
+            self.assertEqual(r.status_code, 200, over)
+        self.assertFalse(Account.objects.filter(title="Bad Co").exists())
+        r = self.client.post("/accounts/new/?kind=supplier", {**base, "title": "Good Co", "vat_rate": "20",
+                                                               "billing_email": "a@acme.com; b@acme.com"})
+        self.assertEqual(r.status_code, 302)
+
     def test_odd_filters_show_nothing_instead_of_crashing(self):
         for url in ("/sms/records/?supplier=abc", "/sms/records/?per=abc", "/numbers/?group=-1",
                     "/billing-groups/new/?supplier=abc", "/numbers/allocate/?group=abc&country=x",

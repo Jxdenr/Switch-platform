@@ -7,6 +7,7 @@ from django.conf import settings
 from django.db import models
 
 from .iplock import validate_ip_list
+from .validators import VAT_PERCENT
 
 
 class Country(models.Model):
@@ -110,7 +111,7 @@ class Tenant(models.Model):
     billing_email = models.EmailField(blank=True, help_text="Replies to statement emails go here.")
     default_currency = models.CharField(max_length=3, default="GBP")
     vat_rate = models.DecimalField(
-        "VAT on invoices (%)", max_digits=5, decimal_places=2, default=0,
+        "VAT on invoices (%)", max_digits=5, decimal_places=2, default=0, validators=VAT_PERCENT,
         help_text="Added to every invoice this portal sends its suppliers, e.g. 20 for UK VAT. 0 = no VAT "
                   "line. An account can have its own rate.")
     time_zone = models.CharField(

@@ -6,7 +6,8 @@ from django.db import models
 
 from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
 from core.iplock import validate_ip_list
-from core.validators import AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, validate_host
+from core.validators import (AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, VAT_PERCENT, validate_email_list,
+                             validate_host)
 from core.tenancy import TenantOwned
 
 
@@ -47,7 +48,7 @@ class Account(TenantOwned):
     currency = models.ForeignKey("core.Currency", null=True, blank=True, on_delete=models.PROTECT)
     payment_terms = models.ForeignKey("core.PaymentTerms", null=True, blank=True, on_delete=models.PROTECT)
     vat_rate = models.DecimalField(
-        "VAT on invoices (%)", max_digits=5, decimal_places=2, null=True, blank=True,
+        "VAT on invoices (%)", max_digits=5, decimal_places=2, null=True, blank=True, validators=VAT_PERCENT,
         help_text="Optional. Blank = the portal's rate (Settings). 0 = no VAT for this account, e.g. a "
                   "supplier abroad.")
     billing_time_zone = models.CharField(
@@ -157,7 +158,7 @@ class Account(TenantOwned):
     active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
     billing_email = models.CharField(
-        max_length=300, blank=True,
+        max_length=300, blank=True, validators=[validate_email_list],
         help_text="Where statements and invoices go. Separate several addresses with commas.")
     auto_statements = models.BooleanField(
         default=False, help_text="Email each invoice (suppliers) or statement (clients) when its week or month ends.")

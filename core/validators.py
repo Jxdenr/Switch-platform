@@ -32,3 +32,21 @@ PORT = [MinValueValidator(1, "Ports go from 1 to 65535. SMPP is usually 2775."),
 AT_LEAST_ONE = [MinValueValidator(1, "Must be at least 1. 0 would stop all sending on this connection.")]
 NOT_NEGATIVE = [MinValueValidator(0, "Prices can't be below zero.")]
 PERCENT = [MaxValueValidator(100, "A percentage goes up to 100.")]
+VAT_PERCENT = [MinValueValidator(0, "VAT can't be below 0%%."), MaxValueValidator(100, "VAT is a percentage up to 100.")]
+
+
+def validate_email_list(value):
+    """One or more email addresses, separated by commas (or semicolons, as Outlook copies them)."""
+    from django.core.validators import validate_email
+    bad = [a for a in re.split(r"[,;]", value or "") if a.strip() and not _is_email(a.strip(), validate_email)]
+    if bad:
+        raise ValidationError(f"Not an email address: {', '.join(a.strip() for a in bad[:3])}. "
+                              "Separate several with commas, e.g. billing@acme.com, finance@acme.com.")
+
+
+def _is_email(a, check):
+    try:
+        check(a)
+        return True
+    except ValidationError:
+        return False
