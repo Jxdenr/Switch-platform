@@ -58,6 +58,37 @@ def components(now=None):
     return out
 
 
+QUEUE_STUCK = timedelta(minutes=10)
+
+
+def queues(now):
+    """[(key, label, up, service)]: work a running service should have picked up and hasn't.
+    A heartbeat only says the process is alive; it kept beating while it was stuck behind one failure or
+    one Client's backlog. These look at the work itself. Items that were tried and are waiting to retry
+    (a Client's URL is down) don't count: only items nobody has tried at all."""
+    from django.conf import settings
+    from sms.models import Message
+    from sms.parts import deliverable
+    from wholesale.models import OutboundMessage as M
+    cut = now - QUEUE_STUCK
+    # unscoped: platform-level yes/no across portals; only whether anything is stuck, no message details
+    fwd = (Message.unscoped.filter(http_endpoint__isnull=False, status=Message.RECEIVED, forward_attempts=0,
+                                   received_at__lt=cut).filter(deliverable(now)).exists())
+    # The router refuses queued SMS after WHOLESALE_QUEUE_TIMEOUT, so anything older wasn't even looked at.
+    late = cut - timedelta(seconds=settings.WHOLESALE_QUEUE_TIMEOUT)
+    queued = M.unscoped.filter(status=M.QUEUED, test=False, created_at__lt=late).exists()
+    import shutil
+    try:
+        du = shutil.disk_usage("/")
+        disk_ok = du.used / du.total < 0.9
+    except OSError:
+        disk_ok = True
+    return [("queue:disk", "Server disk over 90% full: the database will stop saving SMS when it's full",
+             disk_ok, "alerts"),
+            ("queue:forward", "Incoming SMS for Clients' URLs not sent on for 10 minutes", not fwd, "worker"),
+            ("queue:wholesale", "Outgoing SMS left in the queue past its time limit", not queued, "router")]
+
+
 def observe(now):
     """[(key, tenant id, label, up)] for everything we can see now, and the bind kinds we can't trust."""
     seen, blind = [], set()
@@ -66,6 +97,11 @@ def observe(now):
     for name, label, up, _ in found:
         if name != "alerts":  # the checker can't watch itself; /health/status/ does
             seen.append((f"component:{name}", None, f"{label} (background service)", up))
+    for key, label, up, proc in queues(now):
+        if comps.get(proc, False):  # if the service itself is down, that alert already says it
+            seen.append((key, None, label, up))
+        else:
+            blind.add("queue")
     for kind, (proc, model, describe) in _sources().items():
         if not comps.get(proc, False):
             blind.add(kind)
@@ -114,7 +150,7 @@ def run(now=None, send=True):
     keys = set()
     for key, tenant_id, label, up in seen:
         keys.add(key)
-        is_component = key.startswith("component:")
+        is_component = key.startswith(("component:", "queue:"))
         w = watches.get(key)
         if w is None:
             # First sight: remember it, alert nothing yet. Processes count as "worked before".
