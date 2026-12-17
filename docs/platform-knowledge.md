@@ -74,6 +74,7 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - Two products, always shown apart: "Calls to our numbers" (DIDs we hold, passed to the numbers Client they're allocated to) and "Calls carried on (routes)" (calls to any number a Supplier sends us that we carry on to a route Client).
 - Each route is Supplier, country, Client, with calls, ASR, ACD, billed minutes, Money in, Money out, margin per minute and margin. Also: routes below cost, and each company both ways (as Supplier and as Client).
 - Figures are in the currency most money came in; calls billed in other currencies are named but not added in. Calls we sent back (not ours) aren't counted.
+- AI help can read every page the login can see (Jaden, Dec 2026): Needs attention, dashboard figures, SMS and voice stats, outbound quality, Supplier traffic, rate cards, invoices, bill checks, route tests, captures, phone menus, voicemail; owners also the activity log and team/alert settings. All read-only, same limits as the pages.
 - The AI tool traffic_changes answers "which route dropped the most today?": each route's traffic today so far (or the last N hours) against the same hours the day before and a week earlier, outbound SMS, SMS to our numbers and calls, biggest drops first. Volumes only.
 - The AI tool voice_profit_summary answers the same for the last N days or any dates (e.g. "last month"). profit_summary and route_options (outbound SMS) take dates too.
 - The SMS page is now called "SMS margins" (/wholesale/profit/).
