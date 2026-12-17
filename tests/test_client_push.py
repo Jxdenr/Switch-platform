@@ -6,7 +6,7 @@ import time as _time
 from decimal import Decimal
 
 from django.core.management import call_command
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 
 from core.models import Country, Currency, PaymentTerms, TimeOfDay
 from crm.models import Account, ClientSmsc, HttpEndpoint, SmppUser
@@ -226,3 +226,24 @@ class TestCopyTests(PortalMixin, TransactionTestCase):
         c.refresh_from_db()
         self.assertFalse(c.bound)
         self.assertIn("not sent to", c.last_error)
+
+
+class LongSmsInParts(SimpleTestCase):
+    """Long SMS go to Clients as concatenated parts, never as one oversized PDU or message_payload."""
+
+    def test_sizes(self):
+        from sms.smpp_server import PartTracker, client_parts
+        self.assertEqual(len(client_parts("a" * 160)), 1)
+        parts = client_parts("a" * 161, ref=7)
+        self.assertEqual([len(sm) - 6 for _, _, sm in parts], [153, 8])
+        self.assertTrue(all(esm == 0x40 and sm[:6] == bytes([5, 0, 3, 7, 2, i + 1]) for i, (_, esm, sm) in enumerate(parts)))
+        self.assertEqual(len(client_parts("я" * 70)), 1)
+        emoji = "x" + "😀" * 40  # 81 UTF-16 units: a cut at 67 would split a surrogate pair
+        parts = client_parts(emoji)
+        self.assertEqual("".join(sm[6:].decode("utf-16-be") for _, _, sm in parts), emoji)
+
+        t = PartTracker()
+        t.sent(1, 3)
+        self.assertEqual([t.answer(1, "ok"), t.answer(1, "ok"), t.answer(1, "ok")], [None, None, "ok"])
+        t.sent(2, 3)
+        self.assertEqual([t.answer(2, "ok"), t.answer(2, "fail"), t.answer(2, "ok")], [None, "fail", None])

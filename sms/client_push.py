@@ -23,7 +23,8 @@ from core.codes import smpp_key
 from core.environment import blocked_reason, outbound_allowed
 
 from .smpp_server import (BIND_NAMES, BIND_TRX, BIND_TX, DELIVER_SM, ENQUIRE_LINK, GENERIC_NACK, RESP, SUBMIT_SM,
-                          UNBIND, _retry, delivery_result, encode_text, pdu)
+                          UNBIND, PartTracker, _retry, client_parts, delivery_result, delivery_throttled,
+                          message_head, pdu)
 
 logger = logging.getLogger("smpp.push")
 
@@ -32,19 +33,20 @@ KEEPALIVE = 30
 RELOAD_EVERY = 30
 WINDOW = 10  # messages sent before waiting for their answers
 RTHROTTLED, RMSGQFUL = 0x58, 0x14
+THROTTLE_PAUSE = 1.0  # seconds a link waits after the Client says "slow down"
+
+
+def build_submits(source, destination, text, ref=1):
+    """submit_sm bodies for one SMS to the client (one, or one per part of a long SMS): sender as it
+    reached us, recipient = their number."""
+    s = source.lstrip("+")
+    ton_npi = ((1, 1) if len(s) > 8 else (3, 0)) if s.isdigit() else (5, 0)
+    return [message_head(source, destination, coding, esm, ton_npi) + bytes([len(sm)]) + sm
+            for coding, esm, sm in client_parts(text, ref)]
 
 
 def build_submit(source, destination, text):
-    """submit_sm body for one SMS to the client: sender as it reached us, recipient = their number."""
-    coding, payload = encode_text(text)
-    s = source.lstrip("+")
-    src_ton, src_npi = ((1, 1) if len(s) > 8 else (3, 0)) if s.isdigit() else (5, 0)
-    head = (b"\0" + bytes([src_ton, src_npi]) + s.encode("latin-1", "replace")[:20] + b"\0"
-            + bytes([1, 1]) + destination.lstrip("+").encode()[:20] + b"\0" + bytes([0, 0, 0]) + b"\0\0"
-            + bytes([0, 0, coding, 0]))
-    if len(payload) <= 254:
-        return head + bytes([len(payload)]) + payload
-    return head + b"\0" + struct.pack(">HH", 0x0424, len(payload)) + payload
+    return build_submits(source, destination, text)[0]
 
 
 # ---------- database helpers ----------
@@ -99,10 +101,12 @@ class ClientLink:
         self.reader = self.writer = None
         self.seq = 0
         self.pending = {}   # seq -> future (bind, enquire_link)
-        self.inflight = {}  # seq -> message pk
+        self.inflight = {}  # seq -> (message pk, sent at); a long SMS has one entry per part
+        self.parts = PartTracker()
         self.up = False
         self.stopping = False
         self.tokens, self.last = float(max(1, smsc.tps)), 0.0
+        self.paused_until = 0.0
         self.task = None
         self._tasks = []
 
@@ -202,12 +206,20 @@ class ClientLink:
         if not entry:
             return
         mid, _ = entry
+        slow = status in (RTHROTTLED, RMSGQFUL)
+        if slow:
+            self.paused_until = asyncio.get_running_loop().time() + THROTTLE_PAUSE
+            self.tokens = 0.0
+        outcome = self.parts.answer(mid, "ok" if status == 0 else "slow" if slow else "fail")
+        if not outcome:
+            return  # another part of the same long SMS still to come, or its result already reported
         if status == 0:
             await delivery_result(mid, True, "", smpp_key(0))
+        elif slow:
+            # Slow down: this link pauses a moment (above) and sends it again, without using up a try.
+            await delivery_throttled(mid, smpp_key(status))
         else:
-            why = "They were busy and asked us to slow down." if status in (RTHROTTLED, RMSGQFUL) else \
-                f"Their server refused it (SMPP error 0x{status:08X})."
-            await delivery_result(mid, False, why, smpp_key(status))
+            await delivery_result(mid, False, f"Their server refused it (SMPP error 0x{status:08X}).", smpp_key(status))
 
     async def keep_alive(self):
         missed = 0
@@ -228,6 +240,8 @@ class ClientLink:
         if not self.up or len(self.inflight) >= WINDOW:
             return False
         now = asyncio.get_running_loop().time()
+        if now < self.paused_until:
+            return False
         tps = float(max(1, self.smsc.tps))
         self.tokens = min(tps, self.tokens + (now - self.last) * tps)
         self.last = now
@@ -241,22 +255,26 @@ class ClientLink:
             for s, (mid, sent) in list(self.inflight.items()):
                 if now - sent > RESPONSE_TIMEOUT:
                     self.inflight.pop(s)
-                    await delivery_result(mid, False, "No submit_sm_resp from their server", "net:noresp")
+                    if self.parts.answer(mid, "fail"):
+                        await delivery_result(mid, False, "No submit_sm_resp from their server", "net:noresp")
             sent_any = False
             if self.has_capacity():
                 room = min(WINDOW - len(self.inflight), int(self.tokens))
                 for mid, src, dst, text in await due_for(self.smsc.pk, [m for m, _ in self.inflight.values()], room):
-                    seq = self.next_seq()
-                    self.inflight[seq] = (mid, asyncio.get_running_loop().time())
-                    self.tokens -= 1
-                    await self.send(pdu(SUBMIT_SM, 0, seq, build_submit(src, dst, text)))
+                    bodies = build_submits(src, dst, text, ref=self.next_seq())
+                    self.parts.sent(mid, len(bodies))
+                    for body in bodies:  # a long SMS: one submit_sm per part, each counted against the TPS
+                        seq = self.next_seq()
+                        self.inflight[seq] = (mid, asyncio.get_running_loop().time())
+                        self.tokens -= 1
+                        await self.send(pdu(SUBMIT_SM, 0, seq, body))
                     sent_any = True
             await asyncio.sleep(0.05 if sent_any else 0.5)
         raise getattr(self, "read_error", None) or ConnectionError("Connection closed.")
 
     async def drop(self, reason, code=""):
         was_up, self.up = self.up, False
-        for mid, _ in self.inflight.values():
+        for mid in {mid for mid, _ in self.inflight.values()}:
             await delivery_result(mid, False, "Connection to their server dropped before they confirmed",
                                   "net:disconnect")
         self.inflight.clear()

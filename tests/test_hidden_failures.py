@@ -198,6 +198,21 @@ class JasminUnicode(PortalMixin, TestCase):
         self.assertEqual(Message.objects.get().body, text)
 
 
+    def test_jasmin_sends_coding_as_a_raw_byte(self):
+        """Jasmin 0.11 posts coding as the data_coding byte itself ("\x08"), not "8". Read as digits it failed,
+        the raw content with NUL bytes went to the database, we answered 500 and Jasmin dropped the SMS."""
+        world(self)
+        from crm.models import Smsc
+        smsc = Smsc.objects.create(account=self.sup, title="Febo", ip="10.0.0.9", username="u", password="p")
+        for text, raw, coding in (("مرحبا 你好", "مرحبا 你好".encode("utf-16-be"), "\x08"),
+                                  ("mail me @ home", b"mail me \x00 home", "\x00")):
+            r = self.client.post(f"/ingest/jasmin/?token={settings.INGEST_TOKEN}", {
+                "from": "447700900123", "to": "447378195842", "origin-connector": smsc.connector_id,
+                "content": raw.decode("latin-1"), "binary": raw.hex(), "coding": coding})
+            self.assertEqual(r.content, b"ACK/Jasmin")
+            self.assertEqual(Message.objects.order_by("-pk").first().body, text)
+
+
 class OneAccountDoesntStopInvoices(PortalMixin, TestCase):
     def test_other_accounts_still_run(self):
         from crm.management.commands.send_statements import Command

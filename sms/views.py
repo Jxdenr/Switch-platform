@@ -312,15 +312,27 @@ def ingest_jasmin(request):
         # with the message's own coding: the same reading as our own SMPP server, incl. mislabelled UTF-8.
         try:
             from .smpp_server import decode_text
-            body = decode_text(bytes.fromhex(p["binary"]), int(p.get("coding") or 0), 0)
+            body = decode_text(bytes.fromhex(p["binary"]), jasmin_coding(p.get("coding")), 0)
         except ValueError:
             body = body or p["binary"]
+    body = body.replace("\0", "")  # the database can't store NUL; never lose the SMS over it
     routing.receive(channel="jasmin", source=p.get("from", ""), destination=p.get("to", ""), body=body,
                     origin_connector=p.get("origin-connector", ""), smpp_username=request.GET.get("smpp_user", ""),
                     source_ton=_int(p.get("source_addr_ton")), source_npi=_int(p.get("source_addr_npi")),
                     dest_ton=_int(p.get("dest_addr_ton")), dest_npi=_int(p.get("dest_addr_npi")))
     # Jasmin treats the exact body "ACK/Jasmin" as delivered.
     return HttpResponse("ACK/Jasmin")
+
+
+def jasmin_coding(value):
+    """Jasmin 0.11 posts `coding` as the raw data_coding byte (e.g. "\x08" for UCS-2), not as digits.
+    Read either, so Unicode SMS from binds we make are decoded instead of stored as raw bytes."""
+    value = value or ""
+    if value.isdigit():
+        return int(value)
+    if len(value) == 1:
+        return ord(value)
+    return 0
 
 
 def _client_ip(request):

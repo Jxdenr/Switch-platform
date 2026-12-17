@@ -20,8 +20,12 @@ The connection types, and which have carried real traffic on live (Dec 2026):
 | Client (wholesale route) | We bind to them (router) | SMPP | No (only the ZZ TEST route) |
 | Client | We send calls to them | SIP | No |
 
-Rule: before the first real carrier of a type in the "No" rows goes live, run `manage.py preflight` on
-the test copy for that type, then `manage.py check_connection` on live right after adding them.
+Rule: every pull request runs `manage.py preflight` in CI (job "Every way of connecting, against pretend
+carriers"): pretend Suppliers and Clients of every SMPP and HTTP type above, both ways, with plain, Unicode,
+long and long Unicode SMS, receipts, send-backs, route failover, handset replies, and broken Clients holding
+queued SMS. SIP both ways runs in the voice job. Before the first real carrier of a type in the "No" rows goes
+live, run it on the test copy too (`docker compose exec -T web python manage.py preflight`), then
+`manage.py check_connection` on live right after adding them.
 
 ### 1. Core: SMS for numbers we don't hold were accepted and dropped (14 Dec)
 - Symptom: Core sent 32 SMS to numbers we don't hold. We answered 0x00 (accepted), so Core thought they
@@ -153,3 +157,55 @@ Found by reading every background loop, before any carrier hit them:
   disk and stop the database. Every service now keeps at most 5 x 20 MB, and a disk over 90% full alerts
   the platform admin (it was only shown on the status page before).
 - Check: `manage.py check_connection --all`, and the Alerts page for "not sent on" / "left in the queue".
+
+### 14. Preflight, 17 Dec: Unicode SMS from binds we make were lost
+- Symptom (pretend Supplier against real Jasmin 0.11): Jasmin bound and answered the Supplier 0x00, but no
+  Unicode SMS ever reached us. Jasmin retried, then dropped them. Any GSM SMS with "@" in it went the same way.
+- Cause: Jasmin posts `coding` as the raw data_coding byte ("\x08"), not "8". Reading it as digits failed,
+  so we fell back to the raw `content`, which holds NUL bytes (UCS-2, and "@" is byte 0x00 in GSM). The
+  database refused it, we answered 500.
+- Fix: `jasmin_coding()` reads either form; NUL bytes are removed before saving, so an SMS is never lost over one.
+- Check: `preflight` sends plain (with "@"), Unicode, long and long Unicode SMS from a pretend Supplier
+  through Jasmin to every kind of Client.
+
+### 15. Preflight, 17 Dec: changing a bind we make (IP, port, password) didn't reach Jasmin
+- Symptom: after editing the pretend Supplier's port, Jasmin kept dialling the old one.
+- Cause: Jasmin answers an update with "Restarting connector ... for updates to take effect ..." and only
+  then "jcli : ". Our jCli client took the "..." for a prompt, so from then on every command read the previous
+  command's answer. A second update in the same session (two Suppliers we bind to, or two edits) landed outside
+  its block and was refused, and the refusal was read too late to be reported.
+- Fix: only "jcli : " and "> " are prompts (sms/jcli.py).
+- Check: tests/test_jcli.py; `preflight` changes the pretend Supplier's port on every run.
+
+### 16. Preflight, 17 Dec: a Client saying "slow down" held SMS for minutes
+- Symptom (pretend Client answering 0x58 to its first 5 SMS): those 5 arrived only after 2+ minutes.
+- Cause: "slow down" (0x58, and 0x14 "queue full") was treated as a failed delivery, so the SMS waited the
+  failure back-off (2, 4, 8... minutes). An OTP that arrives minutes late is a lost OTP.
+- Fix: the SMS goes back in the queue without using up a try (`delivery_throttled`), and a bind we make pauses
+  1 s. Same on a Client's bind to us.
+- Check: `preflight --only faults` (a Client server and a Client bind that both say "slow down" first).
+
+### 17. Preflight, 17 Dec: a changed inbound address or token never reached Jasmin
+- Cause: `sync_jasmin` only created Jasmin's HTTP connector (where inbound SMS from binds we make are posted)
+  when it was missing. Jasmin can't update one, so a new INGEST_TOKEN or address kept the old one: every inbound
+  SMS from those binds refused (403) or sent nowhere, and lost after Jasmin's retries.
+- Fix: when the URL differs, the connector and its route are replaced.
+- Check: tests/test_smpp_limits_and_smsc_push.py.
+
+### 18. Preflight, 17 Dec: long SMS went to Clients as one oversized message
+- Cause: a long SMS (joined from the Supplier's parts) went to the Client as one PDU: up to 254 bytes in
+  short_message (over the 160/140 an SMS holds), longer in a message_payload TLV. Many platforms refuse both
+  or cut the text; phones and every SMSC expect concatenated parts.
+- Fix: over 160 GSM / 70 UCS-2 characters, it goes in parts of 153 / 67 with a user data header, on Clients'
+  binds to us and binds we make (never splitting an emoji). The SMS counts as delivered once every part was
+  taken; the first part refused (or "slow down") decides the result.
+- Check: `preflight` checks every PDU a Client gets fits in one SMS; tests/test_client_push.py.
+
+### 19. Preflight, 17 Dec: SMS for a Client that can't be reached waited for ever
+- Symptom: a Client whose server stays down, or who never binds to us, kept its SMS as "Received" with no
+  end. The record never went final and the Supplier never got a receipt, so they couldn't re-route.
+- Cause: retries only count when we actually try; with no connection nothing is tried, so nothing gives up.
+- Fix: the worker gives up on SMS no Client took within `SMS_DELIVERY_TIMEOUT_HOURS` (default 24, `0` = never):
+  failed with code net:expired, EXPIRED receipt to the Supplier, query_sm answers EXPIRED (sms/expiry.py).
+  Wholesale already did this (wholesale.engine.expire_unanswered).
+- Check: `preflight` (numbers part) and tests/test_sms_expiry.py.

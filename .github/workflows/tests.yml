@@ -127,3 +127,37 @@ jobs:
       - name: Logs
         if: failure()
         run: docker compose logs --no-color --tail 200 web voiceapi freeswitch smpp
+
+  preflight:
+    name: Every way of connecting, against pretend carriers
+    # Pretend Suppliers and Clients (sms/pretend_carrier.py) inside the web container; the real smpp, router,
+    # worker and Jasmin services connect to them as they would to a carrier. See docs/connection-lessons.md.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test-copy settings
+        run: >-
+          sed -e 's/^SECRET_KEY=.*/SECRET_KEY=ci-only-0123456789abcdefghijklmnopqrstuvwxyz/'
+          -e 's/^INGEST_TOKEN=.*/INGEST_TOKEN=ci-only-token-0123456789abcdef/'
+          -e 's/CHANGE-test-db-password/ci-db-password/g'
+          deploy/staging.env.example > .env
+      - name: Start the app, SMPP server, router, worker and Jasmin, as on the test server
+        run: docker compose up -d --build db web worker smpp router redis rabbitmq jasmin
+      - name: Wait for the app, the SMPP server and Jasmin
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:8001/health/ && break; sleep 3
+          done
+          for target in "smpp 2775" "jasmin 8990"; do
+            set -- $target
+            for i in $(seq 1 60); do
+              docker compose exec -T web python -c "import socket; socket.create_connection(('$1', $2), 2)" 2>/dev/null && break
+              sleep 3
+            done
+          done
+      - name: Preflight (SMPP and HTTP, both sides, every way, plain/Unicode/long, receipts, send-backs, failover)
+        run: docker compose exec -T web python manage.py preflight --web http://localhost:8000
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200 web worker smpp router jasmin
