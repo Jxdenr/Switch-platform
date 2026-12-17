@@ -574,6 +574,8 @@ class Command(BaseCommand):
         import struct
         tag = f"PF{self.stamp} variant"
         to = self.numbers["http"]
+        if getattr(self, "sup", None):
+            self.sup.close()  # receipts must have only the receiver bind to go to
         tx = self.bind("pf_sup", "pfsup1", 0x02)
         rx = self.bind("pf_sup", "pfsup1", BIND_RX)
         self.verify(tx.bind_status == 0 and rx.bind_status == 0,
