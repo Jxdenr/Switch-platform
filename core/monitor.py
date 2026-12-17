@@ -13,6 +13,7 @@ Everything here is platform-level code: it deliberately reads across portals wit
 ``tenancy.all_tenants()``. Only platform-admin views may call it.
 """
 import asyncio
+import logging
 import os
 import shutil
 import socket
@@ -82,10 +83,18 @@ def started(name):
 
 async def beat_forever(name, every=30):
     """For asyncio services (SMPP server, router): beat in the background while they run."""
-    await asyncio.to_thread(started, name)
+    from .dbhealth import heal
+
+    def safe(fn, *a):
+        try:
+            heal()
+            fn(*a)
+        except Exception:  # a database blip must not stop the heartbeat for good
+            logging.getLogger(__name__).exception("Heartbeat for %s failed", name)
+    await asyncio.to_thread(safe, started, name)
     while True:
         await asyncio.sleep(every)
-        await asyncio.to_thread(beat, name, "", True)
+        await asyncio.to_thread(safe, beat, name, "", True)
 
 
 # --- Errors -----------------------------------------------------------------------------------

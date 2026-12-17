@@ -25,8 +25,10 @@ class Command(BaseCommand):
         from core import monitor
         if opts["loop"]:
             monitor.started("worker")
+        from core.dbhealth import heal
         while True:
             try:
+                heal()  # reconnect after a database restart (otherwise stuck until we restart)
                 n = self.run_once()
             except Exception:
                 if not opts["loop"]:
@@ -49,10 +51,15 @@ class Command(BaseCommand):
         qs = (Message.objects.filter(http_endpoint__isnull=False, forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
               .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now))
               .filter(sms_ready(now)).select_related("http_endpoint").order_by("received_at")[:200])
+        from core.backoff import Round
+        rnd = Round()
         done = 0
         for m in qs:
+            if rnd.skip(m.http_endpoint_id):
+                continue  # this Client's server is down or busy: their SMS wait, everyone else's go
             try:
-                forward(m)
+                ok = forward(m)
+                rnd.done(m.http_endpoint_id, not ok and (m.client_code or "").startswith("net:"))
             except Exception:  # one bad message must not stop the others (or the receipts below)
                 logger.exception("Forwarding SMS %s failed", m.pk)
                 Message.objects.filter(pk=m.pk).update(status=Message.FAILED, forward_attempts=m.forward_attempts + 1,

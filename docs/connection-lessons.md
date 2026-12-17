@@ -112,3 +112,19 @@ Found by reading every background loop, before any carrier hit them:
 - One account's error stopped every other account's invoices, every hour.
 - One failing alert step (traffic check) stopped bind-down alerts.
 - Deploys threw away all logs from before the deploy; `scripts/deploy.sh` now saves 3 days of logs first.
+
+### 12. Break-it tests, 17 Dec: database restart, stuck and slow partners
+- Database restart: every background service (SMPP server, router, worker, alerts, invoices, AI help) kept
+  failing with "connection already closed" until it was restarted by hand. Django only drops broken
+  connections at the start of a web request. Fix: core/dbhealth.py `heal()` at the top of every loop;
+  proven by restarting PostgreSQL under running services and running the pretend-carrier checks.
+- Heartbeat task died on a database blip, so a working SMPP server or router would show as down for good.
+- A partner that stops reading could freeze deliveries to every partner in that SMPP process (writes wait
+  forever once their buffer fills), and one that never answers got 50 more deliver_sm every second. Now:
+  at most 50 unanswered per connection, a 10 s write timeout that closes only that connection, and each
+  partner's delivery round is capped at 20 s.
+- One dead HTTP URL cost a 10 s timeout per queued item, one item at a time, so 200 items held up every
+  other Client's SMS, receipts and webhooks for over 30 minutes. Now, after one network failure, that
+  partner's items wait for the next pass, and no partner gets more than 25 items per pass.
+- Route Clients that count message ids from 1 again after a restart: receipts now go to the message still
+  waiting for one, not an old finished message with the same id.

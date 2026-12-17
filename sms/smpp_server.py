@@ -46,11 +46,14 @@ RTHROTTLED = 0x58
 # client decodes 0 as GSM or as ASCII; anything else goes as Unicode, which every client reads the same.
 GSM_SAFE = set(string.ascii_letters + string.digits + " \r\n!\"#%&'()*+,-./:;<=>?")
 DELIVERY_TIMEOUT = 30  # seconds to wait for deliver_sm_resp
+# A partner that stops reading (their side hung, or a dead network path) fills the connection's buffer, and
+# writing to it then waits forever. That used to freeze deliveries to EVERY partner in this process, so a
+# write that can't go out in SEND_TIMEOUT closes that one connection instead.
+SEND_TIMEOUT = 10
+DELIVER_ROUND_TIMEOUT = 20  # one partner's delivery round can't hold up the others longer than this
+WINDOW = 100  # deliver_sm (SMS, receipts, replies) sent to one partner before we wait for their answers
 LATE_ANSWER_SECONDS = 300  # still accept an answer this long after giving up on it
 SHARE_SECONDS = 5  # how often each process re-reads how many connections a login has in all processes
-# Most deliver_sm (SMS, receipts, replies) we keep waiting for an answer on one connection. Like a carrier's
-# window: a partner that stops answering gets no more until it catches up, and can't hold up anyone else.
-DELIVER_WINDOW = 100
 
 
 def cstr(data, pos):
@@ -490,7 +493,14 @@ class Session:
 
     async def send(self, data):
         self.writer.write(data)
-        await self.writer.drain()
+        try:
+            await asyncio.wait_for(self.writer.drain(), SEND_TIMEOUT)
+        except asyncio.TimeoutError:
+            self.close_reason = (f"They stopped reading from the connection for {SEND_TIMEOUT} s, so we closed it "
+                                 "(they reconnect and get the rest).")
+            self.writer.close()
+            raise ConnectionError("partner not reading")
+
 
     @property
     def can_receive(self):
@@ -724,9 +734,9 @@ class Session:
         return len(got) >= room
 
     def room(self):
-        """How many more deliver_sm we may send them before they answer some (at most 50 per round)."""
+        """How many more deliver_sm we may send them before they answer some (WINDOW in all, of every kind)."""
         busy = len(self.inflight) + len(self.dlr_inflight) + len(self.reply_inflight) + len(self.receipt_inflight)
-        return min(50, DELIVER_WINDOW - busy)
+        return max(0, WINDOW - busy)
 
     async def close(self):
         self.server.sessions.discard(self)
@@ -893,7 +903,12 @@ class SmppServer:
         self.totals = await open_sessions(ids) if ids else {}
 
     async def _deliver_loop(self):
+        from core.dbhealth import aheal
         while True:
+            try:
+                await aheal()  # reconnect after a database restart (otherwise stuck until we restart)
+            except Exception:
+                logger.exception("Database check failed")
             try:
                 await self._refresh_totals()
             except Exception:
@@ -914,7 +929,11 @@ class SmppServer:
 
     async def _deliver(self, s):
         try:
-            return await s.deliver_pending()
+            return await asyncio.wait_for(s.deliver_pending(), DELIVER_ROUND_TIMEOUT)
+        except asyncio.TimeoutError:
+            logger.warning("Delivery to %s took over %s s", s.user, DELIVER_ROUND_TIMEOUT)
+        except (ConnectionError, OSError):
+            pass  # that connection is closing; its own task tidies up
         except Exception:
             logger.exception("Delivery to %s failed", s.user)
-            return False
+        return False

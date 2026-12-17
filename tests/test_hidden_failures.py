@@ -89,6 +89,34 @@ class WaitingFailuresDontHideNewSms(PortalMixin, TestCase):
         self.assertEqual(Message.objects.get(body="m0").status, Message.FAILED)
 
 
+class DeadClientUrlDoesntStallOthers(PortalMixin, TestCase):
+    def test_after_one_network_failure_that_clients_other_sms_wait_for_the_next_pass(self):
+        from sms.management.commands.forward_pending import Command
+        world(self)
+        from crm.models import Account
+        other = Account.objects.create(title="Other", is_client=True)
+        dead = HttpEndpoint.objects.create(account=self.cust, title="dead", url="http://dead.test/sms")
+        good = HttpEndpoint.objects.create(account=other, title="good", url="http://good.test/sms")
+        now = timezone.now()
+        for i in range(30):
+            Message.objects.create(received_at=now - timedelta(minutes=10) + timedelta(seconds=i), source="1",
+                                   destination="447378195842", body=f"d{i}", client=self.cust, http_endpoint=dead,
+                                   status=Message.RECEIVED)
+        Message.objects.create(received_at=now, source="1", destination="447378195891", body="g", client=other,
+                               http_endpoint=good, status=Message.RECEIVED)
+        tried = []
+
+        def forward(m):
+            tried.append(m.body)
+            if m.http_endpoint_id == dead.pk:
+                m.client_code = "net:timeout"  # in real life this took FORWARD_TIMEOUT (10 s)
+                return False
+            return True
+        with mock.patch("sms.management.commands.forward_pending.forward", forward):
+            Command().run_once()
+        self.assertEqual(tried, ["d0", "g"])
+
+
 class WaitingReceiptsDontHideNewOnes(TestCase):
     def test_backoff_query(self):
         from core.backoff import ready
@@ -110,7 +138,7 @@ class OneBadWholesaleMessage(SimpleTestCase):
             pk=2, message_id="good", created_at=now)
         sent, refused = [], []
 
-        async def plan(m):
+        def plan(m, customers, shared):  # how the router plans each message of a batch
             if m.pk == 1:
                 raise LookupError("customer settings gone")
             return [SimpleNamespace(vendor_id=1)]
@@ -123,7 +151,7 @@ class OneBadWholesaleMessage(SimpleTestCase):
 
         async def go():
             with mock.patch.object(wr, "due_messages", mock.AsyncMock(return_value=[bad, good])), \
-                    mock.patch.object(wr, "plan_for", plan), mock.patch.object(wr, "give_up", give_up), \
+                    mock.patch.object(wr, "_plan_one", plan), mock.patch.object(wr, "give_up", give_up), \
                     mock.patch.object(r, "send", send):
                 await r.dispatch_once()
                 await asyncio.sleep(0)
@@ -205,3 +233,25 @@ class ReusedSupplierMessageIds(PortalMixin, TestCase):
         engine.vendor_accepted(old.pk, self.v1.pk, self.b1.pk, "1", Decimal("0.01"))
         M.objects.filter(pk=old.pk).update(status=M.DELIVERED, created_at=timezone.now() - timedelta(hours=2))
         self.assertIsNone(engine.find_by_vendor_id(self.v1.pk, "1"))  # the router retries for ~30 s
+
+
+class OneCustomerFloodDoesntHideOthers(PortalMixin, TestCase):
+    """From the back-end bug hunt: the router read the oldest queued messages from everyone, so one customer's
+    flood waiting for a busy Client kept every other customer's SMS out of each round until it expired."""
+
+    def test_every_customer_gets_a_turn_in_the_queue(self):
+        from crm.models import Account
+        from tests.test_wholesale import fields, world as ws_world
+        from wholesale import engine
+        from wholesale.models import Customer, OutboundMessage as M, SellRate
+        ws_world(self)
+        for _ in range(30):  # a flood from one customer, all older than the other's message
+            engine.accept(self.cust_acc, fields())
+        other = Account.objects.create(title="Small customer")
+        Customer.objects.create(account=other, balance=Decimal("10"))
+        SellRate.objects.create(account=other, country=self.uk, rate=Decimal("0.030"))
+        late = engine.accept(other, fields()).message
+        self.assertEqual(M.objects.filter(status=M.QUEUED).count(), 31)
+        due = wr._due_messages([], limit=10, per_customer=5)
+        self.assertIn(late.pk, [m.pk for m in due])
+        self.assertEqual(sum(1 for m in due if m.customer_id == self.cust_acc.pk), 5)

@@ -36,6 +36,7 @@ RECEIPTS_AT_ONCE = 50   # receipts per link being stored at the same time; more 
 PLAN_SECONDS = 5        # a waiting message's route plan is kept this long before being worked out again
 HOLD_SECONDS = 1        # a message nobody can take right now steps aside this long, so others behind it go
 BATCH = 500             # queued messages read per round
+PER_CUSTOMER = 200      # at most this many of them from one customer
 
 
 class Link:
@@ -263,10 +264,15 @@ def _load_binds():
     return list(VendorBind.objects.filter(enabled=True, account__wholesale_vendor__enabled=True))
 
 
-def _due_messages(exclude, limit=BATCH):
+def _due_messages(exclude, limit=BATCH, per_customer=PER_CUSTOMER):
+    """The next queued messages, oldest first, but at most `per_customer` from any one customer, so one
+    customer's flood (say 10,000 waiting for a busy Client) never hides another customer's SMS behind it."""
+    from django.db.models import F, Window
+    from django.db.models.functions import RowNumber
     now = timezone.now()
-    return list(M.objects.filter(status=M.QUEUED, test=False, next_attempt_at__lte=now)
-                .exclude(pk__in=exclude).order_by("next_attempt_at")[:limit])
+    return list(M.objects.filter(status=M.QUEUED, test=False, next_attempt_at__lte=now).exclude(pk__in=exclude)
+                .annotate(turn=Window(RowNumber(), partition_by=[F("customer_id")], order_by=F("next_attempt_at").asc()))
+                .filter(turn__lte=per_customer).order_by("next_attempt_at")[:limit])
 
 
 def _plan_for(msg):
@@ -476,7 +482,12 @@ class Router:
         return any(link.can_send and link.bind.account_id == vendor_id for link in self.links.values())
 
     async def dispatch_loop(self):
+        from core.dbhealth import aheal
         while True:
+            try:
+                await aheal()  # reconnect after a database restart (otherwise stuck until we restart)
+            except Exception:
+                logger.exception("Database check failed")
             try:
                 await self.dispatch_tests()  # route tests first: one person is waiting on each
             except Exception:
@@ -530,7 +541,7 @@ class Router:
         now = asyncio.get_running_loop().time()
         for pk in [pk for pk, (until, _, _) in self.plans.items() if until < now]:
             del self.plans[pk]
-        need = [m for m in msgs if not (m.pk in self.plans and self.plans[m.pk][1] == len(m.tried))]
+        need = [m for m in msgs if not (m.pk in self.plans and self.plans[m.pk][1] == len(getattr(m, "tried", ())))]
         if need:
             n = max(1, DB.workers)
             size = max(10, -(-len(need) // n))
@@ -538,7 +549,7 @@ class Router:
             results = await asyncio.gather(*(plan_batch(c) for c in chunks))
             for chunk, plans in zip(chunks, results):
                 for m, cands in zip(chunk, plans):
-                    self.plans[m.pk] = (now + PLAN_SECONDS, len(m.tried), cands)
+                    self.plans[m.pk] = (now + PLAN_SECONDS, len(getattr(m, "tried", ())), cands)
         return [self.plans[m.pk][2] for m in msgs]
 
     async def send(self, link, msg, cand):

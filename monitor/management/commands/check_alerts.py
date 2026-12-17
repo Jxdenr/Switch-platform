@@ -20,8 +20,13 @@ class Command(BaseCommand):
         n = 0
         if o["loop"]:
             service.started("alerts")
+        from core.dbhealth import heal
         while True:
-            service.beat("alerts", force=True)
+            try:
+                heal()  # reconnect after a database restart (otherwise stuck until we restart)
+                service.beat("alerts", force=True)
+            except Exception as e:
+                self.stderr.write(f"Database unavailable: {type(e).__name__}: {e}")
             # Each step on its own: a failure in one (say the traffic check) must not stop bind alerts.
             steps = [("Alert check", self.binds)]
             if n % 15 == 0:
