@@ -117,3 +117,18 @@ class ReceiptsToCustomersTests(PortalMixin, TestCase):
         self.assertEqual(len(second), 2)
         self.assertFalse({m.pk for m in first} & {m.pk for m in second})
         self.assertEqual(M.objects.filter(dlr_state=M.DLR_SENDING, dlr_attempts=1).count(), 5)
+
+
+class LateAnswersDontStopDeliveries(SimpleTestCase):
+    """Found by the load test: once one receipt went unanswered for 30 s, every later delivery round for that
+    connection crashed while tidying the list of late answers, so it never got another SMS or receipt."""
+
+    def test_round_still_runs_with_late_answers_waiting(self):
+        from types import SimpleNamespace
+        from sms import smpp_server as ss
+        writer = SimpleNamespace(get_extra_info=lambda k: ("192.0.2.1", 1))
+        s = ss.Session(SimpleNamespace(), None, writer)
+        s.late = {7: ("dlr", 42, 0.0)}  # (kind, key, when we gave up)
+        s.user = None
+        self.assertFalse(asyncio.run(s.deliver_pending()))
+        self.assertEqual(s.late, {})  # old enough: forgotten

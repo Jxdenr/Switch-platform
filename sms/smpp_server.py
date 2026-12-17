@@ -686,7 +686,7 @@ class Session:
 
     async def deliver_pending(self):
         now = asyncio.get_running_loop().time()
-        for seq, (_, at) in list(self.late.items()):
+        for seq, (_, _, at) in list(self.late.items()):
             if now - at > LATE_ANSWER_SECONDS:
                 self.late.pop(seq, None)
         # An answer can arrive (and remove the entry) while we await below, so pop with a default.
