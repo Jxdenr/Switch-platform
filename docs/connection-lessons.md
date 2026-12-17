@@ -177,3 +177,18 @@ Found by reading every background loop, before any carrier hit them:
   its block and was refused, and the refusal was read too late to be reported.
 - Fix: only "jcli : " and "> " are prompts (sms/jcli.py).
 - Check: tests/test_jcli.py; `preflight` changes the pretend Supplier's port on every run.
+
+### 15. Preflight, 17 Dec: a Client saying "slow down" held SMS for minutes
+- Symptom (pretend Client answering 0x58 to its first 5 SMS): those 5 arrived only after 2+ minutes.
+- Cause: "slow down" (0x58, and 0x14 "queue full") was treated as a failed delivery, so the SMS waited the
+  failure back-off (2, 4, 8... minutes). An OTP that arrives minutes late is a lost OTP.
+- Fix: the SMS goes back in the queue without using up a try (`delivery_throttled`), and a bind we make pauses
+  1 s. Same on a Client's bind to us.
+- Check: `preflight --only faults` (a Client server and a Client bind that both say "slow down" first).
+
+### 16. Preflight, 17 Dec: a changed inbound address or token never reached Jasmin
+- Cause: `sync_jasmin` only created Jasmin's HTTP connector (where inbound SMS from binds we make are posted)
+  when it was missing. Jasmin can't update one, so a new INGEST_TOKEN or address kept the old one: every inbound
+  SMS from those binds refused (403) or sent nowhere, and lost after Jasmin's retries.
+- Fix: when the URL differs, the connector and its route are replaced.
+- Check: tests/test_smpp_limits_and_smsc_push.py.

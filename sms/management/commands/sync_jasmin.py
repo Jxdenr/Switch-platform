@@ -97,7 +97,15 @@ class Command(BaseCommand):
             return
         # Inbound SMS from every bind we make reach us only through these two. Without them a bind
         # could come up and its SMS would go nowhere, so stop here if Jasmin refuses either.
-        if "switchapp" not in j.run("httpccm -l"):
+        listing = j.run("httpccm -l")
+        if "switchapp" in listing and self.ingest_url() not in listing:
+            # Our address or INGEST_TOKEN changed. Jasmin can't update an HTTP connector, so replace it (and
+            # the route that uses it). Left as it was, every inbound SMS would go to the old address or be
+            # refused with the old token, and be lost.
+            j.run("morouter -r 0")
+            j.run("httpccm -r switchapp")
+            listing = j.run("httpccm -l")
+        if "switchapp" not in listing:
             out = j.block("httpccm -a", {"cid": "switchapp", "url": self.ingest_url(), "method": "POST"})
             if _FAILED.search(out):
                 raise CommandError(f"Jasmin refused the switchapp HTTP connector ({self.ingest_url().split('?')[0]}): "
