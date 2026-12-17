@@ -146,4 +146,7 @@ Found by reading every background loop, before any carrier hit them:
   its time limit, alert the platform admin.
 - Clearing old records deleted a whole month in one go, which at volume loads millions of rows into memory.
   It now deletes in batches of 5,000 (RETENTION_DELETE_BATCH).
+- AI help answered chats one at a time, so one long answer (many tool calls, slow API, retries: minutes)
+  held up every portal's chats, and a Telegram failure stopped web chats too. Now up to ASSISTANT_WORKERS
+  (4) chats are answered at once, and Telegram, briefings and chats each run on their own.
 - Check: `manage.py check_connection --all`, and the Alerts page for "not sent on" / "left in the queue".

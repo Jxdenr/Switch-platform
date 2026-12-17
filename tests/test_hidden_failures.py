@@ -303,3 +303,38 @@ class TooManyConnectionsOnOneLogin(PortalMixin, TransactionTestCase):
             asyncio.run_coroutine_threadsafe(srv.stop(), loop).result(2)
             stop_loop(loop, t)
 
+
+
+class SlowAiChatDoesntHoldUpOthers(SimpleTestCase):
+    def test_other_chats_are_answered_while_one_is_slow(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from assistant.management.commands.run_assistant import Command
+        release, answered = threading.Event(), []
+
+        class Engine:
+            @staticmethod
+            def pending(limit=5):
+                return [pk for pk in (1, 2) if pk not in answered][:limit]
+
+            @staticmethod
+            def answer(pk):
+                if pk == 1:
+                    release.wait(5)  # a chat that takes minutes (tool calls, slow API, retries)
+                answered.append(pk)
+
+        cmd = Command()
+        cmd.busy, cmd.lock = set(), threading.Lock()
+        pool = ThreadPoolExecutor(max_workers=4)
+        with mock.patch("assistant.management.commands.run_assistant.connection"):
+            self.assertEqual(cmd.answer_chats(Engine, pool), 2)
+            for _ in range(50):
+                if answered:
+                    break
+                __import__("time").sleep(0.05)
+            self.assertEqual(answered, [2])  # used to wait behind chat 1
+            self.assertEqual(cmd.answer_chats(Engine, pool), 0)  # chat 1 isn't started twice
+            release.set()
+            pool.shutdown(wait=True)
+        self.assertEqual(sorted(answered), [1, 2])
+        self.assertEqual(cmd.busy, set())
