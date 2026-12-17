@@ -260,7 +260,8 @@ def _accept(account, fields, smpp_user=None, api_key=None, send_back=False):
             source=fields["source"][:21], source_ton=fields.get("source_ton") or 0,
             source_npi=fields.get("source_npi") or 0, destination=dest[:21],
             esm_class=fields.get("esm_class", 0), data_coding=fields.get("data_coding", 0),
-            payload=fields.get("payload", b""), body=fields.get("body", ""),
+            # PostgreSQL can't store NUL in text: one such SMS used to fail with a database error (0x08)
+            payload=fields.get("payload", b""), body=(fields.get("body") or "").replace("\0", ""),
             part_ref=fields.get("part_ref"), part_num=fields.get("part_num"), part_total=fields.get("part_total"),
             registered_delivery=fields.get("registered_delivery", 0))
 
@@ -681,7 +682,7 @@ def vendor_reply(vendor_id, bind_id, fields):
     msg = match_reply(vendor_id, fields["source"], fields["destination"])
     r = Reply(received_at=timezone.now(), vendor_id=vendor_id, vendor_bind_id=bind_id, source=fields["source"],
               destination=fields["destination"], esm_class=fields["esm_class"], data_coding=fields["data_coding"],
-              payload=fields["payload"], body=fields["body"])
+              payload=fields["payload"], body=(fields["body"] or "").replace("\0", ""))
     if not msg:
         r.state, r.error = Reply.NO_MATCH, "No message to this handset in the last " \
                                            f"{settings.WHOLESALE_REPLY_DAYS} days"

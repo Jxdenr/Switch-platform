@@ -72,6 +72,9 @@ def receive(*, source, destination, body, origin_connector="", smpp_username="",
     part_*: one part of a long SMS; the Client gets the whole text once every part is in (sms/parts.py)."""
     channel = channel or ("http" if http_user else "smpp")
     dest = normalise(destination)
+    # PostgreSQL can't store NUL in text: one such SMS (a raw byte from a partner's platform) used to fail the
+    # whole request, and the Supplier would resend it forever.
+    body, source = (body or "").replace("\0", ""), (source or "").replace("\0", "")
     msg = Message(received_at=received_at or timezone.now(), source=source[:32], destination=dest,
                   body=body, source_ton=source_ton, source_npi=source_npi, dest_ton=dest_ton,
                   dest_npi=dest_npi, registered_delivery=registered_delivery)

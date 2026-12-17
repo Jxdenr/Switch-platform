@@ -13,7 +13,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.utils import timezone
 
 from crm.models import ClientSmsc, HttpEndpoint
@@ -233,3 +233,47 @@ class ReusedSupplierMessageIds(PortalMixin, TestCase):
         engine.vendor_accepted(old.pk, self.v1.pk, self.b1.pk, "1", Decimal("0.01"))
         M.objects.filter(pk=old.pk).update(status=M.DELIVERED, created_at=timezone.now() - timedelta(hours=2))
         self.assertIsNone(engine.find_by_vendor_id(self.v1.pk, "1"))  # the router retries for ~30 s
+
+
+class NulBytesInText(PortalMixin, TestCase):
+    def test_http_supplier_sms_with_a_nul_is_stored(self):
+        world(self)
+        from crm.models import HttpUser
+        key = HttpUser.objects.create(account=self.sup, title="h").api_key
+        r = self.client.post("/api/sms/inbound/", {"to": "447378195842", "from": "1", "message": "a\0b"},
+                             HTTP_X_API_KEY=key)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Message.objects.get().body, "ab")
+
+    def test_wholesale_sms_with_a_nul_is_stored(self):
+        from tests.test_wholesale import fields, world as ws_world
+        from wholesale import engine
+        ws_world(self)
+        r = engine.accept(self.cust_acc, fields(body="a\0b"))
+        self.assertEqual((r.status, r.message.body), (engine.ROK, "ab"))
+
+
+class TooManyConnectionsOnOneLogin(PortalMixin, TransactionTestCase):
+    def test_extra_connections_are_refused_and_others_still_bind(self):
+        from django.test import override_settings
+        from crm.models import Account, SmppUser
+        from sms.smpp_server import SmppServer
+        from tests.base import stop_loop
+        from tests.test_smpp_workers import bind, start
+        acc = Account.objects.create(title="Sup", is_supplier=True)
+        SmppUser.objects.create(account=acc, title="a", username="loopy", password="pw1")
+        SmppUser.objects.create(account=acc, title="b", username="calm", password="pw2")
+        srv = SmppServer("127.0.0.1", 0, poll=0.1)
+        loop, t = start(srv)
+        clients = []
+        try:
+            with override_settings(SMPP_MAX_SESSIONS=2):
+                clients += [bind(srv.port, "loopy", "pw1"), bind(srv.port, "loopy", "pw1")]
+                with self.assertRaises(Exception):
+                    bind(srv.port, "loopy", "pw1")
+                clients.append(bind(srv.port, "calm", "pw2"))  # another login is unaffected
+        finally:
+            for c in clients:
+                c.disconnect()
+            asyncio.run_coroutine_threadsafe(srv.stop(), loop).result(2)
+            stop_loop(loop, t)
