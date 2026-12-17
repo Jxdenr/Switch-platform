@@ -173,6 +173,8 @@ JASMIN_MO_CALLBACK_URL = os.environ.get("JASMIN_MO_CALLBACK_URL", "") or "http:/
 # old setting http://web:8000/... never worked. Servers whose .env still says "web" get the alias instead.
 JASMIN_MO_CALLBACK_URL = re.sub(r"^(https?://)web(?=[:/])", r"\1switchapp.internal", JASMIN_MO_CALLBACK_URL)
 FORWARD_MAX_ATTEMPTS = int(os.environ.get("FORWARD_MAX_ATTEMPTS", "5"))
+# SMS for our numbers that no Client took in this many hours are given up (EXPIRED receipt). 0 = never.
+SMS_DELIVERY_TIMEOUT_HOURS = int(os.environ.get("SMS_DELIVERY_TIMEOUT_HOURS", "24"))
 FORWARD_TIMEOUT = float(os.environ.get("FORWARD_TIMEOUT", "10"))
 
 # Statements and invoices. COMPANY_DETAILS appears on every document: address, VAT/company

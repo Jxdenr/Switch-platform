@@ -2,6 +2,7 @@
 from io import StringIO
 from unittest import mock
 
+from django.conf import settings
 from django.core.management import call_command
 from django.test import TestCase
 
@@ -236,3 +237,30 @@ class JCliBlockTests(TestCase):
         j.run = lambda line: (sent.append(line), "Successfully added" if line == "ok" else "")[1]
         j.block("httpccm -a", {"cid": "switchapp"})
         self.assertEqual(sent[-1], "ok")
+
+
+class InboundConnectorFollowsOurAddress(TestCase):
+    """Jasmin can't update an HTTP connector. If our ingest address or INGEST_TOKEN changed, the old
+    connector kept posting inbound SMS to the old address (or with the old token, refused): replace it."""
+
+    def test_replaced_when_the_url_changed(self):
+        log = []
+
+        class Old(FakeJCli):
+            def run(self, line):
+                log.append(line)
+                if line == "httpccm -l" and "httpccm -r switchapp" not in log:
+                    return "#switchapp  HttpConnector  POST  http://old.internal:8000/ingest/jasmin/?token=old\r\n"
+                if line == "morouter -l":
+                    return "#0  DefaultRoute  http(switchapp)\r\n"
+                return super().run(line)
+
+            def block(self, opener, fields):
+                log.append((opener, dict(fields)))
+                return ""
+        with mock.patch("sms.management.commands.sync_jasmin.JCli", Old), tenancy.all_tenants():
+            call_command("sync_jasmin", stdout=StringIO(), stderr=StringIO())
+        self.assertIn("httpccm -r switchapp", log)
+        added = [f for o, f in (x for x in log if isinstance(x, tuple)) if o == "httpccm -a"]
+        self.assertEqual(len(added), 1)
+        self.assertIn(settings.INGEST_TOKEN, added[0]["url"])
