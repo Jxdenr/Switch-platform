@@ -1,0 +1,103 @@
+"""Clicks through the whole portal as every kind of login (tests/crawl.py does the walking).
+
+Each test fails with the list of what broke: a server error, a link to a page the login isn't allowed
+to open, an odd filter value that crashes a page, a bad IP/port/rate that a form saves, or a page of
+one portal that opens for another portal's login.
+"""
+import logging
+import re
+
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import TestCase
+
+from core import tenancy
+from core.models import Profile, Tenant
+from crm.models import Account
+from tests.base import make_login
+from tests.crawl import Crawler
+
+A_ONLY = "Example Wholesale"   # a name that only exists in portal A's demo data
+B_ONLY = "Bravo Only Telecom"  # and one that only exists in portal B
+
+
+class CrawlTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("demo_data", portal="Crawl A", verbosity=0, stdout=_Null())
+        cls.a = Tenant.objects.get(name="Crawl A")
+        cls.b = Tenant.objects.create(name="Crawl B", company_name="Crawl B Ltd")
+        with tenancy.use_tenant(cls.b):
+            Account.objects.create(title=B_ONLY, is_supplier=True, is_client=True)
+        with tenancy.use_tenant(cls.a):
+            client_acc = Account.objects.filter(is_client=True).first()
+        cls.owner = make_login("crawl-owner", cls.a)
+        cls.member = make_login("crawl-member", cls.a, role=Profile.ROLE_MEMBER, sections=["sms", "voice"],
+                                can_edit=False)
+        cls.client_login = make_login("crawl-client", cls.a, role=Profile.ROLE_CLIENT, account=client_acc)
+        cls.owner_b = make_login("crawl-owner-b", cls.b)
+        cls.admin = User.objects.create_superuser("crawl-admin", "admin@example.com", "a-long-platform-pass")
+        Profile.objects.filter(user=cls.admin).update(tenant=None, totp_enabled=True, totp_secret="JBSWY3DPEHPK3PXP")
+
+    def setUp(self):
+        logging.disable(logging.CRITICAL)  # 403/404 pages are expected along the way; keep the output short
+        self.addCleanup(logging.disable, logging.NOTSET)
+
+    def crawl(self, user, **kw):
+        self.client.force_login(user)
+        return Crawler(self.client, per_shape=1, **kw).run()
+
+    def assertClean(self, crawler, min_pages):
+        self.assertGreaterEqual(len(crawler.seen), min_pages, "the crawl stopped early:\n" + crawler.report())
+        self.assertEqual(crawler.problems, [], "\n" + crawler.report())
+
+    def test_owner_every_page_and_save(self):
+        c = self.crawl(self.owner)
+        self.assertClean(c, 120)
+        self.assertGreater(len(c.saved_forms), 10)
+
+    def test_owner_odd_filters_dont_crash(self):
+        self.assertClean(self.crawl(self.owner, post_forms=False).fuzz_filters(max_urls=250), 120)
+
+    def test_owner_forms_refuse_bad_settings(self):
+        self.assertClean(self.crawl(self.owner).fuzz_forms(), 120)
+
+    def test_limited_team_member_sees_only_what_they_can_open(self):
+        self.assertClean(self.crawl(self.member).fuzz_filters(max_urls=80), 15)
+
+    def test_client_login_sees_only_what_they_can_open(self):
+        self.assertClean(self.crawl(self.client_login).fuzz_filters(max_urls=80), 15)
+
+    def test_platform_admin(self):
+        self.assertClean(self.crawl(self.admin).fuzz_filters(max_urls=80), 20)
+
+    def test_portals_cant_open_each_others_pages(self):
+        a = self.crawl(self.owner, post_forms=False)
+        with_ids = sorted(u for u in a.seen if re.search(r"/\d+(/|\.|$)", u.split("?")[0]))
+        self.assertGreater(len(with_ids), 30)
+        self.client.force_login(self.owner_b)
+        leaks = []
+        for url in with_ids:
+            r = self.client.get(url)
+            raw = (b"".join(r.streaming_content) if r.streaming else r.content) if r.status_code == 200 else b""
+            body = raw.decode("utf-8", "replace")
+            if r.status_code == 200 and (A_ONLY in body or "text/html" not in r.get("Content-Type", "")):
+                leaks.append(url)
+        self.assertEqual(leaks, [], "portal B's owner opened portal A's pages")
+        # and B's own pages never show A's names
+        b = self.crawl(self.owner_b, post_forms=False)
+        self.assertClean(b, 60)
+        for url in sorted(b.seen):
+            r = self.client.get(url)
+            body = b"".join(r.streaming_content) if r.streaming else r.content
+            if r.status_code == 200 and A_ONLY.encode() in body:
+                leaks.append(url)
+        self.assertEqual(leaks, [], "portal A's data showed in portal B")
+
+
+class _Null:
+    def write(self, *a, **k):
+        pass
+
+    def flush(self):
+        pass

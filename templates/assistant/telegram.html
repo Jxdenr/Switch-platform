@@ -17,7 +17,7 @@
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="connect"><button class="btn primary" title="Gives you a one-time code to send to the bot from your own Telegram.">Connect Telegram</button></form>
   <p class="muted small" style="margin:0">You'll chat with {% if own_bot %}your portal's own bot (set on Alerts){% else %}the platform's bot{% endif %}. Only private chats can be linked, never groups.</p>
 {% else %}
-  <p class="muted" style="margin:0">There's no Telegram bot yet. The portal owner can add one on <a class="textlink" href="/settings/alerts/">Alerts</a> (it's the same bot that sends alerts).</p>
+  <p class="muted" style="margin:0">There's no Telegram bot yet. The portal owner can add one on {% if user.profile.role == "owner" %}<a class="textlink" href="/settings/alerts/">Alerts</a>{% else %}the Alerts page{% endif %} (it's the same bot that sends alerts).</p>
 {% endif %}
 </section>
 {% if link %}

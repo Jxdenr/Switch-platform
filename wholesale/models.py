@@ -18,6 +18,7 @@ from django.db import models
 
 from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
 from core.iplock import validate_ip_list
+from core.validators import AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, validate_host
 from core.tenancy import TenantOwned
 
 
@@ -241,14 +242,15 @@ class VendorBind(TenantOwned):
 
     account = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="vendor_binds")
     title = models.CharField(max_length=80)
-    host = models.CharField(max_length=120)
-    port = models.PositiveIntegerField(default=2775)
+    host = models.CharField(max_length=120, validators=[validate_host])
+    port = models.PositiveIntegerField(default=2775, validators=PORT)
     username = models.CharField("System ID", max_length=16, validators=USERNAME_LIMIT)
     password = models.CharField(max_length=9, validators=PASSWORD_LIMIT)
     system_type = models.CharField(max_length=13, blank=True, validators=SYSTEM_TYPE_LIMIT)
     bind_mode = models.CharField(max_length=5, choices=MODES, default=TRX)
-    tps = models.PositiveSmallIntegerField("Max messages per second", default=10)
-    window = models.PositiveSmallIntegerField(default=10, help_text="Messages sent before waiting for replies")
+    tps = models.PositiveSmallIntegerField("Max messages per second", default=10, validators=AT_LEAST_ONE)
+    window = models.PositiveSmallIntegerField(default=10, help_text="Messages sent before waiting for replies",
+                                              validators=AT_LEAST_ONE)
     src_ton = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Override source TON. Blank = auto")
     src_npi = models.PositiveSmallIntegerField(null=True, blank=True)
     enabled = models.BooleanField(default=True)
@@ -271,8 +273,9 @@ class TestSettings(TenantOwned):
     tps = models.PositiveSmallIntegerField("Max messages per second", default=20)
     test_mode = models.BooleanField(
         default=False, help_text="Test bind: nothing is sent to any network. Receipts are simulated and labelled test.")
-    test_delivered_pct = models.PositiveSmallIntegerField("Test: % delivered", default=100)
-    test_price = models.DecimalField("Test: price per message", max_digits=10, decimal_places=5, default=0)
+    test_delivered_pct = models.PositiveSmallIntegerField("Test: % delivered", default=100, validators=PERCENT)
+    test_price = models.DecimalField("Test: price per message", max_digits=10, decimal_places=5, default=0,
+                                     validators=NOT_NEGATIVE)
 
     class Meta:
         abstract = True
@@ -318,7 +321,7 @@ class Rate(TenantOwned):
     country = models.ForeignKey("core.Country", on_delete=models.CASCADE, related_name="+")
     network = models.ForeignKey(Network, null=True, blank=True, on_delete=models.CASCADE, related_name="+",
                                 help_text="Blank = every network in the country")
-    rate = models.DecimalField(max_digits=10, decimal_places=5)
+    rate = models.DecimalField(max_digits=10, decimal_places=5, validators=NOT_NEGATIVE)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

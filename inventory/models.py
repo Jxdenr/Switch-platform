@@ -11,6 +11,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.tenancy import TenantOwned
+from core.validators import NOT_NEGATIVE
 
 SMS, VOICE = "sms", "voice"
 CHANNELS = [(SMS, "SMS"), (VOICE, "Voice")]
@@ -75,9 +76,9 @@ class BillingGroupRate(TenantOwned):
     slot = models.PositiveSmallIntegerField(default=1, choices=[(1, "Terms 1"), (2, "Terms 2"), (3, "Terms 3")])
     payment_terms = models.ForeignKey("core.PaymentTerms", on_delete=models.PROTECT)
     time_of_day = models.ForeignKey("core.TimeOfDay", null=True, blank=True, on_delete=models.PROTECT)
-    rate_in = models.DecimalField(max_digits=10, decimal_places=5, default=0,
+    rate_in = models.DecimalField(max_digits=10, decimal_places=5, default=0, validators=NOT_NEGATIVE,
                                   help_text="What the supplier pays us per SMS / minute")
-    rate_out = models.DecimalField(max_digits=10, decimal_places=5, default=0,
+    rate_out = models.DecimalField(max_digits=10, decimal_places=5, default=0, validators=NOT_NEGATIVE,
                                    help_text="Default payout to the client")
 
     class Meta:
@@ -145,7 +146,7 @@ class AllocationRate(TenantOwned):
     slot = models.PositiveSmallIntegerField(default=1)
     payment_terms = models.ForeignKey("core.PaymentTerms", null=True, blank=True, on_delete=models.PROTECT)
     time_of_day = models.ForeignKey("core.TimeOfDay", null=True, blank=True, on_delete=models.PROTECT)
-    rate_out = models.DecimalField(max_digits=10, decimal_places=5)
+    rate_out = models.DecimalField(max_digits=10, decimal_places=5, validators=NOT_NEGATIVE)
 
 
 class RateCard(TenantOwned):

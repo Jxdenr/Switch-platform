@@ -1,4 +1,3 @@
-import csv
 import hmac
 from datetime import datetime, time, timedelta
 
@@ -16,6 +15,8 @@ from django.views.decorators.http import require_POST
 
 from core.access import machine_endpoint, client_account, portal_view, require
 from core.codes import explain
+from core.csvstream import csv_download
+from core.params import MAX_ID, as_id, as_int, filter_id
 from core.models import log
 from crm.models import Account, HttpEndpoint, SmppUser, Smsc
 from . import routing
@@ -68,7 +69,7 @@ def _date_range(f):
 def _filtered(request):
     f = request.GET
     start, end = _date_range(f)
-    qs = Message.objects.filter(received_at__range=(start, end)).select_related("supplier", "client", "billing_group")
+    qs = Message.objects.filter(received_at__range=(start, end)).select_related("supplier", "client", "billing_group__supplier")
     acc = client_account(request.user)
     if acc:
         qs = qs.filter(client=acc)
@@ -76,7 +77,7 @@ def _filtered(request):
                        ("smsc", "smsc_id"), ("http_bind", "http_endpoint_id"), ("status", "status"),
                        ("code", "client_code"), ("supplier_code", "supplier_code")]:
         if f.get(key):
-            qs = qs.filter(**{field: f[key]})
+            qs = filter_id(qs, field, f[key]) if field.endswith("_id") else qs.filter(**{field: f[key]})
     if f.get("outcome") and Message.outcome_q(f["outcome"]) is not None:
         qs = qs.filter(Message.outcome_q(f["outcome"]))
     if f.get("source"):
@@ -113,17 +114,13 @@ def records(request):
     allowed = {k for k, _, _ in columns}
     cols = [c for c in request.GET.getlist("col") if c in allowed] or [k for k, _, on in columns if on]
     if request.GET.get("export") == "csv":
-        resp = HttpResponse(content_type="text/csv")
-        resp["Content-Disposition"] = f'attachment; filename="sms-{start:%Y%m%d}-{end:%Y%m%d}.csv"'
-        w = csv.writer(resp)
-        w.writerow([lbl for k, lbl, _ in columns if k in cols])
-        for m in qs.iterator(chunk_size=5000):
-            w.writerow([_csv_value(m, k) for k, _, _ in columns if k in cols])
         log(request.user, "sms.export", f"{start:%Y-%m-%d}..{end:%Y-%m-%d}")
-        return resp
+        return csv_download(f"sms-{start:%Y%m%d}-{end:%Y%m%d}.csv", [lbl for k, lbl, _ in columns if k in cols],
+                            ([_csv_value(m, k) for k, _, _ in columns if k in cols]
+                             for m in qs.iterator(chunk_size=5000)))
     totals = qs.aggregate(n=Count("pk"), due_in=Sum("rate_in"), due_out=Sum("rate_out"),
                           failed=Count("pk", filter=Q(status=Message.FAILED)))
-    page = Paginator(qs, int(request.GET.get("per", 50))).get_page(request.GET.get("page"))
+    page = Paginator(qs, as_int(request.GET.get("per"), 50, 10, 1000)).get_page(request.GET.get("page"))
     is_client = bool(client_account(request.user))
     return render(request, "sms/records.html", {
         "page": page, "f": request.GET, "nav": "records", "totals": totals, "columns": columns, "cols": cols,
@@ -154,7 +151,7 @@ def ticker(request):
         if acc:
             qs = qs.filter(client=acc)
         if request.GET.get("after"):
-            qs = qs.filter(pk__gt=int(request.GET["after"]))
+            qs = qs.filter(pk__gt=as_int(request.GET["after"], 0, 0, MAX_ID))
         rows = [{"id": m.pk, "at": timezone.localtime(m.received_at).strftime("%H:%M:%S"),
                  "client": str(m.client or "—"), "source": m.source, "destination": m.destination,
                  "body": m.body[:160], "status": m.get_outcome_display(), "outcome": m.outcome, "failed": m.status == Message.FAILED,
@@ -371,7 +368,7 @@ def supplier_traffic(request):
     per = rolling(request.GET)
     suppliers = Account.objects.filter(is_supplier=True).order_by("title")
     try:
-        supplier = suppliers.filter(pk=int(request.GET.get("supplier") or 0)).first()
+        supplier = suppliers.filter(pk=as_id(request.GET.get("supplier")) or 0).first()
     except ValueError:
         supplier = None
     stream = request.GET.get("stream", traffic.ALL)

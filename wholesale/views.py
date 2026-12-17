@@ -9,7 +9,6 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -17,6 +16,8 @@ from core.access import portal_view, require
 from core.audit import form_changes
 from core.models import Country, log
 from crm.models import Account, SmppUser
+from core.csvstream import csv_download
+from core.params import filter_id
 from core.periods import rolling
 from sms.views import _date_range
 from .models import (ApiKey, BuyRate, Customer, LedgerEntry, Network, NetworkPrefix, OutboundMessage as M, Reply,
@@ -46,8 +47,10 @@ def totals(qs):
 def overview(request):
     since = timezone.now() - timedelta(hours=24)
     live = M.objects.filter(created_at__gte=since, test=False)
-    customers = (Customer.objects.select_related("account", "route_plan")
-                 .annotate(n_today=Count("account__wholesale_sent", filter=Q(account__wholesale_sent__created_at__gte=since))))
+    customers = Customer.objects.select_related("account", "route_plan")
+    # Counted on their own: joining every message ever sent onto each customer read the whole table (2s+).
+    n_today = dict(M.objects.filter(created_at__gte=since).values("customer_id").annotate(n=Count("pk"))
+                   .values_list("customer_id", "n"))
     vendors = list(Vendor.objects.select_related("account").annotate(
         n_binds=Count("account__vendor_binds", filter=Q(account__vendor_binds__enabled=True), distinct=True),
         n_up=Count("account__vendor_binds", filter=Q(account__vendor_binds__enabled=True,
@@ -57,6 +60,7 @@ def overview(request):
         final=Count("pk", filter=Q(status__in=M.FINAL)), ok=Count("pk", filter=Q(status=M.DELIVERED)))}
     customers = list(customers)
     for c in customers:
+        c.n_today = n_today.get(c.account_id, 0)
         r = dq.get(c.account_id)
         c.delivered_pct = pct(r["ok"], r["final"]) if r else None
         c.delivery_low = bool(c.delivery_alert_pct and r and r["final"] >= 50
@@ -86,7 +90,7 @@ def message_list(request):
     qs = M.objects.filter(created_at__range=(start, end)).select_related("customer", "vendor", "network", "country")
     for key, field in MSG_FILTERS:
         if f.get(key):
-            qs = qs.filter(**{field: f[key]})
+            qs = filter_id(qs, field, f[key]) if field.endswith("_id") else qs.filter(**{field: f[key]})
     if f.get("destination"):
         qs = qs.filter(destination__contains=f["destination"].lstrip("+"))
     if f.get("id"):
@@ -98,21 +102,18 @@ def message_list(request):
     if code:
         qs = qs.filter(code_q(code))
     if f.get("export") == "csv":
-        resp = HttpResponse(content_type="text/csv")
-        resp["Content-Disposition"] = f'attachment; filename="wholesale-{start:%Y%m%d}-{end:%Y%m%d}.csv"'
-        w = csv.writer(resp)
-        w.writerow(["Date", "Our ID", "Supplier", "Client", "Client ID", "From", "To", "Network", "Status", "Stat",
-                    "Err", "Err meaning", "Network error", "Our answer to supplier", "Client's answer", "Reason",
-                    "Sell", "Buy", "Money in", "Test", "Receipt sent", "Supplier's answer to receipt"])
+        header = ["Date", "Our ID", "Supplier", "Client", "Client ID", "From", "To", "Network", "Status", "Stat",
+                  "Err", "Err meaning", "Network error", "Our answer to supplier", "Client's answer", "Reason",
+                  "Sell", "Buy", "Money in", "Test", "Receipt sent", "Supplier's answer to receipt"]
         lbl = lambda k: explain(k).label if k else ""  # noqa: E731
-        for m in qs.iterator():
-            w.writerow([m.created_at.isoformat(), m.message_id, m.customer, m.vendor or "", m.vendor_message_id,
-                        m.source, m.destination, m.network or m.country or "", m.get_status_display(), m.stat,
-                        m.err, explain(f"err:{m.err}").meaning if m.err else "",
-                        lbl(f"neterr:{m.network_error}" if m.network_error else ""), lbl(m.answer_code),
-                        lbl(m.vendor_code), m.reason, m.sell_rate, m.buy_rate if m.vendor_id else "", m.charged,
-                        "yes" if m.test else "", m.get_dlr_state_display(), lbl(m.dlr_code)])
-        return resp
+        rows = ([m.created_at.isoformat(), m.message_id, m.customer, m.vendor or "", m.vendor_message_id,
+                 m.source, m.destination, m.network or m.country or "", m.get_status_display(), m.stat,
+                 m.err, explain(f"err:{m.err}").meaning if m.err else "",
+                 lbl(f"neterr:{m.network_error}" if m.network_error else ""), lbl(m.answer_code),
+                 lbl(m.vendor_code), m.reason, m.sell_rate, m.buy_rate if m.vendor_id else "", m.charged,
+                 "yes" if m.test else "", m.get_dlr_state_display(), lbl(m.dlr_code)]
+                for m in qs.select_related("customer", "vendor", "network__country", "country").iterator(chunk_size=5000))
+        return csv_download(f"wholesale-{start:%Y%m%d}-{end:%Y%m%d}.csv", header, rows)
     page = Paginator(qs, 100).get_page(f.get("page"))
     return render(request, "wholesale/messages.html", {
         "nav": "ws_messages", "page": page, "t": totals(qs), "currency": wholesale_currency(),
@@ -129,9 +130,9 @@ def reply_list(request):
     start, end = _date_range(f)
     qs = Reply.objects.filter(received_at__range=(start, end)).select_related("customer", "vendor", "original")
     if f.get("customer"):
-        qs = qs.filter(customer_id=f["customer"])
+        qs = filter_id(qs, "customer_id", f["customer"])
     if f.get("vendor"):
-        qs = qs.filter(vendor_id=f["vendor"])
+        qs = filter_id(qs, "vendor_id", f["vendor"])
     if f.get("state") in dict(Reply.STATES):
         qs = qs.filter(state=f["state"])
     if f.get("source"):

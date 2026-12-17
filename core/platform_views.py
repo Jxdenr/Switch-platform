@@ -14,6 +14,7 @@ from django.utils import timezone
 from . import monitor, platform_stats
 from .dashboard import get_period
 from .access import platform_admin_required
+from .params import as_id
 from .models import Country, Currency, PaymentTerms, SystemEvent, Tenant, log
 from .runbook import SECTIONS, SERVER
 
@@ -156,7 +157,7 @@ def lists(request):
     the platform admin changes them (a portal changing them would change every other portal too)."""
     from wholesale.models import Network
     from wholesale.views import import_networks
-    edit = PaymentTerms.objects.filter(pk=request.GET.get("terms")).first()
+    edit = PaymentTerms.objects.filter(pk=as_id(request.GET.get("terms")) or 0).first()
     cur_form, terms_form, net_form = CurrencyForm(), TermsForm(instance=edit), NetworkImportForm()
     if request.method == "POST":
         what = request.POST.get("what")

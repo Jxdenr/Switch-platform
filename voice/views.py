@@ -1,4 +1,3 @@
-import csv
 import hmac
 import json
 
@@ -12,6 +11,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from core.access import machine_endpoint, client_account, portal_view, require
+from core.csvstream import csv_download
+from core.params import filter_id
 from crm.models import Account
 from sms.views import _date_range
 from .billing import from_freeswitch_json, record_call
@@ -27,14 +28,14 @@ TARGET_MIN_CALLS = 20
 def _filtered(request):
     f = request.GET
     start, end = _date_range(f)
-    qs = Call.objects.filter(start_stamp__range=(start, end)).select_related("supplier", "client", "billing_group")
+    qs = Call.objects.filter(start_stamp__range=(start, end)).select_related("supplier", "client", "billing_group__supplier")
     acc = client_account(request.user)
     if acc:
         qs = qs.filter(client=acc)
     if f.get("supplier"):
-        qs = qs.filter(supplier_id=f["supplier"])
+        qs = filter_id(qs, "supplier_id", f["supplier"])
     if f.get("client"):
-        qs = qs.filter(client_id=f["client"])
+        qs = filter_id(qs, "client_id", f["client"])
     if f.get("number"):
         qs = qs.filter(number_called__contains=f["number"].lstrip("+"))
     if f.get("caller"):
@@ -86,13 +87,9 @@ def cdrs(request):
         money = is_client or can(request.user, "money")
         cols = [c for c in CDR_COLUMNS if not (is_client and c in ("rate_in", "due_in", "supplier", "from_ip"))
                 and (money or c not in ("rate_in", "rate_out", "due_in", "due_out"))]
-        resp = HttpResponse(content_type="text/csv")
-        resp["Content-Disposition"] = f'attachment; filename="cdrs-{start:%Y%m%d}-{end:%Y%m%d}.csv"'
-        w = csv.writer(resp)
-        w.writerow(cols)
-        for c in qs.iterator(chunk_size=5000):
-            w.writerow([getattr(c, k) if getattr(c, k) is not None else "" for k in cols])
-        return resp
+        return csv_download(f"cdrs-{start:%Y%m%d}-{end:%Y%m%d}.csv", cols,
+                            ([getattr(c, k) if getattr(c, k) is not None else "" for k in cols]
+                             for c in qs.iterator(chunk_size=5000)))
     totals = qs.aggregate(calls=Count("pk"), connected=Count("pk", filter=Q(billsec__gt=0)),
                           secs=Sum("billable_seconds"), due_in=Sum("due_in"), due_out=Sum("due_out"))
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
