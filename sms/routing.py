@@ -214,6 +214,11 @@ def forward(msg: Message) -> bool:
     msg.status = Message.FORWARDED if ok else Message.FAILED
     if ok:
         msg.forwarded_at = timezone.now()
+    elif msg.client_code == "http:429":
+        # "Too many requests": not a failed delivery. Back in the queue without using up a try, so it goes
+        # again on the next pass (seconds), not after the minutes-long back-off (lesson 15).
+        msg.status, msg.forward_attempts = Message.RECEIVED, msg.forward_attempts - 1
+        msg.last_error = "They asked us to slow down (HTTP 429); trying again in a moment."
     msg.save(update_fields=["status", "forward_attempts", "forwarded_at", "last_error", "last_attempt_at",
                             "client_code"])
     from . import parts

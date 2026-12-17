@@ -272,9 +272,11 @@ class PretendSmpp:
 class PretendHttp:
     """Records every request: [{"method", "path", "params"}]; answers 200 "OK", or 500 on /fail paths."""
 
-    def __init__(self, host="0.0.0.0", port=0):
+    def __init__(self, host="0.0.0.0", port=0, slow_first=0):
+        """slow_first: answer the first N requests to /slow paths 429 "Too Many Requests"."""
         self.requests = []
         rec = self.requests
+        state = self.state = {"slow_left": slow_first, "slowed": 0}
 
         class H(http.server.BaseHTTPRequestHandler):
             def _do(self):
@@ -292,9 +294,15 @@ class PretendHttp:
                     params.update({k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace")).items()})
                 rec.append({"method": self.command, "path": u.path, "params": params})
                 fail = u.path.startswith("/fail")
-                self.send_response(500 if fail else 200)
+                slow = u.path.startswith("/slow") and state["slow_left"] > 0
+                if slow:
+                    state["slow_left"] -= 1
+                    state["slowed"] += 1
+                    rec.pop()  # not taken
+                code = 429 if slow else 500 if fail else 200
+                self.send_response(code)
                 self.end_headers()
-                self.wfile.write(b"broken" if fail else b"OK")
+                self.wfile.write(b"OK" if code == 200 else b"no")
             do_GET = do_POST = _do
 
             def log_message(self, *a):

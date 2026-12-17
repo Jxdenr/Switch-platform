@@ -60,7 +60,9 @@ class Command(BaseCommand):
                 continue  # this Client's server is down or busy: their SMS wait, everyone else's go
             try:
                 ok = forward(m)
-                rnd.done(m.http_endpoint_id, not ok and (m.client_code or "").startswith("net:"))
+                # A network failure or "slow down" (429): the rest of this Client's SMS wait for the next pass.
+                rnd.done(m.http_endpoint_id, not ok and ((m.client_code or "").startswith("net:")
+                                                         or m.client_code == "http:429"))
             except Exception:  # one bad message must not stop the others (or the receipts below)
                 logger.exception("Forwarding SMS %s failed", m.pk)
                 Message.objects.filter(pk=m.pk).update(status=Message.FAILED, forward_attempts=m.forward_attempts + 1,

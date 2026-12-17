@@ -20,8 +20,8 @@ Parts (names for --only):
              come back on the receiver), long SMS marked with sar_ TLVs or a 16-bit reference instead of the
              usual header, recipients written +44..., 0044... or with a national number type.
   faults     A down Client's server comes back, and a Client that never bound binds at last: every SMS
-             queued for them arrives, once. Clients that answer "slow down" (0x58), on a bind we make or
-             theirs to us, still get every SMS, once, without long waits. Wrong passwords
+             queued for them arrives, once. Clients that answer "slow down" (0x58 on a bind we make or
+             theirs to us, 429 on a URL) still get every SMS, once, without long waits. Wrong passwords
              and unknown logins are refused with the right codes. A route that sends its receipt before
              its submit_sm_resp still gets the receipt to the sender.
   wholesale  SMS to numbers that aren't ours, through the router to route Clients: from a sender's bind,
@@ -102,7 +102,7 @@ class Command(BaseCommand):
         self.in_ways = [w for w in IN_WAYS if not (w == "jasmin" and o["no_jasmin"])]
         self.me = o["advertise"] or socket.gethostbyname(socket.gethostname())
         self.stamp = time.strftime("%H%M%S")
-        self.http = PretendHttp().start()
+        self.http = PretendHttp(slow_first=4).start()
         self.client_srv = PretendSmpp(tag="C").start()        # a Client's server we bind to
         self.supplier_srv = PretendSmpp(tag="S").start()      # a Supplier's server we bind to (Jasmin)
         self.route_srv = PretendSmpp(tag="R").start()         # a route Client's server (router)
@@ -172,7 +172,7 @@ class Command(BaseCommand):
         self.tenant = tenant
         held = dict(Number.unscoped.filter(number__in=CANDIDATES).values_list("number", "tenant_id"))
         free = [n for n in CANDIDATES if held.get(n) in (None, tenant.pk)]
-        names = ["bind", "smsc", "http", "dead-smsc", "dead-http", "dead-bind", "slow"]
+        names = ["bind", "smsc", "http", "dead-smsc", "dead-http", "dead-bind", "slow", "slow-http"]
         self.numbers = dict(zip(names, free))
         self.not_ours = ELSEWHERE + self.stamp[-3:]
         uk, gbp = Country.objects.get(name="United Kingdom"), Currency.objects.get(code="GBP")
@@ -214,6 +214,8 @@ class Command(BaseCommand):
                 "dead-http": acc("Preflight broken Client (URL answers 500)", is_client=True, client_kind="numbers"),
                 "dead-bind": acc("Preflight broken Client (never binds)", is_client=True, client_kind="numbers"),
                 "slow": acc("Preflight Client (asks us to slow down)", is_client=True, client_kind="numbers"),
+                "slow-http": acc("Preflight Client (URL says too many requests)", is_client=True,
+                                 client_kind="numbers"),
             }
             login("pf_cli", clients["bind"], SmppUser.CLIENT, "pfcli1")
             login("pf_dead", clients["dead-bind"], SmppUser.CLIENT, "pfdead1")
@@ -223,6 +225,9 @@ class Command(BaseCommand):
                 host=self.me, port=self.dead_port, username="pfdead", password="pfdead1", enabled=True, tps=50))
             ClientSmsc.objects.update_or_create(account=clients["slow"], title="Preflight slow server", defaults=dict(
                 host=self.me, port=self.slow_srv.port, username="pfslow", password="pfslow1", enabled=True, tps=50))
+            HttpEndpoint.objects.update_or_create(account=clients["slow-http"], title="Preflight slow endpoint",
+                                                  defaults=dict(url=f"http://{self.me}:{self.http.port}/slow",
+                                                                method="POST", enabled=True))
             HttpEndpoint.objects.update_or_create(account=clients["http"], title="Preflight endpoint", defaults=dict(
                 url=f"http://{self.me}:{self.http.port}/sms", method="POST", enabled=True))
             HttpEndpoint.objects.update_or_create(account=clients["dead-http"], title="Preflight broken endpoint",
@@ -497,6 +502,20 @@ class Command(BaseCommand):
                     f"{sum(t in texts for t in slow)}/10 arrived, {self.slow_srv.throttled} slow-downs")
         self.verify(bool(got) and took < 30, "faults: SMS asked to slow down are tried again within seconds, not minutes",
                     f"last one arrived after {took:.0f} s" if got else "not all arrived")
+
+        # A Client's URL that answers 429 "too many requests" to its first 4 SMS.
+        slow = [f"{tag} 429 #{i}" for i in range(6)]
+        started = time.time()
+        for t in slow:
+            self.send_in("http", self.numbers["slow-http"], t, "plain", 0)
+
+        def at_slow():
+            return [q["params"].get("message") for q in self.http.requests if q["path"] == "/slow"]
+        got = self.until(lambda: all(t in at_slow() for t in slow))
+        took = time.time() - started
+        self.verify(bool(got) and all(at_slow().count(t) == 1 for t in slow) and took < 30,
+                    "faults: a Client URL answering 429 'too many requests' gets every SMS once, within seconds",
+                    f"{sum(t in at_slow() for t in slow)}/6 in {took:.0f} s, {self.http.state['slowed']} x 429")
 
         # The Client that never bound binds at last, and answers "slow down" for its first 3 SMS.
         waiting = list(Message.unscoped.filter(destination=self.numbers["dead-bind"],
