@@ -158,8 +158,81 @@ class SmscPushTests(PortalMixin, TestCase):
 
     def test_refused_push_is_retried_next_time(self):
         self.client.post(f"/accounts/{self.acc.pk}/smsc/new/", SMSC)
-        with mock.patch.object(FakeJCli, "block", lambda self, o, f: "Error: Unknown SMPPClientConfig key"):
+        real = FakeJCli.block
+        with mock.patch.object(FakeJCli, "block", lambda self, o, f: "Error: Unknown SMPPClientConfig key"
+                               if o.startswith("smppccm") else real(self, o, f)):
             self.tick()
         self.assertTrue(Smsc.objects.get().needs_push)
         self.tick()
         self.assertFalse(Smsc.objects.get().needs_push)
+
+
+class JasminMoConnectorTests(TestCase):
+    """Inbound SMS from binds we make reach us through Jasmin's switchapp HTTP connector (live, Dec 2026:
+    the old URL http://web:8000/... was refused every minute, so no bind we make ever got pushed)."""
+
+    # Jasmin 0.11's own check (jasmin/routing/jasminApi.py, HttpConnector.__init__).
+    JASMIN_URL = __import__("re").compile(
+        r'^(?:http)s?://'
+        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+(?:[A-Z]{2,6}\.?|[A-Z0-9-]{2,}\.?)|'
+        r'localhost|'
+        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|'
+        r'\[?[A-F0-9]*:[A-F0-9:]+\]?)'
+        r'(?::\d+)?'
+        r'(?:/?|[/?]\S+)$', __import__("re").IGNORECASE)
+
+    def test_callback_url_is_one_jasmin_accepts(self):
+        from sms.management.commands.sync_jasmin import Command
+        url = Command().ingest_url()
+        self.assertTrue(self.JASMIN_URL.match(url), url)
+        self.assertFalse(self.JASMIN_URL.match("http://web:8000/ingest/jasmin/?token=x"))
+
+    def test_old_web_setting_is_rewritten_to_the_alias(self):
+        import re
+        from django.conf import settings
+        self.assertIn("switchapp.internal", settings.JASMIN_MO_CALLBACK_URL)
+        self.assertIn("switchapp.internal", settings.ALLOWED_HOSTS)
+        fixed = re.sub(r"^(https?://)web(?=[:/])", r"\1switchapp.internal", "http://web:8000/ingest/jasmin/")
+        self.assertEqual(fixed, "http://switchapp.internal:8000/ingest/jasmin/")
+
+    def test_ingest_answers_on_the_alias_host(self):
+        from django.conf import settings
+        r = self.client.post(f"/ingest/jasmin/?token={settings.INGEST_TOKEN}",
+                             {"from": "447700900123", "to": "999", "content": "hi"}, HTTP_HOST="switchapp.internal:8000")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content, b"ACK/Jasmin")
+
+
+@mock.patch("sms.management.commands.sync_jasmin.JCli", FakeJCli)
+class RefusedMoConnectorTests(PortalMixin, TestCase):
+    def setUp(self):
+        FakeJCli.connectors, FakeJCli.log = {}, []
+        self.acc = Account.objects.create(title="Febo", is_supplier=True)
+        self.smsc = Smsc.objects.create(account=self.acc, title="F", ip="10.0.0.9", username="u", password="p")
+
+    def test_no_bind_is_pushed_when_jasmin_refuses_the_http_connector(self):
+        """Pushing on would type the bind's fields into Jasmin's still-open HTTP connector session."""
+        from django.core.management.base import CommandError
+        real = FakeJCli.block
+        with mock.patch.object(FakeJCli, "block", lambda self, o, f: "Error: HttpConnector url syntax is invalid"
+                               if o.startswith("httpccm") else real(self, o, f)):
+            with tenancy.all_tenants(), self.assertRaises(CommandError):
+                call_command("sync_jasmin", "--status", stdout=StringIO(), stderr=StringIO())
+        self.assertFalse([e for e in FakeJCli.log if isinstance(e, tuple) and e[0].startswith("smppccm")])
+        self.assertIn("smppccm -l", FakeJCli.log)  # bind status still refreshed
+        self.smsc.refresh_from_db()
+        self.assertTrue(self.smsc.needs_push)
+
+
+class JCliBlockTests(TestCase):
+    def test_refused_block_is_abandoned(self):
+        from sms.jcli import JCli
+        j = JCli.__new__(JCli)
+        sent = []
+        j.run = lambda line: (sent.append(line), "Error: HttpConnector url syntax is invalid" if line == "ok" else "")[1]
+        j.block("httpccm -a", {"cid": "switchapp"})
+        self.assertEqual(sent[-1], "ko")
+        sent.clear()
+        j.run = lambda line: (sent.append(line), "Successfully added" if line == "ok" else "")[1]
+        j.block("httpccm -a", {"cid": "switchapp"})
+        self.assertEqual(sent[-1], "ok")

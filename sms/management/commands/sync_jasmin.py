@@ -1,7 +1,9 @@
 """Push SMPP binds from the CRM into Jasmin, and read back which binds are up.
 
 What it configures:
-  * HTTP connector `switchapp` -> our /ingest/jasmin/ endpoint.
+  * HTTP connector `switchapp` -> our /ingest/jasmin/ endpoint, at http://switchapp.internal:8000 (a
+    network alias of the web container: Jasmin only accepts URLs whose host has a dot, so plain
+    "web" is refused with "HttpConnector url syntax is invalid").
   * Each SMSC (we bind to the carrier) -> smppccm connector `smsc<id>`, started if enabled.
     Inbound SMS (deliver_sm) from those binds reach us via a default MO route to `switchapp`.
   * Binds TO us (SMPP users, suppliers and clients) are NOT in Jasmin: they connect to the
@@ -16,7 +18,7 @@ import logging
 import re
 
 from django.conf import settings
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from core.environment import blocked_reason, outbound_allowed
@@ -52,8 +54,14 @@ class Command(BaseCommand):
         j = JCli(settings.JASMIN_JCLI_HOST, settings.JASMIN_JCLI_PORT,
                  settings.JASMIN_JCLI_USER, settings.JASMIN_JCLI_PASSWORD)
         try:
-            self.apply(j, only_pending=o["status"])
+            refused = None
+            try:
+                self.apply(j, only_pending=o["status"])
+            except CommandError as e:
+                refused = e  # still refresh bind status below, then report it
             self.refresh_status(j)
+            if refused:
+                raise refused
         except Exception as e:
             logging.getLogger("sms.jasmin").error("Bind status check failed: %s", e, exc_info=True)
             raise
@@ -87,10 +95,17 @@ class Command(BaseCommand):
         todo = [s for s in smscs if s.needs_push or not only_pending or s.connector_id not in existing]
         if only_pending and not todo and not removed:
             return
+        # Inbound SMS from every bind we make reach us only through these two. Without them a bind
+        # could come up and its SMS would go nowhere, so stop here if Jasmin refuses either.
         if "switchapp" not in j.run("httpccm -l"):
-            j.block("httpccm -a", {"cid": "switchapp", "url": self.ingest_url(), "method": "POST"})
+            out = j.block("httpccm -a", {"cid": "switchapp", "url": self.ingest_url(), "method": "POST"})
+            if _FAILED.search(out):
+                raise CommandError(f"Jasmin refused the switchapp HTTP connector ({self.ingest_url().split('?')[0]}): "
+                                   f"{out.strip()[-300:]}")
         if "DefaultRoute" not in j.run("morouter -l"):
-            j.block("morouter -a", {"type": "DefaultRoute", "connector": "http(switchapp)"})
+            out = j.block("morouter -a", {"type": "DefaultRoute", "connector": "http(switchapp)"})
+            if _FAILED.search(out):
+                raise CommandError(f"Jasmin refused the default MO route: {out.strip()[-300:]}")
         for cid in removed:
             j.run(f"smppccm -0 {cid}")
             j.run(f"smppccm -r {cid}")

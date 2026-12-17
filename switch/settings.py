@@ -1,5 +1,6 @@
 """Django settings. Configure with environment variables (see .env.example)."""
 import os
+import re
 from pathlib import Path
 
 import dj_database_url
@@ -32,7 +33,9 @@ EMAIL_REDIRECT_TO = os.environ.get("EMAIL_REDIRECT_TO", "").strip()
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 # The voice switch runs on the server itself and asks the app at http://127.0.0.1:<WEB_PORT>.
 # The web port is only published on 127.0.0.1, so this name can't arrive from outside.
-for _h in ("127.0.0.1", "localhost"):
+# switchapp.internal: the web container's name on the private docker network, used by Jasmin (see
+# sms/management/commands/sync_jasmin.py). Nothing outside the server can reach it under that name.
+for _h in ("127.0.0.1", "localhost", "switchapp.internal"):
     if _h not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(_h)
 CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o]
@@ -164,7 +167,10 @@ JASMIN_JCLI_PORT = int(os.environ.get("JASMIN_JCLI_PORT", "8990"))
 JASMIN_JCLI_USER = os.environ.get("JASMIN_JCLI_USER", "jcliadmin")
 JASMIN_JCLI_PASSWORD = os.environ.get("JASMIN_JCLI_PASSWORD", "jclipwd")
 # URL Jasmin calls for every inbound message (our ingest endpoint, reachable from the Jasmin container).
-JASMIN_MO_CALLBACK_URL = os.environ.get("JASMIN_MO_CALLBACK_URL", "http://web:8000/ingest/jasmin/")
+JASMIN_MO_CALLBACK_URL = os.environ.get("JASMIN_MO_CALLBACK_URL", "") or "http://switchapp.internal:8000/ingest/jasmin/"
+# Jasmin refuses an HTTP connector URL whose host has no dot ("HttpConnector url syntax is invalid"), so the
+# old setting http://web:8000/... never worked. Servers whose .env still says "web" get the alias instead.
+JASMIN_MO_CALLBACK_URL = re.sub(r"^(https?://)web(?=[:/])", r"\1switchapp.internal", JASMIN_MO_CALLBACK_URL)
 FORWARD_MAX_ATTEMPTS = int(os.environ.get("FORWARD_MAX_ATTEMPTS", "5"))
 FORWARD_TIMEOUT = float(os.environ.get("FORWARD_TIMEOUT", "10"))
 

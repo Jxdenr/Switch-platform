@@ -23,6 +23,10 @@ services:
       CALLTEST_DIR: /calltests
       VOICE_MEDIA_DIR: /voicemedia
     volumes: [captures:/captures, calltests:/calltests, voicemedia:/voicemedia]
+    networks:
+      default:
+        # Jasmin posts inbound SMS here (sync_jasmin). It only accepts a host name with a dot, not "web".
+        aliases: [switchapp.internal]
     restart: unless-stopped
 
   voiceapi:
