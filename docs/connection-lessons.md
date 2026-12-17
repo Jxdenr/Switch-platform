@@ -20,8 +20,12 @@ The connection types, and which have carried real traffic on live (Dec 2026):
 | Client (wholesale route) | We bind to them (router) | SMPP | No (only the ZZ TEST route) |
 | Client | We send calls to them | SIP | No |
 
-Rule: before the first real carrier of a type in the "No" rows goes live, run `manage.py preflight` on
-the test copy for that type, then `manage.py check_connection` on live right after adding them.
+Rule: every pull request runs `manage.py preflight` in CI (job "Every way of connecting, against pretend
+carriers"): pretend Suppliers and Clients of every SMPP and HTTP type above, both ways, with plain, Unicode,
+long and long Unicode SMS, receipts, send-backs, route failover, handset replies, and broken Clients holding
+queued SMS. SIP both ways runs in the voice job. Before the first real carrier of a type in the "No" rows goes
+live, run it on the test copy too (`docker compose exec -T web python manage.py preflight`), then
+`manage.py check_connection` on live right after adding them.
 
 ### 1. Core: SMS for numbers we don't hold were accepted and dropped (14 Dec)
 - Symptom: Core sent 32 SMS to numbers we don't hold. We answered 0x00 (accepted), so Core thought they
@@ -153,3 +157,23 @@ Found by reading every background loop, before any carrier hit them:
   disk and stop the database. Every service now keeps at most 5 x 20 MB, and a disk over 90% full alerts
   the platform admin (it was only shown on the status page before).
 - Check: `manage.py check_connection --all`, and the Alerts page for "not sent on" / "left in the queue".
+
+
+### 13. Preflight, 17 Dec: Unicode SMS from binds we make were lost
+- Symptom (pretend Supplier against real Jasmin 0.11): Jasmin bound and answered the Supplier 0x00, but no
+  Unicode SMS ever reached us. Jasmin retried, then dropped them. Any GSM SMS with "@" in it went the same way.
+- Cause: Jasmin posts `coding` as the raw data_coding byte ("\x08"), not "8". Reading it as digits failed,
+  so we fell back to the raw `content`, which holds NUL bytes (UCS-2, and "@" is byte 0x00 in GSM). The
+  database refused it, we answered 500.
+- Fix: `jasmin_coding()` reads either form; NUL bytes are removed before saving, so an SMS is never lost over one.
+- Check: `preflight` sends plain (with "@"), Unicode, long and long Unicode SMS from a pretend Supplier
+  through Jasmin to every kind of Client.
+
+### 14. Preflight, 17 Dec: changing a bind we make (IP, port, password) didn't reach Jasmin
+- Symptom: after editing the pretend Supplier's port, Jasmin kept dialling the old one.
+- Cause: Jasmin answers an update with "Restarting connector ... for updates to take effect ..." and only
+  then "jcli : ". Our jCli client took the "..." for a prompt, so from then on every command read the previous
+  command's answer. A second update in the same session (two Suppliers we bind to, or two edits) landed outside
+  its block and was refused, and the refusal was read too late to be reported.
+- Fix: only "jcli : " and "> " are prompts (sms/jcli.py).
+- Check: tests/test_jcli.py; `preflight` changes the pretend Supplier's port on every run.

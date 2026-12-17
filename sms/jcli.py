@@ -9,7 +9,12 @@ import re
 import socket
 import time
 
-PROMPT = re.compile(rb"(jcli : |> |\.+ )$")
+# jCli waits for input after "jcli : " (a command) or "> " (a field inside an add/update block). Nothing else
+# is a prompt: an update ends with "Restarting connector [x] for updates to take effect ..." and only then,
+# once the connector restarted, "Successfully updated" and "jcli : ". Stopping at the "..." left that answer
+# unread, so every later command read the previous one's answer and a second update in the same session
+# landed outside its block and was refused (lesson 14 in docs/connection-lessons.md).
+PROMPT = re.compile(rb"(jcli : |> )$")
 BLOCK_FAILED = re.compile(r"\b(error|unknown|invalid|cannot|failed)\b", re.I)
 
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240

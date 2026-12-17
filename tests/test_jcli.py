@@ -82,3 +82,28 @@ class JCliNegotiationTests(SimpleTestCase):
         b.close()
         self.assertIsNone(cli._recv(100))
         a.close()
+
+
+class UpdateRestartsTheConnector(SimpleTestCase):
+    """Jasmin answers an update with "Restarting connector [x] for updates to take effect ..." and only later
+    "Successfully updated" + "jcli : ". Reading stopped at the "...", so every later command got the previous
+    one's answer, and a second update in the same session was refused outside its block (Dec 2026 preflight)."""
+
+    def test_reads_up_to_the_real_prompt(self):
+        a, b = socket.socketpair()
+        cli = JCli.__new__(JCli)
+        cli.sock, cli.timeout, cli._pending = a, 3, b""
+
+        def jasmin():
+            b.recv(100)  # "ok"
+            b.sendall(b"Restarting connector [smsc1] for updates to take effect ...\r\r\r\n")
+            import time
+            time.sleep(0.3)
+            b.sendall(b"Successfully updated connector [smsc1]\r\r\r\njcli : ")
+            b.recv(100)  # next command
+            b.sendall(b"smppccm -1 smsc1\r\nSuccessfully started connector id:smsc1\r\njcli : ")
+        threading.Thread(target=jasmin, daemon=True).start()
+        self.assertIn("Successfully updated", cli.run("ok"))
+        self.assertIn("started connector", cli.run("smppccm -1 smsc1"))
+        a.close()
+        b.close()
