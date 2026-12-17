@@ -34,6 +34,7 @@ class CrawlTests(TestCase):
         cls.owner = make_login("crawl-owner", cls.a)
         cls.member = make_login("crawl-member", cls.a, role=Profile.ROLE_MEMBER, sections=["sms", "voice"],
                                 can_edit=False)
+        cls.editor = make_login("crawl-editor", cls.a, role=Profile.ROLE_MEMBER, sections=["sms"], can_edit=True)
         cls.client_login = make_login("crawl-client", cls.a, role=Profile.ROLE_CLIENT, account=client_acc)
         cls.owner_b = make_login("crawl-owner-b", cls.b)
         cls.admin = User.objects.create_superuser("crawl-admin", "admin@example.com", "a-long-platform-pass")
@@ -64,6 +65,9 @@ class CrawlTests(TestCase):
 
     def test_limited_team_member_sees_only_what_they_can_open(self):
         self.assertClean(self.crawl(self.member).fuzz_filters(max_urls=80), 15)
+
+    def test_team_member_with_edit_rights_in_one_area(self):
+        self.assertClean(self.crawl(self.editor), 15)
 
     def test_client_login_sees_only_what_they_can_open(self):
         self.assertClean(self.crawl(self.client_login).fuzz_filters(max_urls=80), 15)

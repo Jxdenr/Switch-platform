@@ -1,5 +1,5 @@
 {% load guide humanize %}<section class="card"><div class="panelhead"><h2>Sent back to suppliers</h2></div>
 <p class="muted small">{{ noun|capfirst }} for numbers that aren't ours, which we refused straight away so the supplier could send them another way. Each supplier's code is set on its account page, under "Numbers that aren't ours". Counted per day (UTC). These are never billed{% if noun == "SMS" %} and are only listed in SMS records for suppliers that keep a record of them{% endif %}. Hover a code for what it means.</p>
 <div class="tablewrap"><table><thead><tr><th>Supplier</th><th>Country</th><th>We answered</th><th class="num">{{ noun|capfirst }}</th></tr></thead><tbody>
-{% for r in rows %}<tr><td><a href="/accounts/{{ r.supplier_id }}/">{{ r.supplier__title }}</a></td><td>{{ r.country_name }}</td><td>{% code r.code %}</td><td class="num mono">{{ r.n|intcomma }}</td></tr>
+{% for r in rows %}<tr><td>{% if see.customers or see.money %}<a href="/accounts/{{ r.supplier_id }}/">{{ r.supplier__title }}</a>{% else %}{{ r.supplier__title }}{% endif %}</td><td>{{ r.country_name }}</td><td>{% code r.code %}</td><td class="num mono">{{ r.n|intcomma }}</td></tr>
 {% empty %}<tr><td colspan="4" class="muted small">Nothing sent back in this period.</td></tr>{% endfor %}</tbody></table></div></section>
