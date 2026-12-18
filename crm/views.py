@@ -694,6 +694,9 @@ def document_send(request, pk):
     except (TypeError, ValueError):
         raise Http404
     code = (request.POST.get("currency") or "").upper()[:3]
+    if code and code not in st.period_currencies(acc, kind, first, last):
+        messages.error(request, f"{acc} has no charges in {code} for that period, so there's nothing to send.")
+        return redirect(f"/accounts/{acc.pk}/?tab=statement&side={st.side_for(kind)}")
     docs = [st.create_document(acc, kind, first, last, code)] if code else st.create_documents(acc, kind, first, last)
     for doc in docs:  # one per currency (#118)
         if doc.sent_at and not request.POST.get("resend"):

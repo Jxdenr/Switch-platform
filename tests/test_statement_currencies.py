@@ -97,3 +97,37 @@ class OneDocumentPerCurrency(PortalMixin, TestCase):
         docs = st.create_documents(self.sup, Document.INVOICE, self.first, self.last)
         self.assertEqual({d.currency: d.total for d in docs}, {"GBP": Decimal("0.20"), "EUR": Decimal("0.20")})
         self.assertEqual(len({d.number for d in docs}), 2)
+
+    def test_charge_with_no_currency_lands_on_exactly_one_document(self):
+        from core.models import Currency
+        from sms.models import Message
+        Message.objects.filter(destination="447700900100").update(currency="")   # 0.20, no currency recorded
+        self.sup.currency = Currency.objects.get(code="GBP")
+        self.sup.save()
+        docs = st.create_documents(self.sup, Document.INVOICE, self.first, self.last)
+        self.assertEqual({d.currency: d.total for d in docs}, {"GBP": Decimal("0.20"), "EUR": Decimal("0.20")})
+
+    def test_charge_with_no_currency_and_none_on_the_account_still_billed_once(self):
+        from sms.models import Message
+        Message.objects.filter(destination="447700900100").update(currency="")
+        docs = st.create_documents(self.sup, Document.INVOICE, self.first, self.last)
+        self.assertEqual(sorted(d.total for d in docs), [Decimal("0.20"), Decimal("0.20")])
+        self.assertEqual(sum(d.sms_count for d in docs), 14)
+
+    def test_send_with_a_currency_not_in_the_period_makes_nothing(self):
+        self.client.force_login(make_login("admin", self.tenant))
+        r = self.client.post(f"/accounts/{self.sup.pk}/documents/send/",
+                             {"kind": "invoice", "period": st.period_key(self.first, self.last), "currency": "USD"})
+        self.assertEqual(r.status_code, 302)
+        self.assertFalse(Document.objects.filter(account=self.sup).exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_sent_mixed_invoice_from_before_the_split_stays_as_sent(self):
+        old = Document.objects.create(account=self.sup, kind=Document.INVOICE, period_start=self.first,
+                                      period_end=self.last, currency="EUR", sms_count=14, sms_amount=Decimal("0.40"),
+                                      total=Decimal("0.40"), sent_at=timezone.now(),
+                                      number=st.doc_number(self.sup, Document.INVOICE, self.first, self.last))
+        docs = st.create_documents(self.sup, Document.INVOICE, self.first, self.last)
+        self.assertEqual([d.pk for d in docs], [old.pk], "a period already billed was billed again")
+        ctx = st.document_context(self.sup, Document.INVOICE, self.first, self.last, old)
+        self.assertEqual((ctx["t"]["total"], ctx["legacy_mixed"], ctx["other_currencies"]), (Decimal("0.40"), True, []))
