@@ -3,7 +3,8 @@ import io
 import unittest
 from unittest import mock
 
-from tests.ci_db_locks import LOCK_QUERY, dump_locks
+from tests.ci_db_locks import (LOCK_QUERY, connection_owner, dump_locks, record_connection,
+                               set_current_test)
 
 
 class LockDiagnosticsTests(unittest.TestCase):
@@ -25,3 +26,28 @@ class LockDiagnosticsTests(unittest.TestCase):
         dump_locks(connect, {}, stream)
         self.assertIn("RuntimeError", stream.getvalue())
         self.assertNotIn("synthetic-secret", stream.getvalue())
+
+    def test_records_connection_origin_without_sql(self):
+        connection = mock.Mock(vendor="postgresql")
+        connection.connection.info.backend_pid = -12345
+        set_current_test("tests.synthetic.Test.test_case")
+        try:
+            record_connection(None, connection)
+            self.assertEqual(connection_owner(-12345)[0], "tests.synthetic.Test.test_case")
+        finally:
+            set_current_test("suite setup")
+
+    def test_dump_includes_connection_origins(self):
+        connect = mock.MagicMock()
+        cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+        connection = mock.Mock(vendor="postgresql")
+        connection.connection.info.backend_pid = -12345
+        set_current_test("tests.synthetic.Test.test_case")
+        try:
+            record_connection(None, connection)
+        finally:
+            set_current_test("suite setup")
+        cursor.fetchall.return_value = [(98765, "Lock", "relation", "abc", -12345, "idle", "def")]
+        stream = io.StringIO()
+        dump_locks(connect, {}, stream)
+        self.assertIn("tests.synthetic.Test.test_case", stream.getvalue())
