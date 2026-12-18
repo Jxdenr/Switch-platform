@@ -159,3 +159,68 @@ class CarryOnTests(PortalMixin, TestCase):
         page = self.client.get(f"/accounts/{self.cheap.pk}/edit/").content.decode()
         self.assertIn('name="voice_termination"', page)
         self.assertNotIn('name="voice_onward"', page)
+
+
+@override_settings(INGEST_TOKEN="t0k")
+class OwnNumbersOnFullStreamTrunk(PortalMixin, TestCase):
+    """Jaden, 18 Dec 2026: a wholesale Supplier with carry-on switched on can also give us some numbers of our
+    own. On the same trunk, calls to those numbers are ours (connected to the Client they're allocated to and
+    billed through the billing group); everything else is carried on as wholesale."""
+
+    def setUp(self):
+        from core.models import Currency, PaymentTerms
+        from inventory import services
+        from inventory.models import BillingGroup, BillingGroupRate, Number
+        call_command("seed_lookups", verbosity=0)
+        uk = Country.objects.get(name="United Kingdom")
+        terms = PaymentTerms.objects.get(title="30/45")
+        self.sup = Account.objects.create(title="Full stream Supplier", is_supplier=True, send_back_sip=503,
+                                          voice_onward=True)
+        OriginationIp.objects.create(account=self.sup, title="sbc", ip="203.0.113.1")
+        card(self.sup, rc.IN, uk, "0.0100")
+        self.route = Account.objects.create(title="Route", is_client=True, voice_termination=True,
+                                            client_kind="route")
+        card(self.route, rc.OUT, uk, "0.0050")
+        TerminationIp.objects.create(account=self.route, title="main", ip="198.51.100.9")
+        self.ours = Account.objects.create(title="Numbers Client", is_client=True, client_kind="numbers")
+        TerminationIp.objects.create(account=self.ours, title="pbx", ip="192.0.2.50")
+        g = BillingGroup.objects.create(supplier=self.sup, title="Our UK block", routing_type="voice", country=uk,
+                                        currency=Currency.objects.get(code="GBP"))
+        BillingGroupRate.objects.create(billing_group=g, channel="voice", slot=1, payment_terms=terms,
+                                        rate_in=Decimal("0.06"), rate_out=Decimal("0.04"))
+        services.add_numbers(g, ["442079460000"])
+        services.allocate(Number.objects.filter(number="442079460000"), self.ours, terms)
+
+    def bridge(self, to):
+        r = self.client.post("/api/voice/dialplan/?token=t0k", fs_post(to, ip="203.0.113.1"))
+        self.assertEqual(r.status_code, 200)
+        return dict(actions(r.content.decode())).get("bridge", "")
+
+    def test_call_to_our_number_goes_to_its_client_not_carried_on(self):
+        b = self.bridge("442079460000")
+        self.assertIn("192.0.2.50", b)
+        self.assertNotIn("198.51.100.9", b)
+
+    def test_call_to_any_other_number_is_carried_on(self):
+        b = self.bridge(UK_MOBILE)
+        self.assertIn("198.51.100.9", b)
+        self.assertNotIn("192.0.2.50", b)
+
+    def test_each_stream_is_billed_its_own_way(self):
+        start = timezone.now().replace(microsecond=0)
+        us = int(start.timestamp() * 1_000_000)
+
+        def cdr(uuid, to, **extra):
+            record_call(**from_freeswitch_json({"variables": {
+                "uuid": uuid, "destination_number": to, "caller_id_number": "15551230000",
+                "start_uepoch": str(us), "answer_uepoch": str(us + 1_000_000), "end_uepoch": str(us + 61_000_000),
+                "billsec": "60", "duration": "61", "sip_network_ip": "203.0.113.1",
+                "hangup_cause": "NORMAL_CLEARING", **extra}}))
+        cdr("ours-1", "442079460000")
+        cdr("carried-1", UK_MOBILE, switch_onward_supplier=str(self.sup.pk), switch_onward_client=str(self.route.pk))
+        ours, carried = Call.objects.get(uuid="ours-1"), Call.objects.get(uuid="carried-1")
+        self.assertEqual((ours.supplier, ours.client, ours.rate_in, ours.rate_out),
+                         (self.sup, self.ours, Decimal("0.06"), Decimal("0.04")))
+        self.assertIsNotNone(ours.number)
+        self.assertEqual((carried.supplier, carried.client, carried.rate_in, carried.rate_out, carried.service),
+                         (self.sup, self.route, Decimal("0.01"), Decimal("0.005"), "Carried on"))
