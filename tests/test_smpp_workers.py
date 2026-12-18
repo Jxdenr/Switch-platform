@@ -178,6 +178,22 @@ class NumbersClaimTests(PortalMixin, TransactionTestCase):
         self.sms = Message.objects.create(client=account, client_bind=self.user, received_at=timezone.now(),
                                           source="Test", destination="447700900001", body="Synthetic")
 
+    async def test_disconnect_releases_once_to_two_waiting_binds(self):
+        from sms.models import Message
+        a, b, c = [Session(SmppServer(), None, FakeWriter()) for _ in range(3)]
+        for session in (a, b, c):
+            session.user, session.mode = self.user, smpp_server.BIND_TRX
+        await a.deliver_pending()
+        self.assertEqual(len(a.writer.sent), 1)
+        with mock.patch.object(smpp_server, "session_closed", mock.AsyncMock()):
+            await a.close()
+        await b.deliver_pending()
+        await c.deliver_pending()
+        self.assertEqual((len(b.writer.sent), len(c.writer.sent)), (1, 0))
+        await b.handle(DELIVER_SM | RESP, ROK, next(iter(b.inflight)), b"")
+        await self.sms.arefresh_from_db()
+        self.assertEqual((self.sms.status, self.sms.forward_attempts), (Message.FORWARDED, 1))
+
     async def test_second_bind_waits_for_abandoned_claim_then_retries_once(self):
         from sms.models import Message
         a, b = [Session(SmppServer(), None, FakeWriter()) for _ in range(2)]
