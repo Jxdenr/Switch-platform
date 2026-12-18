@@ -683,6 +683,10 @@ def claim_dlr(m, now):
 
 
 def dlr_result(msg_pk, ok, error="", code=""):
+    if not ok and code == "net:disconnect":
+        M.objects.filter(pk=msg_pk, dlr_state=M.DLR_SENDING, dlr_attempts__gt=0).update(
+            dlr_state=M.DLR_PENDING, dlr_attempts=F("dlr_attempts") - 1, dlr_last_attempt=None)
+        return
     M.objects.filter(pk=msg_pk).update(dlr_state=M.DLR_SENT if ok else M.DLR_FAILED, dlr_error=error[:200],
                                        dlr_code=code)
 
@@ -783,6 +787,10 @@ def due_replies(account_id, limit=50):
 
 
 def reply_result(reply_pk, ok, error="", code=""):
+    if not ok and code == "net:disconnect":
+        Reply.objects.filter(pk=reply_pk, state=Reply.SENDING, attempts__gt=0).update(
+            state=Reply.PENDING, attempts=F("attempts") - 1, last_attempt=None)
+        return
     Reply.objects.filter(pk=reply_pk).update(state=Reply.SENT if ok else Reply.FAILED, error=error[:200], code=code)
 
 
