@@ -39,7 +39,7 @@ jobs:
       - name: No database changes left out of a migration
         run: python manage.py makemigrations --check --dry-run
       - name: Tests
-        run: python manage.py test tests --exclude-tag crawl
+        run: python -X faulthandler manage.py test tests --exclude-tag crawl --testrunner=tests.ci_runner.CITestRunner --verbosity 2
 
   crawl:
     name: Every page as every login (crawl)
