@@ -1,0 +1,140 @@
+"""Known stability bugs, each pinned by a test that fails today (marked expectedFailure with its issue).
+
+How this works with the board (AGENTS.md, "How to pick up work"): whoever fixes the issue removes the
+@expectedFailure line in the same PR. If a fix lands without that, CI goes red with "unexpected success",
+so a fixed bug can never quietly come back. Found by `manage.py soak_test` or by hand (docs/stability.md).
+"""
+import asyncio
+import unittest
+from unittest import mock
+
+from django.db import OperationalError
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.utils import timezone
+
+from tests.base import PortalMixin
+from tests.test_wholesale import fields, world
+from wholesale import engine
+from wholesale.models import OutboundMessage as M
+
+from sms.smpp_server import pdu
+from wholesale import router as wr
+
+DELIVER_SM, RESP = 0x05, 0x80000000
+RECEIPT_TEXT = b"id:abc123 sub:001 dlvrd:001 submit date:2612180508 done date:2612180508 stat:DELIVRD err:000 text:"
+
+
+def receipt_body():
+    return (b"\0" + bytes([1, 1]) + b"447700100001\0" + bytes([5, 0]) + b"Soak\0"
+            + bytes([0x04, 0, 0]) + b"\0\0" + bytes([0, 0, 0, 0, len(RECEIPT_TEXT)]) + RECEIPT_TEXT)
+
+
+class FakeWriter:
+    def __init__(self):
+        self.sent = []
+
+    def write(self, data):
+        self.sent.append(data)
+
+    async def drain(self):
+        pass
+
+
+class ReceiptDuringDatabaseRestart(SimpleTestCase):
+    """Issue #120: a Client's receipt that arrives while the database is restarting is acknowledged and
+    thrown away. The Supplier never gets it; the message sits as submitted until expiry."""
+
+    @unittest.expectedFailure  # remove with the fix for #120
+    def test_receipt_is_not_lost_when_the_database_is_briefly_down(self):
+        bind = mock.Mock(pk=1, account_id=2, tps=100, window=10)
+        calls = []
+
+        async def store(vendor_id, bind_id, receipt):
+            calls.append(receipt["id"])
+            if len(calls) == 1:
+                raise OperationalError("the database system is shutting down")
+            return True
+
+        async def run():
+            link = wr.Link(router=None, bind=bind, mode=0x09)
+            link.writer = FakeWriter()
+            with mock.patch.object(wr, "store_receipt", store), \
+                    mock.patch.object(wr, "unmatched", mock.AsyncMock()), \
+                    mock.patch("asyncio.sleep", mock.AsyncMock()):
+                await link.receipt_slots.acquire()
+                await link.on_deliver(7, receipt_body())
+                for _ in range(50):          # let any background retry run
+                    await asyncio.sleep(0)
+            return link.writer.sent
+
+        sent = asyncio.run(run())
+        resp = [d for d in sent if int.from_bytes(d[4:8], "big") == DELIVER_SM | RESP]
+        status = int.from_bytes(resp[0][8:12], "big") if resp else None
+        # Either way is fine: refuse it for now (non-zero status, so the Client sends it again), or keep it and
+        # store it once the database is back. Acknowledging it with 0 and never storing it loses it.
+        self.assertTrue(status != 0 or calls.count("abc123") >= 2,
+                        f"receipt acknowledged with status {status} and stored {len(calls) - 1} time(s) after the error")
+
+
+class ReceiptAfterReconnect(PortalMixin, TestCase):
+    """Issue #122: a receipt that was on its way to a Supplier when it reconnected (a normal, deliberate
+    reconnect) is treated as a failed delivery and waits out the retry back-off (30 s and up) instead of going
+    out on the new bind straight away. Found by soak_test (reconnect-receipts:Stream)."""
+
+    def setUp(self):
+        world(self)
+
+    @unittest.expectedFailure  # remove with the fix for #122
+    def test_receipt_in_flight_at_disconnect_goes_out_on_the_next_bind_at_once(self):
+        m = engine.accept(self.cust_acc, fields()).message
+        M.objects.filter(pk=m.pk).update(status=M.DELIVERED, stat="DELIVRD", err="000",
+                                         done_at=timezone.now(), dlr_state=M.DLR_PENDING)
+        first = engine.due_dlrs(self.cust_acc.pk)
+        self.assertEqual([x.pk for x in first], [m.pk])
+        # Session.close() for a connection that dropped with this receipt still waiting for its answer:
+        engine.dlr_result(m.pk, False, "Customer disconnected before confirming", "net:disconnect")
+        again = engine.due_dlrs(self.cust_acc.pk)
+        self.assertEqual([x.pk for x in again], [m.pk], "the receipt waits for the retry back-off after a "
+                                                         "disconnect, instead of going out on the new bind")
+
+
+class FirstQueryAfterDatabaseRestart(PortalMixin, TransactionTestCase):
+    """Issue #123: after PostgreSQL restarts, a background service's idle database connection is dead but
+    still kept (CONN_MAX_AGE 600). dbhealth.heal() only drops connections that already had an error or are
+    old, and the SMPP helpers' _retry() retries on the same dead connection, so the next query fails. Found by
+    soak_test: the first Supplier to bind to an idle SMPP server after a restart had its connection dropped
+    with no answer ("SMPP session error ... terminating connection due to administrator command")."""
+
+    @unittest.expectedFailure  # remove with the fix for #123
+    def test_bind_works_after_the_database_dropped_the_idle_connection(self):
+        from asgiref.sync import sync_to_async
+        from django.db import connection
+        from core.dbhealth import aheal
+        from crm.models import Account, SmppUser
+        from sms.smpp_server import ROK, authenticate
+        acc = Account.objects.create(title="Supplier X")
+        SmppUser.objects.create(account=acc, username="supx", password="pw", role=SmppUser.WHOLESALE, enabled=True)
+
+        @sync_to_async
+        def backend_pid():
+            with connection.cursor() as c:
+                c.execute("select pg_backend_pid()")
+                return c.fetchone()[0]
+
+        async def before():
+            self.assertEqual((await authenticate("supx", "pw", "192.0.2.1"))[1], ROK)
+            return await backend_pid()
+
+        async def after():
+            await aheal()                     # what every service loop does once a second
+            try:
+                return (await authenticate("supx", "pw", "192.0.2.1"))[1]
+            except OperationalError as e:
+                return e
+            finally:
+                await sync_to_async(lambda: connection.close())()   # in that thread, or the test DB stays in use
+
+        pid = asyncio.run(before())          # the service's connection, opened and now idle
+        with connection.cursor() as c:       # the "restart": the server ends that connection
+            c.execute("select pg_terminate_backend(%s)", [pid])
+        self.assertEqual(asyncio.run(after()), ROK)

@@ -20,6 +20,33 @@ the context lives in the docs below.
 - Carrier and client setups (new Suppliers/Clients, binds, rates) stay with Claude. Lessons from each setup
   are written to `docs/connection-lessons.md` and linked from an issue.
 
+## How to pick up work (the board)
+
+GitHub issues are the shared board. Labels:
+
+| Label | Meaning |
+|---|---|
+| `codex` / `claude` | who owns it. Codex takes `codex`; `claude` needs Jaden's business knowledge first |
+| `status:todo` -> `status:in-progress` -> `status:review` -> `status:done` | where it is |
+| `severity:p0` / `p1` / `p2` | p0 = messages, receipts or money lost, or one account hurts another |
+| `area:routing` / `smpp` / `voice` / `billing` / `ui` | which part of the switch |
+| `needs-business-review` | waits for Jaden's decision via Claude; don't start until the decision is in the issue |
+| `stability` | found by the soak test or by breaking things (docs/stability.md) |
+
+**Codex**
+1. Take the open `codex` + `status:todo` issue with the highest severity (p0 before p1 before p2; oldest
+   first within one), skipping any labelled `needs-business-review`. One issue at a time.
+2. Claim it: comment "taking this", swap `status:todo` for `status:in-progress`.
+3. Start from the failing test in the issue. If it's in `tests/test_stability_known.py`, remove its
+   `@unittest.expectedFailure` line (and its line in `KNOWN_ISSUES` in `soak_test.py`, if any) in your PR.
+4. Open one PR per issue, "Fixes #N" in the body, link it in the issue, set `status:review`. If the change
+   touches routing choices, receipts' meaning, money or what customers see, add `needs-business-review` to
+   the PR and wait for Claude's review comment.
+5. Merge only under the merge rules below; the issue then gets `status:done`.
+
+**Claude threads** review every Codex PR for routing and business rules (comment on the PR), find bugs
+(soak test and by hand), write the failing test, and file issues. They fix only trivial things themselves.
+
 ## Merge rules
 
 You may merge your own PR only when all of these are true:
@@ -63,4 +90,6 @@ python manage.py makemigrations --check --dry-run
 python manage.py test tests --exclude-tag crawl   # needs PostgreSQL, see tests.yml
 python manage.py test tests --tag crawl           # every page as every login
 python manage.py preflight                        # pretend carriers, every way of connecting
+python manage.py soak_test --smpp-host 127.0.0.1 --vendor-host 127.0.0.1 --listen 127.0.0.1 --phase 20
+                                                  # needs smpp_server + wholesale_router running; docs/stability.md
 ```

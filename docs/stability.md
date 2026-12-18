@@ -1,0 +1,67 @@
+# Stability: the stream must never break
+
+Hardening phase (Dec 2026). The rule: **traffic and routing never break because of a spike or because of
+another account**, and the constant wholesale stream matters most. This page is how we check that, and how
+bugs found that way get fixed.
+
+## The soak test (`manage.py soak_test`)
+
+Pretend Suppliers and Clients, run inside the command, talk to this copy's real SMPP server and router.
+Nothing leaves the server. It refuses to run on live.
+
+Always running:
+- **Stream**: a Supplier sending a constant wholesale stream (portal "Soak test A").
+- **Neighbour**: a Supplier in another portal ("Soak test B") with its own Client route.
+
+Phases, one after another:
+
+| Phase | What happens |
+|---|---|
+| baseline | only the two streams; sets the latency the other phases are compared with |
+| spike | another Supplier in portal A bursts at `--spike`/s |
+| bad-supplier | another Supplier in portal A: wrong passwords, broken packets, 500 unread submits, a hung bind |
+| slow-client | the Stream's main Client route answers 3 s late |
+| down-client | the Stream's main Client route drops and refuses binds; the backup must carry the stream |
+| db-restart | PostgreSQL restarts |
+| recovery | back to normal |
+
+Between bad-supplier and the next phase the Stream also reconnects once, as carriers do.
+
+It fails on: an accepted message that never gets a receipt (`drops:`), error answers outside the database
+restart (`refusals:`), lost binds (`binds:`), the Neighbour (or, for spike/bad-supplier, the Stream) getting
+slower than baseline + `--slack` (`cross-account:`), Stream p95 over `--max-trip` (`latency:`), slow receipts
+after a reconnect (`reconnect-receipts:`), a reconnect that can't bind (`reconnect:`), no failover
+(`failover:`) and not recovering (`recovery:`).
+
+### Known bugs
+
+A check listed in `KNOWN_ISSUES` at the top of `wholesale/management/commands/soak_test.py` is reported as
+KNOWN with its issue number and doesn't fail the run. Each also has a unit test in
+`tests/test_stability_known.py` marked `@unittest.expectedFailure`. **The PR that fixes the issue removes
+both lines.** If a fix lands without that, CI fails with "unexpected success", so a fixed bug can't quietly
+come back.
+
+### Where it runs, and how heavy it is
+
+| Where | Command | Load |
+|---|---|---|
+| CI, every PR (`soak` job) | `./scripts/soak.sh --phase 20` | 7 x 20 s, ~8,000 messages, about 6 minutes in all |
+| Locally | `python manage.py soak_test --smpp-host 127.0.0.1 --vendor-host 127.0.0.1 --listen 127.0.0.1 --phase 20 --db-restart-cmd "service postgresql restart"` | same |
+| Test copy, on demand | `cd /opt/switch-test && ./scripts/soak.sh --phase 120` | 7 x 2 min, ~45,000 messages at 25-125/s, restarts the TEST database once |
+
+The test copy shares its server (CPU, disk) with live. A `--phase 120` run peaks at about 125 messages a
+second for 2 minutes; the router and SMPP server comfortably did 200/s locally (docs/capacity.md), but it
+still competes with live for CPU. Only Claude runs it there, at a quiet time, and says beforehand how heavy
+it is. It restarts only the test copy's database (`docker compose restart db` in `/opt/switch-test`);
+`scripts/soak.sh` refuses to run from `/opt/switch`. For a lighter run: `--stream 10 --neighbour 3 --spike 40`.
+
+## Bugs found by breaking things
+
+Each one is a GitHub issue labelled `stability`, with a failing test (in `tests/test_stability_known.py` or
+in the issue) and a severity:
+
+- `severity:p0`: messages, receipts or money lost, or one account hurts another. Fix first.
+- `severity:p1`: traffic slowed or wrong data, but nothing lost.
+- `severity:p2`: minor or rare.
+
+Owner label: `codex` (default: Codex fixes it) or `claude` (needs Jaden's business knowledge first).
