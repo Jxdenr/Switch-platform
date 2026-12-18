@@ -196,7 +196,59 @@ def totals(rows):
         for k in t:
             t[k] += r[k]
     t["currencies"] = sorted({r["currency"] for r in rows if r["currency"]})
+    # Money in different currencies is never added together (#118). With more than one currency, show
+    # by_currency, not the overall money figures above.
+    t["by_currency"] = []
+    for code in t["currencies"]:
+        mine = [r for r in rows if r["currency"] == code]
+        t["by_currency"].append({"code": code, **{k: sum((r[k] for r in mine), ZERO)
+                                                  for k in ("sms_amount", "out_amount", "voice_amount", "total")}})
+    t["mixed"] = len(t["currencies"]) > 1
     return t
+
+
+def default_currency(account):
+    return account.currency.code if account.currency else ""
+
+
+def _effective(rows, own):
+    """Rows with no currency recorded are charged in the account's own currency. Used everywhere a document
+    picks, filters or lists currencies, so each charge lands on exactly one document."""
+    for r in rows:
+        r["currency"] = r["currency"] or own
+    return rows
+
+
+def currencies_in(account, kind, first, last):
+    """The currencies an account has charges in for one period, its own currency first. "" only when a charge
+    has no currency and the account has none set either."""
+    own = default_currency(account)
+    with billing_time(account):
+        start, end = aware_range(first, last)
+        found = {r["currency"] for r in _effective(volumes(account, side_for(kind), start, end), own)}
+    return sorted(found, key=lambda c: (c != own, c))
+
+
+def period_currencies(account, kind, first, last):
+    """Every currency a document for this period can be in: those with charges, plus any already made."""
+    made = Document.objects.filter(account=account, kind=kind, period_start=first).values_list("currency", flat=True)
+    return set(currencies_in(account, kind, first, last)) | set(made)
+
+
+def pick_currency(account, kind, first, last, currency=None):
+    """The currency one document is for: the one asked for, else the account's own, else the first used."""
+    if currency:
+        return currency
+    found = currencies_in(account, kind, first, last)
+    if found:
+        return found[0]
+    # No records (none yet, or cleared by core.retention): the period's first document, else the account's own.
+    made = Document.objects.filter(account=account, kind=kind, period_start=first).order_by("pk").first()
+    return made.currency if made else default_currency(account)
+
+
+def _in_currency(rows, code, own):
+    return [r for r in _effective(rows, own) if r["currency"] == code]
 
 
 def rows_csv(rows, by_label):
@@ -231,36 +283,51 @@ def side_for(kind):
     return SUPPLIER if kind == Document.INVOICE else CLIENT
 
 
-def document_context(account, kind, first, last, doc=None):
+def document_context(account, kind, first, last, doc=None, currency=None):
+    """One document is always in one currency (#118): the document's own, the one asked for, or the
+    account's own. Charges in other currencies are on their own documents for the same period."""
+    code = doc.currency if doc else pick_currency(account, kind, first, last, currency)
+    own = default_currency(account)
     # The period is cut on the account's billing time zone, not the zone the portal's screens use.
     with billing_time(account):
         start, end = aware_range(first, last)
         side = side_for(kind)
-        daily = volumes(account, side, start, end, by="day")
-        by_group = volumes(account, side, start, end, by="group")
+        all_daily = volumes(account, side, start, end, by="day")
+        daily = _in_currency(all_daily, code, own)
+        all_by_group = volumes(account, side, start, end, by="group")
+        by_group = _in_currency(all_by_group, code, own)
         today = timezone.localdate()
+    others = sorted({r["currency"] for r in _effective(all_daily, own) if r["currency"] and r["currency"] != code})
     t = totals(daily)
     # The single records behind an old period may have been cleared (core.retention). The document's
     # own frozen totals are then the record, so show those instead of an empty month.
     was_cleared = retention.cleared(account.tenant, first)
+    # A sent document never changes (#118 review): if the records now add up differently (an invoice made
+    # before documents were split per currency, or records that arrived late), show what was sent.
+    legacy = bool(doc and doc.sent_at and is_legacy_mixed(doc, all_daily))
+    frozen = bool(doc and doc.sent_at and not was_cleared and t["total"].quantize(Decimal("0.01")) != doc.total)
+    if legacy:  # the records it was made from, in every currency they were in
+        daily, by_group = all_daily, all_by_group
     if was_cleared:
         daily, by_group = [], []
+    if was_cleared or frozen:
         if doc:
             t = {"sms": doc.sms_count, "sms_amount": doc.sms_amount, "out_sms": doc.out_sms_count,
                  "out_amount": doc.out_sms_amount, "calls": doc.calls, "connected": doc.calls,
                  "minutes": doc.minutes, "voice_amount": doc.voice_amount, "total": doc.total,
-                 "currencies": [doc.currency] if doc.currency else []}
-    number = doc.number if doc else doc_number(account, kind, first, last)
+                 "currencies": [doc.currency] if doc.currency else [], "by_currency": [], "mixed": False}
+    if legacy:
+        others = []  # this period has no separate per-currency documents
+    number = doc.number if doc else doc_number(account, kind, first, last, code)
     rate = doc.vat_rate if doc else vat_rate(account, kind)
     vat = doc.vat_amount if doc else (t["total"] * rate / 100).quantize(Decimal("0.01"))
     return {"vat_rate": rate, "vat_amount": vat, "total_due": t["total"].quantize(Decimal("0.01")) + vat,
             "due_date": doc.due_date if doc else due_date(account, kind, last),
             "period_label": _label(first, last),
             "acc": account, "kind": kind, "kind_label": dict(Document.KINDS)[kind], "number": number,
-            "cleared": was_cleared,
+            "cleared": was_cleared, "frozen": frozen, "legacy_mixed": legacy,
             "first": first, "last": last, "daily": daily, "by_group": by_group, "t": t, "doc": doc,
-            "currency": (t["currencies"][0] if len(t["currencies"]) == 1 else ", ".join(t["currencies"]))
-            or (account.currency.code if account.currency else ""),
+            "currency": code, "other_currencies": others,
             # Each portal's own company and bank details, never another portal's.
             "company_name": account.tenant.legal_name, "company_details": account.tenant.company_details,
             "address": account.addresses.first(), "issued": timezone.localtime(doc.created_at, billing_zone(account)).date() if doc else today,
@@ -273,23 +340,60 @@ def _label(first, last):
     return f"{first.day} {first:%b} to {last.day} {last:%b %Y}"
 
 
-def doc_number(account, kind, first, last=None):
-    """INV-202612-0007 for a month, INV-20261130-0007 for the week starting 30 Nov."""
+def doc_number(account, kind, first, last=None, currency=""):
+    """INV-202612-0007 for a month, INV-20261130-0007 for the week starting 30 Nov. With charges in more than
+    one currency (#118), the account's own currency keeps the plain number and each other currency gets its
+    code on the end (INV-202612-0007-USD). With no currency set on the account, the period's first document
+    keeps the plain number. A number already given out never changes."""
     stamp = f"{first:%Y%m}" if last is None or is_month(first, last) else f"{first:%Y%m%d}"
-    return f'{"INV" if kind == Document.INVOICE else "ST"}-{stamp}-{account.pk:04d}'
+    base = f'{"INV" if kind == Document.INVOICE else "ST"}-{stamp}-{account.pk:04d}'
+    if not currency:
+        return base
+    if Document.objects.filter(number=base).exclude(currency=currency).exists():
+        return f"{base}-{currency}"  # e.g. an old document made before #118 already holds the plain number
+    own = default_currency(account)
+    return base if currency == own or not own else f"{base}-{currency}"
+
+
+def is_legacy_mixed(doc, rows):
+    """A document sent before #118 that added several currencies into one total."""
+    codes = {r["currency"] for r in rows}
+    return len(codes) > 1 and sum((r["total"] for r in rows), ZERO).quantize(Decimal("0.01")) == doc.total
+
+
+def create_documents(account, kind, first, last=None):
+    """One document per currency the account has charges in for the period (#118), its own currency first.
+    Without `last`, the month. A period already billed on one mixed document before #118 isn't billed
+    again: its sent document stands as it is."""
+    if last is None:
+        first, last = month_bounds(first)
+    made = list(Document.objects.filter(account=account, kind=kind, period_start=first))
+    if any(d.sent_at for d in made):
+        with billing_time(account):
+            start, end = aware_range(first, last)
+            rows = _effective(volumes(account, side_for(kind), start, end), default_currency(account))
+        if any(d.sent_at and is_legacy_mixed(d, rows) for d in made):
+            return made
+    codes = currencies_in(account, kind, first, last)
+    if not codes:  # no charges (or records cleared): the documents already made, else one in its own currency
+        made = list(Document.objects.filter(account=account, kind=kind, period_start=first))
+        return made or [create_document(account, kind, first, last)]
+    return [create_document(account, kind, first, last, code) for code in codes]
 
 
 @transaction.atomic
-def create_document(account, kind, first, last=None):
-    """Create (or refresh, while unsent) the document for one period. Without `last`, the month."""
+def create_document(account, kind, first, last=None, currency=None):
+    """Create (or refresh, while unsent) the document for one period in one currency. Without `last`, the
+    month. Without `currency`, the account's own (or the first it has charges in)."""
     if last is None:
         first, last = month_bounds(first)
-    doc = Document.objects.filter(account=account, kind=kind, period_start=first).first()
+    code = pick_currency(account, kind, first, last, currency)
+    doc = Document.objects.filter(account=account, kind=kind, period_start=first, currency=code).first()
     if doc and retention.cleared(account.tenant, first):
         return doc  # its records are gone: recounting would wipe the totals it holds
-    ctx = document_context(account, kind, first, last, None)
+    ctx = document_context(account, kind, first, last, None, code)
     t = ctx["t"]
-    values = dict(period_end=last, currency=ctx["currency"][:3], sms_count=t["sms"], sms_amount=t["sms_amount"],
+    values = dict(period_end=last, currency=code, sms_count=t["sms"], sms_amount=t["sms_amount"],
                   out_sms_count=t["out_sms"], out_sms_amount=t["out_amount"],
                   calls=t["calls"], minutes=t["minutes"].quantize(Decimal("0.01")),
                   voice_amount=t["voice_amount"], total=t["total"].quantize(Decimal("0.01")),
@@ -300,7 +404,7 @@ def create_document(account, kind, first, last=None):
             doc.refresh_from_db()
     else:
         doc = Document.objects.create(account=account, kind=kind, period_start=first,
-                                      number=doc_number(account, kind, first, last), **values)
+                                      number=doc_number(account, kind, first, last, code), **values)
     return doc
 
 

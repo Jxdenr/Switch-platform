@@ -522,7 +522,7 @@ class Document(TenantOwned):
 
     class Meta:
         ordering = ["-period_start", "kind"]
-        unique_together = [("account", "kind", "period_start")]
+        unique_together = [("account", "kind", "period_start", "currency")]  # one per currency (#118)
 
     def __str__(self):
         return f"{self.get_kind_display()} {self.number}"

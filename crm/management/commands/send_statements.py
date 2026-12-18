@@ -98,16 +98,16 @@ class Command(BaseCommand):
                 t = st.totals(st.volumes(acc, side, start, end))
                 if not t["sms"] and not t["out_sms"] and not t["calls"]:
                     continue  # no traffic, nothing to send
-                doc = st.create_document(acc, st.kind_for(side), first, last)
-                if doc.sent_at and not o.get("resend"):
-                    skipped += 1
-                    continue
-                if o.get("dry_run"):
-                    self.stdout.write(f"Would send {doc} ({doc.total_due} {doc.currency}) to {st.recipients(acc)}")
-                    continue
-                if st.send_document(doc):
-                    sent += 1
-                else:
-                    failed += 1
-                    self.stderr.write(f"{acc}: {doc.last_error}")
+                for doc in st.create_documents(acc, st.kind_for(side), first, last):  # one per currency (#118)
+                    if doc.sent_at and not o.get("resend"):
+                        skipped += 1
+                        continue
+                    if o.get("dry_run"):
+                        self.stdout.write(f"Would send {doc} ({doc.total_due} {doc.currency}) to {st.recipients(acc)}")
+                        continue
+                    if st.send_document(doc):
+                        sent += 1
+                    else:
+                        failed += 1
+                        self.stderr.write(f"{acc}: {doc.last_error}")
         return sent, skipped, failed

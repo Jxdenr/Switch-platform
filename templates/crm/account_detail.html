@@ -21,9 +21,9 @@
 {% for key, label, x in period_rows %}<tr><td>{{ label }}</td>
 {% if x %}<td class="mono">{{ x.number }}</td><td class="num mono">{{ x.total_due|money }} {{ x.currency }}</td><td>{{ x.due_date|date:"j M Y"|default:"–" }}</td><td>{% if x.sent_at %}<span class="pill ok">Sent {{ x.sent_at|date:"d M" }}</span>{% elif x.last_error %}<span class="pill bad" title="{{ x.last_error }}">Not sent</span>{% else %}<span class="pill free">Draft</span>{% endif %}</td>
 {% else %}<td class="muted">Not created yet</td><td></td><td></td><td></td>{% endif %}
-<td style="text-align:right;white-space:nowrap"><a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ key }}/">View / print</a>
-<a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ key }}/?export=csv">CSV</a>
-{% if recipients %}<form method="post" action="/accounts/{{ acc.pk }}/documents/send/" style="display:inline">{% csrf_token %}<input type="hidden" name="kind" value="{{ doc_kind }}"><input type="hidden" name="period" value="{{ key }}"><input type="hidden" name="resend" value="1"><button class="btn sm">Email now</button></form>{% endif %}</td></tr>
+<td style="text-align:right;white-space:nowrap"><a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ key }}/{% if x and x.currency %}?currency={{ x.currency }}{% endif %}">View / print</a>
+<a class="btn sm" href="/accounts/{{ acc.pk }}/documents/{{ doc_kind }}/{{ key }}/?export=csv{% if x and x.currency %}&currency={{ x.currency }}{% endif %}">CSV</a>
+{% if recipients %}<form method="post" action="/accounts/{{ acc.pk }}/documents/send/" style="display:inline">{% csrf_token %}<input type="hidden" name="kind" value="{{ doc_kind }}"><input type="hidden" name="period" value="{{ key }}">{% if x and x.currency %}<input type="hidden" name="currency" value="{{ x.currency }}">{% endif %}<input type="hidden" name="resend" value="1"><button class="btn sm">Email now</button></form>{% endif %}</td></tr>
 {% endfor %}</tbody></table></div></section>
 {% elif tab == "users" %}
 <div class="card"><p style="margin-top:0">Client portal logins see only this account's numbers, SMS and statements.{% if user.profile.role == "owner" %} <a href="/team/new/">Add one on the Logins page</a> and choose {{ acc }} as the client account.{% else %} Your portal owner adds them on the Logins page.{% endif %}</p>
