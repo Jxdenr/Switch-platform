@@ -522,6 +522,12 @@ def supplier_receipts(user_id, limit=50):
 @_retry
 def supplier_receipt_result(msg_pk, ok, error="", code=""):
     from . import receipts
+    if not ok and code == "net:disconnect":
+        from django.db.models import F
+        from .models import Message
+        Message.objects.filter(pk=msg_pk, receipt_state="sending", receipt_attempts__gt=0).update(
+            receipt_state="", receipt_attempts=F("receipt_attempts") - 1, receipt_claimed_at=None)
+        return
     receipts.result(msg_pk, ok)
 
 
@@ -552,6 +558,13 @@ def delivery_result(msg_id, ok, error="", code=""):
     from .models import Message
     if route_tests.is_key(msg_id):
         return route_tests.answered(msg_id, ok, error, code)
+    if not ok and code == "net:disconnect":
+        from django.db.models import F
+        # Return only an outstanding claim. A confirmed message must stay forwarded.
+        Message.objects.filter(pk=msg_id, status__in=[Message.RECEIVED, Message.FAILED],
+                               forward_attempts__gt=0, last_attempt_at__isnull=False).update(
+            status=Message.RECEIVED, forward_attempts=F("forward_attempts") - 1, last_attempt_at=None)
+        return
     fields = {"status": Message.FORWARDED if ok else Message.FAILED, "last_error": error[:300], "client_code": code}
     if ok:
         fields["forwarded_at"] = timezone.now()
@@ -852,7 +865,7 @@ class Session:
             await wholesale_reply_result(rid, False, "Customer disconnected before confirming", "net:disconnect")
         self.reply_inflight.clear()
         for mid, _ in self.receipt_inflight.values():
-            await supplier_receipt_result(mid, False)
+            await supplier_receipt_result(mid, False, code="net:disconnect")
         self.receipt_inflight.clear()
         if self.user:
             await session_closed(self.user.pk, getattr(self, "close_reason", "") or "Connection closed.", self.ip)
