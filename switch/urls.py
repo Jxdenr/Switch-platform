@@ -33,6 +33,7 @@ urlpatterns = [
     path("ui/", core.set_ui, name="set_ui"),
     path("health/", core.health, name="health"),
     path("health/status/", mon.health_status, name="health_status"),
+    path("health/deploy/", mon.health_deploy, name="health_deploy"),
     path("help.js", core.help_js, name="help_js"),
     path("codes/", core.status_codes, name="status_codes"),
     path("terms/", terms.terms, name="terms"),
