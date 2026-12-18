@@ -266,6 +266,7 @@ class Result:
     message: M | None
     reason: str = ""
     send_back: bool = False  # no price or no route on a one-bind Supplier: the caller sends it back (sms/streams.py)
+    limit_key: str = ""  # replay the refusal notification after a multipart rollback
 
 
 def _limit_hit(rule, destination, at):
@@ -424,6 +425,7 @@ def usage(account, now, month=False):
 def _limit(result, which):
     """Tell the customer's Notification URLs (if any) the first time a limit stops traffic each day."""
     from crm.notify import notify
+    result.limit_key = which
     notify(result.message.customer, "limit.reached", key=which, once_per_day=True, limit=which, reason=result.reason)
     return result
 
