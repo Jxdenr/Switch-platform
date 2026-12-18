@@ -596,28 +596,45 @@ RECEIPT_FIELDS = ["dlr_raw", "dlr_received_at", "stat", "err", "network_error", 
                   "charged", "dlr_state", "dlr_attempts", "dlr_error"]
 
 
+def _expiry_candidates(query):
+    # Bound each transaction to one candidate. Recheck the original status and
+    # deadline under lock, skipping rows currently being updated by an answer.
+    return query.values_list("pk", flat=True)[:1000]
+
+
 def expire_unanswered(now=None):
     """Messages with a vendor and no receipt after the timeout: UNKNOWN, and we say why.
     A real receipt arriving later still replaces this."""
     now = now or timezone.now()
     cutoff = now - timedelta(hours=settings.WHOLESALE_DLR_TIMEOUT_HOURS)
     n = 0
-    for msg in M.objects.filter(status=M.SUBMITTED, submitted_at__lt=cutoff)[:1000]:
-        msg.status, msg.stat, msg.err, msg.no_receipt = M.UNKNOWN, "UNKNOWN", "", True
-        msg.reason = f"No receipt from route within {settings.WHOLESALE_DLR_TIMEOUT_HOURS}h"
-        msg.done_at = now
-        settle(msg)
-        _queue_dlr(msg)
-        msg.save()
-        n += 1
+    candidates = M.objects.filter(status=M.SUBMITTED, submitted_at__lt=cutoff)
+    for pk in _expiry_candidates(candidates):
+        with transaction.atomic():
+            msg = candidates.select_for_update(skip_locked=True).filter(pk=pk).first()
+            if msg is None:
+                continue
+            msg.status, msg.stat, msg.err, msg.no_receipt = M.UNKNOWN, "UNKNOWN", "", True
+            msg.reason = f"No receipt from route within {settings.WHOLESALE_DLR_TIMEOUT_HOURS}h"
+            msg.done_at = now
+            settle(msg)
+            _queue_dlr(msg)
+            msg.save()
+            n += 1
     # Content is personal data: keep the text only as long as needed, keep the metadata.
     keep = now - timedelta(days=settings.WHOLESALE_BODY_RETENTION_DAYS)
     M.objects.filter(created_at__lt=keep).exclude(body="").update(body="", payload=b"")
     Reply.objects.filter(received_at__lt=keep).exclude(body="").update(body="", payload=b"")
     qcut = now - timedelta(seconds=settings.WHOLESALE_QUEUE_TIMEOUT)
-    for msg in M.objects.filter(status=M.QUEUED, test=False, created_at__lt=qcut)[:1000]:
-        reject(msg, "No vendor could take it in time", stat="UNDELIV")
-        n += 1
+    candidates = M.objects.filter(Q(next_attempt_at__isnull=True) | Q(next_attempt_at__lte=now),
+                                  status=M.QUEUED, test=False, created_at__lt=qcut)
+    for pk in _expiry_candidates(candidates):
+        with transaction.atomic():
+            msg = candidates.select_for_update(skip_locked=True).filter(pk=pk).first()
+            if msg is None:
+                continue
+            reject(msg, "No vendor could take it in time", stat="UNDELIV")
+            n += 1
     return n
 
 
