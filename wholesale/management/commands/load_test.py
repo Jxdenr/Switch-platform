@@ -370,8 +370,10 @@ class Command(BaseCommand):
         self.stdout.write(f"Sent {n} in {send_time:.0f} s. Waiting up to {o['drain']} s for receipts...")
         drain_end = time.monotonic() + o["drain"]
         while time.monotonic() < drain_end:
-            healthy = [c for c in customers if not c.slow]
-            if all(c.receipts >= c.ok and not c.waiting for c in healthy):
+            # Wait for every customer that will answer, including one on the slow route, so its last
+            # messages aren't cut off when the routes close (a never-answering customer can't finish).
+            finishing = [c for c in customers if not c.never_answer]
+            if all(c.receipts >= c.ok and not c.waiting for c in finishing):
                 break
             await asyncio.sleep(1)
         for c in customers:
