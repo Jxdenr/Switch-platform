@@ -52,7 +52,7 @@ class ReceiptDuringDatabaseRestart(SimpleTestCase):
                     mock.patch("asyncio.sleep", mock.AsyncMock()):
                 await link.receipt_slots.acquire()
                 await link.on_deliver(7, receipt_body())
-            self.assertEqual(link.writer.sent, [pdu(DELIVER_SM | RESP, 0x08, 7, b"\0)])
+            self.assertEqual(link.writer.sent, [pdu(DELIVER_SM | RESP, 0x08, 7, b"\0")])
 
         asyncio.run(run())
 
