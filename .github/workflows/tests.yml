@@ -36,6 +36,8 @@ jobs:
           python-version: "3.12"   # same as the Dockerfile
           cache: pip
       - run: pip install -r requirements.txt
+      - name: Deployment safeguards with fake commands
+        run: bash scripts/tests/test-deploy.sh
       - name: No database changes left out of a migration
         run: python manage.py makemigrations --check --dry-run
       - name: Tests
