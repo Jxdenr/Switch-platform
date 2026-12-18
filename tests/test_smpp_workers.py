@@ -166,3 +166,32 @@ class ShareTests(TestCase):
         self.assertEqual(srv.share(5), 0.25)
         srv.totals = {5: 1}
         self.assertEqual(srv.share(5), 1.0)
+
+
+class NumbersClaimTests(PortalMixin, TransactionTestCase):
+    def setUp(self):
+        super().setUp()
+        from sms.models import Message
+        account = Account.objects.create(title="Synthetic Client", is_client=True)
+        self.user = SmppUser.objects.create(account=account, role=SmppUser.CLIENT, title="rx",
+                                            username="claimrx", password="test123")
+        self.sms = Message.objects.create(client=account, client_bind=self.user, received_at=timezone.now(),
+                                          source="Test", destination="447700900001", body="Synthetic")
+
+    async def test_second_bind_waits_for_abandoned_claim_then_retries_once(self):
+        from sms.models import Message
+        a, b = [Session(SmppServer(), None, FakeWriter()) for _ in range(2)]
+        for session in (a, b):
+            session.user, session.mode = self.user, smpp_server.BIND_TRX
+        await a.deliver_pending()
+        await b.deliver_pending()
+        self.assertEqual((len(a.writer.sent), len(b.writer.sent)), (1, 0))
+        # Simulate a lost worker: no clean disconnect callback or response.
+        a.writer.close()
+        await Message.objects.filter(pk=self.sms.pk).aupdate(last_attempt_at=timezone.now() - timedelta(minutes=5))
+        await b.deliver_pending()
+        self.assertEqual(len(b.writer.sent), 1)
+        await b.handle(DELIVER_SM | RESP, ROK, next(iter(b.inflight)), b"")
+        await self.sms.arefresh_from_db()
+        self.assertEqual(self.sms.status, Message.FORWARDED)
+        self.assertEqual(self.sms.forward_attempts, 2)
