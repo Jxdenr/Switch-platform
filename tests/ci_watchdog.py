@@ -50,12 +50,19 @@ def arm_idle():
 
 
 def cancel():
+    from django.db.backends.signals import connection_created
+    connection_created.disconnect(dispatch_uid="ci-lock-owner")
     _cancel_lock_dump()
     faulthandler.cancel_dump_traceback_later()
 
 
 class CIWatchdogResult(unittest.TextTestResult):
     def startTest(self, test):
+        from django.db.backends.signals import connection_created
+        from .ci_db_locks import record_connection, set_current_test
+
+        connection_created.connect(record_connection, dispatch_uid="ci-lock-owner", weak=False)
+        set_current_test(test.id())
         super().startTest(test)
         arm_test()
 
@@ -63,4 +70,6 @@ class CIWatchdogResult(unittest.TextTestResult):
         try:
             super().stopTest(test)
         finally:
+            from .ci_db_locks import set_current_test
+            set_current_test("suite setup or teardown")
             arm_idle()
