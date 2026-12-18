@@ -44,7 +44,18 @@ class ReceiptDuringDatabaseRestart(SimpleTestCase):
     """Issue #120: a Client's receipt that arrives while the database is restarting is acknowledged and
     thrown away. The Supplier never gets it; the message sits as submitted until expiry."""
 
-    @unittest.expectedFailure  # remove with the fix for #120
+    def test_persistent_database_failure_requests_redelivery(self):
+        async def run():
+            link = wr.Link(router=None, bind=mock.Mock(pk=1, account_id=2, tps=100, window=10), mode=0x09)
+            link.writer = FakeWriter()
+            with mock.patch.object(wr, "store_receipt", mock.AsyncMock(side_effect=OperationalError())), \
+                    mock.patch("asyncio.sleep", mock.AsyncMock()):
+                await link.receipt_slots.acquire()
+                await link.on_deliver(7, receipt_body())
+            self.assertEqual(link.writer.sent, [pdu(DELIVER_SM | RESP, 0x08, 7, b"\0)])
+
+        asyncio.run(run())
+
     def test_receipt_is_not_lost_when_the_database_is_briefly_down(self):
         bind = mock.Mock(pk=1, account_id=2, tps=100, window=10)
         calls = []
@@ -69,7 +80,10 @@ class ReceiptDuringDatabaseRestart(SimpleTestCase):
 
         sent = asyncio.run(run())
         resp = [d for d in sent if int.from_bytes(d[4:8], "big") == DELIVER_SM | RESP]
-        status = int.from_bytes(resp[0][8:12], "big") if resp else None
+        self.assertEqual(len(resp), 1)
+        status = int.from_bytes(resp[0][8:12], "big")
+        self.assertEqual(status, 0)
+        self.assertEqual(calls, ["abc123", "abc123"])
         # Either way is fine: refuse it for now (non-zero status, so the Client sends it again), or keep it and
         # store it once the database is back. Acknowledging it with 0 and never storing it loses it.
         self.assertTrue(status != 0 or calls.count("abc123") >= 2,
