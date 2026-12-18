@@ -100,14 +100,16 @@ and carrier passwords. Use demo data, or set up the test portal by hand.
 4. **Live.** When it's right, in `/opt/switch` on the live server:
    `./scripts/deploy.sh --live abc1234`. Live only ever gets a commit that is on main and was
    already running on the test copy. The script backs up the live database to
-   `~/backups/production-predeploy-<time>.sql.gz` first and prints the exact undo command.
+   `~/backups/production-predeploy-<time>.sql.gz` first and requires a fresh, nonempty backup.
+   It checks `/health/deploy/` for database and migration readiness and checks core services.
+   Stuck queues produce warnings. It prints the exact undo command.
 
 Several merged changes can go to test and then live together; live deploys are batched.
 Every deploy is logged in `~/deploys.log` on that server (time, copy, old and new commit, backup).
 
 ### Undo a live deploy
 
-The script prints it, e.g. `./scripts/deploy.sh --live <previous commit>`. That puts the code back.
+The script prints it, e.g. `./scripts/deploy.sh --live --rollback <previous commit>`. That puts the code back. Older live commits are refused without `--rollback`.
 If a deploy changed the database in a way the old code can't read, the backup it took just before
 is in `~/backups/`. Restoring it loses anything recorded since the deploy, so it's a deliberate,
 supervised step: restore into a fresh database, check it, then switch over.
