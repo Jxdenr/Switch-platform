@@ -138,3 +138,25 @@ class FirstQueryAfterDatabaseRestart(PortalMixin, TransactionTestCase):
         with connection.cursor() as c:       # the "restart": the server ends that connection
             c.execute("select pg_terminate_backend(%s)", [pid])
         self.assertEqual(asyncio.run(after()), ROK)
+
+
+class LongSmsOverHttpIsAllOrNothing(PortalMixin, TestCase):
+    """Issue #130: a long SMS sent to /api/wholesale/send/ is accepted part by part. If a later part is refused
+    (prepaid credit runs out, a cap is reached), the earlier parts are already queued and charged and go out
+    to the Client, while the Supplier gets an error and normally resends the whole message: the handset
+    gets half a message, then the whole message again, and the Supplier pays for the first half twice."""
+
+    def setUp(self):
+        from wholesale.models import ApiKey, Customer
+        world(self, balance="0.04")   # one 0.03 part fits, the second doesn't
+        Customer.objects.filter(pk=self.cust.pk).update(credit_mode=Customer.CREDIT_PREPAID)
+        self.key = ApiKey.objects.create(account=self.cust_acc, title="live")
+
+    @unittest.expectedFailure  # remove with the fix for #130
+    def test_refused_second_part_leaves_nothing_queued_or_charged(self):
+        r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank", "text": "x" * 200},
+                             HTTP_X_API_KEY=self.key.key)
+        self.assertNotEqual(r.status_code, 200)
+        self.assertFalse(M.objects.filter(status=M.QUEUED).exists(), "part 1 of a refused long SMS is still queued")
+        self.cust.refresh_from_db()
+        self.assertEqual(str(self.cust.balance), "0.040", "part 1 of a refused long SMS was charged")
