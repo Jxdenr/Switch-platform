@@ -18,6 +18,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 MAX_ATTEMPTS = 3
+CLAIM_WINDOW = timedelta(seconds=60)  # twice the SMPP response timeout
 LOOK_BACK = timedelta(hours=48)  # receipts for older SMS aren't worth sending
 
 
@@ -38,13 +39,19 @@ def claim(user_id, limit=50):
     if not u or not u.account.send_receipts:
         return []
     now = timezone.now()
-    qs = (Message.objects.filter(smpp_user_id=user_id, registered_delivery=True, receipt_state="",
-                                 received_at__gte=now - LOOK_BACK, supplier_code="smpp:0x00")
-          .filter(final_q()).order_by("received_at")[:limit])
+    # Pre-migration sending rows have no timestamp and can be reclaimed immediately.
+    stale = Q(receipt_state="sending") & (
+        Q(receipt_claimed_at__isnull=True) | Q(receipt_claimed_at__lte=now - CLAIM_WINDOW))
+    rows = Message.objects.filter(smpp_user_id=user_id, registered_delivery=True)
+    rows.filter(stale).filter(
+        Q(receipt_attempts__gte=MAX_ATTEMPTS) | Q(received_at__lt=now - LOOK_BACK)
+    ).update(receipt_state="failed", receipt_claimed_at=None)
+    due = rows.filter(Q(receipt_state="") | stale, received_at__gte=now - LOOK_BACK,
+                      receipt_attempts__lt=MAX_ATTEMPTS, supplier_code="smpp:0x00").filter(final_q())
     out = []
-    for m in qs:
-        if not Message.objects.filter(pk=m.pk, receipt_state="").update(
-                receipt_state="sending", receipt_attempts=m.receipt_attempts + 1):
+    for m in due.order_by("received_at")[:limit]:
+        if not due.filter(pk=m.pk, receipt_attempts=m.receipt_attempts).update(
+                receipt_state="sending", receipt_claimed_at=now, receipt_attempts=m.receipt_attempts + 1):
             continue  # another process took it
         ok = m.status == Message.FORWARDED
         stat, err = ("DELIVRD", "000") if ok else (
@@ -65,4 +72,7 @@ def result(msg_pk, ok):
         state = "sent"
     else:
         state = "" if m["receipt_attempts"] < MAX_ATTEMPTS else "failed"
-    Message.objects.filter(pk=msg_pk).update(receipt_state=state)
+    rows = Message.objects.filter(pk=msg_pk)
+    if not ok:
+        rows = rows.filter(receipt_state="sending", receipt_attempts=m["receipt_attempts"])
+    rows.update(receipt_state=state, receipt_claimed_at=None)
