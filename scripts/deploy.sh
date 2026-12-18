@@ -93,14 +93,23 @@ for i in $(seq 1 60); do
   (( remaining > 0 )) || break
   probe_timeout=$remaining
   (( probe_timeout <= 5 )) || probe_timeout=5
-  response=$(curl -sS -w '\n%{http_code}' --max-time "$probe_timeout" --connect-timeout "$probe_timeout" \
-    -H "Host: ${HOST:-localhost}" -H "X-Forwarded-Proto: https" "http://127.0.0.1:${WEB_PORT}/health/deploy/") || response=000
-  code=${response##*$'\n'}
-  if [[ $code == 200 ]]; then
-    echo
-    body=${response%$'\n'*}
-    if grep -Eq '"warnings"[[:space:]]*:[[:space:]]*\[[[:space:]]*"' <<< "$body"; then echo "Warning: $body"; fi
-    ok=1; break
+  # A fresh heartbeat can belong to the previous container. Require the replacement
+  # services to be running as well before accepting the HTTP health response.
+  running=$(docker compose ps --status running --services) || running=""
+  missing=""
+  for service in worker smpp router bindstatus alerts assistant statements; do
+    if ! grep -Fxq "$service" <<< "$running"; then missing="$missing $service"; fi
+  done
+  if [[ -z $missing ]]; then
+    response=$(curl -sS -w '\n%{http_code}' --max-time "$probe_timeout" --connect-timeout "$probe_timeout" \
+      -H "Host: ${HOST:-localhost}" -H "X-Forwarded-Proto: https" "http://127.0.0.1:${WEB_PORT}/health/deploy/") || response=000
+    code=${response##*$'\n'}
+    if [[ $code == 200 ]]; then
+      echo
+      body=${response%$'\n'*}
+      if grep -Eq '"warnings"[[:space:]]*:[[:space:]]*\[[[:space:]]*"' <<< "$body"; then echo "Warning: $body"; fi
+      ok=1; break
+    fi
   fi
   echo -n "."
   remaining=$((deadline - SECONDS))
@@ -110,6 +119,7 @@ done
 echo "$(date -u +%FT%TZ) $APP_ENV $before -> $target $([[ -n "${ok:-}" ]] && echo ok || echo NOT-ANSWERING) backup=$backup" >> ~/deploys.log
 
 if [[ -z "${ok:-}" ]]; then
+  [[ -z $missing ]] || echo "Services not running:$missing"
   echo "Health checks did not pass within 2 minutes. Check: docker compose logs --tail 50 web"
   if [[ $live == 1 ]]; then echo "To undo: ./scripts/deploy.sh --live --rollback $before"
   else echo "To undo: ./scripts/deploy.sh --rollback $before"; fi
