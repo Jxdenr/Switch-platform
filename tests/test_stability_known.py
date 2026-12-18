@@ -174,3 +174,42 @@ class LongSmsOverHttpIsAllOrNothing(PortalMixin, TestCase):
         self.assertFalse(M.objects.filter(status=M.QUEUED).exists(), "part 1 of a refused long SMS is still queued")
         self.cust.refresh_from_db()
         self.assertEqual(str(self.cust.balance), "0.040", "part 1 of a refused long SMS was charged")
+
+
+class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
+    """Issue #134: the HTTP send API takes one token per request, however many parts the text splits into,
+    while the SMPP side counts every submit_sm. A key set to 2 messages per second can push two 3-part
+    messages (6 parts) in the same second, so long texts bypass the limit the Client route was sized for.
+
+    Burst rule (decided in review): the bucket holds `tps` tokens and each part costs one. A message with
+    more parts than the bucket holds is still accepted when the bucket is full (tokens go below zero), so a
+    long text can never be stuck forever; the key then waits until the debt is paid back. The clock is
+    frozen so nothing refills between calls on a slow CI runner."""
+
+    def setUp(self):
+        from wholesale import api
+        from wholesale.models import ApiKey
+        world(self, balance="100")
+        self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=2)
+        api._buckets.pop(self.key.pk, None)
+        clock = mock.patch("wholesale.api.time.monotonic", return_value=1000.0)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def send(self, chars):
+        return self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank", "text": "x" * chars},
+                                HTTP_X_API_KEY=self.key.key)
+
+    def test_first_long_sms_into_a_full_bucket_is_accepted(self):
+        # Not a known bug: guards the expectedFailure tests below against passing for the wrong reason.
+        self.assertEqual(self.send(400).status_code, 200, "a 3-part SMS into a full 2-token bucket was refused")
+
+    @unittest.expectedFailure  # remove with the fix for #134
+    def test_second_long_sms_in_the_same_second_is_throttled(self):
+        self.assertEqual(self.send(400).status_code, 200)   # 3 parts: bucket goes below zero
+        self.assertEqual(self.send(400).status_code, 429, "a second 3-part SMS in the same second was let through")
+
+    @unittest.expectedFailure  # remove with the fix for #134
+    def test_two_part_sms_uses_the_whole_bucket(self):
+        self.assertEqual(self.send(200).status_code, 200)   # 2 parts = exactly the 2 tokens
+        self.assertEqual(self.send(200).status_code, 429, "a 2-part SMS left tokens over for another one")
