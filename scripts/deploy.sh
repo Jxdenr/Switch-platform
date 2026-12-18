@@ -16,10 +16,19 @@ APP_ENV=$(envval APP_ENV); APP_ENV=${APP_ENV:-production}
 WEB_PORT=$(envval WEB_PORT); WEB_PORT=${WEB_PORT:-8000}
 HOST=$(envval ALLOWED_HOSTS | cut -d, -f1)
 
-live=0; ref=origin/main
-if [[ "${1:-}" == "--live" ]]; then
-  live=1; ref=${2:-}
-  [[ -n "$ref" ]] || { echo "Say which commit to put live: ./scripts/deploy.sh --live <commit shown by the test copy's deploy>"; exit 1; }
+live=0; rollback=0; ref=origin/main; explicit_ref=0
+while (( $# )); do
+  case "$1" in
+    --live) live=1 ;;
+    --rollback) rollback=1 ;;
+    --*) echo "Unknown option: $1"; exit 1 ;;
+    *) [[ $explicit_ref == 0 ]] || { echo "Only one commit may be specified."; exit 1; }
+       ref=$1; explicit_ref=1 ;;
+  esac
+  shift
+done
+if [[ $live == 1 || $rollback == 1 ]]; then
+  [[ $explicit_ref == 1 ]] || { echo "Specify the commit for --live or --rollback."; exit 1; }
 fi
 if [[ $APP_ENV == production && $live == 0 ]]; then
   echo "This folder is the LIVE copy. Live only takes a commit already checked on the test copy:"
@@ -40,13 +49,28 @@ if [[ $live == 1 ]] && ! git merge-base --is-ancestor "$target" origin/main; the
   echo "Commit $target isn't on main. Only merged, tested code goes live."; exit 1
 fi
 
+if [[ "$target" != "$before" ]]; then
+  if git merge-base --is-ancestor "$target" HEAD; then
+    [[ $rollback == 1 ]] || { echo "Older commit: use --rollback explicitly."; exit 1; }
+  else
+    [[ $rollback == 0 ]] || { echo "Rollback target must be an ancestor of HEAD."; exit 1; }
+    git merge-base --is-ancestor HEAD "$target" || { echo "Target diverges from HEAD."; exit 1; }
+  fi
+elif [[ $rollback == 1 ]]; then
+  echo "Rollback target is already running."; exit 1
+fi
+
 mkdir -p ~/backups
 stamp=$(date -u +%Y%m%d-%H%M)
 backup=~/backups/${APP_ENV}-predeploy-${stamp}.sql.gz
 if docker compose ps --status running db 2>/dev/null | grep -q db; then
   docker compose exec -T db pg_dump -U switch switch | gzip > "$backup"
+  gzip -t "$backup" && [[ -s "$backup" ]] || { echo "Invalid database backup."; exit 1; }
   echo "Database backed up to $backup"
 else
+  if [[ $APP_ENV == production ]]; then
+    echo "Production database is down; refusing to deploy without a fresh backup."; exit 1
+  fi
   backup="(none: database wasn't running)"
 fi
 
@@ -61,9 +85,9 @@ find ~/logs -name '*.log.gz' -mtime +30 -delete 2>/dev/null || true
 git -c advice.detachedHead=false checkout -q "$target"
 docker compose up -d --build --remove-orphans
 
-echo -n "Waiting for the app to answer"
+echo -n "Waiting for database, services and queues"
 for i in $(seq 1 60); do
-  if curl -fsS -o /dev/null -H "Host: ${HOST:-localhost}" -H "X-Forwarded-Proto: https" "http://127.0.0.1:${WEB_PORT}/health/"; then
+  if curl -fsS -o /dev/null -H "Host: ${HOST:-localhost}" -H "X-Forwarded-Proto: https" "http://127.0.0.1:${WEB_PORT}/health/status/"; then
     echo; ok=1; break
   fi
   echo -n "."; sleep 2
@@ -71,11 +95,11 @@ done
 echo "$(date -u +%FT%TZ) $APP_ENV $before -> $target $([[ -n "${ok:-}" ]] && echo ok || echo NOT-ANSWERING) backup=$backup" >> ~/deploys.log
 
 if [[ -z "${ok:-}" ]]; then
-  echo "The app didn't answer within 2 minutes. Check: docker compose logs --tail 50 web"
+  echo "Health checks did not pass within 2 minutes. Check: docker compose logs --tail 50 web"
   echo "To undo: git checkout $before && docker compose up -d --build"
   exit 1
 fi
 echo "Done. The $APP_ENV copy is now on commit $target (was $before)."
 [[ $APP_ENV == production ]] || echo "When it looks right, put exactly this on live with:  ./scripts/deploy.sh --live $target"
-if [[ $live == 1 ]]; then echo "To undo: ./scripts/deploy.sh --live $before"
+if [[ $live == 1 ]]; then echo "To undo: ./scripts/deploy.sh --live --rollback $before"
 else echo "To undo: git checkout $before && docker compose up -d --build"; fi
