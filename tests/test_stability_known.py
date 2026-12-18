@@ -160,3 +160,23 @@ class LongSmsOverHttpIsAllOrNothing(PortalMixin, TestCase):
         self.assertFalse(M.objects.filter(status=M.QUEUED).exists(), "part 1 of a refused long SMS is still queued")
         self.cust.refresh_from_db()
         self.assertEqual(str(self.cust.balance), "0.040", "part 1 of a refused long SMS was charged")
+
+
+class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
+    """Issue #134: the HTTP send API takes one token per request, however many parts the text splits into,
+    while the SMPP side counts every submit_sm. A key set to 2 messages per second can push two 3-part
+    messages (6 parts) in the same second, so long texts bypass the limit the Client route was sized for."""
+
+    def setUp(self):
+        from wholesale import api
+        from wholesale.models import ApiKey
+        world(self, balance="100")
+        self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=2)
+        api._buckets.pop(self.key.pk, None)
+
+    @unittest.expectedFailure  # remove with the fix for #134
+    def test_second_long_sms_in_the_same_second_is_throttled(self):
+        send = lambda: self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank",
+                                                                 "text": "x" * 400}, HTTP_X_API_KEY=self.key.key)
+        self.assertEqual(send().status_code, 200)   # 3 parts: already more than 2 per second
+        self.assertEqual(send().status_code, 429, "a second 3-part SMS in the same second was let through")
