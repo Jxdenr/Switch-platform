@@ -13,13 +13,13 @@
 </form>
 <div class="kpis">
   {% if channel != "voice" %}<div class="kpi"><b>SMS</b><span>{{ t.sms|intcomma }}</span></div>
-  <div class="kpi"><b>SMS {{ sms_amount_label|lower }}</b><span>{{ t.sms_amount|money }}</span></div>
+  <div class="kpi"><b>SMS {{ sms_amount_label|lower }}</b><span>{% if t.mixed %}{% for c in t.by_currency %}{{ c.sms_amount|money }} {{ c.code }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}{{ t.sms_amount|money }}{% endif %}</span></div>
   {% if t.out_sms %}<div class="kpi" title="Wholesale messages this account sent through you, at the price charged on each"><b>Outbound SMS</b><span>{{ t.out_sms|intcomma }}</span></div>
-  <div class="kpi" title="What those messages were charged. Refused, refunded and test messages aren't included."><b>Outbound {{ sms_amount_label|lower }}</b><span>{{ t.out_amount|money }}</span></div>{% endif %}{% endif %}
+  <div class="kpi" title="What those messages were charged. Refused, refunded and test messages aren't included."><b>Outbound {{ sms_amount_label|lower }}</b><span>{% if t.mixed %}{% for c in t.by_currency %}{{ c.out_amount|money }} {{ c.code }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}{{ t.out_amount|money }}{% endif %}</span></div>{% endif %}{% endif %}
   {% if channel != "sms" %}<div class="kpi"><b>Calls</b><span>{{ t.calls|intcomma }}</span></div>
   <div class="kpi"><b>Minutes</b><span>{{ t.minutes|floatformat:0|intcomma }}</span></div>
-  <div class="kpi"><b>Voice {{ sms_amount_label|lower }}</b><span>{{ t.voice_amount|money }}</span></div>{% endif %}
-  <div class="kpi"><b>Total {{ sms_amount_label|lower }}</b><span>{{ t.total|money }} {{ t.currencies|join:", " }}</span></div>
+  <div class="kpi"><b>Voice {{ sms_amount_label|lower }}</b><span>{% if t.mixed %}{% for c in t.by_currency %}{{ c.voice_amount|money }} {{ c.code }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}{{ t.voice_amount|money }}{% endif %}</span></div>{% endif %}
+  <div class="kpi"><b>Total {{ sms_amount_label|lower }}</b><span>{% if t.mixed %}{% for c in t.by_currency %}{{ c.total|money }} {{ c.code }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}{{ t.total|money }} {{ t.currencies|join:", " }}{% endif %}</span></div>
 </div>
 <div class="tablewrap"><table><thead><tr><th>{{ by_label }}</th><th>Currency</th>
 {% if channel != "voice" %}<th class="num">SMS</th><th class="num">SMS amount</th>{% if t.out_sms %}<th class="num">Outbound SMS</th><th class="num">Outbound amount</th>{% endif %}{% endif %}

@@ -539,9 +539,13 @@ def statement(ctx, account_id=None, month=None):
         t = st.totals(rows)
         label = ("they pay us (invoice)" if side == st.SUPPLIER else
                  "what you earned" if ctx.is_client else "we pay them (statement)")
-        out["sides"][label] = {"sms": t["sms"], "sms_amount": str(t["sms_amount"]), "calls": t["calls"],
-                               "billable_minutes": str(round(t["minutes"], 2)), "voice_amount": str(t["voice_amount"]),
-                               "total": str(t["total"]), "currencies": t["currencies"],
+        if t["mixed"]:  # never add money across currencies (#118): one set of amounts per currency
+            money = {"by_currency": {c["code"]: {"sms_amount": str(c["sms_amount"]), "voice_amount": str(c["voice_amount"]),
+                                                 "total": str(c["total"])} for c in t["by_currency"]}}
+        else:
+            money = {"sms_amount": str(t["sms_amount"]), "voice_amount": str(t["voice_amount"]), "total": str(t["total"])}
+        out["sides"][label] = {"sms": t["sms"], "calls": t["calls"], "billable_minutes": str(round(t["minutes"], 2)),
+                               "currencies": t["currencies"], **money,
                                "busiest_days": [{"day": str(r["key"]), "sms": r["sms"], "total": str(r["total"])}
                                                 for r in sorted(rows, key=lambda r: -r["total"])[:5]]}
     return out

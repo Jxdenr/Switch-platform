@@ -645,8 +645,12 @@ def statement_context(request, acc, sides=None):
     channel = f.get("channel") if f.get("channel") in ("sms", "voice") else "all"
     by = f.get("by") if f.get("by") in dict(st.BREAKDOWNS) else "day"
     rows = st.volumes(acc, side, start, end, channel, by)
-    docs = {x.period_start: x for x in acc.documents.filter(kind=st.kind_for(side))}
-    periods = [(st.period_key(a, b), st._label(a, b), docs.get(a)) for a, b in st.recent_periods(acc)]
+    docs = {}
+    for x in acc.documents.filter(kind=st.kind_for(side)).order_by("number"):
+        docs.setdefault(x.period_start, []).append(x)
+    # One row per document; a period with charges in two currencies has two documents (#118).
+    periods = [(st.period_key(a, b), st._label(a, b), x) for a, b in st.recent_periods(acc)
+               for x in (docs.get(a) or [None])]
     return {"rows": rows, "t": st.totals(rows), "side": side, "sides": sides, "channel": channel, "by": by,
             "by_label": dict(st.BREAKDOWNS)[by], "breakdowns": st.BREAKDOWNS, "start": start, "end": end,
             "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
@@ -667,13 +671,15 @@ def document_view(request, pk, kind, period):
         first, last = st.period_bounds(period)
     except ValueError:
         raise Http404
-    doc = m.Document.objects.filter(account=acc, kind=kind, period_start=first).first()
+    # One document per currency (#118): ?currency=EUR picks one; without it, the account's own currency.
+    code = st.pick_currency(acc, kind, first, last, (request.GET.get("currency") or "").upper()[:3] or None)
+    doc = m.Document.objects.filter(account=acc, kind=kind, period_start=first, currency=code).first()
+    ctx = st.document_context(acc, kind, first, last, doc, code)
     if request.GET.get("export") == "csv":
-        ctx = st.document_context(acc, kind, first, last, doc)
         resp = HttpResponse(st.rows_csv(ctx["daily"], "Day"), content_type="text/csv")
         resp["Content-Disposition"] = f'attachment; filename="{ctx["number"]}.csv"'
         return resp
-    return render(request, "crm/document.html", st.document_context(acc, kind, first, last, doc))
+    return render(request, "crm/document.html", ctx)
 
 
 @require("customers", "money")
@@ -687,14 +693,16 @@ def document_send(request, pk):
         first, last = st.period_bounds(period)
     except (TypeError, ValueError):
         raise Http404
-    doc = st.create_document(acc, kind, first, last)
-    if doc.sent_at and not request.POST.get("resend"):
-        messages.info(request, f"{doc} was already sent on {doc.sent_at:%d %b %Y}.")
-    elif st.send_document(doc):
-        log(request.user, "document.send", acc, number=doc.number, to=doc.sent_to)
-        messages.success(request, f"Sent {doc} to {doc.sent_to}.")
-    else:
-        messages.error(request, f"Couldn't send {doc}: {doc.last_error}")
+    code = (request.POST.get("currency") or "").upper()[:3]
+    docs = [st.create_document(acc, kind, first, last, code)] if code else st.create_documents(acc, kind, first, last)
+    for doc in docs:  # one per currency (#118)
+        if doc.sent_at and not request.POST.get("resend"):
+            messages.info(request, f"{doc} was already sent on {doc.sent_at:%d %b %Y}.")
+        elif st.send_document(doc):
+            log(request.user, "document.send", acc, number=doc.number, to=doc.sent_to)
+            messages.success(request, f"Sent {doc} to {doc.sent_to}.")
+        else:
+            messages.error(request, f"Couldn't send {doc}: {doc.last_error}")
     return redirect(f"/accounts/{acc.pk}/?tab=statement&side={st.side_for(kind)}")
 
 

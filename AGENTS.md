@@ -79,6 +79,7 @@ Never skip, disable or loosen a test to get green. Never force-push `main` or re
   counts and money per portal but never SMS text or phone numbers.
 - Numbers Clients (traffic only for DDIs allocated to them) and wholesale Clients (LCR termination
   routes) are separate products. Don't mix them.
+- One invoice/statement per currency (Jaden, 18 Dec 2026): EUR, USD and GBP are never added together, on any page, email, CSV or AI answer. An account with charges in two currencies in a period gets two documents, each with its own total and VAT (`crm/statements.py` `create_documents`).
 - One Supplier trunk, two streams (Jaden, 18 Dec 2026), SMS and voice alike:
   - **Our numbers**: numbers a Supplier assigned to us, built as a billing group from that Supplier with a
     rate. Traffic to them is connected and terminated on our platform and billed through that billing group.
