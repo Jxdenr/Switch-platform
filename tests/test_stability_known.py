@@ -238,3 +238,27 @@ class SmppConnectionRetry(SimpleTestCase):
                 _retry(query)()
             db.close.assert_not_called()
             query.assert_called_once_with()
+
+
+class OverlongSenderIsRefused(PortalMixin, TestCase):
+    """Issue #143: a sender (source) longer than SMPP allows (20 characters) is accepted and charged, then
+    silently cut to 20 when the submit_sm is built for the Client (wholesale/pdu.py). The handset sees a
+    different sender from the one the customer asked for, and nobody is told."""
+
+    def setUp(self):
+        from wholesale.models import ApiKey
+        world(self, balance="100")
+        self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=100)
+
+    @unittest.expectedFailure  # remove with the fix for #143
+    def test_21_character_sender_is_refused_not_cut(self):
+        r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "B" * 21, "text": "hi"},
+                             HTTP_X_API_KEY=self.key.key)
+        self.assertEqual(r.status_code, 400, "a sender too long for SMPP was accepted")
+        self.assertFalse(M.objects.filter(status=M.QUEUED).exists())
+
+    def test_20_character_sender_still_goes(self):
+        # Guard: the longest sender SMPP allows must keep working.
+        r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "B" * 20, "text": "hi"},
+                             HTTP_X_API_KEY=self.key.key)
+        self.assertEqual(r.status_code, 200)
