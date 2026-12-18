@@ -13,9 +13,11 @@ import asyncio
 import logging
 import re
 import struct
+from concurrent.futures.process import BrokenProcessPool
 
 from core.dbpool import DbPool
 from django.conf import settings
+from django.db import DatabaseError, InterfaceError
 from django.utils import timezone
 
 from core.codes import explain, smpp_key
@@ -154,26 +156,41 @@ class Link:
         finally:
             self.receipt_slots.release()
 
+    async def _store_with_backoff(self, receipt):
+        # Keep the initial receipt in its bounded slot while PostgreSQL restarts.
+        # A False result means the submit response may still be in flight.
+        for delay in (0.25, 0.5, 1, 2, 4, 4, 4, 4):
+            try:
+                return await store_receipt(self.bind.account_id, self.bind.pk, receipt)
+            except (DatabaseError, InterfaceError, BrokenProcessPool):
+                await asyncio.sleep(delay)
+        return await store_receipt(self.bind.account_id, self.bind.pk, receipt)
+
     async def _on_deliver(self, seq, body):
+        writer = self.writer
+        status = 0
         try:
             esm, sm, tlvs = wpdu.parse_deliver(body)
             if wpdu.is_receipt(esm, sm, tlvs):
                 receipt = wpdu.parse_receipt(esm, sm, tlvs)
-                if not await store_receipt(self.bind.account_id, self.bind.pk, receipt):
+                if not await self._store_with_backoff(receipt):
                     asyncio.get_running_loop().create_task(self.retry_receipt(receipt))
             else:  # a handset's reply (two-way SMS): pass it to the customer it belongs to
                 await store_reply(self.bind.account_id, self.bind.pk, wpdu.parse_mo(body))
+        except (DatabaseError, InterfaceError, BrokenProcessPool):
+            status = 0x08  # ESME_RSYSERR: ask the Client to redeliver.
+            logger.warning("Could not store deliver_sm on Client bind %s", self.bind.pk)
         except Exception:
             logger.exception("Bad deliver_sm from vendor %s", self.bind)
-        # Always acknowledge, or the vendor resends the same receipt forever.
-        if self.writer:
-            await self.send(pdu(DELIVER_SM | RESP, 0, seq, b"\0"))
+        # Sequence numbers only belong to the connection that sent the PDU.
+        if writer and self.writer is writer:
+            await self.send(pdu(DELIVER_SM | RESP, status, seq, b"\0"))
 
     async def retry_receipt(self, receipt, tries=10, wait=3.0):
         """A receipt can beat our own record of the vendor's message ID. Try again for ~30s."""
         for _ in range(tries):
             await asyncio.sleep(wait)
-            if await store_receipt(self.bind.account_id, self.bind.pk, receipt):
+            if await self._store_with_backoff(receipt):
                 return
         await unmatched(self.bind.pk, receipt["id"])
 
