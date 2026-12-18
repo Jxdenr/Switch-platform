@@ -23,6 +23,10 @@ MOCK
 cat > "$tmp/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 case "$*" in
+  "compose ps --status running --services")
+    printf "%s\n" worker smpp router bindstatus alerts assistant
+    [[ $SCENARIO == stopped-service ]] || echo statements
+    exit 0 ;;
   "compose ps --status running db") [[ $SCENARIO == db-down ]] || echo db ;;
   "compose exec -T db pg_dump -U switch switch") [[ $SCENARIO == empty-dump ]] || echo '-- synthetic dump' ;;
   "compose logs "*) echo synthetic ;;
@@ -32,6 +36,7 @@ esac
 MOCK
 cat > "$tmp/bin/curl" <<'MOCK'
 #!/usr/bin/env bash
+echo probe >> "$CALL_LOG"
 [[ "$*" == *"/health/deploy/"* && "$*" == *"--max-time "* && "$*" == *"--connect-timeout "* ]] || exit 2
 case "$SCENARIO" in
   unhealthy) printf '{"status":"problem","warnings":[]}\n503' ;;
@@ -57,6 +62,9 @@ run_case() {
   case "$scenario" in
     db-down|empty-dump|stale|diverged)
       [[ ! -s "$CALL_LOG" ]] || { echo "$scenario reached checkout"; exit 1; } ;;
+    stopped-service)
+      grep -q '^up$' "$CALL_LOG" && ! grep -q '^probe$' "$CALL_LOG" &&
+        grep -q 'Services not running:.*statements' "$tmp/output" || { cat "$tmp/output"; exit 1; } ;;
     unhealthy|redirect|timeout)
       grep -q '^up$' "$CALL_LOG" || { cat "$tmp/output"; exit 1; }
       grep -q -- '--rollback' "$tmp/output" || { cat "$tmp/output"; exit 1; }
@@ -78,3 +86,4 @@ run_case timeout failure --live def5678
 run_case healthy success --live def5678
 run_case rollback success --live --rollback def5678
 run_case queue-stuck success --live def5678
+run_case stopped-service failure --live def5678
