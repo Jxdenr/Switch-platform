@@ -76,6 +76,13 @@ Never skip, disable or loosen a test to get green. Never force-push `main` or re
   counts and money per portal but never SMS text or phone numbers.
 - Numbers Clients (traffic only for DDIs allocated to them) and wholesale Clients (LCR termination
   routes) are separate products. Don't mix them.
+- One Supplier trunk, two streams (Jaden, 18 Dec 2026), SMS and voice alike:
+  - **Our numbers**: numbers a Supplier assigned to us, built as a billing group from that Supplier with a
+    rate. Traffic to them is connected and terminated on our platform and billed through that billing group.
+  - **Not ours**: by default rejected with the Supplier's send-back code and **not billed** (aggregators like
+    MMD). Only when carry-on is switched on for that Supplier (`sms_onward` / voice carry-on) is it routed to
+    a wholesale Client and billed as normal wholesale traffic, on its own line of the Supplier's invoice.
+  - Any change to routing, billing or statements must keep this split intact, with a test for each stream.
 - Every field, option, button and header has a short plain-English explanation; no raw codes in
   dropdowns.
 - Hardening phase: fix, test and tidy what exists. No new screens or features unless an issue says Jaden
