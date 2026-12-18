@@ -191,20 +191,27 @@ class OwnNumbersOnFullStreamTrunk(PortalMixin, TestCase):
         services.add_numbers(g, ["442079460000"])
         services.allocate(Number.objects.filter(number="442079460000"), self.ours, terms)
 
-    def bridge(self, to):
+    def acts(self, to):
         r = self.client.post("/api/voice/dialplan/?token=t0k", fs_post(to, ip="203.0.113.1"))
         self.assertEqual(r.status_code, 200)
-        return dict(actions(r.content.decode())).get("bridge", "")
+        return actions(r.content.decode())
 
     def test_call_to_our_number_goes_to_its_client_not_carried_on(self):
-        b = self.bridge("442079460000")
+        acts = self.acts("442079460000")
+        b = dict(acts).get("bridge", "")
         self.assertIn("192.0.2.50", b)
         self.assertNotIn("198.51.100.9", b)
+        # Not marked as carried on, so its call record is billed through the billing group.
+        self.assertFalse([d for a, d in acts if a == "set" and d.startswith("switch_onward_")])
 
     def test_call_to_any_other_number_is_carried_on(self):
-        b = self.bridge(UK_MOBILE)
+        acts = self.acts(UK_MOBILE)
+        b = dict(acts).get("bridge", "")
         self.assertIn("198.51.100.9", b)
         self.assertNotIn("192.0.2.50", b)
+        # These are what FreeSWITCH puts on the call record, which the billing test below feeds in.
+        self.assertIn(("set", f"switch_onward_supplier={self.sup.pk}"), acts)
+        self.assertIn(("set", f"switch_onward_client={self.route.pk}"), acts)
 
     def test_each_stream_is_billed_its_own_way(self):
         start = timezone.now().replace(microsecond=0)
