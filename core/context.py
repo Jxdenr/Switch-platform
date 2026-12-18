@@ -49,7 +49,7 @@ ICONS = {
 NAV = [
     ("Overview", [("dashboard", "Dashboard", "/", "home", "all"),
                   ("statements", "Statements", "/statements/", "doc", "client")]),
-    ("Money", [("documents", "Invoices", "/billing/documents/", "doc", "money"),
+    ("Financials", [("documents", "Invoices", "/billing/documents/", "doc", "money"),
                ("ws_profit", "SMS margins", "/wholesale/profit/", "stat", ("wholesale", "money")),
                ("voice_margins", "Voice margins", "/voice/margins/", "phone", ("voice", "money")),
                ("reconcile", "Check a bill", "/billing/checks/", "doc", "money")]),

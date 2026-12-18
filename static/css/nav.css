@@ -3,14 +3,16 @@
    (github.com/heydamir/unslop, CC BY 4.0, by Damir Sokolovsky). Behaviour is in partials/nav_state.js.
    Kept in its own file so other work on app.css doesn't collide. */
 
-/* The section title becomes a button. Unslop "quiet chrome": same muted text as the old label, no box,
-   sentence case; the chevron is the only new mark. UI UX Pro Max: pointer, hover and visible focus. */
+/* The section title becomes a button. Jaden (2026-12-18): the section title must stand out MORE than the
+   pages inside it. Unslop "hierarchy from size and colour, weights 400-600": titles are full-strength
+   text at 14px/600, the links under them stay 13.5px/400. Sentence case; the chevron is the only mark.
+   UI UX Pro Max: pointer, hover and visible focus. */
 .navhead{display:flex;align-items:center;gap:6px;width:100%;min-height:30px;margin:0 0 2px;padding:4px 10px;border:0;border-radius:6px;
-  background:transparent;color:var(--nav-muted);font:500 12px/1.2 var(--font-ui);text-align:left;cursor:pointer;
+  background:transparent;color:var(--nav-fg);font:600 14px/1.2 var(--font-ui);letter-spacing:.005em;text-align:left;cursor:pointer;
   transition:color var(--t-fast,150ms) var(--ease),background-color var(--t-fast,150ms) var(--ease)}
 .navhead:hover{color:var(--nav-fg);background:var(--nav-active)}
 .navhead:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.navhead .chev{width:14px;height:14px;margin-left:auto;flex:none;opacity:.7;transition:transform 200ms var(--ease)}
+.navhead .chev{width:14px;height:14px;margin-left:auto;flex:none;opacity:.6;color:var(--nav-muted);transition:transform 200ms var(--ease)}
 .navgroup.shut .navhead .chev{transform:rotate(-90deg)}
 .navhead .navdot{margin-left:0}
 .navhead .navdot[hidden]{display:none}

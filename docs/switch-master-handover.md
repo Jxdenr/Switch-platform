@@ -116,7 +116,7 @@ IPs, logins and passwords are on the server and in project memory, deliberately 
 1. **Interconnect onboarding:** one-page fillable PDF/Word interconnect forms (Supplier and Client) collect bind details and billing/technical contacts; a CLI reader (`scripts/interconnect/`) turns a returned form into an Import workbook. Known flaw: the Supplier form gives every Supplier the same login name, but SMPP usernames are unique platform-wide.
 2. **Rates:** per-account rate cards (versions, publish with start date, Excel/PDF export in Jaden’s template) for numbers traffic; separate Outbound SMS sell/buy rates for wholesale, with no effective dates.
 3. **Billing:** invoices (to those who pay us) and statements (to those we pay), weekly or monthly by payment terms, cut in each account’s billing time zone, emailed automatically when email is configured. Invoices page tracks paid date.
-4. **Reconciliation:** Money > Check a bill compares a partner’s bill/CDRs or old-platform records with ours.
+4. **Reconciliation:** Financials > Check a bill compares a partner’s bill/CDRs or old-platform records with ours.
 5. **Margins:** SMS and voice margins per route, folded away and opt-in, because carriers run some routes at a loss on purpose.
 6. **Sales:** 10-minute demo calls, LinkedIn automation, cold email from Jaden’s contacts, founding-partner offer. Content not yet scripted.
 
