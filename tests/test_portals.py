@@ -20,7 +20,7 @@ from sms.models import Message
 from tests.base import make_login, make_portal
 
 # The only URLs that answer without a login. Each checks its own token or API key.
-PUBLIC = {"terms", "health", "health_status", "login", "login_code", "password_reset", "set_password",
+PUBLIC = {"terms", "health", "health_status", "health_deploy", "login", "login_code", "password_reset", "set_password",
           "ingest_jasmin", "api_inbound", "ingest_freeswitch", "wholesale_send", "voice_route", "voice_hangup",
           "voice_dialplan",
           # Claude connector: /mcp checks its own bearer token; OAuth discovery, registration and tokens are

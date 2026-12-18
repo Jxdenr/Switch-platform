@@ -53,6 +53,8 @@ database file (`db.sqlite3`) and ignores any `DATABASE_URL` in your shell.
 
 A PR with a red cross isn't merged.
 
+For an intentional rollback on live, use `./scripts/deploy.sh --live --rollback <commit>`.
+
 ## Setting up the test copy (once)
 
 On its own server (recommended) or in a second folder on the live server:

@@ -178,6 +178,18 @@ class NumbersClaimTests(PortalMixin, TransactionTestCase):
         self.sms = Message.objects.create(client=account, client_bind=self.user, received_at=timezone.now(),
                                           source="Test", destination="447700900001", body="Synthetic")
 
+    async def test_repeated_disconnects_exhaust_numbers_attempts(self):
+        from django.conf import settings
+        from sms.models import Message
+        for attempt in range(1, settings.FORWARD_MAX_ATTEMPTS + 1):
+            rows = await smpp_server.due_for(self.user.pk, [])
+            self.assertEqual([row[0] for row in rows], [self.sms.pk])
+            await smpp_server.delivery_result(self.sms.pk, False, code="net:disconnect")
+            await self.sms.arefresh_from_db()
+            self.assertEqual(self.sms.forward_attempts, attempt)
+        self.assertEqual(self.sms.status, Message.FAILED)
+        self.assertEqual(await smpp_server.due_for(self.user.pk, []), [])
+
     async def test_disconnect_releases_once_to_two_waiting_binds(self):
         from sms.models import Message
         a, b, c = [Session(SmppServer(), None, FakeWriter()) for _ in range(3)]
@@ -192,7 +204,7 @@ class NumbersClaimTests(PortalMixin, TransactionTestCase):
         self.assertEqual((len(b.writer.sent), len(c.writer.sent)), (1, 0))
         await b.handle(DELIVER_SM | RESP, ROK, next(iter(b.inflight)), b"")
         await self.sms.arefresh_from_db()
-        self.assertEqual((self.sms.status, self.sms.forward_attempts), (Message.FORWARDED, 1))
+        self.assertEqual((self.sms.status, self.sms.forward_attempts), (Message.FORWARDED, 2))
 
     async def test_second_bind_waits_for_abandoned_claim_then_retries_once(self):
         from sms.models import Message

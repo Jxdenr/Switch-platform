@@ -522,12 +522,7 @@ def supplier_receipts(user_id, limit=50):
 @_retry
 def supplier_receipt_result(msg_pk, ok, error="", code=""):
     from . import receipts
-    if not ok and code == "net:disconnect":
-        from django.db.models import F
-        from .models import Message
-        Message.objects.filter(pk=msg_pk, receipt_state="sending", receipt_attempts__gt=0).update(
-            receipt_state="", receipt_attempts=F("receipt_attempts") - 1, receipt_claimed_at=None)
-        return
+    # Supplier receipt failures already return to pending immediately up to the cap.
     receipts.result(msg_pk, ok)
 
 
@@ -559,11 +554,21 @@ def delivery_result(msg_id, ok, error="", code=""):
     if route_tests.is_key(msg_id):
         return route_tests.answered(msg_id, ok, error, code)
     if not ok and code == "net:disconnect":
-        from django.db.models import F
-        # Return only an outstanding claim. A confirmed message must stay forwarded.
-        Message.objects.filter(pk=msg_id, status__in=[Message.RECEIVED, Message.FAILED],
-                               forward_attempts__gt=0, last_attempt_at__isnull=False).update(
-            status=Message.RECEIVED, forward_attempts=F("forward_attempts") - 1, last_attempt_at=None)
+        from django.db import transaction
+        from .parts import copy_result
+        # Keep the claim counted. A PDU that drops every bind must eventually stop.
+        with transaction.atomic():
+            msg = Message.objects.select_for_update().filter(
+                pk=msg_id, status__in=[Message.RECEIVED, Message.FAILED],
+                forward_attempts__gt=0, last_attempt_at__isnull=False).first()
+            if not msg:
+                return
+            exhausted = msg.forward_attempts >= settings.FORWARD_MAX_ATTEMPTS
+            fields = {"status": Message.FAILED if exhausted else Message.RECEIVED,
+                      "last_error": error[:300], "client_code": code}
+            Message.objects.filter(pk=msg_id).update(**fields, last_attempt_at=None)
+            if exhausted:
+                copy_result(msg_id, fields)
         return
     fields = {"status": Message.FORWARDED if ok else Message.FAILED, "last_error": error[:300], "client_code": code}
     if ok:
@@ -872,7 +877,7 @@ class Session:
             await wholesale_reply_result(rid, False, "Customer disconnected before confirming", "net:disconnect")
         self.reply_inflight.clear()
         for mid in outstanding(self.receipt_inflight):
-            await supplier_receipt_result(mid, False, code="net:disconnect")
+            await supplier_receipt_result(mid, False)
         self.receipt_inflight.clear()
         if self.user:
             await session_closed(self.user.pk, getattr(self, "close_reason", "") or "Connection closed.", self.ip)

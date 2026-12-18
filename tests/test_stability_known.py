@@ -106,16 +106,31 @@ class ReceiptAfterReconnect(PortalMixin, TestCase):
         self.assertEqual([x.pk for x in first], [m.pk])
         # Session.close() for a connection that dropped with this receipt still waiting for its answer:
         engine.dlr_result(m.pk, False, "Customer disconnected before confirming", "net:disconnect")
+        m.refresh_from_db()
+        self.assertEqual((m.dlr_state, m.dlr_attempts), (M.DLR_PENDING, 1))
         again = engine.due_dlrs(self.cust_acc.pk)
         self.assertEqual([x.pk for x in again], [m.pk], "the receipt waits for the retry back-off after a "
                                                          "disconnect, instead of going out on the new bind")
 
-        self.assertEqual(again[0].dlr_attempts, 1)
+        self.assertEqual(again[0].dlr_attempts, 2)
         self.assertEqual(engine.due_dlrs(self.cust_acc.pk), [])
         engine.dlr_result(m.pk, False, "refused", "smpp:0x08")
         self.assertEqual(engine.due_dlrs(self.cust_acc.pk), [])
         m.refresh_from_db()
         self.assertEqual(m.dlr_state, M.DLR_FAILED)
+
+    def test_repeated_disconnects_exhaust_receipt_attempts(self):
+        from django.conf import settings
+        m = engine.accept(self.cust_acc, fields()).message
+        M.objects.filter(pk=m.pk).update(status=M.DELIVERED, stat="DELIVRD", err="000",
+                                         done_at=timezone.now(), dlr_state=M.DLR_PENDING)
+        for attempt in range(1, settings.WHOLESALE_DLR_MAX_ATTEMPTS + 1):
+            self.assertEqual([x.pk for x in engine.due_dlrs(self.cust_acc.pk)], [m.pk])
+            engine.dlr_result(m.pk, False, code="net:disconnect")
+            m.refresh_from_db()
+            self.assertEqual(m.dlr_attempts, attempt)
+        self.assertEqual(m.dlr_state, M.DLR_FAILED)
+        self.assertEqual(engine.due_dlrs(self.cust_acc.pk), [])
 
     def test_reply_requeues_once_on_disconnect(self):
         from wholesale.models import Reply
@@ -128,7 +143,7 @@ class ReceiptAfterReconnect(PortalMixin, TestCase):
         engine.reply_result(r.pk, True)
         engine.reply_result(r.pk, False, code="net:disconnect")
         r.refresh_from_db()
-        self.assertEqual((r.state, r.attempts), (Reply.SENT, 1))
+        self.assertEqual((r.state, r.attempts), (Reply.SENT, 2))
 
 
 class FirstQueryAfterDatabaseRestart(PortalMixin, TransactionTestCase):
@@ -257,3 +272,29 @@ class SmppConnectionRetry(SimpleTestCase):
                 _retry(query)()
             db.close.assert_not_called()
             query.assert_called_once_with()
+
+
+class OverlongSenderIsRefused(PortalMixin, TestCase):
+    """Issue #143: a sender (source) longer than SMPP allows (20 characters) is accepted and charged, then
+    silently cut to 20 when the submit_sm is built for the Client (wholesale/pdu.py). The handset sees a
+    different sender from the one the customer asked for, and nobody is told."""
+
+    def setUp(self):
+        from wholesale.models import ApiKey
+        from wholesale import api
+        world(self, balance="100")
+        self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=100)
+        api._buckets.clear()  # other tests leave buckets behind (one froze the clock)
+
+    @unittest.expectedFailure  # remove with the fix for #143
+    def test_21_character_sender_is_refused_not_cut(self):
+        r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "B" * 21, "text": "hi"},
+                             HTTP_X_API_KEY=self.key.key)
+        self.assertEqual(r.status_code, 400, "a sender too long for SMPP was accepted")
+        self.assertFalse(M.objects.filter(status=M.QUEUED).exists())
+
+    def test_20_character_sender_still_goes(self):
+        # Guard: the longest sender SMPP allows must keep working.
+        r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "B" * 20, "text": "hi"},
+                             HTTP_X_API_KEY=self.key.key)
+        self.assertEqual(r.status_code, 200)

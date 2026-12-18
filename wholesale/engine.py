@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Case, Count, F, Q, Sum, Value, When
 from django.utils import timezone
 
 from core.environment import blocked_reason, outbound_allowed
@@ -685,7 +685,9 @@ def claim_dlr(m, now):
 def dlr_result(msg_pk, ok, error="", code=""):
     if not ok and code == "net:disconnect":
         M.objects.filter(pk=msg_pk, dlr_state=M.DLR_SENDING, dlr_attempts__gt=0).update(
-            dlr_state=M.DLR_PENDING, dlr_attempts=F("dlr_attempts") - 1, dlr_last_attempt=None)
+            dlr_state=Case(When(dlr_attempts__gte=settings.WHOLESALE_DLR_MAX_ATTEMPTS,
+                                then=Value(M.DLR_FAILED)), default=Value(M.DLR_PENDING)),
+            dlr_last_attempt=None, dlr_error=error[:200], dlr_code=code)
         return
     M.objects.filter(pk=msg_pk).update(dlr_state=M.DLR_SENT if ok else M.DLR_FAILED, dlr_error=error[:200],
                                        dlr_code=code)
@@ -789,7 +791,9 @@ def due_replies(account_id, limit=50):
 def reply_result(reply_pk, ok, error="", code=""):
     if not ok and code == "net:disconnect":
         Reply.objects.filter(pk=reply_pk, state=Reply.SENDING, attempts__gt=0).update(
-            state=Reply.PENDING, attempts=F("attempts") - 1, last_attempt=None)
+            state=Case(When(attempts__gte=settings.WHOLESALE_DLR_MAX_ATTEMPTS,
+                            then=Value(Reply.FAILED)), default=Value(Reply.PENDING)),
+            last_attempt=None, error=error[:200], code=code)
         return
     Reply.objects.filter(pk=reply_pk).update(state=Reply.SENT if ok else Reply.FAILED, error=error[:200], code=code)
 

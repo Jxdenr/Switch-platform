@@ -187,3 +187,32 @@ def health_status(request):
     ok = all(v == "ok" for v in checks.values())
     return JsonResponse({"status": "ok" if ok else "problem", "checks": checks,
                          "time": timezone.now().isoformat(timespec="seconds")}, status=200 if ok else 503)
+
+
+@machine_endpoint
+def health_deploy(request):
+    """Deployment gate. Queue backlogs are warnings because a carrier may be offline."""
+    from django.db.migrations.executor import MigrationExecutor
+
+    checks, warnings = {}, []
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        checks["database"] = "ok"
+        executor = MigrationExecutor(connection)
+        pending = executor.migration_plan(executor.loader.graph.leaf_nodes())
+        checks["migrations"] = "pending" if pending else "ok"
+        components = {name: up for name, _, up, _ in engine.components()}
+        required = ("worker", "smpp", "router", "bindstatus", "alerts", "assistant", "statements")
+        for name in required:
+            checks[name] = "ok" if components.get(name, False) else "stopped"
+    except Exception:
+        checks["dependency"] = "unavailable"
+    if all(value == "ok" for value in checks.values()):
+        try:
+            warnings = [name for name, _, up, _ in engine.queues(timezone.now()) if not up]
+        except Exception:
+            warnings = ["Queue checks unavailable"]
+    ok = all(value == "ok" for value in checks.values())
+    return JsonResponse({"status": "ok" if ok else "problem", "checks": checks, "warnings": warnings},
+                        status=200 if ok else 503)
