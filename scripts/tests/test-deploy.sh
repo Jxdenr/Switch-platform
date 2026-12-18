@@ -24,7 +24,7 @@ cat > "$tmp/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 case "$*" in
   "compose ps --status running db") [[ $SCENARIO == db-down ]] || echo db ;;
-  "compose exec -T db pg_dump -U switch switch") echo '-- synthetic dump' ;;
+  "compose exec -T db pg_dump -U switch switch") [[ $SCENARIO == empty-dump ]] || echo '-- synthetic dump' ;;
   "compose logs "*) echo synthetic ;;
   "compose up -d --build --remove-orphans") echo up >> "$CALL_LOG" ;;
   *) echo "Unexpected docker call: $*" >&2; exit 2 ;;
@@ -32,8 +32,13 @@ esac
 MOCK
 cat > "$tmp/bin/curl" <<'MOCK'
 #!/usr/bin/env bash
-[[ "$*" == *"/health/status/"* ]] || { echo "Wrong health URL" >&2; exit 2; }
-[[ $SCENARIO != unhealthy ]]
+[[ "$*" == *"/health/status/"* && "$*" == *"--max-time "* && "$*" == *"--connect-timeout "* ]] || exit 2
+case "$SCENARIO" in
+  unhealthy) echo 503 ;;
+  redirect) echo 302 ;;
+  timeout) exit 28 ;;
+  *) echo 200 ;;
+esac
 MOCK
 printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/bin/sleep"
 chmod +x "$tmp/bin/"*
@@ -49,14 +54,23 @@ run_case() {
     [[ $expected == failure ]] || { cat "$tmp/output"; echo "$scenario unexpectedly failed"; exit 1; }
   fi
   case "$scenario" in
-    db-down|stale|diverged) [[ ! -s "$CALL_LOG" ]] || { echo "$scenario reached checkout"; exit 1; } ;;
-    unhealthy|healthy|rollback) grep -q '^up$' "$CALL_LOG" || { cat "$tmp/output"; exit 1; } ;;
+    db-down|empty-dump|stale|diverged)
+      [[ ! -s "$CALL_LOG" ]] || { echo "$scenario reached checkout"; exit 1; } ;;
+    unhealthy|redirect|timeout)
+      grep -q '^up$' "$CALL_LOG" || { cat "$tmp/output"; exit 1; }
+      grep -q -- '--rollback' "$tmp/output" || { cat "$tmp/output"; exit 1; }
+      ! grep -q 'To undo: git checkout' "$tmp/output" || exit 1 ;;
+    healthy|rollback)
+      grep -q '^up$' "$CALL_LOG" || { cat "$tmp/output"; exit 1; } ;;
   esac
   echo "$scenario: $expected"
 }
 run_case db-down failure --live def5678
+run_case empty-dump failure --live def5678
 run_case stale failure --live def5678
 run_case diverged failure --live --rollback def5678
 run_case unhealthy failure --live def5678
+run_case redirect failure --live def5678
+run_case timeout failure --live def5678
 run_case healthy success --live def5678
 run_case rollback success --live --rollback def5678
