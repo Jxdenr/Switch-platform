@@ -119,7 +119,6 @@ class FirstQueryAfterDatabaseRestart(PortalMixin, TransactionTestCase):
     soak_test: the first Supplier to bind to an idle SMPP server after a restart had its connection dropped
     with no answer ("SMPP session error ... terminating connection due to administrator command")."""
 
-    @unittest.expectedFailure  # remove with the fix for #123
     def test_bind_works_after_the_database_dropped_the_idle_connection(self):
         from asgiref.sync import sync_to_async
         from django.db import connection
@@ -213,3 +212,29 @@ class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
     def test_two_part_sms_uses_the_whole_bucket(self):
         self.assertEqual(self.send(200).status_code, 200)   # 2 parts = exactly the 2 tokens
         self.assertEqual(self.send(200).status_code, 429, "a 2-part SMS left tokens over for another one")
+
+
+class SmppConnectionRetry(SimpleTestCase):
+    def test_close_before_retry_outside_transaction(self):
+        from sms.smpp_server import _retry
+        with mock.patch("django.db.connection") as db, mock.patch("time.sleep"):
+            db.in_atomic_block = False
+
+            @_retry
+            def query():
+                if not db.close.called:
+                    raise OperationalError("disconnected")
+                return "connected"
+
+            self.assertEqual(query(), "connected")
+            db.close.assert_called_once_with()
+
+    def test_failure_propagates_inside_transaction(self):
+        from sms.smpp_server import _retry
+        with mock.patch("django.db.connection") as db, mock.patch("time.sleep"):
+            db.in_atomic_block = True
+            query = mock.Mock(side_effect=OperationalError("disconnected"))
+            with self.assertRaises(OperationalError):
+                _retry(query)()
+            db.close.assert_not_called()
+            query.assert_called_once_with()
