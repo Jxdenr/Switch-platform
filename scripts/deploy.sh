@@ -65,7 +65,8 @@ stamp=$(date -u +%Y%m%d-%H%M)
 backup=~/backups/${APP_ENV}-predeploy-${stamp}.sql.gz
 if docker compose ps --status running db 2>/dev/null | grep -q db; then
   docker compose exec -T db pg_dump -U switch switch | gzip > "$backup"
-  gzip -t "$backup" && [[ -s "$backup" ]] || { echo "Invalid database backup."; exit 1; }
+  backup_bytes=$(gzip -cd "$backup" | wc -c) || { echo "Invalid database backup."; exit 1; }
+  [[ $backup_bytes -gt 0 ]] || { echo "Empty database backup."; exit 1; }
   echo "Database backed up to $backup"
 else
   if [[ $APP_ENV == production ]]; then
@@ -86,20 +87,31 @@ git -c advice.detachedHead=false checkout -q "$target"
 docker compose up -d --build --remove-orphans
 
 echo -n "Waiting for database, services and queues"
+deadline=$((SECONDS + 120))
 for i in $(seq 1 60); do
-  if curl -fsS -o /dev/null -H "Host: ${HOST:-localhost}" -H "X-Forwarded-Proto: https" "http://127.0.0.1:${WEB_PORT}/health/status/"; then
+  remaining=$((deadline - SECONDS))
+  (( remaining > 0 )) || break
+  probe_timeout=$remaining
+  (( probe_timeout <= 5 )) || probe_timeout=5
+  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time "$probe_timeout" --connect-timeout "$probe_timeout" \
+    -H "Host: ${HOST:-localhost}" -H "X-Forwarded-Proto: https" "http://127.0.0.1:${WEB_PORT}/health/status/") || code=000
+  if [[ $code == 200 ]]; then
     echo; ok=1; break
   fi
-  echo -n "."; sleep 2
+  echo -n "."
+  remaining=$((deadline - SECONDS))
+  (( remaining >= 2 )) || break
+  sleep 2
 done
 echo "$(date -u +%FT%TZ) $APP_ENV $before -> $target $([[ -n "${ok:-}" ]] && echo ok || echo NOT-ANSWERING) backup=$backup" >> ~/deploys.log
 
 if [[ -z "${ok:-}" ]]; then
   echo "Health checks did not pass within 2 minutes. Check: docker compose logs --tail 50 web"
-  echo "To undo: git checkout $before && docker compose up -d --build"
+  if [[ $live == 1 ]]; then echo "To undo: ./scripts/deploy.sh --live --rollback $before"
+  else echo "To undo: ./scripts/deploy.sh --rollback $before"; fi
   exit 1
 fi
 echo "Done. The $APP_ENV copy is now on commit $target (was $before)."
 [[ $APP_ENV == production ]] || echo "When it looks right, put exactly this on live with:  ./scripts/deploy.sh --live $target"
 if [[ $live == 1 ]]; then echo "To undo: ./scripts/deploy.sh --live --rollback $before"
-else echo "To undo: git checkout $before && docker compose up -d --build"; fi
+else echo "To undo: ./scripts/deploy.sh --rollback $before"; fi
