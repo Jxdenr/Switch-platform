@@ -182,8 +182,11 @@ def health_status(request):
     except Exception:
         checks["database"] = "down"
     if checks["database"] == "ok":
-        for name, _, up, at in engine.components():
+        now = timezone.now()
+        for name, _, up, at in engine.components(now):
             checks[name] = "ok" if up else "stopped"
+        for name, _, up, _ in engine.queues(now):
+            checks[name] = "ok" if up else "stuck"
     ok = all(v == "ok" for v in checks.values())
     return JsonResponse({"status": "ok" if ok else "problem", "checks": checks,
                          "time": timezone.now().isoformat(timespec="seconds")}, status=200 if ok else 503)
