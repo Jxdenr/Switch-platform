@@ -156,7 +156,7 @@ Status key: **Implemented** = merged and deployed to live (through PR 109). **Pa
 | SMPP server (they bind to us, port 2775) | Implemented, real carriers | Own asyncio SMPP server, `SMPP_WORKERS=4` processes (verified in settings). Supplier logins submit; Client logins receive deliver\_sm. Lockout after 10 failed binds in 10 min; max sessions per login. | Login names max 16 chars, passwords max 8 (SMPP). Unknown-username refusals only appear in container logs, which reset on recreate. |
 | IP lock on port 2775 | Partial (off) | `SMPP_ONLY_KNOWN_IPS` accepts only IPs listed on a portal login. Docker publishes 2775 past ufw, so this is the real lock. | Off on live until Jaden types the go-ahead. |
 | SMSC binds we make OUT to a Supplier | Implemented (Febo) | Through Jasmin; MO posted to `/ingest/jasmin/`. | Jasmin acks first, so no send-back codes. Jasmin had no connectors on live until PR 102 (17 Dec). |
-| Client SMSC (we bind out and push submit\_sm) | Implemented (Dream) | `sms/client_push.py` in the smpp process. | Receipts from the Client SMSC were dropped at first; whether PR 94/105 fully fixed this is **unverified**. |
+| Client SMSC (we bind out and push submit\_sm) | Implemented (Dream) | `sms/client_push.py` in the smpp process. | **Verified by Codex at `e30d45e` (#112): still discarded on the numbers path.** Incoming deliver\_sm is acknowledged and its payload ignored (`sms/client_push.py` L184-222); a successful submit\_sm\_resp for every part marks the SMS forwarded, and if the Supplier asked for receipts it gets DELIVRD from that, which a later negative receipt can't change. Wholesale has its own receipt handler. What DELIVRD should mean here is a question for Jaden. |
 | HTTP in / HTTP endpoints out | Implemented | Supplier HTTP API `/api/sms/inbound/`; Client HTTP endpoints with configurable params; `worker` forwards with back-off. | Numbers HTTP and wholesale HTTP (`/api/wholesale/send`) are still separate endpoints. |
 | Bind status, history, alerts | Implemented | Status every minute; BindEvent history; Needs attention box shows only real problems. | Alerts reach nobody on live (no email, no Telegram bot). |
 | PCAP capture | Implemented | Capture a bind’s traffic 1-10 min, plain verdict (their side / our side / settings mismatch), `.pcap` download, passwords and text masked, deleted after 24 h. | `capture` compose service. |
@@ -168,7 +168,7 @@ Status key: **Implemented** = merged and deployed to live (through PR 109). **Pa
 | Feature | Status | What it does and why | Depends on / limits / plans |
 | --- | --- | --- | --- |
 | Numbers inventory, billing groups, allocation | Implemented | Numbers uploaded once (SMS, voice or both); grouped by Supplier billing group (rate in); allocated per channel to Clients (rate out). | `Number.number` unique platform-wide (cross-portal clash risk). Day/evening/weekend time bands hidden (never billed). |
-| Stream split | Implemented | `sms/streams.py`: if the number is ours, it is numbers traffic; if not and `sms_onward` is on, carry it as wholesale; else send back. Supplier traffic page with stream filters. | `sms_onward` off by default. |
+| Stream split | Implemented | `sms/streams.py`: if the number is ours, it is numbers traffic; if not and `sms_onward` is on, carry it as wholesale; else send back. Supplier traffic page with stream filters. | `sms_onward` off by default. **Depends on the entry point (Codex, #112):** on SMPP a login with the wholesale role carries numbers we don't hold even with `sms_onward` off; test binds skip real numbers; HTTP numbers and Jasmin call `receive` directly, and Jasmin gets an acknowledgement even for a number we don't hold. The separate HTTP wholesale route ends in a slash (`switch/urls.py` L129). |
 | Send-back codes per Supplier | Implemented, real carrier (MMD) | SMPP (default 0x0B), HTTP and SIP codes chosen per Supplier; option to send back undeliverable too; optional per-SMS record, otherwise daily counts in SentBack. Grey “Rejected” pill, not an error. | Not possible on the Jasmin path. |
 | Long SMS, Unicode, receipts | Implemented | Parts joined (`sms/parts.py`); GSM-7 and UCS-2 handled; optional receipts back to Suppliers (`send_receipts`, off); expiry after 24 h with EXPIRED receipt. | MMD wants no receipts. |
 | Rate cards | Implemented | Per account, per side, per channel (SMS/voice), versioned; fallback when the billing group has no rate. | No automatic apply job; “in use” = latest published with a passed date. |
@@ -275,11 +275,12 @@ Live ran 16 services after PR 95 (per deploy notes).
 
 - `core.Tenant` is the portal. Every business model subclasses `TenantOwned` (non-null tenant FK; the filter is applied when SQL compiles; no portal selected means queries raise; cross-portal saves raise). A Dec 11 fix made bulk deletes portal-scoped too. **Rule:** any new model must subclass TenantOwned, and any new bulk write path needs a cross-portal test.
 - `crm.Account` is a company, Supplier and/or Client, with `client_kind`, send-back settings, `sms_onward`, `send_receipts`, `billing_time_zone`, `vat_rate`. Connections hang off it: `SmppUser` (username unique platform-wide), `Smsc`, HTTP users, HTTP endpoints.
-- `crm.BillingGroup` (a Supplier’s group of numbers, rate in, terms, `own_use`) contains `inventory.Number` (unique platform-wide); allocations link numbers to Client accounts per channel with rate out.
+- `inventory.BillingGroup` and its rates (`inventory/models.py` L20-89; corrected by Codex, it is not in crm) (a Supplier’s group of numbers, rate in, terms, `own_use`) contains `inventory.Number` (unique platform-wide); allocations link numbers to Client accounts per channel with rate out.
 - `inventory.RateCard` / `RateCardLine` per account, side and channel.
 - `sms.Message` carries `supplier_code`, `client_code`, outcome; `sms.SentBack` holds daily counts per day/country/code.
 - `voice.Call` with `sip_code`, `country`; `voice.Ivr`, `IvrOption`, `Voicemail`.
-- `wholesale.Customer`, `Vendor`, `VendorBind`, `SellRate`, `BuyRate`, route plans and entries, `Reply`, `CustomerUsage` (running totals for caps).
+- `wholesale.Customer`, `Vendor`, `VendorBind`, `SellRate`, `BuyRate`, route plans and entries, `Reply`, `CustomerUsage` (running totals for caps). Networks and their prefixes also live in wholesale (`wholesale/models.py` L29-56, seeded by `wholesale/.../seed_networks.py`).
+- `core.ServiceBeat` and `core.SystemEvent` (`core/models.py` L265-285); `monitor.BindEvent` (`monitor/models.py` L141).
 - `crm.Document` (invoices/statements, paid date), `crm.RecordTotal` (kept after retention).
 - Migration counts per app at `8794fab` (verified): core 14, crm 26, inventory 9, sms 13, voice 9, wholesale 13, monitor 7, assistant 4, captures 2, imports 2, connector 1, routetests 1, reconcile 1, emails 1.
 
@@ -305,7 +306,9 @@ Django auth with Argon2; platform admin must use TOTP. Access is by role and tic
 ### 4.8 Billing logic
 
 - Per-SMS and per-call rates in and out, from the billing group, else the rate card; voice billed per increment.
-- Currencies: \~150 loaded; each portal and account has one; amounts are never converted or summed across currencies.
+- Dated voice prices exist (Codex, #112): carried-on calls use published Calls rate cards on both sides (`voice/onward.py` L75-100). Rate-card lookups near the current time are cached 30 s, so a price can carry across an effective date for up to 30 s (`inventory/ratecards.py` L64-89). Wholesale SMS sell prices have their own cache, normally 5 s (`HOT_CACHE_SECONDS`). The credit check re-reads the locked balance, so money itself is never cached.
+- Currencies: \~150 loaded; each portal and account has one; amounts are never converted. **But (Codex, #112, issue #118):** statements group rows by currency and then add all rows into one total, saving the first three characters of the combined label, so EUR 10 + GBP 20 can become "EUR 30". Waiting on Jaden's choice.
+- Carried-on voice is missing from Supplier invoices and monthly kept totals (issue #119): those calls have no inventory number and the Supplier queries require one.
 - Payment terms: weekly or monthly cycle plus pay-within days; due date = period end + interval. Documents cut in the account’s billing time zone.
 - Wholesale billing basis per Supplier: on Client accept (default) or delivered-only. Prepaid/credit options off by default for new accounts.
 - AI usage recorded per call (`assistant.AiUsage`) with optional markup; no automatic portal invoicing.
@@ -384,7 +387,7 @@ Root causes Claude has already told Jaden: the product was built screen by scree
 | Deploy flow | README and `docs/environments.md`: local, test, then live, “never straight onto the live switch” | Jaden 15-17 Dec: push everything live; test and live deployed together | Docs describe the original policy. |
 | Wording | `docs/platform-knowledge.md`: “Due In / Due Out”, Supplier = sells numbers | Jaden: Money in/out; Supplier = sends traffic to us | The AI reads this file, so stale wording reaches users. |
 | Capacity | 25/s, then 33-35/s measured on the test copy | 100-200/s locally after PR 109 | Server figure after PR 109 not measured. |
-| Client SMSC receipts | Audit 16 Dec: receipts from Dream dropped | PRs 94/105 touched receipts | Current behaviour unverified. |
+| Client SMSC receipts | Audit 16 Dec: receipts from Dream dropped | PRs 94/105 touched receipts | Codex verified 18 Dec (#112): still discarded on the numbers path (see 3.2). |
 | PR 39 interconnect Word forms | Memory: Word reader never reached `main` | PR #39 still open | Decide merge or close. |
 
 ### 5.6 Undecided or open with Jaden
@@ -456,6 +459,7 @@ Current focus (Jaden, 17 Dec): a **hardening sprint**. No new screens; make ever
 | Live-only failure modes | Test copy cannot reach carriers | Preflight pretend carriers; lessons file |
 | Anthropic key expiry \~14 Jan 2027 | AI help stops on test and live | Replace with a no-expiry key in its own Console workspace (advised) |
 | Key-person dependency | Only Jaden’s Mac can reach the server | Documented; no alternative access path |
+| Duplicate or lost traffic under stress | Found by Codex's discovery (#112) and the soak test (docs/stability.md, 18 Dec): numbers SMS sent twice with two Client binds (#113), receipts stuck after a restart (#114), expiry race (#115), receipts lost during a DB restart (#120), slow receipts after a reconnect (#122), first query after a DB restart fails (#123) | Issues on the board with failing tests; soak test in CI on every PR |
 
 ## 7. How Codex works with us
 
