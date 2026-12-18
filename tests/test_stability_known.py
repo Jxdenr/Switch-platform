@@ -247,8 +247,10 @@ class OverlongSenderIsRefused(PortalMixin, TestCase):
 
     def setUp(self):
         from wholesale.models import ApiKey
+        from wholesale import api
         world(self, balance="100")
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=100)
+        api._buckets.clear()  # other tests leave buckets behind (one froze the clock)
 
     @unittest.expectedFailure  # remove with the fix for #143
     def test_21_character_sender_is_refused_not_cut(self):
