@@ -98,3 +98,24 @@ class ExpiryRaces(PortalMixin, TransactionTestCase):
             engine.vendor_receipt(self.v1.pk, self.b1.pk, rec)
             check(M.DELIVERED, Decimal("0.030"))
             self.assertFalse(msg.no_receipt)
+
+    def test_submit_lease_survives_router_restart_and_then_expires(self):
+        msg = engine.accept(self.cust_acc, fields()).message
+        now = timezone.now()
+        deadline = now + timedelta(seconds=settings.WHOLESALE_QUEUE_TIMEOUT)
+        dispatch = deadline - timedelta(milliseconds=100)
+        with mock.patch.object(router.timezone, "now", return_value=dispatch):
+            self.assertTrue(router._claim_submit(msg.pk))
+            self.assertFalse(router._claim_submit(msg.pk))
+            router._hold([msg.pk])
+        # Neither the sweep nor a restarted router has the first worker's memory.
+        during = deadline + timedelta(seconds=router.SUBMIT_TIMEOUT)
+        self.assertEqual(engine.expire_unanswered(during), 0)
+        with mock.patch.object(router.timezone, "now", return_value=during):
+            self.assertEqual(router._due_messages([]), [])
+        msg.refresh_from_db()
+        self.assertEqual((msg.status, msg.charged), (M.QUEUED, Decimal("0.030")))
+        self.assertEqual(engine.expire_unanswered(during + timedelta(seconds=20)), 1)
+        msg.refresh_from_db()
+        self.assertEqual((msg.status, msg.charged), (M.REJECTED, 0))
+        self.assertFalse(router._claim_submit(msg.pk))
