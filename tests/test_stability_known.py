@@ -200,6 +200,13 @@ class LongSmsOverHttpIsAllOrNothing(PortalMixin, TestCase):
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live")
 
     def test_refused_second_part_leaves_nothing_queued_or_charged(self):
+        from decimal import Decimal
+        from crm.models import Notification, NotificationEvent
+        hook = Notification.objects.create(account=self.cust_acc, url="https://example.invalid/limits")
+        self.cust.refresh_from_db()
+        before = self.cust.balance
+        self.assertEqual(before, Decimal("0.040"))
+        ledger_before = list(self.cust.ledger.values_list("pk", "amount"))
         r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank", "text": "x" * 200},
                              HTTP_X_API_KEY=self.key.key)
         self.assertNotEqual(r.status_code, 200)
@@ -209,7 +216,12 @@ class LongSmsOverHttpIsAllOrNothing(PortalMixin, TestCase):
         self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (0, 0))
         self.assertFalse(M.objects.filter(status=M.QUEUED).exists(), "part 1 of a refused long SMS is still queued")
         self.cust.refresh_from_db()
-        self.assertEqual(str(self.cust.balance), "0.040", "part 1 of a refused long SMS was charged")
+        # PostgreSQL returns Customer.balance at its declared five-place scale.
+        self.assertEqual(str(self.cust.balance), "0.04000", "part 1 of a refused long SMS was charged")
+        self.assertEqual(self.cust.balance.as_tuple(), before.as_tuple())
+        self.assertEqual(list(self.cust.ledger.values_list("pk", "amount")), ledger_before)
+        self.assertEqual(list(hook.events.values_list("event", "key")), [(NotificationEvent.LIMIT, "credit")])
+        self.assertEqual(M.objects.get(status=M.REFUSED).charged, Decimal("0"))
 
     def test_daily_cap_rolls_back_first_part(self):
         self.cust.balance = "1.00"
