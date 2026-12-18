@@ -54,8 +54,6 @@ DB_MARKER = "SOAK: restart the database now"
 
 # check name -> GitHub issue number. Keep this short: every entry is a known way the stream can break.
 KNOWN_ISSUES = {
-    "drops:Stream:db-restart": 120,
-    "drops:Neighbour:db-restart": 120,
     "reconnect-receipts:Stream": 122,
 }
 

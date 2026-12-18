@@ -433,20 +433,29 @@ def wholesale_reply_result(reply_pk, ok, error="", code=""):
 @sync_to_async
 @_retry
 def due_for(user_id, exclude, limit=50):
+    from datetime import timedelta
     from routetests.service import claim
     from .models import Message
     now = timezone.now()
+    # Other workers cannot see this session's in-flight window. Keep a received
+    # row leased through the response timeout plus a drain and polling margin.
+    # Failed rows already wait longer via sms_ready's retry backoff.
+    cutoff = now - timedelta(seconds=DELIVERY_TIMEOUT + SEND_TIMEOUT + 5)
+    available = (Q(status=Message.FAILED) |
+                 Q(status=Message.RECEIVED, last_attempt_at__isnull=True) |
+                 Q(status=Message.RECEIVED, last_attempt_at__lte=cutoff))
     # Route tests ("Send test SMS" on this client's bind) go first; their keys are "t<id>" strings.
     out = claim("smpp-user", user_id)
     exclude = [e for e in exclude if isinstance(e, int)]
     from .parts import deliverable, sms_ready
     qs = (Message.objects.filter(client_bind_id=user_id, http_endpoint__isnull=True,
                                  forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
-          .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now)).exclude(pk__in=exclude)
+          .filter(available).filter(deliverable(now)).exclude(pk__in=exclude)
           .filter(sms_ready(now)).order_by("received_at")[:limit])
     for m in qs:
         # Claim it only if no other SMPP process took it since we read it (same attempts count).
-        if not Message.objects.filter(pk=m.pk, forward_attempts=m.forward_attempts).update(
+        if not Message.objects.filter(available, pk=m.pk, status=m.status, last_attempt_at=m.last_attempt_at,
+                                      forward_attempts=m.forward_attempts).update(
                 forward_attempts=m.forward_attempts + 1, last_attempt_at=now):
             continue
         out.append((m.pk, m.source, m.destination, m.body))
@@ -531,7 +540,7 @@ def delivery_throttled(msg_id, code=""):
     if route_tests.is_key(msg_id):
         return route_tests.answered(msg_id, False, "They asked us to slow down", code)
     Message.objects.filter(pk=msg_id, forward_attempts__gt=0).update(
-        status=Message.RECEIVED, forward_attempts=F("forward_attempts") - 1, client_code=code,
+        status=Message.RECEIVED, last_attempt_at=None, forward_attempts=F("forward_attempts") - 1, client_code=code,
         last_error="They asked us to slow down; trying again in a moment.")
 
 

@@ -240,7 +240,8 @@ class Command(BaseCommand):
                        help="The last customer answers its receipts 10 s late.")
         p.add_argument("--slow-never", action="store_true", help="With --slow-customer: never answers at all.")
         p.add_argument("--slow-route", action="store_true",
-                       help="The second route answers submit_sm 3 s late (window 5).")
+                       help="The last customer is routed only to the second route, which answers submit_sm 3 s "
+                            "late (window 5). The other customers use route 1 and must not slow down.")
         p.add_argument("--max-trip", type=float, default=10.0,
                        help="Fail if a healthy customer's 95th-percentile trip is over this many seconds.")
 
@@ -256,7 +257,8 @@ class Command(BaseCommand):
         from core.models import Country, Tenant
         from core.tenancy import use_tenant
         from crm.models import Account, SmppUser
-        from wholesale.models import BuyRate, Customer, SellRate, SmppTestSettings, Vendor, VendorBind
+        from wholesale.models import (BuyRate, Customer, RouteEntry, RoutePlan, SellRate, SmppTestSettings, Vendor,
+                                      VendorBind)
         tenant, _ = Tenant.objects.get_or_create(name=PORTAL, defaults={"company_name": "Load test (fake)"})
         gb = Country.objects.get(iso2="GB")
         logins = []
@@ -272,10 +274,20 @@ class Command(BaseCommand):
                 # Route 1 is cheapest, so it takes the traffic; route 2 is the failover.
                 BuyRate.objects.update_or_create(account=acc, country=gb, network=None,
                                                  defaults={"rate": Decimal("0.004") + Decimal("0.001") * i})
+            slow_plan = None
+            if o["slow_route"]:
+                slow_plan, _ = RoutePlan.objects.get_or_create(title="Load test: slow route only",
+                                                               defaults={"mode": RoutePlan.PRIORITY})
+                RoutePlan.objects.filter(pk=slow_plan.pk).update(mode=RoutePlan.PRIORITY)
+                slow_route = Account.objects.get(title="Load route 2")
+                RouteEntry.objects.filter(plan=slow_plan).exclude(vendor=slow_route).delete()
+                RouteEntry.objects.get_or_create(plan=slow_plan, vendor=slow_route, country=None, network=None,
+                                                 defaults={"priority": 1})
             for i in range(o["customers"]):
                 acc, _ = Account.objects.get_or_create(title=f"Load customer {i + 1}", defaults={"is_supplier": True})
                 Account.objects.filter(pk=acc.pk).update(active=True)
-                Customer.objects.update_or_create(account=acc, defaults={"enabled": True, "route_plan": None})
+                plan = slow_plan if slow_plan and i == o["customers"] - 1 and o["customers"] > 1 else None
+                Customer.objects.update_or_create(account=acc, defaults={"enabled": True, "route_plan": plan})
                 SellRate.objects.update_or_create(account=acc, country=gb, network=None,
                                                   defaults={"rate": Decimal("0.010")})
                 name, pw = f"ldcust{i + 1}", "ldpw"
@@ -318,10 +330,13 @@ class Command(BaseCommand):
 
         customers = []
         for i, (label, login, pw) in enumerate(logins):
-            slow = o["slow_customer"] and i == len(logins) - 1 and len(logins) > 1
-            c = PretendCustomer(label + (" (slow to answer receipts)" if slow else ""), login, pw,
+            last = i == len(logins) - 1 and len(logins) > 1
+            slow = o["slow_customer"] and last
+            on_slow_route = o["slow_route"] and last
+            c = PretendCustomer(label + (" (slow to answer receipts)" if slow else "")
+                                + (" (on the slow route)" if on_slow_route else ""), login, pw,
                                 receipt_delay=10.0 if slow else 0.0, never_answer=slow and o["slow_never"])
-            c.slow = slow
+            c.slow = slow or on_slow_route
             await c.connect(o["smpp_host"], o["smpp_port"])
             customers.append(c)
 
@@ -355,8 +370,10 @@ class Command(BaseCommand):
         self.stdout.write(f"Sent {n} in {send_time:.0f} s. Waiting up to {o['drain']} s for receipts...")
         drain_end = time.monotonic() + o["drain"]
         while time.monotonic() < drain_end:
-            healthy = [c for c in customers if not c.slow]
-            if all(c.receipts >= c.ok and not c.waiting for c in healthy):
+            # Wait for every customer that will answer, including one on the slow route, so its last
+            # messages aren't cut off when the routes close (a never-answering customer can't finish).
+            finishing = [c for c in customers if not c.never_answer]
+            if all(c.receipts >= c.ok and not c.waiting for c in finishing):
                 break
             await asyncio.sleep(1)
         for c in customers:
