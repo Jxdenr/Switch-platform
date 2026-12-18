@@ -184,7 +184,7 @@ SECTIONS = [
     ("sms", "SMS", "SMS records, live ticker and blocking rules"),
     ("voice", "Voice", "Call records"),
     ("wholesale", "Wholesale", "Wholesale traffic, routes and vendors"),
-    ("money", "Money", "Rates, due in / due out, stats, statements and invoices"),
+    ("money", "Financials", "Rates, due in / due out, stats, statements and invoices"),
 ]
 SECTION_KEYS = [k for k, _, _ in SECTIONS]
 
