@@ -522,6 +522,7 @@ def supplier_receipts(user_id, limit=50):
 @_retry
 def supplier_receipt_result(msg_pk, ok, error="", code=""):
     from . import receipts
+    # Supplier receipt failures already return to pending immediately up to the cap.
     receipts.result(msg_pk, ok)
 
 
@@ -552,6 +553,23 @@ def delivery_result(msg_id, ok, error="", code=""):
     from .models import Message
     if route_tests.is_key(msg_id):
         return route_tests.answered(msg_id, ok, error, code)
+    if not ok and code == "net:disconnect":
+        from django.db import transaction
+        from .parts import copy_result
+        # Keep the claim counted. A PDU that drops every bind must eventually stop.
+        with transaction.atomic():
+            msg = Message.objects.select_for_update().filter(
+                pk=msg_id, status__in=[Message.RECEIVED, Message.FAILED],
+                forward_attempts__gt=0, last_attempt_at__isnull=False).first()
+            if not msg:
+                return
+            exhausted = msg.forward_attempts >= settings.FORWARD_MAX_ATTEMPTS
+            fields = {"status": Message.FAILED if exhausted else Message.RECEIVED,
+                      "last_error": error[:300], "client_code": code}
+            Message.objects.filter(pk=msg_id).update(**fields, last_attempt_at=None)
+            if exhausted:
+                copy_result(msg_id, fields)
+        return
     fields = {"status": Message.FORWARDED if ok else Message.FAILED, "last_error": error[:300], "client_code": code}
     if ok:
         fields["forwarded_at"] = timezone.now()
@@ -842,16 +860,23 @@ class Session:
 
     async def close(self):
         self.server.sessions.discard(self)
-        for mid in {mid for mid, _ in self.inflight.values()}:
+        # A paused worker may resume after another bind has reclaimed an expired
+        # lease. Only release entries still within the original response window.
+        def outstanding(window):
+            for key, sent in list(window.values()):
+                if asyncio.get_running_loop().time() - sent <= DELIVERY_TIMEOUT:
+                    yield key
+
+        for mid in set(outstanding(self.inflight)):
             await delivery_result(mid, False, "Client disconnected before confirming", "net:disconnect")
         self.inflight.clear()
-        for mid, _ in self.dlr_inflight.values():
+        for mid in outstanding(self.dlr_inflight):
             await wholesale_dlr_result(mid, False, "Customer disconnected before confirming", "net:disconnect")
         self.dlr_inflight.clear()
-        for rid, _ in self.reply_inflight.values():
+        for rid in outstanding(self.reply_inflight):
             await wholesale_reply_result(rid, False, "Customer disconnected before confirming", "net:disconnect")
         self.reply_inflight.clear()
-        for mid, _ in self.receipt_inflight.values():
+        for mid in outstanding(self.receipt_inflight):
             await supplier_receipt_result(mid, False)
         self.receipt_inflight.clear()
         if self.user:
