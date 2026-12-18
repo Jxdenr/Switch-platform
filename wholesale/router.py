@@ -50,6 +50,7 @@ class Link:
         self.seq = 0
         self.pending = {}  # seq -> future
         self.up = False
+        self.reserving = 0
         self.tokens, self.last = float(bind.tps), 0.0
         self.task = None
         self.stopping = False
@@ -60,12 +61,12 @@ class Link:
         return self.up and self.mode in (BIND_TX, BIND_TRX)
 
     def has_capacity(self):
-        if not self.can_send or len(self.pending) >= max(1, self.bind.window):
+        if not self.can_send or len(self.pending) + self.reserving >= max(1, self.bind.window):
             return False
         now = asyncio.get_running_loop().time()
         self.tokens = min(float(self.bind.tps), self.tokens + (now - self.last) * self.bind.tps)
         self.last = now
-        return self.tokens >= 1
+        return self.tokens >= 1 + self.reserving
 
     def next_seq(self):
         self.seq = self.seq % 0x7FFFFFFF + 1
@@ -347,11 +348,21 @@ def _plan_one(msg, customers, shared):
         return cands
 
 
+def _claim_submit(pk):
+    """Reserve the queued row through the SMPP response window, including across restarts."""
+    now = timezone.now()
+    return bool(M.objects.filter(pk=pk, status=M.QUEUED, test=False, next_attempt_at__lte=now).update(
+        next_attempt_at=now + timezone.timedelta(seconds=SUBMIT_TIMEOUT + 10)))
+
+
 def _hold(pks, seconds=HOLD_SECONDS):
     """Messages nobody could take this round step to the back of the queue for a moment, so the next round
     reads the messages behind them (a busy Client must never hold up another customer's traffic)."""
-    M.objects.filter(pk__in=pks, status=M.QUEUED).update(
-        next_attempt_at=timezone.now() + timezone.timedelta(seconds=seconds))
+    now = timezone.now()
+    # Never shorten an active submit reservation or postpone an expired queue entry.
+    M.objects.filter(pk__in=pks, status=M.QUEUED, next_attempt_at__lte=now,
+                     created_at__gte=now - timezone.timedelta(seconds=settings.WHOLESALE_QUEUE_TIMEOUT)).update(
+        next_attempt_at=now + timezone.timedelta(seconds=seconds))
 
 
 def _give_up(msg_pk, reason):
@@ -416,6 +427,7 @@ load_binds = _via_db(_load_binds)
 due_messages = _via_db(_due_messages)
 plan_for = _via_db(_plan_for)
 plan_batch = _via_db(_plan_batch)
+claim_submit = _via_db(_claim_submit)
 hold = _via_db(_hold)
 give_up = _via_db(_give_up)
 accepted = _via_db(_accepted)
@@ -581,6 +593,19 @@ class Router:
             sar = (msg.part_ref, msg.part_num, msg.part_total)  # the customer used sar_ TLVs: keep them
         body = wpdu.submit_sm(msg.source, ton, npi, msg.destination, msg.esm_class, msg.data_coding,
                               bytes(msg.payload), registered=1, sar=sar)
+        reserved = False
+        if not link.has_capacity():
+            self.inflight.discard(msg.pk)
+            return
+        link.reserving += 1
+        try:
+            reserved = await claim_submit(msg.pk)
+        finally:
+            link.reserving -= 1
+            if not reserved:
+                self.inflight.discard(msg.pk)
+        if not reserved:
+            return
         try:
             status, resp = await link.submit(body)
             if status == 0:
