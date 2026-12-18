@@ -98,7 +98,6 @@ class ReceiptAfterReconnect(PortalMixin, TestCase):
     def setUp(self):
         world(self)
 
-    @unittest.expectedFailure  # remove with the fix for #122
     def test_receipt_in_flight_at_disconnect_goes_out_on_the_next_bind_at_once(self):
         m = engine.accept(self.cust_acc, fields()).message
         M.objects.filter(pk=m.pk).update(status=M.DELIVERED, stat="DELIVRD", err="000",
@@ -110,6 +109,26 @@ class ReceiptAfterReconnect(PortalMixin, TestCase):
         again = engine.due_dlrs(self.cust_acc.pk)
         self.assertEqual([x.pk for x in again], [m.pk], "the receipt waits for the retry back-off after a "
                                                          "disconnect, instead of going out on the new bind")
+
+        self.assertEqual(again[0].dlr_attempts, 1)
+        self.assertEqual(engine.due_dlrs(self.cust_acc.pk), [])
+        engine.dlr_result(m.pk, False, "refused", "smpp:0x08")
+        self.assertEqual(engine.due_dlrs(self.cust_acc.pk), [])
+        m.refresh_from_db()
+        self.assertEqual(m.dlr_state, M.DLR_FAILED)
+
+    def test_reply_requeues_once_on_disconnect(self):
+        from wholesale.models import Reply
+        r = Reply.objects.create(customer=self.cust_acc, received_at=timezone.now(),
+                                 source="447700900001", destination="Example", payload=b"test")
+        self.assertEqual(engine.due_replies(self.cust_acc.pk), [r])
+        engine.reply_result(r.pk, False, code="net:disconnect")
+        self.assertEqual(engine.due_replies(self.cust_acc.pk), [r])
+        self.assertEqual(engine.due_replies(self.cust_acc.pk), [])
+        engine.reply_result(r.pk, True)
+        engine.reply_result(r.pk, False, code="net:disconnect")
+        r.refresh_from_db()
+        self.assertEqual((r.state, r.attempts), (Reply.SENT, 1))
 
 
 class FirstQueryAfterDatabaseRestart(PortalMixin, TransactionTestCase):
