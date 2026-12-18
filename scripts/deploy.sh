@@ -86,17 +86,21 @@ find ~/logs -name '*.log.gz' -mtime +30 -delete 2>/dev/null || true
 git -c advice.detachedHead=false checkout -q "$target"
 docker compose up -d --build --remove-orphans
 
-echo -n "Waiting for database, services and queues"
+echo -n "Waiting for database, migrations and services"
 deadline=$((SECONDS + 120))
 for i in $(seq 1 60); do
   remaining=$((deadline - SECONDS))
   (( remaining > 0 )) || break
   probe_timeout=$remaining
   (( probe_timeout <= 5 )) || probe_timeout=5
-  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time "$probe_timeout" --connect-timeout "$probe_timeout" \
-    -H "Host: ${HOST:-localhost}" -H "X-Forwarded-Proto: https" "http://127.0.0.1:${WEB_PORT}/health/status/") || code=000
+  response=$(curl -sS -w '\n%{http_code}' --max-time "$probe_timeout" --connect-timeout "$probe_timeout" \
+    -H "Host: ${HOST:-localhost}" -H "X-Forwarded-Proto: https" "http://127.0.0.1:${WEB_PORT}/health/deploy/") || response=000
+  code=${response##*$'\n'}
   if [[ $code == 200 ]]; then
-    echo; ok=1; break
+    echo
+    body=${response%$'\n'*}
+    if grep -Eq '"warnings"[[:space:]]*:[[:space:]]*\[[[:space:]]*"' <<< "$body"; then echo "Warning: $body"; fi
+    ok=1; break
   fi
   echo -n "."
   remaining=$((deadline - SECONDS))
