@@ -118,7 +118,7 @@ services:
     logging: *logs
     build: .
     env_file: .env
-    command: sh -c "python manage.py wait_for_migrations; while true; do python manage.py sync_jasmin --status || true; sleep 60; done"
+    command: sh -c "python manage.py wait_for_migrations && while true; do python manage.py sync_jasmin --status || true; sleep 60; done"
     depends_on: [web, jasmin]
     restart: unless-stopped
 
