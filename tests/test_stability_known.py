@@ -199,14 +199,41 @@ class LongSmsOverHttpIsAllOrNothing(PortalMixin, TestCase):
         Customer.objects.filter(pk=self.cust.pk).update(credit_mode=Customer.CREDIT_PREPAID)
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live")
 
-    @unittest.expectedFailure  # remove with the fix for #130
     def test_refused_second_part_leaves_nothing_queued_or_charged(self):
         r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank", "text": "x" * 200},
                              HTTP_X_API_KEY=self.key.key)
         self.assertNotEqual(r.status_code, 200)
+        self.assertEqual(r.status_code, 402)
+        self.assertEqual(r.json()["ids"], [])
+        self.assertEqual(M.objects.filter(status=M.REFUSED).count(), 1)
+        self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (0, 0))
         self.assertFalse(M.objects.filter(status=M.QUEUED).exists(), "part 1 of a refused long SMS is still queued")
         self.cust.refresh_from_db()
         self.assertEqual(str(self.cust.balance), "0.040", "part 1 of a refused long SMS was charged")
+
+    def test_daily_cap_rolls_back_first_part(self):
+        self.cust.balance = "1.00"
+        self.cust.daily_limit = 1
+        self.cust.save(update_fields=["balance", "daily_limit"])
+        response = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank",
+                                                             "text": "x" * 200}, HTTP_X_API_KEY=self.key.key)
+        self.assertNotEqual(response.status_code, 200)
+        self.assertEqual(response.json()["ids"], [])
+        self.assertFalse(M.objects.filter(status=M.QUEUED).exists())
+        self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (0, 0))
+
+    def test_success_keeps_both_parts(self):
+        from decimal import Decimal
+        self.cust.balance = Decimal("1")
+        self.cust.save(update_fields=["balance"])
+        response = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank",
+                                                             "text": "x" * 200}, HTTP_X_API_KEY=self.key.key)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(set(response.json()["ids"])), 2)
+        self.assertEqual(M.objects.filter(status=M.QUEUED).count(), 2)
+        self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (2, Decimal("0.060")))
+        self.cust.refresh_from_db()
+        self.assertEqual(self.cust.balance, Decimal("0.940"))
 
 
 class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
