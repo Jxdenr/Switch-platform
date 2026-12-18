@@ -46,6 +46,7 @@ class Message(TenantOwned):
     # Delivery receipt back to the Supplier (only if they asked and their account says so, sms/receipts.py).
     RECEIPT_STATES = [("", "None"), ("sending", "Sending"), ("sent", "Sent"), ("failed", "Failed")]
     receipt_state = models.CharField(max_length=7, blank=True, choices=RECEIPT_STATES)
+    receipt_claimed_at = models.DateTimeField(null=True, blank=True)
     receipt_attempts = models.PositiveSmallIntegerField(default=0)
     joined_into = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL,
                                     related_name="joined_parts",
