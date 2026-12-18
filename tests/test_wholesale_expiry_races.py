@@ -2,7 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
-from unittest import skipUnless
+from unittest import mock, skipUnless
 
 from django.conf import settings
 from django.db import connection, connections, transaction
@@ -69,3 +69,32 @@ class ExpiryRaces(PortalMixin, TransactionTestCase):
 
     def test_acceptance_wins_over_queue_timeout(self):
         self.race(receipt=False)
+
+    def test_failed_sweep_rolls_back_refund_and_late_receipt_settles_once(self):
+        msg = engine.accept(self.cust_acc, fields()).message
+        router._accepted(msg.pk, self.v1.pk, self.b1.pk, "late115", Decimal("0.010"))
+        now = timezone.now()
+        M.objects.filter(pk=msg.pk).update(
+            submitted_at=now - timedelta(hours=settings.WHOLESALE_DLR_TIMEOUT_HOURS + 1))
+
+        def check(status, charge):
+            msg.refresh_from_db()
+            self.cust.refresh_from_db()
+            self.assertEqual((msg.status, msg.charged), (status, charge))
+            self.assertEqual(self.cust.balance, Decimal("100") - charge)
+            self.assertEqual(engine.usage(self.cust_acc, msg.created_at), (1, charge))
+
+        # The refund has been written but the message update has not. A failure
+        # here must roll back both the account and the associated usage counters.
+        with mock.patch.object(engine, "_queue_dlr", side_effect=RuntimeError("synthetic stop")):
+            with self.assertRaisesRegex(RuntimeError, "synthetic stop"):
+                engine.expire_unanswered(now)
+        check(M.SUBMITTED, Decimal("0.030"))
+        self.assertEqual(engine.expire_unanswered(now), 1)
+        check(M.UNKNOWN, Decimal("0"))
+        self.assertEqual(engine.expire_unanswered(now), 0)
+        rec = pdu.parse_receipt(4, b"id:late115 stat:DELIVRD err:000", {})
+        for _ in range(2):
+            engine.vendor_receipt(self.v1.pk, self.b1.pk, rec)
+            check(M.DELIVERED, Decimal("0.030"))
+            self.assertFalse(msg.no_receipt)
