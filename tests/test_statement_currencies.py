@@ -85,3 +85,15 @@ class OneDocumentPerCurrency(PortalMixin, TestCase):
         tab = self.client.get(f"/accounts/{self.sup.pk}/?tab=statement&side=supplier").content.decode()
         self.assertIn("?currency=EUR", tab)
         self.assertNotIn("0.40", tab, "the statement tab added GBP and EUR together")
+
+    def test_old_mixed_draft_is_split_without_a_number_clash(self):
+        # Before #118 one draft held both currencies, saved as "EUR" with the plain number.
+        from core.models import Currency
+        Document.objects.create(account=self.sup, kind=Document.INVOICE, period_start=self.first,
+                                period_end=self.last, currency="EUR", total=Decimal("0.40"),
+                                number=st.doc_number(self.sup, Document.INVOICE, self.first, self.last))
+        self.sup.currency = Currency.objects.get(code="GBP")
+        self.sup.save()
+        docs = st.create_documents(self.sup, Document.INVOICE, self.first, self.last)
+        self.assertEqual({d.currency: d.total for d in docs}, {"GBP": Decimal("0.20"), "EUR": Decimal("0.20")})
+        self.assertEqual(len({d.number for d in docs}), 2)

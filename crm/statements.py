@@ -323,11 +323,12 @@ def doc_number(account, kind, first, last=None, currency=""):
     keeps the plain number. A number already given out never changes."""
     stamp = f"{first:%Y%m}" if last is None or is_month(first, last) else f"{first:%Y%m%d}"
     base = f'{"INV" if kind == Document.INVOICE else "ST"}-{stamp}-{account.pk:04d}'
-    own = default_currency(account)
-    if not currency or currency == own:
+    if not currency:
         return base
-    taken = Document.objects.filter(number=base).exclude(currency=currency).exists()
-    return f"{base}-{currency}" if own or taken else base
+    if Document.objects.filter(number=base).exclude(currency=currency).exists():
+        return f"{base}-{currency}"  # e.g. an old document made before #118 already holds the plain number
+    own = default_currency(account)
+    return base if currency == own or not own else f"{base}-{currency}"
 
 
 def create_documents(account, kind, first, last=None):
