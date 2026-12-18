@@ -32,12 +32,13 @@ esac
 MOCK
 cat > "$tmp/bin/curl" <<'MOCK'
 #!/usr/bin/env bash
-[[ "$*" == *"/health/status/"* && "$*" == *"--max-time "* && "$*" == *"--connect-timeout "* ]] || exit 2
+[[ "$*" == *"/health/deploy/"* && "$*" == *"--max-time "* && "$*" == *"--connect-timeout "* ]] || exit 2
 case "$SCENARIO" in
-  unhealthy) echo 503 ;;
-  redirect) echo 302 ;;
+  unhealthy) printf '{"status":"problem","warnings":[]}\n503' ;;
+  redirect) printf '{}\n302' ;;
   timeout) exit 28 ;;
-  *) echo 200 ;;
+  queue-stuck) printf '{"status":"ok","warnings":["queue:forward"]}\n200' ;;
+  *) printf '{"status":"ok","warnings":[]}\n200' ;;
 esac
 MOCK
 printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/bin/sleep"
@@ -60,6 +61,8 @@ run_case() {
       grep -q '^up$' "$CALL_LOG" || { cat "$tmp/output"; exit 1; }
       grep -q -- '--rollback' "$tmp/output" || { cat "$tmp/output"; exit 1; }
       ! grep -q 'To undo: git checkout' "$tmp/output" || exit 1 ;;
+    queue-stuck)
+      grep -q '^up$' "$CALL_LOG" && grep -q 'Warning:.*queue:forward' "$tmp/output" || { cat "$tmp/output"; exit 1; } ;;
     healthy|rollback)
       grep -q '^up$' "$CALL_LOG" || { cat "$tmp/output"; exit 1; } ;;
   esac
@@ -74,3 +77,4 @@ run_case redirect failure --live def5678
 run_case timeout failure --live def5678
 run_case healthy success --live def5678
 run_case rollback success --live --rollback def5678
+run_case queue-stuck success --live def5678
