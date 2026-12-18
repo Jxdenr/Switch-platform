@@ -260,7 +260,7 @@ def _retry(fn):
     import functools
     import time as _t
 
-    from django.db import OperationalError
+    from django.db import OperationalError, connection
 
     @functools.wraps(fn)
     def wrapper(*a, **k):
@@ -268,8 +268,9 @@ def _retry(fn):
             try:
                 return fn(*a, **k)
             except OperationalError:
-                if attempt == 4:
+                if connection.in_atomic_block or attempt == 4:
                     raise
+                connection.close()
                 _t.sleep(0.05 * (attempt + 1))
     return wrapper
 
