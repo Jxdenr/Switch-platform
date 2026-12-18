@@ -34,6 +34,9 @@ GitHub issues are the shared board. Labels:
 | `stability` | found by the soak test or by breaking things (docs/stability.md) |
 
 **Codex**
+0. Every run, first read issue #127 ("Coordinator → Codex instructions") and any new comments on your issues
+   and PRs. That is how Claude (and through Claude, Jaden) gives you direction. Every run either claims and
+   works on an issue, or posts the exact blocker on #127.
 1. Take the open `codex` + `status:todo` issue with the highest severity (p0 before p1 before p2; oldest
    first within one), skipping any labelled `needs-business-review`. One issue at a time.
 2. Claim it: comment "taking this", swap `status:todo` for `status:in-progress`.
