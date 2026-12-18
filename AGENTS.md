@@ -1,0 +1,66 @@
+# AGENTS.md
+
+Rules for AI coding agents (OpenAI Codex, Claude threads) working in this repository. Short on purpose:
+the context lives in the docs below.
+
+## Read first
+
+1. `docs/switch-master-handover.md`: what the platform is, how it is built, who decides what.
+2. `docs/connection-lessons.md`: every problem a real carrier has hit, and the check that now catches it.
+3. `README.md`, then the doc for the area you touch (`docs/voice-switch.md`, `docs/environments.md`, ...).
+   Where the README and the handover disagree, the handover is newer; say so in your PR.
+
+## Before you start work
+
+- Claim a GitHub issue first: assign it or comment "taking this", and add your label (`codex` or `claude`).
+  Do not start on an area another open issue or PR is already changing. This is how Codex and Claude
+  threads avoid editing the same files.
+- Anything that changes how the business works (pricing, routing behaviour, what customers see, new
+  carrier setups) gets the `needs-business-review` label and waits for Jaden via Claude.
+- Carrier and client setups (new Suppliers/Clients, binds, rates) stay with Claude. Lessons from each setup
+  are written to `docs/connection-lessons.md` and linked from an issue.
+
+## Merge rules
+
+You may merge your own PR only when all of these are true:
+- every CI job in `.github/workflows/tests.yml` passed on the latest commit;
+- the branch is not behind `main` (update it and let CI run again if it is);
+- `python manage.py makemigrations --check --dry-run` is clean;
+- no migration number clashes with one already on `main` or in another open PR (two `0009`s in one app
+  broke a deploy before; add a merge migration if needed).
+
+Never skip, disable or loosen a test to get green. Never force-push `main` or rewrite someone else's branch.
+
+## Never
+
+- Never touch the live server, SSH to it, or deploy. Live (and the test copy on the same server) is
+  deployed only by Claude after Jaden's typed yes. No agent has server access from this repo.
+- Never commit secrets, `.env` files, carrier passwords or real customer data.
+
+## Product rules (Jaden's, not up for debate in code review)
+
+- Naming: only **Supplier** (sends traffic to us, above us) and **Client** (we send traffic to them,
+  below us). Never "vendor" or "outbound SMS vendor".
+- Money labels are **Money in** / **Money out**, not charged/cost/revenue/due.
+- Statuses are real telecom codes (SMPP command_status, DLR stat/err, SIP, Q.850, HTTP), never our own
+  words. Never fake a delivery receipt or a status code; if we don't know, say UNKNOWN.
+- Reference lists (countries, currencies, codes) are the full standard list, never a sample.
+- Tenant isolation is strict: a portal login must never see another portal's data. Platform admin sees
+  counts and money per portal but never SMS text or phone numbers.
+- Numbers Clients (traffic only for DDIs allocated to them) and wholesale Clients (LCR termination
+  routes) are separate products. Don't mix them.
+- Every field, option, button and header has a short plain-English explanation; no raw codes in
+  dropdowns.
+- Hardening phase: fix, test and tidy what exists. No new screens or features unless an issue says Jaden
+  asked for it.
+- Don't add compliance, KYC, legal or fraud features or warnings. Fraud controls exist as optional
+  settings, off by default; leave them that way.
+
+## Checks you can run locally
+
+```
+python manage.py makemigrations --check --dry-run
+python manage.py test tests --exclude-tag crawl   # needs PostgreSQL, see tests.yml
+python manage.py test tests --tag crawl           # every page as every login
+python manage.py preflight                        # pretend carriers, every way of connecting
+```
