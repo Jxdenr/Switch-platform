@@ -68,3 +68,16 @@ class LockDiagnosticsTests(unittest.TestCase):
             self.assertEqual(connection.execute_wrappers, [track_execute])
         finally:
             set_current_test("suite setup")
+
+    def test_activity_includes_unblocked_backends_without_sql_text(self):
+        self.assertIn("LEFT JOIN LATERAL", LOCK_QUERY)
+        self.assertIn("w.query_start", LOCK_QUERY)
+        self.assertIn("md5(w.query)", LOCK_QUERY)
+        self.assertIn("'active'", LOCK_QUERY)
+        connect = mock.MagicMock()
+        cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [(12, "IO", "DataFileRead", "abc", None, None, None, "active", 90)]
+        stream = io.StringIO()
+        dump_locks(connect, {}, stream)
+        self.assertIn("DataFileRead", stream.getvalue())
+        self.assertIn("90", stream.getvalue())
