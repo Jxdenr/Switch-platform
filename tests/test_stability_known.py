@@ -499,13 +499,32 @@ class VoiceNeverCrossesPortals(PortalMixin, TestCase):
             services.add_numbers(g, ["442079469999"])
             services.allocate(Number.objects.filter(number="442079469999"), self.cli_b, terms)
 
-    @unittest.expectedFailure  # issue #164
     def test_call_from_portal_a_supplier_is_not_taken_by_portal_b(self):
         from voice.routing import authorise
         d = authorise(uuid="x-portal-1", to="442079469999", from_ip="203.0.113.1")
         self.assertNotEqual(d.client, "B Client", "portal A's call was connected to portal B's Client")
         self.assertFalse(any("192.0.2.77" in t for t in d.targets))
         self.assertFalse(d.allow, "with carry-on off, a number that isn't ours in portal A is sent back")
+
+        self.assertEqual(d.sip_code, 503)
+
+    def test_a_number_and_partial_match_stay_in_origin_portal(self):
+        from crm.models import OriginationIp
+        from inventory.models import BillingGroup
+        from voice.routing import identify
+        OriginationIp.objects.filter(account=self.sup_a).update(ip_type="A")
+        BillingGroup.unscoped.filter(tenant_id=self.portal_b.pk).update(allow_partial_match=True)
+        self.assertIsNone(identify("441234567890", "442079469999", "203.0.113.1"))
+        self.assertIsNone(identify("441234567890", "4420794699991", "203.0.113.1"))
+        self.assertEqual(identify("4420794699991", from_ip="198.18.0.9").tenant_id, self.portal_b.pk)
+
+    def test_foreign_number_uses_origin_supplier_carry_on(self):
+        from voice.routing import authorise
+        self.sup_a.voice_onward = True
+        self.sup_a.save(update_fields=["voice_onward"])
+        with mock.patch("voice.routing._carry_on") as onward:
+            authorise(uuid="x-portal-3", to="442079469999", from_ip="203.0.113.1")
+            onward.assert_called_once_with(self.sup_a, "442079469999", "x-portal-3", "203.0.113.1")
 
     def test_call_from_unknown_ip_to_open_block_still_connects(self):
         # Guard: a block with no origination IPs still takes calls from IPs no portal has listed.
