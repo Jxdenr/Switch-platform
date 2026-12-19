@@ -5,6 +5,11 @@
 #   Test copy:  ./scripts/deploy.sh                 update to the latest merged code (main)
 #   Live copy:  ./scripts/deploy.sh --live abc1234  update to a commit already checked on the test copy
 #
+# The test copy runs the pretend-carrier check (scripts/preflight.sh) after each deploy. Live refuses a
+# commit that hasn't passed it on the test copy (rollbacks to an older commit are exempt). Emergency only:
+#   ./scripts/deploy.sh --live abc1234 --skip-preflight "why"   (the reason goes in ~/deploys.log)
+#   ./scripts/deploy.sh --no-preflight                         (test copy: deploy without running it)
+#
 # Every run: backs up the database first, rebuilds, waits for the app to answer, and prints how to
 # undo. Nothing asks for a password. See docs/environments.md for the whole flow.
 set -euo pipefail
@@ -16,11 +21,14 @@ APP_ENV=$(envval APP_ENV); APP_ENV=${APP_ENV:-production}
 WEB_PORT=$(envval WEB_PORT); WEB_PORT=${WEB_PORT:-8000}
 HOST=$(envval ALLOWED_HOSTS | cut -d, -f1)
 
-live=0; rollback=0; ref=origin/main; explicit_ref=0
+live=0; rollback=0; ref=origin/main; explicit_ref=0; skip_reason=""; run_preflight=1
 while (( $# )); do
   case "$1" in
     --live) live=1 ;;
     --rollback) rollback=1 ;;
+    --skip-preflight) skip_reason=${2:-}; shift
+      [[ -n "$skip_reason" && "$skip_reason" != --* ]] || { echo "Say why, e.g. --skip-preflight \"live is down, fix can't wait\""; exit 1; } ;;
+    --no-preflight) run_preflight=0 ;;
     --*) echo "Unknown option: $1"; exit 1 ;;
     *) [[ $explicit_ref == 0 ]] || { echo "Only one commit may be specified."; exit 1; }
        ref=$1; explicit_ref=1 ;;
@@ -58,6 +66,23 @@ if [[ "$target" != "$before" ]]; then
   fi
 elif [[ $rollback == 1 ]]; then
   echo "Rollback target is already running."; exit 1
+fi
+
+# Live only takes code that passed the pretend-carrier check on the test copy (scripts/preflight.sh).
+if [[ $live == 1 && $rollback == 0 ]]; then
+  full=$(git rev-parse "$target^{commit}")
+  if grep -qs " $full passed " ~/preflight-passed.log; then
+    echo "Pretend-carrier check passed on the test copy for $target: $(grep " $full passed " ~/preflight-passed.log | tail -1 | cut -d' ' -f1,4-)"
+  elif [[ -n "$skip_reason" ]]; then
+    echo "WARNING: putting $target live WITHOUT a passed pretend-carrier check. Reason: $skip_reason"
+    echo "$(date -u +%FT%TZ) production SKIPPED PREFLIGHT for $target: $skip_reason" >> ~/deploys.log
+  else
+    echo "Commit $target hasn't passed the pretend-carrier check on the test copy, so it can't go live yet."
+    echo "On the test copy: cd /opt/switch-test && ./scripts/deploy.sh   (deploys main, then runs the check)"
+    echo "   or, if it is already on $target:   ./scripts/preflight.sh"
+    echo "Emergency only: ./scripts/deploy.sh --live $target --skip-preflight \"why\""
+    exit 1
+  fi
 fi
 
 mkdir -p ~/backups
@@ -126,6 +151,16 @@ if [[ -z "${ok:-}" ]]; then
   exit 1
 fi
 echo "Done. The $APP_ENV copy is now on commit $target (was $before)."
-[[ $APP_ENV == production ]] || echo "When it looks right, put exactly this on live with:  ./scripts/deploy.sh --live $target"
+if [[ $APP_ENV != production ]]; then
+  if [[ $run_preflight == 1 && $rollback == 0 ]]; then
+    if ./scripts/preflight.sh; then
+      echo "Put exactly this on live with:  ./scripts/deploy.sh --live $target"
+    else
+      echo "The pretend-carrier check failed, so live will refuse $target. Fix it, or rerun ./scripts/preflight.sh."
+    fi
+  else
+    echo "Pretend-carrier check not run. Before live: ./scripts/preflight.sh"
+  fi
+fi
 if [[ $live == 1 ]]; then echo "To undo: ./scripts/deploy.sh --live --rollback $before"
 else echo "To undo: ./scripts/deploy.sh --rollback $before"; fi

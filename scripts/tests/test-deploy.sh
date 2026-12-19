@@ -13,7 +13,8 @@ case "$*" in
   "status --porcelain --untracked-files=no") exit 0 ;;
   "rev-parse --short HEAD") echo abc1234 ;;
   "rev-parse --short "*) echo def5678 ;;
-  "merge-base --is-ancestor def5678 HEAD") [[ $SCENARIO == stale || $SCENARIO == rollback ]] ;;
+  "rev-parse def5678^{commit}") echo def5678000000000000000000000000000000000 ;;
+  "merge-base --is-ancestor def5678 HEAD") [[ $SCENARIO == stale || $SCENARIO == *rollback ]] ;;
   "merge-base --is-ancestor HEAD def5678") [[ $SCENARIO != diverged ]] ;;
   "merge-base --is-ancestor def5678 origin/main"|"fetch -q origin") exit 0 ;;
   "-c advice.detachedHead=false checkout -q "*) echo checkout >> "$CALL_LOG" ;;
@@ -54,6 +55,9 @@ run_case() {
   shift 2
   export SCENARIO=$scenario
   : > "$CALL_LOG"
+  # The pretend-carrier check passed for def5678 on the test copy, except where a case says otherwise.
+  if [[ $scenario == no-preflight* ]]; then : > "$HOME/preflight-passed.log"
+  else echo "2026-12-19T07:00:00Z def5678000000000000000000000000000000000 passed staging 98 checks." > "$HOME/preflight-passed.log"; fi
   if bash "$tmp/project/scripts/deploy.sh" "$@" > "$tmp/output" 2>&1; then
     [[ $expected == success ]] || { cat "$tmp/output"; echo "$scenario unexpectedly passed"; exit 1; }
   else
@@ -62,6 +66,14 @@ run_case() {
   case "$scenario" in
     db-down|empty-dump|stale|diverged)
       [[ ! -s "$CALL_LOG" ]] || { echo "$scenario reached checkout"; exit 1; } ;;
+    no-preflight)
+      [[ ! -s "$CALL_LOG" ]] && grep -q "hasn't passed the pretend-carrier check" "$tmp/output" ||
+        { cat "$tmp/output"; echo "$scenario not refused by the gate"; exit 1; } ;;
+    no-preflight-override)
+      grep -q '^up$' "$CALL_LOG" && grep -q 'SKIPPED PREFLIGHT for def5678: carrier down' "$HOME/deploys.log" ||
+        { cat "$tmp/output"; exit 1; } ;;
+    no-preflight-rollback)
+      grep -q '^up$' "$CALL_LOG" || { cat "$tmp/output"; exit 1; } ;;
     stopped-service)
       grep -q '^up$' "$CALL_LOG" && ! grep -q '^probe$' "$CALL_LOG" &&
         grep -q 'Services not running:.*statements' "$tmp/output" || { cat "$tmp/output"; exit 1; } ;;
@@ -87,3 +99,6 @@ run_case healthy success --live def5678
 run_case rollback success --live --rollback def5678
 run_case queue-stuck success --live def5678
 run_case stopped-service failure --live def5678
+run_case no-preflight failure --live def5678
+run_case no-preflight-override success --live def5678 --skip-preflight "carrier down"
+run_case no-preflight-rollback success --live --rollback def5678
