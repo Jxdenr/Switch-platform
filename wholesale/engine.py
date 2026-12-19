@@ -701,12 +701,17 @@ def claim_dlr(m, now):
     return True
 
 
+def release_dlrs(ids, error):
+    """Release one session's outstanding claims in one conditional update."""
+    return M.objects.filter(pk__in=ids, dlr_state=M.DLR_SENDING, dlr_attempts__gt=0).update(
+        dlr_state=Case(When(dlr_attempts__gte=settings.WHOLESALE_DLR_MAX_ATTEMPTS,
+                            then=Value(M.DLR_FAILED)), default=Value(M.DLR_PENDING)),
+        dlr_last_attempt=None, dlr_error=error[:200], dlr_code="net:disconnect")
+
+
 def dlr_result(msg_pk, ok, error="", code=""):
     if not ok and code == "net:disconnect":
-        M.objects.filter(pk=msg_pk, dlr_state=M.DLR_SENDING, dlr_attempts__gt=0).update(
-            dlr_state=Case(When(dlr_attempts__gte=settings.WHOLESALE_DLR_MAX_ATTEMPTS,
-                                then=Value(M.DLR_FAILED)), default=Value(M.DLR_PENDING)),
-            dlr_last_attempt=None, dlr_error=error[:200], dlr_code=code)
+        release_dlrs([msg_pk], error)
         return
     M.objects.filter(pk=msg_pk).update(dlr_state=M.DLR_SENT if ok else M.DLR_FAILED, dlr_error=error[:200],
                                        dlr_code=code)
