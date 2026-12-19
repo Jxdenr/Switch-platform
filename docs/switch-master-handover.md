@@ -459,7 +459,7 @@ Current focus (Jaden, 17 Dec): a **hardening sprint**. No new screens; make ever
 | Live-only failure modes | Test copy cannot reach carriers | Preflight pretend carriers; lessons file |
 | Anthropic key expiry \~14 Jan 2027 | AI help stops on test and live | Replace with a no-expiry key in its own Console workspace (advised) |
 | Key-person dependency | Only Jaden’s Mac can reach the server | Documented; no alternative access path |
-| Duplicate or lost traffic under stress | Double sends (#113), stuck receipts (#114), receipts lost on database restart (#120), reconnect delays (#122) and failed first queries after restart (#123) have fixes on main. The expiry race (#115) remains under investigation. | Regression coverage and the CI soak test guard against recurrence. |
+| Duplicate or lost traffic under stress | Double sends (#113), stuck receipts (#114), receipts lost on database restart (#120), the expiry race (#115) and failed first queries after restart (#123) have fixes on main. Reconnect delays (#122) reopened after a soak failure. | Regression coverage and the CI soak test guard against recurrence. |
 
 ## 7. How Codex works with us
 
