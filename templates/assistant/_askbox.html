@@ -1,17 +1,17 @@
-{% comment %}The chat box: on every portal page when AI help is on. Talks to /help/send/ and /help/<id>/live/.
+{% comment %}The chat box (Router Bot): on every portal page when AI help is on. Talks to /help/send/ and /help/<id>/live/.
    The AI's name comes from settings.ASSISTANT_NAME (one place to change it). Styles: static/css/askbox.css.{% endcomment %}
 <div class="askbox" id="askbox" data-csrf="{{ csrf_token }}" data-from="{{ request.path }}" data-name="{{ assistant_name }}"{% if not ai_configured %} data-off="1"{% endif %}>
   <button type="button" class="askbox-open" aria-expanded="false" aria-controls="askbox-panel" title="Open {{ assistant_name }}. Ask anything about this portal, or ask for something to be set up. It reads your live data and answers here, without leaving this page.">
-    <span class="askbox-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg></span>
-    <span class="askbox-open-label">{{ assistant_name }}</span>
+    <span class="askbox-mark">{% include "assistant/_bot.html" with size="sm" %}</span>
+    <span class="askbox-open-label">{{ assistant_name }}</span>{% if assistant_emoji %}<span class="rb-emoji" aria-hidden="true">{{ assistant_emoji }}</span>{% endif %}
     <span class="askbox-new" hidden title="A new answer is waiting in the chat.">New answer</span>
   </button>
   <section class="askbox-panel" id="askbox-panel" role="dialog" aria-label="{{ assistant_name }}" hidden>
     <header>
-      <span class="askbox-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg></span>
-      <div class="askbox-title"><b>{{ assistant_name }}</b>
-        <small title="It reads this portal's live data with your login's rights, so it only sees what you can see."><i class="askbox-live{% if not ai_configured %} off{% endif %}" aria-hidden="true"></i>{% if ai_configured %}Reads your live portal data{% else %}Not set up on this server{% endif %}</small></div>
-      <button type="button" class="askbox-icon" data-ask="new" aria-label="New chat" title="New chat: start fresh. Your earlier chats stay on the Ask for help page.">
+      <span class="askbox-mark lg">{% include "assistant/_bot.html" with size="lg" %}<i class="rb-online{% if not ai_configured %} off{% endif %}"></i></span>
+      <div class="askbox-title"><span><b>{{ assistant_name }}</b>{% if assistant_emoji %} <span class="rb-emoji" aria-hidden="true">{{ assistant_emoji }}</span>{% endif %}</span>
+        <small title="It reads this portal's live data with your login's rights, so it only sees what you can see.">{% if ai_configured %}Online · reads your live portal data{% else %}Not set up on this server{% endif %}</small></div>
+      <button type="button" class="askbox-icon" data-ask="new" aria-label="New chat" title="New chat: start fresh. Your earlier chats stay on the {{ assistant_name }} page.">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3.5v9.5H13V8"/><path d="M11.5 2.5l2 2L8 10H6V8z"/></svg></button>
       <a class="askbox-icon" data-ask="full" href="/help/" aria-label="Open on its own page" title="Open this chat on its own page, with rating and Send to support.">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L8.5 7.5M6.5 13.5h-4v-4M2.5 13.5l5-5"/></svg></a>
@@ -20,24 +20,26 @@
     </header>
     <div class="askbox-log" aria-live="polite">
       <div class="askbox-hello">
-        <p class="askbox-hello-lead">What can I help with?</p>
-        <p class="askbox-hello-sub">Ask about binds, messages, numbers, codes, bills or margins, or ask for something to be set up. Nothing changes until you press <b>Confirm</b> on what it prepares.</p>
+        <div class="rb-row bot"><span class="rb-avatar-slot">{% include "assistant/_bot.html" %}</span><div class="rb-col">
+          <div class="rb-bubble"><b>Hi, I'm {{ assistant_name }}{% if assistant_emoji %} {{ assistant_emoji }}{% endif %}</b><br>Ask me about binds, messages, numbers, codes, bills or margins, or ask me to set something up. Nothing changes until you press <b>Confirm</b> on what I prepare.</div>
+        </div></div>
         <div class="askbox-starters">
           <button type="button" data-starter="Are all our binds up? If one is down, whose side is it on?" title="Checks every connection and says what's wrong and whose side it's on."><b>Are our binds up?</b><span>Checks every connection</span></button>
           <button type="button" data-starter="Where is my message? The number is " title="Finds a message by number or ID and explains what happened to it."><b>Where is my message?</b><span>Find it by number or ID</span></button>
           <button type="button" data-starter="What does this error code mean: " title="Explains any SMPP, delivery receipt, SIP or Q.850 code in plain English."><b>Explain a code</b><span>SMPP, receipt, SIP, Q.850</span></button>
           <button type="button" data-starter="Help me set up a new client: " title="Prepares the account, login and bind for you to check and confirm."><b>Set up a client</b><span>Account, login and bind</span></button>
         </div>
-        {% if not ai_configured %}<p class="flash error">AI help isn't set up on this server yet (no Anthropic API key). Ask the platform admin.</p>{% endif %}
+        {% if not ai_configured %}<p class="flash error">{{ assistant_name }} isn't set up on this server yet (no Anthropic API key). Ask the platform admin.</p>{% endif %}
       </div>
     </div>
     <form class="askbox-form">
       <div class="askbox-field">
-        <textarea name="text" rows="1" maxlength="4000" placeholder="Ask anything, or paste a request…" aria-label="Your question" data-help="Type a question or what you need done. Enter sends; Shift+Enter starts a new line."></textarea>
+        <textarea name="text" rows="1" maxlength="4000" placeholder="Message {{ assistant_name }}…" aria-label="Your question" data-help="Type a question or what you need done. Enter sends; Shift+Enter starts a new line."></textarea>
         <button class="askbox-send" aria-label="Send" title="Send your question. The answer usually takes 10 to 40 seconds.">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M3.5 8 8 3.5 12.5 8"/></svg></button>
       </div>
       <small class="askbox-hint" title="How to send: Enter sends your question, Shift+Enter adds a new line.">Enter to send · Shift+Enter for a new line</small>
     </form>
   </section>
+  <template id="rb-avatar-tpl">{% include "assistant/_bot.html" %}</template>
 </div>

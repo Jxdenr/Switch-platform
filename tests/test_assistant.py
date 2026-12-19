@@ -339,10 +339,10 @@ class AssistantTests(PortalMixin, TestCase):
         self.tenant.save()
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get("/help/").status_code, 403)
-        self.assertNotContains(self.client.get("/"), "Ask for help")
+        self.assertNotContains(self.client.get("/"), "Ask Router Bot")
         self.tenant.assistant_enabled = True
         self.tenant.save()
-        self.assertContains(self.client.get("/"), "Ask for help")
+        self.assertContains(self.client.get("/"), "Ask Router Bot")
 
     def test_send_to_support_emails_owners_and_shows_in_inbox(self):
         u = make_login("cl4", self.tenant, role=Profile.ROLE_CLIENT, account=self.cli)
