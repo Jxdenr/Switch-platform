@@ -383,7 +383,6 @@ class OverlongHttpTextIsRefused(PortalMixin, TestCase):
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=1000)
         api._buckets.clear()
 
-    @unittest.expectedFailure  # issue #158
     def test_text_over_255_parts_gets_a_clear_refusal(self):
         self.client.raise_request_exception = False
         r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "Soak", "text": "a" * (153 * 256)},
@@ -393,6 +392,19 @@ class OverlongHttpTextIsRefused(PortalMixin, TestCase):
         self.assertFalse(M.objects.exclude(status=M.REFUSED).exists())
         self.cust.refresh_from_db()
         self.assertEqual(self.cust.balance, 100)
+
+    def test_encoded_overflow_is_refused_before_throttling(self):
+        # Extension characters need two septets and emoji need two UTF-16 units.
+        with mock.patch("wholesale.api._throttled") as throttle:
+            for char, per_part in (("^", 76), ("界", 67), ("😀", 33)):
+                with self.subTest(char=char):
+                    response = self.client.post("/api/wholesale/send/", {
+                        "to": "447700900123", "from": "Soak", "text": char * (per_part * 255 + 1),
+                    }, HTTP_X_API_KEY=self.key.key)
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("255", response.json()["error"])
+            throttle.assert_not_called()
+        self.assertFalse(M.objects.exists())
 
     def test_255_part_split_still_works(self):
         # Guard: the largest text the header can describe must still split cleanly.
