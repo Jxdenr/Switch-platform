@@ -15,8 +15,8 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import CharField, Count, F, Q, Sum, Value
-from django.db.models.functions import TruncDate, TruncMonth
+from django.db.models import Case, CharField, Count, F, Q, Sum, Value, When
+from django.db.models.functions import Coalesce, TruncDate, TruncMonth
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -119,10 +119,17 @@ def _sms(account, side, start, end):
     return qs.filter(client=account).exclude(status__in=[Message.BLOCKED, Message.NO_ROUTE]), "rate_out"
 
 
+# Calls the Supplier pays us for (#119, Jaden 18 Dec 2026): calls to our numbers, and calls to numbers that
+# aren't ours that we carried on to a Client (wholesale). Calls we sent back carry no money and stay off.
+CARRIED_ON = "Carried on"  # voice.Call.service for a call we carried on (voice/billing.py)
+CARRIED_ON_CALLS = "Carried-on calls"  # their own line on statements and invoices
+SUPPLIER_CALLS = Q(number__isnull=False) | Q(service=CARRIED_ON)
+
+
 def _calls(account, side, start, end):
     qs = Call.objects.filter(start_stamp__range=(start, end))
     if side == SUPPLIER:
-        return qs.filter(supplier=account, number__isnull=False), "due_in"
+        return qs.filter(SUPPLIER_CALLS, supplier=account), "due_in"
     return qs.filter(client=account), "due_out"
 
 
@@ -131,8 +138,11 @@ SMS_KEYS = {"month": TruncMonth("received_at"), "day": TruncDate("received_at"),
 OUT_KEYS = {"month": TruncMonth("created_at"), "day": TruncDate("created_at"),
             "group": Value("Outbound SMS", output_field=CharField()),
             "country": F("country__name"), "number": F("destination")}
-CALL_KEYS = {"month": TruncMonth("start_stamp"), "day": TruncDate("start_stamp"), "group": F("billing_group__title"),
-             "country": F("billing_group__country__name"), "number": F("number_called")}
+CALL_KEYS = {"month": TruncMonth("start_stamp"), "day": TruncDate("start_stamp"),
+             "group": Case(When(service=CARRIED_ON, then=Value(CARRIED_ON_CALLS)), default=F("billing_group__title"),
+                           output_field=CharField()),
+             "country": Coalesce(F("billing_group__country__name"), F("country__name")),
+             "number": F("number_called")}
 
 
 def _outbound(account, side, start, end):
