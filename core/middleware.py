@@ -110,3 +110,18 @@ class TermsMiddleware:
                 and not request.path.startswith(("/api/", "/ingest/", "/health/")):
             return redirect(f"/terms/?next={quote(request.get_full_path(), safe='/')}")
         return self.get_response(request)
+
+
+class SearchQueryMiddleware:
+    """Remove NUL characters from search text before it reaches database queries."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        values = request.GET.getlist("q")
+        if any("\x00" in value for value in values):
+            query = request.GET.copy()
+            query.setlist("q", [value.replace("\x00", "") for value in values])
+            request.GET = query
+        return self.get_response(request)

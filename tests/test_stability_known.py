@@ -779,7 +779,6 @@ class SearchWithNulCharacter(PortalMixin, TestCase):
         self.client.force_login(make_login("owner", self.tenant))
         self.client.raise_request_exception = False
 
-    @unittest.expectedFailure  # issue #185
     def test_nul_in_search_loads_the_page(self):
         for page in ("/suppliers/", "/clients/", "/billing-groups/", "/settings/activity/"):
             with self.subTest(page=page):
