@@ -76,6 +76,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     # Every page needs a login unless the view is marked @login_not_required.
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    "core.middleware.SearchQueryMiddleware",
     "core.middleware.TenantMiddleware",
     "core.middleware.TwoFactorSetupMiddleware",
     "core.middleware.TermsMiddleware",
