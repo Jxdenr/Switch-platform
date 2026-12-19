@@ -41,8 +41,9 @@ KNOWN with its issue number and doesn't fail the run. Each also has a unit test 
 both lines.** If a fix lands without that, CI fails with "unexpected success", so a fixed bug can't quietly
 come back.
 
-Issue #122 reopened after the soak recorded a 62-second receipt delay following a reconnect.
-The stale-claim fallback can hide a claim that was never released on disconnect.
+Issue #122 was fixed by PR #155. On disconnect, the session releases every receipt it claimed,
+including receipts not yet written. Reconnected sessions can retry immediately. The 60-second
+stale-claim fallback remains for interrupted work.
 
 ### CI watchdog
 
