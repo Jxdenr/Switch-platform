@@ -780,6 +780,12 @@ def match_reply(vendor_id, handset, to):
 
 def vendor_reply(vendor_id, bind_id, fields):
     """Store a handset's reply and queue it for the customer it belongs to."""
+    tenant_id = VendorBind.objects.values_list("tenant_id", flat=True).get(pk=bind_id, account_id=vendor_id)
+    with use_tenant(tenant_id):
+        return _store_vendor_reply(vendor_id, bind_id, fields)
+
+
+def _store_vendor_reply(vendor_id, bind_id, fields):
     msg = match_reply(vendor_id, fields["source"], fields["destination"])
     r = Reply(received_at=timezone.now(), vendor_id=vendor_id, vendor_bind_id=bind_id, source=fields["source"],
               destination=fields["destination"], esm_class=fields["esm_class"], data_coding=fields["data_coding"],
