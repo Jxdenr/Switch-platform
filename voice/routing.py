@@ -59,10 +59,12 @@ class Decision:
     legs: list = field(default_factory=list)  # calls carried on: one onward.Leg per Client, in order
     supplier_id: int = 0  # calls carried on: the Supplier who sent it
 
+    trunk_bridge: str = ""
+
     @property
     def bridge(self):
         """FreeSWITCH bridge string: each target in order, `|` = try the next if one fails."""
-        return "|".join(f"sofia/external/{self.number}@{t}" for t in self.targets)
+        return self.trunk_bridge or trunk_route(self.number, self.targets)[1]
 
     def as_dict(self):
         d = {"action": "allow" if self.allow else "reject", "reason": self.reason, "sip_code": self.sip_code}
@@ -89,6 +91,47 @@ def usable_targets(addresses):
         if TARGET_RE.match(a) and outbound_allowed(a):
             out.append(a)
     return out
+
+
+def _national(number):
+    import phonenumbers
+
+    try:
+        parsed = phonenumbers.parse("+" + number, None)
+    except phonenumbers.NumberParseException:
+        return ""
+    formatted = phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.NATIONAL)
+    return re.sub(r"[^0-9]", "", formatted)
+
+
+def trunk_route(number, addresses, limit=None):
+    """Keep raw targets for the API and the original number for CDRs. Format only the SIP legs."""
+    targets, legs = [], []
+    if not re.fullmatch(r"[0-9]+", number):
+        return [], ""
+    for address in addresses:
+        if isinstance(address, str):  # direct IVR destination
+            host, prefix, fmt, transport = address.strip(), "", "", ""
+        else:
+            host, prefix = address.ip.strip(), address.tech_prefix
+            fmt, transport = address.number_format, address.transport
+        # Imports and bulk updates can bypass form validation.
+        if not TARGET_RE.fullmatch(host) or not outbound_allowed(host):
+            continue
+        if not re.fullmatch(r"[0-9#*+]{0,32}", prefix) or transport not in ("", "tcp"):
+            continue
+        if fmt == "national":
+            digits = _national(number)
+        else:
+            digits = {"": number, "plus": "+" + number, "00": "00" + number}.get(fmt)
+        if not digits or not re.fullmatch(r"\+?[0-9]+", digits):
+            continue
+        suffix = f";transport={transport}" if transport else ""
+        targets.append(host)
+        legs.append(f"sofia/external/{prefix}{digits}@{host}{suffix}")
+        if limit and len(legs) >= limit:
+            break
+    return targets, "|".join(legs)
 
 
 def find_number(dialled, *, tenant_id=None):
@@ -186,18 +229,17 @@ def authorise(*, uuid, to, caller="", from_ip=""):
 
         if not alloc:
             return undeliverable("Number isn't allocated to a client for calls", 404)
-        configured = list(TerminationIp.objects.filter(account_id=alloc.client_id).order_by("priority", "pk")
-                          .values_list("ip", flat=True))
+        configured = list(TerminationIp.objects.filter(account_id=alloc.client_id).order_by("priority", "pk"))
         if not configured:
             return undeliverable(f"{alloc.client} has no termination IP to send calls to", 480)
-        targets = usable_targets(configured)
+        targets, bridge = trunk_route(number.number, configured)
         if not targets:
             return undeliverable(f"None of {alloc.client}'s termination IPs can be used here "
                                  "(not a valid address, or a TEST copy can't reach it)", 480)
         refused = _limits(g, number, uuid, client=alloc.client)
         if refused:
             return refused
-        return Decision(True, number=number.number, client=str(alloc.client), targets=targets,
+        return Decision(True, number=number.number, client=str(alloc.client), targets=targets, trunk_bridge=bridge,
                         number_pk=number.pk, max_seconds=max_seconds)
 
 

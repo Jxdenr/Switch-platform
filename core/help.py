@@ -1427,6 +1427,16 @@ OPTIONS["*"]["client_kind"] = {
              "Least-cost routing may pick them. They don't get numbers of their own.",
     "both": "One company that has our numbers and also takes traffic to any number. Both rules apply.",
 }
+OPTIONS["*"]["number_format"] = {
+    "": "Send the country code and number as digits, for example 442079460000.",
+    "plus": "Add + before the country code, for example +442079460000.",
+    "00": "Add 00 before the country code, for example 00442079460000.",
+    "national": "Use the destination country's local dialling format, for example 02079460000 in the UK.",
+}
+OPTIONS["*"]["transport"] = {
+    "": "Send call setup messages over UDP, the usual setting for this switch.",
+    "tcp": "Use a TCP connection for call setup when the Client requires it.",
+}
 OPTIONS["*"]["voice_increment"] = {
     "1/1": "Charged per second: a 61-second call counts as 61 seconds. The usual way calls to any number are billed.",
     "6/6": "Rounded up to the next 6 seconds: 61 seconds counts as 66.",

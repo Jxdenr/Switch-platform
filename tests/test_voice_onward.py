@@ -53,6 +53,32 @@ class CarryOnTests(PortalMixin, TestCase):
         self.assertEqual(r.status_code, 200)
         return actions(r.content.decode())
 
+    def test_unsupported_tls_address_is_skipped_without_downgrade(self):
+        target = TerminationIp.objects.get(account=self.cheap, priority=1)
+        from django.core.exceptions import ValidationError
+        target.transport = "tls"
+        with self.assertRaises(ValidationError):
+            target.full_clean()
+        TerminationIp.objects.filter(pk=target.pk).update(transport="tls")
+        acts = self.ask(uuid="invalid-tls")
+        self.assertEqual([value for key, value in acts if key == "bridge"],
+                         ["sofia/external/447700900555@198.51.100.3"])
+
+    def test_per_address_trunk_settings(self):
+        for fmt, digits, transport, suffix in (
+            ("", "447700900555", "", ""),
+            ("plus", "+447700900555", "tcp", ";transport=tcp"),
+            ("00", "00447700900555", "tcp", ";transport=tcp"),
+            ("national", "07700900555", "", ""),
+        ):
+            with self.subTest(fmt=fmt):
+                TerminationIp.objects.filter(account=self.cheap, priority=1).update(
+                    tech_prefix="1234#", number_format=fmt, transport=transport)
+                acts = self.ask(uuid="trunk-" + fmt)
+                bridges = [v for k, v in acts if k == "bridge"]
+                self.assertEqual(bridges[0], f"sofia/external/1234#{digits}@198.51.100.1{suffix}")
+                self.assertIn(("set", "switch_route_number=447700900555"), acts)
+
     def test_cheapest_first_dearer_than_money_in_left_out(self):
         acts = self.ask()
         bridges = [d for a, d in acts if a == "bridge"]
