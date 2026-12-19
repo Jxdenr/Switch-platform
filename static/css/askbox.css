@@ -9,19 +9,36 @@
   --ab-hover:color-mix(in srgb,var(--fg) 6%,transparent);
   --ab-ease:var(--ease,cubic-bezier(.22,1,.36,1))}
 
-/* Router Bot's avatar (templates/assistant/_bot.html): a small robot in a round accent badge. Jaden, 19 Dec 2026:
-   "call it Router Bot, give it a little avatar in the chat". The same badge sits in the launcher, the header and
+/* Ruta's avatar (templates/assistant/_bot.html): a small robot in a round accent badge. Jaden, 19 Dec 2026:
+   "call it Ruta, give it a little avatar in the chat". The same badge sits in the launcher, the header and
    next to each answer, so the bot reads as one character. */
 .askbox-mark{position:relative;display:inline-grid;flex:none}
-.rb-avatar{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;
-  color:#fff;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 70%,#fff),var(--accent));
-  box-shadow:0 2px 6px color-mix(in srgb,var(--accent) 30%,transparent),inset 0 1px 0 rgba(255,255,255,.25)}
-.rb-avatar svg{width:62%;height:62%}
-.rb-avatar.sm{width:30px;height:30px}
-.rb-avatar.lg{width:38px;height:38px}
-[data-cw="midnight"] .rb-avatar{background:linear-gradient(145deg,#8fb0ff,#4a72f0 60%,#7a5cf0)}
+/* 3D-style robot (Jaden, 20 Dec 2026: "like a 3D model, like it's actually on the screen"). It stands on a soft
+   glow of the accent colour; its eyes and antenna glow in the accent too. The launcher and header avatars float
+   gently and blink now and then; while Ruta works its eyes look side to side. Answer avatars stay still so the
+   chat doesn't get busy. All of it stops for reduced motion. */
+.rb-avatar{--rb-glow:color-mix(in srgb,var(--accent) 60%,#fff);--rb-glow-deep:var(--accent);
+  position:relative;display:inline-grid;place-items:center;width:32px;height:32px;flex:none;border-radius:50%;
+  background:radial-gradient(circle at 50% 60%,color-mix(in srgb,var(--accent) 26%,transparent),transparent 68%)}
+[data-cw="midnight"] .rb-avatar{--rb-glow:#8fd0ff;--rb-glow-deep:#4a72f0}
+.rb-avatar svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 3px rgba(16,24,40,.18))}
+.rb-avatar .rb-eye-glow{fill:var(--rb-glow);opacity:.75}
+.rb-avatar .rb-smile{stroke:var(--rb-glow)}
+.rb-avatar .rb-bulb{filter:drop-shadow(0 0 3px var(--rb-glow))}
+.rb-avatar.sm{width:36px;height:36px}
+.rb-avatar.lg{width:46px;height:46px}
+.rb-avatar .rb-body,.rb-avatar .rb-eyes,.rb-avatar .rb-floor{transform-box:fill-box;transform-origin:center}
+.rb-avatar.sm .rb-body,.rb-avatar.lg .rb-body{animation:rb-float 3.6s ease-in-out infinite}
+.rb-avatar.sm .rb-floor,.rb-avatar.lg .rb-floor{animation:rb-shadow 3.6s ease-in-out infinite}
+.rb-avatar.sm .rb-eyes,.rb-avatar.lg .rb-eyes{animation:rb-blink 5s ease-in-out infinite}
+.askbox.busy .rb-avatar.sm .rb-eyes,.askbox.busy .rb-avatar.lg .rb-eyes{animation:rb-look 1.6s ease-in-out infinite}
+.askbox-open:hover .rb-avatar .rb-body{animation-duration:1.8s}
+@keyframes rb-float{50%{transform:translateY(-6%)}}
+@keyframes rb-shadow{50%{transform:scaleX(.8);opacity:.6}}
+@keyframes rb-blink{0%,92%,100%{transform:none}95%{transform:scaleY(.12)}}
+@keyframes rb-look{0%,100%{transform:translateX(-9%)}50%{transform:translateX(9%)}}
 /* the green "online" dot on the header avatar */
-.rb-online{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:var(--ok);
+.rb-online{position:absolute;right:1px;bottom:3px;width:11px;height:11px;border-radius:50%;background:var(--ok);
   border:2px solid var(--surface)}
 .rb-online.off{background:var(--muted)}
 .rb-emoji{font-size:15px;line-height:1}
@@ -75,12 +92,12 @@
 .askbox-log{flex:1;overflow-y:auto;padding:16px 14px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin;
   overscroll-behavior:contain}
 /* Messages as chat bubbles (Jaden, 19 Dec 2026: "make the messages come through in bubbles, more modern").
-   Router Bot on the left with its avatar on the first message of a run; your words on the right in the accent
+   Ruta on the left with its avatar on the first message of a run; your words on the right in the accent
    colour. The corner nearest the speaker is tighter, like every modern messenger. Name and time sit in a small
    line under the bubble. The same rules style the /help/ page (templates/assistant/_chat.html). */
 .rb-row{display:flex;align-items:flex-start;gap:8px}
 .rb-row.me{justify-content:flex-end}
-.rb-avatar-slot{width:28px;flex:none;display:flex}
+.rb-avatar-slot{width:32px;flex:none;display:flex}
 .rb-col{display:flex;flex-direction:column;align-items:flex-start;min-width:0;max-width:86%}
 .rb-row.me .rb-col{align-items:flex-end;max-width:80%}
 .rb-bubble{padding:10px 14px;border-radius:18px;line-height:1.55;overflow-wrap:anywhere}
@@ -104,7 +121,7 @@
 .rb-bubble .h{display:block;margin:2px 0 4px;font-size:14.5px}
 .rb-bubble .gap{display:block;height:8px}
 .rb-bubble>:first-child{margin-top:0}.rb-bubble>:last-child{margin-bottom:0}
-.rb-note{margin:0 0 0 36px}
+.rb-note{margin:0 0 0 40px}
 /* Only the newest message rises in (the log is redrawn as answers arrive; older ones stay still). */
 .askbox-log>:last-child{animation:askbox-msg 240ms var(--ab-ease) both}
 @keyframes askbox-msg{from{opacity:0;transform:translateY(6px)}}
@@ -121,7 +138,7 @@
 .askbox-working>div{min-width:0}
 .askbox-step{display:block;font-weight:500}
 .askbox-elapsed{display:block;margin-top:2px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-/* typing dots: three dots that rise in turn while Router Bot works */
+/* typing dots: three dots that rise in turn while Ruta works */
 .rb-typing{display:inline-flex;gap:4px;flex:none}
 .rb-typing i{width:7px;height:7px;border-radius:50%;background:var(--accent);opacity:.35;animation:rb-dot 1.1s var(--ab-ease) infinite}
 .rb-typing i:nth-child(2){animation-delay:.15s}.rb-typing i:nth-child(3){animation-delay:.3s}
@@ -139,7 +156,7 @@
 .askbox-hello{display:flex;flex-direction:column;gap:12px}
 /* Starters: four quiet cards, two per row, a title and a one-line note. Hover tints the border towards the
    accent (Unslop: hover is a colour change). */
-.askbox-starters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-left:36px}
+.askbox-starters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-left:40px}
 .askbox-starters button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:56px;padding:10px 12px;
   text-align:left;font:inherit;color:var(--fg);background:var(--surface-2,var(--surface));border:1px solid var(--ab-line);
   border-radius:12px;cursor:pointer;
@@ -189,6 +206,7 @@
 @media (prefers-reduced-motion:reduce){
   .askbox-open,.askbox-panel,.askbox.open .askbox-panel,.askbox-icon,.askbox-starters button,.askbox-send,.askbox-field{transition:none}
   .rb-typing i{animation:none;opacity:.7}
+  .rb-avatar .rb-body,.rb-avatar .rb-eyes,.rb-avatar .rb-floor,.askbox.busy .rb-avatar .rb-eyes{animation:none}
   .askbox:not(.open) .askbox-open,.askbox-log>:last-child{animation:none}
   /* still clearly busy without movement: the spinners stand still, the step text and seconds still update */
   .askbox-send[aria-busy="true"]::after,.askbox.busy .askbox-open .askbox-mark::after{animation-duration:3s}

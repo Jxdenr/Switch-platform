@@ -1,4 +1,4 @@
-{% comment %}The chat box (Router Bot): on every portal page when AI help is on. Talks to /help/send/ and /help/<id>/live/.
+{% comment %}The chat box (Ruta): on every portal page when AI help is on. Talks to /help/send/ and /help/<id>/live/.
    The AI's name comes from settings.ASSISTANT_NAME (one place to change it). Styles: static/css/askbox.css.{% endcomment %}
 <div class="askbox" id="askbox" data-csrf="{{ csrf_token }}" data-from="{{ request.path }}" data-name="{{ assistant_name }}"{% if not ai_configured %} data-off="1"{% endif %}>
   <button type="button" class="askbox-open" aria-expanded="false" aria-controls="askbox-panel" title="Open {{ assistant_name }}. Ask anything about this portal, or ask for something to be set up. It reads your live data and answers here, without leaving this page.">
@@ -10,7 +10,7 @@
     <header>
       <span class="askbox-mark lg">{% include "assistant/_bot.html" with size="lg" %}<i class="rb-online{% if not ai_configured %} off{% endif %}"></i></span>
       <div class="askbox-title"><span><b>{{ assistant_name }}</b>{% if assistant_emoji %} <span class="rb-emoji" aria-hidden="true">{{ assistant_emoji }}</span>{% endif %}</span>
-        <small title="It reads this portal's live data with your login's rights, so it only sees what you can see.">{% if ai_configured %}Online · reads your live portal data{% else %}Not set up on this server{% endif %}</small></div>
+        <small title="It reads this portal's live data with your login's rights, so it only sees what you can see.">{% if ai_configured %}Online · sees your live data{% else %}Not set up on this server{% endif %}</small></div>
       <button type="button" class="askbox-icon" data-ask="new" aria-label="New chat" title="New chat: start fresh. Your earlier chats stay on the {{ assistant_name }} page.">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3.5v9.5H13V8"/><path d="M11.5 2.5l2 2L8 10H6V8z"/></svg></button>
       <a class="askbox-icon" data-ask="full" href="/help/" aria-label="Open on its own page" title="Open this chat on its own page, with rating and Send to support.">
@@ -41,5 +41,6 @@
       <small class="askbox-hint" title="How to send: Enter sends your question, Shift+Enter adds a new line.">Enter to send · Shift+Enter for a new line</small>
     </form>
   </section>
+  {% include "assistant/_bot_defs.html" %}
   <template id="rb-avatar-tpl">{% include "assistant/_bot.html" %}</template>
 </div>
