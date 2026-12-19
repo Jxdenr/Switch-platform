@@ -31,7 +31,7 @@
 .rb-avatar.sm .rb-body,.rb-avatar.lg .rb-body{animation:rb-float 3.6s ease-in-out infinite}
 .rb-avatar.sm .rb-floor,.rb-avatar.lg .rb-floor{animation:rb-shadow 3.6s ease-in-out infinite}
 .rb-avatar.sm .rb-eyes,.rb-avatar.lg .rb-eyes{animation:rb-blink 5s ease-in-out infinite}
-.askbox.busy .rb-avatar .rb-eyes{animation:rb-look 1.6s ease-in-out infinite}
+.askbox.busy .rb-avatar.sm .rb-eyes,.askbox.busy .rb-avatar.lg .rb-eyes{animation:rb-look 1.6s ease-in-out infinite}
 .askbox-open:hover .rb-avatar .rb-body{animation-duration:1.8s}
 @keyframes rb-float{50%{transform:translateY(-6%)}}
 @keyframes rb-shadow{50%{transform:scaleX(.8);opacity:.6}}
