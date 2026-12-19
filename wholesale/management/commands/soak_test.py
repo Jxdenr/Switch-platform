@@ -169,6 +169,7 @@ class Partner(PretendCustomer):
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
+        self.trip_ids = []  # synthetic SMPP message IDs aligned with trips
         self.trips = []            # (sent at, trip seconds)
         self.refused = []          # (at, status)
         self.drops = []            # times the connection closed under it
@@ -238,6 +239,7 @@ class Partner(PretendCustomer):
             at = self.ids.pop(m.group(1).decode(), None)
             if at is not None:
                 self.receipts += 1
+                self.trip_ids.append(m.group(1).decode())
                 self.trips.append((at, time.monotonic() - at))
                 self.trip_times.append(time.monotonic() - at)
         try:
@@ -616,6 +618,11 @@ class Command(BaseCommand):
         if rc:
             around = [trip for at, trip in stream.trips if near_rc(at)]
             worst = max(around) if around else None
+            if worst is not None and worst > o["max_trip"]:
+                for mid, (at, trip) in zip(stream.trip_ids, stream.trips):
+                    if near_rc(at) and trip > o["max_trip"]:
+                        w(f"Slow reconnect receipt id={mid} sent={at-rc:+.3f}s "
+                          f"received={at+trip-rc:+.3f}s trip={trip:.3f}s relative to reconnect")
             check("reconnect-receipts:Stream", worst is None or worst <= o["max_trip"],
                   f"receipts for messages sent just before Stream reconnected took up to {fmt(worst)} "
                   f"(limit {o['max_trip']:g} s)")
