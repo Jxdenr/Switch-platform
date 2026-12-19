@@ -33,6 +33,9 @@ class Command(BaseCommand):
                 steps.append(("Traffic alert check", engine.traffic))  # drops and error spikes, for portals that asked
             if n % 60 == 0:
                 steps.append(("Clearing old alerts", prune))
+            if n % 5 == 0:
+                from womble.services import tick
+                steps.append(("Number allocations (hits, 10k blocks, daily run)", tick))
             for label, step in steps:
                 try:
                     step()
