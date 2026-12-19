@@ -11,8 +11,10 @@ Receipts are POSTed to the key's DLR callback URL: id, status, err, to, from, do
 """
 import json
 import random
+import threading
 import time
 
+from django.db import transaction
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -22,20 +24,25 @@ from core.access import machine_endpoint
 from core.security import client_ip as _client_ip
 from sms import gsm7
 from . import engine
-from .models import ApiKey
+from core.tenancy import use_tenant
+from .models import ApiKey, Customer
 
-_buckets = {}  # per process; with several web workers the real limit is workers x tps
+# Threads share one bucket per key. Separate worker processes still have
+# independent buckets: three workers can sustain up to three times the key TPS.
+_buckets = {}
+_bucket_lock = threading.Lock()
 
 
-def _throttled(key):
-    now = time.monotonic()
-    tokens, last = _buckets.get(key.pk, (float(key.tps), now))
-    tokens = min(float(key.tps), tokens + (now - last) * key.tps)
-    if tokens < 1:
-        _buckets[key.pk] = (tokens, now)
-        return True
-    _buckets[key.pk] = (tokens - 1, now)
-    return False
+def _throttled(key, parts=1):
+    """Reserve the entire request. Only a full bucket can borrow for a long SMS."""
+    with _bucket_lock:
+        now = time.monotonic()
+        capacity = float(key.tps)
+        tokens, last = _buckets.get(key.pk, (capacity, now))
+        tokens = min(capacity, tokens + (now - last) * capacity)
+        refused = capacity <= 0 or tokens < min(parts, capacity)
+        _buckets[key.pk] = (tokens if refused else tokens - parts, now)
+        return refused
 
 
 def _gsm_chunks(text, size):
@@ -108,8 +115,40 @@ def send(request):
     if not to or not text:
         return JsonResponse({"status": "error", "error": "to and text are required"}, status=400)
     parts = split(text)
-    if _throttled(key):
+    if _throttled(key, len(parts)):
         return JsonResponse({"status": "error", "error": "throttled: over your messages per second"}, status=429)
+    if len(parts) == 1:
+        return _send_parts(key, parts, to, frm, text)
+
+    # The router must never see a prefix of a multipart request. Serialize cap
+    # checks for this account and let accept() apply the normal per-part rules.
+    with use_tenant(key.account.tenant_id), transaction.atomic():
+        Customer.objects.select_for_update().filter(account_id=key.account_id).first()
+        try:
+            with transaction.atomic():
+                return _send_parts(key, parts, to, frm, text, multipart=True)
+        except _PartRefused as exc:
+            # The savepoint removed all accepted parts and the refusal audit row.
+            # Restore only the refusal and its original limit notification.
+            result = exc.result
+            if result.message is not None:
+                result.message.save(force_insert=True)
+                if result.limit_key:
+                    engine._limit(result, result.limit_key)
+            return _refusal(result)
+
+
+class _PartRefused(Exception):
+    def __init__(self, result):
+        self.result = result
+
+
+def _refusal(res):
+    return JsonResponse({"status": "error", "error": res.reason, "ids": []},
+                        status=402 if "credit" in res.reason else ERRORS.get(res.status, 422))
+
+
+def _send_parts(key, parts, to, frm, text, multipart=False):
     ids = []
     for coding, esm, payload, udh in parts:
         fields = dict(source=frm, destination=to, esm_class=esm, data_coding=coding, payload=payload,
@@ -118,8 +157,9 @@ def send(request):
                       part_total=udh[2] if udh else None)
         res = engine.accept(key.account, fields, api_key=key)
         if res.status != engine.ROK:
-            return JsonResponse({"status": "error", "error": res.reason, "ids": ids},
-                                status=402 if "credit" in res.reason else ERRORS.get(res.status, 422))
+            if multipart:
+                raise _PartRefused(res)
+            return _refusal(res)
         if res.message.test:
             engine.simulate_test(res.message)
         ids.append(res.message.message_id)

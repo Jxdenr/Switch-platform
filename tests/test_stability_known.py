@@ -199,14 +199,53 @@ class LongSmsOverHttpIsAllOrNothing(PortalMixin, TestCase):
         Customer.objects.filter(pk=self.cust.pk).update(credit_mode=Customer.CREDIT_PREPAID)
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live")
 
-    @unittest.expectedFailure  # remove with the fix for #130
     def test_refused_second_part_leaves_nothing_queued_or_charged(self):
+        from decimal import Decimal
+        from crm.models import Notification, NotificationEvent
+        hook = Notification.objects.create(account=self.cust_acc, url="https://example.invalid/limits")
+        self.cust.refresh_from_db()
+        before = self.cust.balance
+        self.assertEqual(before, Decimal("0.040"))
+        ledger_before = list(self.cust.ledger.values_list("pk", "amount"))
         r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank", "text": "x" * 200},
                              HTTP_X_API_KEY=self.key.key)
         self.assertNotEqual(r.status_code, 200)
+        self.assertEqual(r.status_code, 402)
+        self.assertEqual(r.json()["ids"], [])
+        self.assertEqual(M.objects.filter(status=M.REFUSED).count(), 1)
+        self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (0, 0))
         self.assertFalse(M.objects.filter(status=M.QUEUED).exists(), "part 1 of a refused long SMS is still queued")
         self.cust.refresh_from_db()
-        self.assertEqual(str(self.cust.balance), "0.040", "part 1 of a refused long SMS was charged")
+        # PostgreSQL returns Customer.balance at its declared five-place scale.
+        self.assertEqual(str(self.cust.balance), "0.04000", "part 1 of a refused long SMS was charged")
+        self.assertEqual(self.cust.balance.as_tuple(), before.as_tuple())
+        self.assertEqual(list(self.cust.ledger.values_list("pk", "amount")), ledger_before)
+        self.assertEqual(list(hook.events.values_list("event", "key")), [(NotificationEvent.LIMIT, "credit")])
+        self.assertEqual(M.objects.get(status=M.REFUSED).charged, Decimal("0"))
+
+    def test_daily_cap_rolls_back_first_part(self):
+        self.cust.balance = "1.00"
+        self.cust.daily_limit = 1
+        self.cust.save(update_fields=["balance", "daily_limit"])
+        response = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank",
+                                                             "text": "x" * 200}, HTTP_X_API_KEY=self.key.key)
+        self.assertNotEqual(response.status_code, 200)
+        self.assertEqual(response.json()["ids"], [])
+        self.assertFalse(M.objects.filter(status=M.QUEUED).exists())
+        self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (0, 0))
+
+    def test_success_keeps_both_parts(self):
+        from decimal import Decimal
+        self.cust.balance = Decimal("1")
+        self.cust.save(update_fields=["balance"])
+        response = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "MyBank",
+                                                             "text": "x" * 200}, HTTP_X_API_KEY=self.key.key)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(set(response.json()["ids"])), 2)
+        self.assertEqual(M.objects.filter(status=M.QUEUED).count(), 2)
+        self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (2, Decimal("0.060")))
+        self.cust.refresh_from_db()
+        self.assertEqual(self.cust.balance, Decimal("0.940"))
 
 
 class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
@@ -225,6 +264,7 @@ class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
         world(self, balance="100")
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=2)
         api._buckets.pop(self.key.pk, None)
+        self.addCleanup(api._buckets.pop, self.key.pk, None)
         clock = mock.patch("wholesale.api.time.monotonic", return_value=1000.0)
         clock.start()
         self.addCleanup(clock.stop)
@@ -234,18 +274,38 @@ class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
                                 HTTP_X_API_KEY=self.key.key)
 
     def test_first_long_sms_into_a_full_bucket_is_accepted(self):
-        # Not a known bug: guards the expectedFailure tests below against passing for the wrong reason.
+        # Guard against rejecting every request larger than the bucket.
         self.assertEqual(self.send(400).status_code, 200, "a 3-part SMS into a full 2-token bucket was refused")
 
-    @unittest.expectedFailure  # remove with the fix for #134
     def test_second_long_sms_in_the_same_second_is_throttled(self):
         self.assertEqual(self.send(400).status_code, 200)   # 3 parts: bucket goes below zero
         self.assertEqual(self.send(400).status_code, 429, "a second 3-part SMS in the same second was let through")
 
-    @unittest.expectedFailure  # remove with the fix for #134
     def test_two_part_sms_uses_the_whole_bucket(self):
         self.assertEqual(self.send(200).status_code, 200)   # 2 parts = exactly the 2 tokens
         self.assertEqual(self.send(200).status_code, 429, "a 2-part SMS left tokens over for another one")
+
+
+    def test_rejection_does_not_consume_remaining_token(self):
+        self.assertEqual(self.send(10).status_code, 200)
+        self.assertEqual(self.send(200).status_code, 429)
+        self.assertEqual(M.objects.filter(status=M.QUEUED).count(), 1)
+        self.assertEqual(self.send(10).status_code, 200)
+
+    def test_oversized_message_must_repay_debt_before_next_part(self):
+        from wholesale import api
+        self.assertEqual(self.send(400).status_code, 200)
+        api.time.monotonic.return_value = 1000.5
+        self.assertEqual(self.send(10).status_code, 429)
+        api.time.monotonic.return_value = 1001.0
+        self.assertEqual(self.send(10).status_code, 200)
+
+    def test_threads_share_one_worker_bucket(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from wholesale import api
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            refused = list(pool.map(lambda _: api._throttled(self.key, 2), range(16)))
+        self.assertEqual(refused.count(False), 1)
 
 
 class SmppConnectionRetry(SimpleTestCase):
