@@ -60,6 +60,10 @@ def _gsm_chunks(text, size):
     return chunks + [cur] if cur else chunks
 
 
+class TooManyParts(ValueError):
+    """The concatenated SMS header has only one byte for the part count."""
+
+
 def split(text):
     """[(data_coding, esm_class, payload bytes, (ref, num, total) or None)]"""
     if gsm7.is_gsm(text):
@@ -80,6 +84,8 @@ def split(text):
                 cur = b""
             cur += enc
         chunks.append(cur)
+    if len(chunks) > 255:
+        raise TooManyParts("Text too long: at most 255 parts")
     ref = random.randint(0, 255)
     return [(coding, 0x40, bytes([5, 0, 3, ref, len(chunks), n + 1]) + c, (ref, n + 1, len(chunks)))
             for n, c in enumerate(chunks)]
@@ -117,7 +123,10 @@ def send(request):
     to, frm, text = p.get("to", ""), p.get("from", ""), p.get("text") or p.get("message", "")
     if not to or not text:
         return JsonResponse({"status": "error", "error": "to and text are required"}, status=400)
-    parts = split(text)
+    try:
+        parts = split(text)
+    except TooManyParts as exc:
+        return JsonResponse({"status": "error", "error": str(exc)}, status=400)
     if _throttled(key, len(parts)):
         return JsonResponse({"status": "error", "error": "throttled: over your messages per second"}, status=429)
     if len(parts) == 1:
