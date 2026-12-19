@@ -12,7 +12,7 @@
   const sendBtn = form.querySelector('button'), full = box.querySelector('[data-ask="full"]');
   const csrf = box.dataset.csrf;
   const KEY_C = 'askbox:c', KEY_OPEN = 'askbox:open';
-  const name = box.dataset.name || 'AI Assistant';
+  const name = box.dataset.name || 'Router Bot';
   const fresh = box.querySelector('.askbox-new');
   let conv = null, timer = null, polls = 0, lastSig = '', lastStatus = null, hideTimer = null;
   let thinkStart = 0, ticker = null;
@@ -46,12 +46,27 @@
     opener.focus({ preventScroll: true });
   }
 
-  function bubble(m) {
-    const b = el('div', 'bubble ' + m.role);
-    b.appendChild(el('small', null, (m.role === 'assistant' ? name : m.who) + ' · ' + m.at));
-    const md = el('div', 'md'); md.innerHTML = m.html;   // escaped on the server (chat_text)
-    b.appendChild(md);
-    return b;
+  /* One chat message as a bubble. Router Bot's answers sit on the left next to its avatar; your own words
+     sit on the right in the accent colour. The name and time go in a small line under the bubble. */
+  const avatarTpl = document.getElementById('rb-avatar-tpl');
+  function avatar(show) {
+    const slot = el('span', 'rb-avatar-slot');
+    if (show && avatarTpl) slot.appendChild(avatarTpl.content.cloneNode(true));
+    return slot;
+  }
+  function row(mine, inner, meta, firstOfRun) {
+    const r = el('div', 'rb-row ' + (mine ? 'me' : 'bot'));
+    if (!mine) r.appendChild(avatar(firstOfRun));
+    const col = el('div', 'rb-col');
+    col.appendChild(inner);
+    if (meta) col.appendChild(el('small', 'rb-meta', meta));
+    r.appendChild(col);
+    return r;
+  }
+  function bubble(m, firstOfRun) {
+    const mine = m.role !== 'assistant';
+    const md = el('div', 'rb-bubble md'); md.innerHTML = m.html;   // escaped on the server (chat_text)
+    return row(mine, md, (mine ? m.who : name) + ' · ' + m.at, firstOfRun);
   }
 
   function draftCard(d) {
@@ -86,7 +101,7 @@
       .catch(() => { note('Could not reach the switch. Try again.'); buttons.forEach(b => b.disabled = false); });
   }
 
-  function note(text) { log.appendChild(el('div', 'flash error', text)); log.scrollTop = log.scrollHeight; }
+  function note(text) { log.appendChild(el('div', 'flash error rb-note', text)); log.scrollTop = log.scrollHeight; }
 
   function render(d) {
     const sig = JSON.stringify([d.status, d.step, d.messages.length, d.drafts]);
@@ -94,17 +109,19 @@
     lastSig = sig;
     log.replaceChildren();
     if (!d.messages.length) log.appendChild(hello);
-    d.messages.forEach(m => log.appendChild(bubble(m)));
-    d.drafts.forEach(x => log.appendChild(draftCard(x)));
+    let prev = null;
+    d.messages.forEach(m => { log.appendChild(bubble(m, m.role !== prev)); prev = m.role; });
+    d.drafts.forEach(x => { log.appendChild(row(false, draftCard(x), null, prev !== 'assistant')); prev = 'assistant'; });
     if (d.status === 'thinking') {
       /* The loading card: a spinner, what it's doing right now (from the server) and how long it's been. */
-      const t = el('div', 'askbox-working'); t.setAttribute('role', 'status');
+      const t = el('div', 'rb-bubble askbox-working'); t.setAttribute('role', 'status');
       t.title = 'It is reading your live data. Each step it takes shows here; the answer usually takes 10 to 40 seconds.';
-      const spin = el('span', 'askbox-spin'); spin.setAttribute('aria-hidden', 'true');
+      const dots = el('span', 'rb-typing'); dots.setAttribute('aria-hidden', 'true');
+      dots.append(el('i'), el('i'), el('i'));
       const words = el('div');
       words.append(el('b', 'askbox-step', (d.step || 'Looking into it') + '…'), el('small', 'askbox-elapsed', elapsed()));
-      t.append(spin, words);
-      log.appendChild(t);
+      t.append(dots, words);
+      log.appendChild(row(false, t, null, prev !== 'assistant'));
     }
     /* An answer that lands while the box is minimized shows "New answer" on the small button. */
     if (lastStatus === 'thinking' && d.status !== 'thinking' && !box.classList.contains('open')) fresh.hidden = false;
@@ -113,7 +130,7 @@
     const busy = d.status === 'thinking';
     setBusy(busy);
     sendBtn.disabled = busy || d.at_limit;
-    input.placeholder = d.at_limit ? 'This chat is long enough: press New chat.' : 'Ask a follow-up…';
+    input.placeholder = d.at_limit ? 'This chat is long enough: press New chat.' : 'Reply to ' + name + '…';
     log.scrollTop = log.scrollHeight;
   }
 
@@ -148,7 +165,7 @@
   function reset() {
     clearTimeout(timer); conv = null; lastSig = ''; store(KEY_C, null); setBusy(false);
     log.replaceChildren(hello); full.href = '/help/'; sendBtn.disabled = false;
-    input.placeholder = 'Ask anything, or paste a request…';
+    input.placeholder = 'Message ' + name + '…';
   }
 
   form.addEventListener('submit', e => {

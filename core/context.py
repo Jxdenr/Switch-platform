@@ -15,6 +15,7 @@ def ui(request):
         "ui_layout": request.COOKIES.get("layout", layout),
         "ui_debug": settings.DEBUG,
         "assistant_name": settings.ASSISTANT_NAME,
+        "assistant_emoji": settings.ASSISTANT_EMOJI,
     }
 
 
@@ -79,7 +80,7 @@ NAV = [
                ("voicestats", "Voice stats", "/voice/stats/", "stat", "money"),
                ("ivrs", "Phone menus", "/voice/menus/", "grp", "voice"),
                ("voicemail", "Voicemail", "/voice/voicemail/", "msg", "voice")]),
-    ("Help", [("assistant", "Ask for help", "/help/", "chat", "all"),
+    ("Help", [("assistant", settings.ASSISTANT_NAME, "/help/", "chat", "all"),
               ("assistant_inbox", "Support inbox", "/help/inbox/", "bell", "team"),
               ("codes", "Status codes", "/codes/", "doc", "all"),
               ("claude", "Claude connector", "/claude/", "chat", "all")]),
