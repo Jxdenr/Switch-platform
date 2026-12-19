@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% load guide humanize %}
+{% block title %}{{ run }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/numbers/allocations/">Number allocations</a> / Run {{ run.pk }}</div>
+<div class="pagehead"><div><h1>{{ s.kind }} for {{ run.client }}</h1>
+<div class="sub">{{ s.numbers|intcomma }} numbers in {{ s.seeds }} range{{ s.seeds|pluralize }} from {{ run.supplier }}'s traffic. Money in {{ run.currency }} {{ run.rate_in }}, Money out {{ run.currency }} {{ run.rate_out }} per SMS.</div></div>
+<div class="actions"><a class="btn" href="/numbers/allocations/{{ run.pk }}/file.xlsx">Download the Client file</a>
+{% if can_change and run.status == "draft" %}<form method="post" action="/numbers/allocations/{{ run.pk }}/action/" style="display:inline">{% csrf_token %}<button class="btn" name="action" value="cancel">Cancel run</button><button class="btn primary" name="action" value="load">Load and allocate</button></form>{% endif %}</div></div>
+{% page_help "womble_run" %}
+<div class="kpis">
+  <div class="kpi"><b>Status</b><span>{{ s.status }}</span></div>
+  <div class="kpi"><b>Numbers</b><span>{{ s.numbers|intcomma }}</span></div>
+  <div class="kpi"><b>Skipped</b><span>{{ s.skipped|intcomma }}</span></div>
+  <div class="kpi"><b>Hits</b><span>{{ s.hits }}</span></div>
+</div>
+{% if run.note %}<p class="muted small">{{ run.note }}</p>{% endif %}
+<section class="card stack"><h2>Ranges</h2>
+<div class="tablewrap"><table><thead><tr><th>Range</th><th>Country</th><th>Network</th><th class="num">SMS seen</th><th>Sender IDs</th><th>Content</th><th>Billing group</th></tr></thead><tbody>
+{% for x in seeds %}<tr><td class="mono">{{ x.block }}xxxxx</td><td>{{ x.country|default:"—" }}</td><td>{{ x.network|default:"—" }}</td><td class="num mono">{{ x.messages|intcomma }}</td><td>{{ x.sids }}</td><td class="small">{{ x.content|linebreaksbr }}</td>
+<td>{% if x.billing_group %}<a href="/numbers/?group={{ x.billing_group_id }}">{{ x.billing_group.title }}</a>{% else %}—{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="card stack"><h2>Email to the Client</h2>
+<p class="muted small">Send this with the Client file. {% if run.emailed_at %}Sent {{ run.emailed_at|date:"Y-m-d H:i" }}{% if run.emailed_note %} ({{ run.emailed_note }}){% endif %}.{% endif %}</p>
+<pre class="mono small" style="white-space:pre-wrap">{{ email }}</pre>
+{% if can_change and not run.emailed_at %}<form method="post" action="/numbers/allocations/{{ run.pk }}/action/" class="grid-form">{% csrf_token %}
+<div class="field"><label for="emailed-note">How it was sent</label><input type="text" name="note" id="emailed-note" maxlength="200" placeholder="e.g. Connie, 19 Dec"><span class="help">Optional: how and when the file went to the Client.</span></div>
+<div><button class="btn" name="action" value="emailed">Mark as sent</button></div></form>{% endif %}
+</section>
+{% if hits %}<section class="card stack"><h2>Hits</h2>
+<div class="tablewrap"><table><thead><tr><th>When</th><th>Number</th><th>Sender ID</th></tr></thead><tbody>
+{% for h in hits %}<tr><td class="mono">{{ h.at|date:"Y-m-d H:i" }}</td><td class="mono">{{ h.number.number }}</td><td>{{ h.sender }}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endif %}
+{% endblock %}

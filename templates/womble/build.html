@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% load guide %}
+{% block title %}Build a run{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/numbers/allocations/">Number allocations</a> / Build a run</div>
+<div class="pagehead"><div><h1>Build a run</h1>
+<div class="sub">Takes the busiest 100k ranges in the Supplier's traffic and picks one free number from every 1,000 in each. Nothing is loaded until you press Load on the next page.</div></div></div>
+{% page_help "womble_new" %}
+<form method="post" class="stack">{% csrf_token %}
+<section class="card stack formgrid">{% include "partials/form.html" %}</section>
+<div><button class="btn primary">Build the draft</button> <a class="btn" href="/numbers/allocations/">Cancel</a></div>
+</form>
+{% endblock %}
