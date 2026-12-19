@@ -530,7 +530,7 @@ class TerminationIp(TenantOwned):
                  ("00", "International with 00"), ("national", "National")],
         help_text="How this Client expects numbers. National uses local dialling rules, such as a leading 0 in the UK.")
     transport = models.CharField(max_length=3, blank=True, default="",
-        choices=[("", "UDP (default)"), ("tcp", "TCP"), ("tls", "TLS")],
+        choices=[("", "UDP (default)"), ("tcp", "TCP")],
         help_text="How to send SIP signalling to this address. Choose the transport agreed with the Client.")
 
     class Meta:

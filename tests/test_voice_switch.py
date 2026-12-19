@@ -54,11 +54,22 @@ class DialplanTests(PortalMixin, TestCase):
     def ask(self, data, token="t0k"):
         return self.client.post(f"/api/voice/dialplan/?token={token}", data)
 
+    def test_unsupported_tls_address_is_skipped_without_downgrade(self):
+        target = TerminationIp.objects.get(account=self.cli, priority=1)
+        from django.core.exceptions import ValidationError
+        target.transport = "tls"
+        with self.assertRaises(ValidationError):
+            target.full_clean()
+        TerminationIp.objects.filter(pk=target.pk).update(transport="tls")
+        acts = actions(self.ask(fs_post("442079460000", uuid="invalid-tls")).content)
+        self.assertEqual([value for key, value in acts if key == "bridge"],
+                         ["sofia/external/442079460000@198.51.100.2:5080"])
+
     def test_per_address_trunk_settings(self):
         for fmt, digits, transport, suffix in (
             ("", "442079460000", "", ""),
             ("plus", "+442079460000", "tcp", ";transport=tcp"),
-            ("00", "00442079460000", "tls", ";transport=tls"),
+            ("00", "00442079460000", "tcp", ";transport=tcp"),
             ("national", "02079460000", "", ""),
         ):
             with self.subTest(fmt=fmt):

@@ -21,7 +21,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="terminationip", name="transport",
             field=models.CharField(max_length=3, blank=True, default="",
-                choices=[("", "UDP (default)"), ("tcp", "TCP"), ("tls", "TLS")],
+                choices=[("", "UDP (default)"), ("tcp", "TCP")],
                 help_text="How to send SIP signalling to this address. Choose the transport agreed with the Client."),
         ),
     ]

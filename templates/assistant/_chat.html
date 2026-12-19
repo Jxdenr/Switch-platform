@@ -1,5 +1,5 @@
 {% load static %}{% if not ai_help %}<link rel="stylesheet" href="{% static 'css/askbox.css' %}">{% endif %}
-<div class="chatlog" aria-live="polite">
+{% include "assistant/_bot_defs.html" %}<div class="chatlog" aria-live="polite">
 {% load chat %}{% for m in chat %}<div class="rb-row {% if m.role == "assistant" %}bot{% else %}me{% endif %}">{% if m.role == "assistant" %}<span class="rb-avatar-slot">{% include "assistant/_bot.html" %}</span>{% endif %}<div class="rb-col"><div class="rb-bubble md">{{ m.text|chat_text }}</div><small class="rb-meta">{% if m.role == "assistant" %}{{ assistant_name }}{% else %}{{ m.get_role_display }}{% endif %} · {{ m.at|date:"d M H:i" }}</small></div></div>
 {% endfor %}
 {% if conv.status == "thinking" %}<div class="rb-row bot"><span class="rb-avatar-slot">{% include "assistant/_bot.html" %}</span><div class="rb-col"><div class="rb-bubble askbox-working" role="status"><span class="rb-typing" aria-hidden="true"><i></i><i></i><i></i></span><div><b class="askbox-step">{{ conv.step|default:"Looking into it" }}…</b><small class="askbox-elapsed">Usually 10 to 40 seconds. The page refreshes by itself.</small></div></div></div></div>{% endif %}

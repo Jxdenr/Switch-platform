@@ -118,7 +118,7 @@ def trunk_route(number, addresses, limit=None):
         # Imports and bulk updates can bypass form validation.
         if not TARGET_RE.fullmatch(host) or not outbound_allowed(host):
             continue
-        if not re.fullmatch(r"[0-9#*+]{0,32}", prefix) or transport not in ("", "tcp", "tls"):
+        if not re.fullmatch(r"[0-9#*+]{0,32}", prefix) or transport not in ("", "tcp"):
             continue
         if fmt == "national":
             digits = _national(number)

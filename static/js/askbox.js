@@ -12,7 +12,7 @@
   const sendBtn = form.querySelector('button'), full = box.querySelector('[data-ask="full"]');
   const csrf = box.dataset.csrf;
   const KEY_C = 'askbox:c', KEY_OPEN = 'askbox:open';
-  const name = box.dataset.name || 'Router Bot';
+  const name = box.dataset.name || 'Ruta';
   const fresh = box.querySelector('.askbox-new');
   let conv = null, timer = null, polls = 0, lastSig = '', lastStatus = null, hideTimer = null;
   let thinkStart = 0, ticker = null;
@@ -46,7 +46,7 @@
     opener.focus({ preventScroll: true });
   }
 
-  /* One chat message as a bubble. Router Bot's answers sit on the left next to its avatar; your own words
+  /* One chat message as a bubble. Ruta's answers sit on the left next to its avatar; your own words
      sit on the right in the accent colour. The name and time go in a small line under the bubble. */
   const avatarTpl = document.getElementById('rb-avatar-tpl');
   function avatar(show) {

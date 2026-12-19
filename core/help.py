@@ -1436,7 +1436,6 @@ OPTIONS["*"]["number_format"] = {
 OPTIONS["*"]["transport"] = {
     "": "Send call setup messages over UDP, the usual setting for this switch.",
     "tcp": "Use a TCP connection for call setup when the Client requires it.",
-    "tls": "Use an encrypted connection for call setup. Both ends must support TLS. This does not encrypt the audio.",
 }
 OPTIONS["*"]["voice_increment"] = {
     "1/1": "Charged per second: a 61-second call counts as 61 seconds. The usual way calls to any number are billed.",

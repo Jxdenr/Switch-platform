@@ -53,11 +53,22 @@ class CarryOnTests(PortalMixin, TestCase):
         self.assertEqual(r.status_code, 200)
         return actions(r.content.decode())
 
+    def test_unsupported_tls_address_is_skipped_without_downgrade(self):
+        target = TerminationIp.objects.get(account=self.cheap, priority=1)
+        from django.core.exceptions import ValidationError
+        target.transport = "tls"
+        with self.assertRaises(ValidationError):
+            target.full_clean()
+        TerminationIp.objects.filter(pk=target.pk).update(transport="tls")
+        acts = self.ask(uuid="invalid-tls")
+        self.assertEqual([value for key, value in acts if key == "bridge"],
+                         ["sofia/external/447700900555@198.51.100.3"])
+
     def test_per_address_trunk_settings(self):
         for fmt, digits, transport, suffix in (
             ("", "447700900555", "", ""),
             ("plus", "+447700900555", "tcp", ";transport=tcp"),
-            ("00", "00447700900555", "tls", ";transport=tls"),
+            ("00", "00447700900555", "tcp", ";transport=tcp"),
             ("national", "07700900555", "", ""),
         ):
             with self.subTest(fmt=fmt):
