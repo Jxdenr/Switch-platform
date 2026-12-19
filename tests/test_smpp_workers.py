@@ -223,3 +223,51 @@ class NumbersClaimTests(PortalMixin, TransactionTestCase):
         await self.sms.arefresh_from_db()
         self.assertEqual(self.sms.status, Message.FORWARDED)
         self.assertEqual(self.sms.forward_attempts, 2)
+
+
+class UnwrittenReceiptTests(PortalMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        from tests.test_wholesale import fields
+        world(self)
+        self.ids = [engine.accept(self.cust_acc, fields()).message.pk for _ in range(2)]
+        M.objects.filter(pk__in=self.ids).update(status=M.DELIVERED, stat="DELIVRD", err="000",
+                                                done_at=timezone.now(), dlr_state=M.DLR_PENDING)
+
+    async def test_close_while_claim_is_returning_writes_nothing(self):
+        from asgiref.sync import sync_to_async
+        session = Session(SmppServer(), None, FakeWriter())
+        session.user = SmppUser(account=self.cust_acc, role=SmppUser.WHOLESALE)
+        session.mode = smpp_server.BIND_TRX
+        claim = smpp_server.wholesale_dlrs
+
+        async def claim_then_close(*args, **kwargs):
+            rows = await claim(*args, **kwargs)
+            self.assertEqual(len(rows), 2)
+            await session.close()
+            return rows
+
+        with mock.patch.object(smpp_server, "wholesale_dlrs", claim_then_close), \
+                mock.patch.object(smpp_server, "session_closed", mock.AsyncMock()):
+            await session.deliver_pending()
+        self.assertEqual(session.writer.sent, [])
+        again = await sync_to_async(engine.due_dlrs)(self.cust_acc.pk)
+        self.assertCountEqual([m.pk for m in again], self.ids)
+        self.assertTrue(all(m.dlr_attempts == 2 for m in again))
+
+    async def test_close_during_first_write_releases_rest_of_batch(self):
+        from asgiref.sync import sync_to_async
+        session = Session(SmppServer(), None, FakeWriter())
+        session.user = SmppUser(account=self.cust_acc, role=SmppUser.WHOLESALE)
+        session.mode = smpp_server.BIND_TRX
+
+        async def close_on_write(data):
+            session.writer.write(data)
+            await session.close()
+
+        with mock.patch.object(session, "send", close_on_write), \
+                mock.patch.object(smpp_server, "session_closed", mock.AsyncMock()):
+            await session.deliver_pending()
+        self.assertEqual(len(session.writer.sent), 1)
+        again = await sync_to_async(engine.due_dlrs)(self.cust_acc.pk)
+        self.assertCountEqual([m.pk for m in again], self.ids)
