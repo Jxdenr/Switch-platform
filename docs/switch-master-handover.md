@@ -23,7 +23,7 @@ This is a context transfer from Claude (project coordinator since November 2026)
 
 **State at time of writing (18 Dec 2026, 04:00 UTC)**
 
-- Live and the test copy both run `8794fab` (everything merged through PR 109), deployed 18 Dec 03:35 UTC on Jaden’s typed “Go live”. Rollback target: `./scripts/deploy.sh --live 7c53ae0`.
+- At the 18 Dec 03:35 UTC deployment, live and test ran `8794fab` (through PR 109). The rollback command for the previous commit was `./scripts/deploy.sh --live --rollback 7c53ae0`.
 - Open PRs: #65 (Setup API), #39 (Interconnect forms Word versions), #2 (demo data fix). See Conflicts in section 5.
 - No secrets, passwords or API keys appear in this document. They live in `.env` files on the server and on Jaden’s Mac.
 
@@ -211,7 +211,7 @@ Status key: **Implemented** = merged and deployed to live (through PR 109). **Pa
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Environments | Implemented | `APP_ENV` production / staging / local; non-production blocks outbound connections except allowed hosts and redirects email; yellow TEST stripe. |
-| Deploy script | Implemented | `scripts/deploy.sh` (test) and `--live <commit>` (backs up DB, health check, saves 3 days of logs). |
+| Deploy script | Implemented | `scripts/deploy.sh` supports test and live deploys, with backups, health checks and explicit `--rollback` for older live commits. |
 | Nightly backups | Partial | `backup` service and weekly restore test exist; backups stay on the same server until OVH Object Storage keys exist. Jaden wants 90 days kept. |
 | Runbook | Implemented | Source `core/runbook.py`, generated `docs/RUNBOOK.md` (verified), test fails on drift. |
 | Load test | Implemented | `manage.py load_test` on test/local only. |
@@ -294,7 +294,7 @@ Live ran 16 services after PR 95 (per deploy notes).
 
 ### 4.6 APIs and integrations
 
-- Inbound: `/api/sms/inbound/` (numbers), `/api/wholesale/send` (wholesale), `/ingest/jasmin/` (token), `/ingest/freeswitch/`, `/api/voice/dialplan/`, `/api/voice/route/`, `/health/`, `/health/status/` (200 all running / 503).
+- Inbound: `/api/sms/inbound/` (numbers), `/api/wholesale/send` (wholesale), `/ingest/jasmin/` (token), `/ingest/freeswitch/`, `/api/voice/dialplan/`, `/api/voice/route/`, `/health/`, `/health/status/` (200 all running / 503). `/health/deploy/` checks database and migrations for deployment readiness.
 - `/mcp` with OAuth for the Claude connector.
 - Outbound: Anthropic API, Telegram Bot API, email provider (Postmark/Resend/SMTP/off via `.env`), notification webhooks (bind.up/down, limit.reached, balance.low).
 - Setup REST API `/api/v1/`: only on unmerged PR #65.
@@ -307,7 +307,7 @@ Django auth with Argon2; platform admin must use TOTP. Access is by role and tic
 
 - Per-SMS and per-call rates in and out, from the billing group, else the rate card; voice billed per increment.
 - Dated voice prices exist (Codex, #112): carried-on calls use published Calls rate cards on both sides (`voice/onward.py` L75-100). Rate-card lookups near the current time are cached 30 s, so a price can carry across an effective date for up to 30 s (`inventory/ratecards.py` L64-89). Wholesale SMS sell prices have their own cache, normally 5 s (`HOT_CACHE_SECONDS`). The credit check re-reads the locked balance, so money itself is never cached.
-- Currencies: \~150 loaded; each portal and account has one; amounts are never converted. **But (Codex, #112, issue #118):** statements group rows by currency and then add all rows into one total, saving the first three characters of the combined label, so EUR 10 + GBP 20 can become "EUR 30". Waiting on Jaden's choice.
+- Currencies: \~150 loaded; each portal and account has one; amounts are never converted. Statements separate totals by currency, suffix currencies other than the account currency, and freeze sent amounts. Legacy mixed-currency sent periods are not billed again (#118).
 - Carried-on voice is missing from Supplier invoices and monthly kept totals (issue #119): those calls have no inventory number and the Supplier queries require one.
 - Payment terms: weekly or monthly cycle plus pay-within days; due date = period end + interval. Documents cut in the account’s billing time zone.
 - Wholesale billing basis per Supplier: on Client accept (default) or delivered-only. Prepaid/credit options off by default for new accounts.
@@ -325,7 +325,7 @@ Django auth with Argon2; platform admin must use TOTP. Access is by role and tic
 
 - Server: OVHcloud VPS-3, Ubuntu, host `vps-ace8eca2.vps.ovh.ca`. Live in `/opt/switch` behind Caddy on 443; test copy in `/opt/switch-test` (own DB, own Jasmin, fake data, `:8443` and an sslip.io alias, SMPP on 127.0.0.1:2776). ufw allows 22/80/443/2775 (+8443); SIP/RTP closed.
 - SSH is key-only. Claude’s cloud sandbox cannot SSH; every server action goes through a Remote Control session on Jaden’s Mac using the `switch` host alias. Jaden’s Mac refuses live actions without his typed go-ahead in that thread.
-- Deploy: merge to `main`, then on test `./scripts/deploy.sh`, then on live `./scripts/deploy.sh --live <commit>` (DB backup to `~/backups/production-predeploy-*.sql.gz`, health check, `~/deploys.log`). Before any live deploy, check live’s current commit and deploy current `main`, never an old prepared commit. One deployer at a time.
+- Deploy: merge to `main`, then follow the test and live process in `docs/environments.md`. Live deploys back up the database first and check `/health/deploy/` and core services. Older live commits require `--rollback`. Stuck queues produce warnings. Deploys are logged in `~/deploys.log`.
 - Measured capacity: before PR 109, \~33-35 msg/s end to end on the test copy (router bound). After PR 109, local 4-core runs reached 100/s on one bind and 200/s over 3 binds. **Not yet measured on the server** (status of the test-copy load test after the 18 Dec deploy is unknown). Target: \~20M/month, \~8/s average and \~40/s peaks.
 
 ## 5. Previous decisions and discussions
@@ -459,7 +459,7 @@ Current focus (Jaden, 17 Dec): a **hardening sprint**. No new screens; make ever
 | Live-only failure modes | Test copy cannot reach carriers | Preflight pretend carriers; lessons file |
 | Anthropic key expiry \~14 Jan 2027 | AI help stops on test and live | Replace with a no-expiry key in its own Console workspace (advised) |
 | Key-person dependency | Only Jaden’s Mac can reach the server | Documented; no alternative access path |
-| Duplicate or lost traffic under stress | Found by Codex's discovery (#112) and the soak test (docs/stability.md, 18 Dec): numbers SMS sent twice with two Client binds (#113), receipts stuck after a restart (#114), expiry race (#115), receipts lost during a DB restart (#120), slow receipts after a reconnect (#122), first query after a DB restart fails (#123) | Issues on the board with failing tests; soak test in CI on every PR |
+| Duplicate or lost traffic under stress | Double sends (#113), stuck receipts (#114), receipts lost on database restart (#120), the expiry race (#115) and failed first queries after restart (#123) have fixes on main. Reconnect delays (#122) reopened after a soak failure. | Regression coverage and the CI soak test guard against recurrence. |
 
 ## 7. How Codex works with us
 

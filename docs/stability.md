@@ -41,6 +41,16 @@ KNOWN with its issue number and doesn't fail the run. Each also has a unit test 
 both lines.** If a fix lands without that, CI fails with "unexpected success", so a fixed bug can't quietly
 come back.
 
+Issue #122 reopened after the soak recorded a 62-second receipt delay following a reconnect.
+The stale-claim fallback can hide a claim that was never released on disconnect.
+
+### CI watchdog
+
+The CI test watchdog limits individual tests to 180 seconds and dumps thread stacks when a test
+stalls. Database connections use Django connection health checks after a database restart.
+Receipt claims expire after 60 seconds so interrupted work can be retried. Disconnect retries
+count toward the maximum attempt limit.
+
 ### Where it runs, and how heavy it is
 
 | Where | Command | Load |
