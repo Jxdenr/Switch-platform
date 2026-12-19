@@ -400,3 +400,57 @@ class OverlongHttpTextIsRefused(PortalMixin, TestCase):
         parts = split("a" * (153 * 255))
         self.assertEqual(len(parts), 255)
         self.assertEqual(parts[-1][3][1:], (255, 255))
+
+
+class UnsendableSenderIsRefused(PortalMixin, TestCase):
+    """Issue #160: a sender with characters SMPP can't carry is accepted and charged, then wholesale/pdu.py
+    encodes it as latin-1 with "replace", so the Client gets '?' in place of what the customer paid for."""
+
+    def setUp(self):
+        from wholesale.models import ApiKey
+        from wholesale import api
+        world(self, balance="100")
+        self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=1000)
+        api._buckets.clear()
+
+    @unittest.expectedFailure  # issue #160
+    def test_sender_smpp_cannot_carry_is_refused(self):
+        result = engine.accept(self.cust_acc, fields(src="Shop\u20ac\U0001F600"))
+        self.assertEqual(result.status, 0x0A, "a sender SMPP can't carry was accepted")
+        self.assertEqual(result.message.charged, 0)
+
+    def test_plain_senders_still_go(self):
+        # Guard: ordinary alphanumeric and numeric senders keep working.
+        for src in ("Example", "+447700900123"):
+            r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": src, "text": "hi"},
+                                 HTTP_X_API_KEY=self.key.key)
+            self.assertEqual(r.status_code, 200, src)
+
+
+class BrokenUnicodeTextIsRefused(PortalMixin, TestCase):
+    """Issue #161: a JSON text holding a lone surrogate escape ("\\ud800") crashes HTTP send with a 500."""
+
+    def setUp(self):
+        from wholesale.models import ApiKey
+        from wholesale import api
+        world(self, balance="100")
+        self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=1000)
+        api._buckets.clear()
+
+    def post(self, raw_text):
+        body = '{"to": "447700900123", "from": "Soak", "text": "%s"}' % raw_text
+        return self.client.post("/api/wholesale/send/", body, content_type="application/json",
+                                HTTP_X_API_KEY=self.key.key)
+
+    @unittest.expectedFailure  # issue #161
+    def test_lone_surrogate_gets_a_clear_refusal(self):
+        self.client.raise_request_exception = False
+        r = self.post("\\ud800")
+        self.assertEqual(r.status_code, 400, "broken unicode crashed the request")
+        self.assertFalse(M.objects.exclude(status=M.REFUSED).exists())
+        self.cust.refresh_from_db()
+        self.assertEqual(self.cust.balance, 100)
+
+    def test_real_emoji_still_goes(self):
+        # Guard: a valid surrogate pair (an emoji) is normal text.
+        self.assertEqual(self.post("hi \\ud83d\\ude00").status_code, 200)
