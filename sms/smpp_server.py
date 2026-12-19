@@ -795,11 +795,11 @@ class Session:
         await self.send(pdu(resp_cmd, status, seq, msg_id.encode() + b"\0"))
         return True
 
-    async def release_dlrs(self, ids):
-        count = 0
-        for mid in ids:
-            await wholesale_dlr_result(mid, False, "Customer disconnected before confirming", "net:disconnect")
-            count += 1
+    @sync_to_async
+    @_retry
+    def release_dlrs(self, ids):
+        from wholesale import engine
+        count = engine.release_dlrs(ids, "Customer disconnected before confirming")
         if count:
             logger.info("Released %d wholesale receipt claims on disconnect", count)
 
@@ -910,7 +910,8 @@ class Session:
         self.unwritten_dlrs.clear()
         pending.extend(outstanding(self.dlr_inflight))
         self.dlr_inflight.clear()
-        await self.release_dlrs(pending)
+        if pending:
+            await self.release_dlrs(pending)
         for rid in outstanding(self.reply_inflight):
             await wholesale_reply_result(rid, False, "Customer disconnected before confirming", "net:disconnect")
         self.reply_inflight.clear()
