@@ -264,6 +264,7 @@ class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
         world(self, balance="100")
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=2)
         api._buckets.pop(self.key.pk, None)
+        self.addCleanup(api._buckets.pop, self.key.pk, None)
         clock = mock.patch("wholesale.api.time.monotonic", return_value=1000.0)
         clock.start()
         self.addCleanup(clock.stop)
@@ -273,18 +274,38 @@ class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
                                 HTTP_X_API_KEY=self.key.key)
 
     def test_first_long_sms_into_a_full_bucket_is_accepted(self):
-        # Not a known bug: guards the expectedFailure tests below against passing for the wrong reason.
+        # Guard against rejecting every request larger than the bucket.
         self.assertEqual(self.send(400).status_code, 200, "a 3-part SMS into a full 2-token bucket was refused")
 
-    @unittest.expectedFailure  # remove with the fix for #134
     def test_second_long_sms_in_the_same_second_is_throttled(self):
         self.assertEqual(self.send(400).status_code, 200)   # 3 parts: bucket goes below zero
         self.assertEqual(self.send(400).status_code, 429, "a second 3-part SMS in the same second was let through")
 
-    @unittest.expectedFailure  # remove with the fix for #134
     def test_two_part_sms_uses_the_whole_bucket(self):
         self.assertEqual(self.send(200).status_code, 200)   # 2 parts = exactly the 2 tokens
         self.assertEqual(self.send(200).status_code, 429, "a 2-part SMS left tokens over for another one")
+
+
+    def test_rejection_does_not_consume_remaining_token(self):
+        self.assertEqual(self.send(10).status_code, 200)
+        self.assertEqual(self.send(200).status_code, 429)
+        self.assertEqual(M.objects.filter(status=M.QUEUED).count(), 1)
+        self.assertEqual(self.send(10).status_code, 200)
+
+    def test_oversized_message_must_repay_debt_before_next_part(self):
+        from wholesale import api
+        self.assertEqual(self.send(400).status_code, 200)
+        api.time.monotonic.return_value = 1000.5
+        self.assertEqual(self.send(10).status_code, 429)
+        api.time.monotonic.return_value = 1001.0
+        self.assertEqual(self.send(10).status_code, 200)
+
+    def test_threads_share_one_worker_bucket(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from wholesale import api
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            refused = list(pool.map(lambda _: api._throttled(self.key, 2), range(16)))
+        self.assertEqual(refused.count(False), 1)
 
 
 class SmppConnectionRetry(SimpleTestCase):
