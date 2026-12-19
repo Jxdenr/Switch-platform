@@ -5,10 +5,9 @@ import socket
 import sys
 import time
 import uuid
-from http import HTTPStatus
 
 HOST = "127.0.0.1"
-CODES = (404, 480, 486, 503)
+CODES = {404: "Not Found", 480: "Temporarily Unavailable", 486: "Busy Here", 503: "Service Unavailable"}
 
 
 def udp(port):
@@ -25,7 +24,7 @@ def header(packet, name):
 
 
 def reject(sock, request, peer, code):
-    lines = [f"SIP/2.0 {code} {HTTPStatus(code).phrase}"]
+    lines = [f"SIP/2.0 {code} {CODES[code]}"]
     for name in ("Via", "From", "To", "Call-ID", "CSeq"):
         tag = ";tag=fixture" if name == "To" else ""
         lines.append(f"{name}: {header(request, name)}{tag}")
