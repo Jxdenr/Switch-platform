@@ -106,6 +106,7 @@ def answer(post):
         return document("public", _actions(*carry_on_actions(d)))
     return document("public", _actions(
         ("set", f"switch_route_number={d.number}"),
+        ("set", "continue_on_fail=false"),
         *limit,
         ("set", "hangup_after_bridge=true"),
         ("set", f"call_timeout={RING_TIMEOUT}"),
