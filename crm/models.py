@@ -455,6 +455,44 @@ class OriginationIp(TenantOwned):
     ip = models.GenericIPAddressField()
     ip_type = models.CharField(max_length=5, choices=[("B", "B-Num"), ("A", "A-Num")], default="B")
 
+    def clean(self):
+        from core.tenancy import current_id
+
+        super().clean()
+        tenant_id = self.tenant_id or current_id()
+        if tenant_id is None and self.account_id:
+            tenant_id = Account.unscoped.filter(pk=self.account_id).values_list("tenant_id", flat=True).first()
+        if tenant_id is not None and self.ip:
+            self._check_owner(tenant_id)
+
+    def _check_owner(self, tenant_id, *, lock=False):
+        from django.core.exceptions import ValidationError
+        from django.db import connection
+
+        # Validate before querying an inet column, even when another form field failed.
+        try:
+            self.ip = self._meta.get_field("ip").clean(self.ip, self)
+        except ValidationError as exc:
+            raise ValidationError({"ip": exc}) from exc
+        # Concurrent forms can both pass validation. Serialize the final check
+        # per canonical IP inside the save transaction, even for a first insert.
+        if lock and connection.vendor == "postgresql":
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtext('voice.origin'), hashtext(%s))",
+                               [self.ip])
+        # Platform-wide ownership check. Never disclose the other account or portal.
+        if OriginationIp.unscoped.filter(ip=self.ip).exclude(tenant_id=tenant_id).exists():
+            raise ValidationError({"ip": "This IP is already used by another portal on this switch"})
+
+    def save(self, *args, **kwargs):
+        from django.db import transaction
+        from core.tenancy import stamp
+
+        stamp(self, kwargs.get("update_fields"))
+        with transaction.atomic():
+            self._check_owner(self.tenant_id, lock=True)
+            return super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.title} {self.ip}"
 
