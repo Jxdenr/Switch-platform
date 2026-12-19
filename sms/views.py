@@ -316,7 +316,8 @@ def ingest_jasmin(request):
         except ValueError:
             body = body or p["binary"]
     body = body.replace("\0", "")  # the database can't store NUL; never lose the SMS over it
-    routing.receive(channel="jasmin", source=p.get("from", ""), destination=p.get("to", ""), body=body,
+    routing.receive(channel="jasmin", jasmin_id=p.get("id", ""),
+                    source=p.get("from", ""), destination=p.get("to", ""), body=body,
                     origin_connector=p.get("origin-connector", ""), smpp_username=request.GET.get("smpp_user", ""),
                     source_ton=_int(p.get("source_addr_ton")), source_npi=_int(p.get("source_addr_npi")),
                     dest_ton=_int(p.get("dest_addr_ton")), dest_npi=_int(p.get("dest_addr_npi")))
