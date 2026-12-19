@@ -1,11 +1,11 @@
 {% extends "base.html" %}{% load guide %}
-{% block title %}AI help{% endblock %}
+{% block title %}{{ assistant_name }}{% endblock %}
 {% block extrahead %}{% if conv.status == "thinking" %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>AI help</h1><div class="sub">Ask about a bind, a message, a number or a bill. It reads your portal's live data and answers in seconds.</div></div>
+<div class="pagehead"><div><h1>{{ assistant_name }}{% if assistant_emoji %} {{ assistant_emoji }}{% endif %}</h1><div class="sub">Ask about a bind, a message, a number or a bill. It reads your portal's live data and answers in seconds.</div></div>
 <div>{% if conv %}<a class="btn" href="/help/" title="Start a fresh chat about something else.">New chat</a>{% endif %}</div></div>
 {% page_help "assistant" %}
-{% if not configured %}<div class="flash error">AI help isn't set up on this server yet (no Anthropic API key). Ask the platform admin.</div>{% endif %}
+{% if not configured %}<div class="flash error">{{ assistant_name }} isn't set up on this server yet (no Anthropic API key). Ask the platform admin.</div>{% endif %}
 <div class="helpgrid">
 <div>
 {% if conv %}{% include "assistant/_chat.html" %}{% else %}

@@ -9,15 +9,27 @@
   --ab-hover:color-mix(in srgb,var(--fg) 6%,transparent);
   --ab-ease:var(--ease,cubic-bezier(.22,1,.36,1))}
 
-/* The mark: one line icon in a small accent square (Unslop: one icon set, one accent). */
-.askbox-mark{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border-radius:8px;
-  background:var(--accent);color:var(--accent-fg)}
-[data-cw="midnight"] .askbox-mark{background:linear-gradient(180deg,#6b97ff,#4a72f0)}  /* same as Midnight's primary button */
+/* Router Bot's avatar (templates/assistant/_bot.html): a small robot in a round accent badge. Jaden, 19 Dec 2026:
+   "call it Router Bot, give it a little avatar in the chat". The same badge sits in the launcher, the header and
+   next to each answer, so the bot reads as one character. */
+.askbox-mark{position:relative;display:inline-grid;flex:none}
+.rb-avatar{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;
+  color:#fff;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 70%,#fff),var(--accent));
+  box-shadow:0 2px 6px color-mix(in srgb,var(--accent) 30%,transparent),inset 0 1px 0 rgba(255,255,255,.25)}
+.rb-avatar svg{width:62%;height:62%}
+.rb-avatar.sm{width:30px;height:30px}
+.rb-avatar.lg{width:38px;height:38px}
+[data-cw="midnight"] .rb-avatar{background:linear-gradient(145deg,#8fb0ff,#4a72f0 60%,#7a5cf0)}
+/* the green "online" dot on the header avatar */
+.rb-online{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:var(--ok);
+  border:2px solid var(--surface)}
+.rb-online.off{background:var(--muted)}
+.rb-emoji{font-size:15px;line-height:1}
 
 /* ---------- Minimized: the small button at the bottom right ---------- */
 /* UI UX Pro Max: 44px+ target, pointer, hover and focus states. Unslop: hover is a quick colour change,
    press a tiny scale down, no hover scale. */
-.askbox-open{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px 6px 10px;border-radius:999px;
+.askbox-open{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 16px 6px 8px;border-radius:999px;
   border:1px solid var(--ab-line);background:var(--surface);color:var(--fg);font:inherit;font-weight:500;cursor:pointer;
   box-shadow:0 8px 24px rgba(16,24,40,.12),0 1px 2px rgba(16,24,40,.06);
   transition:border-color 140ms var(--ab-ease),background-color 140ms var(--ab-ease),transform 120ms var(--ab-ease)}
@@ -47,13 +59,11 @@
 [data-cw="midnight"] .askbox-panel{background:var(--surface);border-color:rgba(255,255,255,.09);box-shadow:0 24px 64px rgba(0,0,0,.45)}
 
 /* Header: the name, one quiet line saying what it can see, and three icon buttons. */
-.askbox-panel header{display:flex;align-items:center;gap:10px;padding:12px 10px 12px 14px;border-bottom:1px solid var(--ab-line)}
+.askbox-panel header{display:flex;align-items:center;gap:12px;padding:14px 10px 14px 16px;border-bottom:1px solid var(--ab-line);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 9%,var(--surface)),var(--surface))}
 .askbox-title{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
 .askbox-title b{font-weight:600;font-size:15px}
 .askbox-title small{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
-/* Unslop "a status that feels alive": a steady green dot while it can read the portal. No looping. */
-.askbox-live{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}
-.askbox-live.off{background:var(--muted);box-shadow:none}
 .askbox-icon{display:inline-grid;place-items:center;width:36px;height:36px;border:0;border-radius:10px;background:transparent;
   color:var(--muted);cursor:pointer;text-decoration:none;
   transition:background-color 140ms var(--ab-ease),color 140ms var(--ab-ease),transform 120ms var(--ab-ease)}
@@ -64,20 +74,40 @@
 /* ---------- The conversation ---------- */
 .askbox-log{flex:1;overflow-y:auto;padding:16px 14px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin;
   overscroll-behavior:contain}
-/* Unslop: hierarchy from size and colour, not boxes. The person's words sit in a soft accent bubble on the
-   right; answers are plain text on the left with the name above, so long answers read like a page. */
-.askbox-log .bubble{max-width:100%;border:0;padding:0;background:none;border-radius:0;line-height:1.55;
-}
+/* Messages as chat bubbles (Jaden, 19 Dec 2026: "make the messages come through in bubbles, more modern").
+   Router Bot on the left with its avatar on the first message of a run; your words on the right in the accent
+   colour. The corner nearest the speaker is tighter, like every modern messenger. Name and time sit in a small
+   line under the bubble. The same rules style the /help/ page (templates/assistant/_chat.html). */
+.rb-row{display:flex;align-items:flex-start;gap:8px}
+.rb-row.me{justify-content:flex-end}
+.rb-avatar-slot{width:28px;flex:none;display:flex}
+.rb-col{display:flex;flex-direction:column;align-items:flex-start;min-width:0;max-width:86%}
+.rb-row.me .rb-col{align-items:flex-end;max-width:80%}
+.rb-bubble{padding:10px 14px;border-radius:18px;line-height:1.55;overflow-wrap:anywhere}
+.rb-row.bot .rb-bubble{background:color-mix(in srgb,var(--fg) 4.5%,var(--surface));border:1px solid var(--ab-line,var(--line));
+  border-top-left-radius:6px;color:var(--fg)}
+.rb-row.me .rb-bubble{background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 82%,#fff),var(--accent));
+  color:var(--accent-fg);border-bottom-right-radius:6px;box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 22%,transparent)}
+[data-cw="midnight"] .rb-row.me .rb-bubble{background:linear-gradient(160deg,#6b97ff,#4a72f0);color:#fff}
+.rb-row.me .rb-bubble a{color:inherit;text-decoration:underline}
+.rb-meta{font-size:11px;color:var(--muted);margin:4px 8px 0}
+.rb-row.bot .rb-col>.askbox-draft{margin-top:0}
+/* Formatting inside an answer (assistant/templatetags/chat.py): bold, codes, lists, a heading line. */
+.rb-bubble b{font-weight:600}
+.rb-bubble a{color:var(--accent);text-underline-offset:2px}
+.rb-bubble code{font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:1px 6px;border-radius:6px;
+  background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.rb-row.me .rb-bubble code{background:rgba(255,255,255,.22)}
+.rb-bubble ul,.rb-bubble ol{margin:6px 0;padding-left:20px}
+.rb-bubble li{margin:3px 0}
+.rb-bubble li::marker{color:var(--accent)}
+.rb-bubble .h{display:block;margin:2px 0 4px;font-size:14.5px}
+.rb-bubble .gap{display:block;height:8px}
+.rb-bubble>:first-child{margin-top:0}.rb-bubble>:last-child{margin-bottom:0}
+.rb-note{margin:0 0 0 36px}
 /* Only the newest message rises in (the log is redrawn as answers arrive; older ones stay still). */
 .askbox-log>:last-child{animation:askbox-msg 240ms var(--ab-ease) both}
-.askbox-log .bubble small{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
-.askbox-log .bubble.user{align-self:flex-end;max-width:85%;padding:9px 13px;border-radius:14px 14px 4px 14px;
-  background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
-.askbox-log .bubble.user small{text-align:right}
-.askbox-log .bubble.assistant{align-self:stretch}
-.askbox-log .bubble .md a{color:var(--accent);text-underline-offset:2px}
-.askbox-log .bubble .md b{font-weight:600}
-@keyframes askbox-msg{from{opacity:0;transform:translateY(4px)}}
+@keyframes askbox-msg{from{opacity:0;transform:translateY(6px)}}
 /* UI UX Pro Max "loading feedback" (Jaden asked for a clear visual load while it answers). These are the
    only repeating animations in the box, and they run only while an answer is on its way:
    1. a thin line sweeping under the header, 2. a card with a spinner, the step it's on ("Checking your
@@ -87,13 +117,15 @@
 .askbox.busy .askbox-panel header::after{content:"";position:absolute;left:0;bottom:-1px;width:40%;height:2px;
   background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:askbox-sweep 1.4s var(--ab-ease) infinite}
 @keyframes askbox-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
-.askbox-working{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--ab-line);border-radius:12px;
-  background:var(--surface-2,var(--surface))}
+.askbox-working{display:flex;align-items:center;gap:12px}
 .askbox-working>div{min-width:0}
 .askbox-step{display:block;font-weight:500}
 .askbox-elapsed{display:block;margin-top:2px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.askbox-spin{width:20px;height:20px;flex:none;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 22%,transparent);
-  border-top-color:var(--accent);animation:askbox-turn .8s linear infinite}
+/* typing dots: three dots that rise in turn while Router Bot works */
+.rb-typing{display:inline-flex;gap:4px;flex:none}
+.rb-typing i{width:7px;height:7px;border-radius:50%;background:var(--accent);opacity:.35;animation:rb-dot 1.1s var(--ab-ease) infinite}
+.rb-typing i:nth-child(2){animation-delay:.15s}.rb-typing i:nth-child(3){animation-delay:.3s}
+@keyframes rb-dot{30%{opacity:1;transform:translateY(-3px)}60%{opacity:.35;transform:none}}
 @keyframes askbox-turn{to{transform:rotate(360deg)}}
 .askbox-send{position:relative}
 .askbox-send[aria-busy="true"]{opacity:1}
@@ -104,12 +136,10 @@
 .askbox.busy .askbox-open .askbox-mark::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;
   border-top-color:var(--accent);border-right-color:var(--accent);animation:askbox-turn 1s linear infinite}
 
-.askbox-hello-lead{margin:2px 0 4px;font-size:18px;font-weight:500;letter-spacing:-.01em}
-.askbox-hello-sub{margin:0 0 14px;color:var(--muted);line-height:1.5}
-.askbox-hello-sub b{color:var(--fg);font-weight:500}
+.askbox-hello{display:flex;flex-direction:column;gap:12px}
 /* Starters: four quiet cards, two per row, a title and a one-line note. Hover tints the border towards the
    accent (Unslop: hover is a colour change). */
-.askbox-starters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.askbox-starters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-left:36px}
 .askbox-starters button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:56px;padding:10px 12px;
   text-align:left;font:inherit;color:var(--fg);background:var(--surface-2,var(--surface));border:1px solid var(--ab-line);
   border-radius:12px;cursor:pointer;
@@ -130,13 +160,13 @@
 /* One rounded field with the send button inside it; the field lights up in the accent when you type
    (UI UX Pro Max: visible focus). Inputs are 16px on phones so iOS doesn't zoom. */
 .askbox-form{padding:10px 12px 10px;border-top:1px solid var(--ab-line)}
-.askbox-field{display:flex;align-items:flex-end;gap:8px;padding:6px 6px 6px 12px;border:1px solid var(--ab-line);border-radius:14px;
+.askbox-field{display:flex;align-items:flex-end;gap:8px;padding:6px 6px 6px 14px;border:1px solid var(--ab-line);border-radius:22px;
   background:var(--bg);transition:border-color 140ms var(--ab-ease),box-shadow 140ms var(--ab-ease)}
 .askbox-field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .askbox-field textarea{flex:1;resize:none;min-height:24px;max-height:140px;margin:6px 0;padding:0;border:0;background:transparent;
   font:inherit;line-height:1.5;color:var(--fg)}
 .askbox-field textarea:focus{outline:none}
-.askbox-send{display:inline-grid;place-items:center;width:36px;height:36px;flex:none;border:0;border-radius:10px;cursor:pointer;
+.askbox-send{display:inline-grid;place-items:center;width:36px;height:36px;flex:none;border:0;border-radius:50%;cursor:pointer;
   background:var(--accent);color:var(--accent-fg);
   transition:background-color 140ms var(--ab-ease),opacity 140ms var(--ab-ease),transform 120ms var(--ab-ease)}
 [data-cw="midnight"] .askbox-send{background:linear-gradient(180deg,#6b97ff,#4a72f0)}
@@ -148,6 +178,7 @@
 
 /* UI UX Pro Max: test at 375px; on phones the box fills the screen and inputs are 16px. */
 @media (max-width:600px){
+  .askbox-starters{margin-left:0}
   .askbox{right:10px;bottom:10px;left:10px}
   .askbox-open{margin-left:auto}
   .askbox-panel{width:auto;height:calc(100vh - 20px)}
@@ -157,9 +188,10 @@
 /* Both skills: everything still for reduced motion. */
 @media (prefers-reduced-motion:reduce){
   .askbox-open,.askbox-panel,.askbox.open .askbox-panel,.askbox-icon,.askbox-starters button,.askbox-send,.askbox-field{transition:none}
+  .rb-typing i{animation:none;opacity:.7}
   .askbox:not(.open) .askbox-open,.askbox-log>:last-child{animation:none}
   /* still clearly busy without movement: the spinners stand still, the step text and seconds still update */
-  .askbox-spin,.askbox-send[aria-busy="true"]::after,.askbox.busy .askbox-open .askbox-mark::after{animation-duration:3s}
+  .askbox-send[aria-busy="true"]::after,.askbox.busy .askbox-open .askbox-mark::after{animation-duration:3s}
   .askbox.busy .askbox-panel header::after{animation:none;width:100%;opacity:.5;background:var(--accent)}
 }
 @media print{.askbox{display:none}}

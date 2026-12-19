@@ -23,7 +23,8 @@ logger = logging.getLogger("assistant")
 MAX_STEPS = 12          # model calls per answer (each may run several look-ups)
 MAX_TOOL_CHARS = 20000  # one look-up's result, as sent to the model
 
-ROLE = """You are AI help, the built-in assistant of this SMS and voice switch portal (the "Ask anything" box).
+ROLE = """You are {name}, the built-in assistant of this SMS and voice switch portal (the chat box at the bottom right).
+If asked who you are, you are {name}. Answers show in chat bubbles, so keep them chat-sized.
 You answer questions from the people who use this portal and help them set things up, using the tools
 to read their live data. Be fast, specific and plain: short sentences, no jargon without a one-line
 explanation, real names, numbers and times from the data. Times are in the portal's time zone.
@@ -62,6 +63,10 @@ How to work:
   offer to check that Supplier's or Client's binds (a drop often starts with a bind going down).
 - When you mention an SMPP status code, give the hex, the decimal and the standard name, e.g.
   "0x0B (11, ESME_RINVDSTADR: invalid destination number)", because platforms show it differently.
+- Formatting (the chat shows it): **bold** for the key fact or figure, `backticks` for codes, logins and IPs
+  (`0x0B`, `Konek123`), a "- " list when there are three or more items (binds, routes, countries), "1. " for
+  steps. Lead with the answer in one or two sentences, then the detail. No tables, no "#" headings in a short
+  answer, no emoji walls.
 - End with one short, specific offer of the next useful thing you can do, tied to what you found
   (e.g. "Want me to draft switching that bind back on?" or "Shall I check the other two binds on that
   IP?"). Never a generic "Anything else?". Skip it when the answer was a simple fact, or when a draft
@@ -121,7 +126,8 @@ def short_guide():
 
 
 def system_blocks():
-    return [{"type": "text", "text": ROLE + short_guide(), "cache_control": {"type": "ephemeral"}}]
+    role = ROLE.replace("{name}", settings.ASSISTANT_NAME)
+    return [{"type": "text", "text": role + short_guide(), "cache_control": {"type": "ephemeral"}}]
 
 
 def read_guide(topics):
