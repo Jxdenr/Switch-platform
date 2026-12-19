@@ -98,8 +98,12 @@ and carrier passwords. Use demo data, or set up the test portal by hand.
    test database, updates to the latest main, rebuilds, waits for the app to answer, and prints the
    commit it's now on, e.g. `abc1234`. Try the change there.
 4. **Live.** When it's right, in `/opt/switch` on the live server:
-   `./scripts/deploy.sh --live abc1234`. Live only ever gets a commit that is on main and was
-   already running on the test copy. The script backs up the live database to
+   `./scripts/deploy.sh --live abc1234`. Live only ever gets a commit that is on main, was
+   already running on the test copy, and passed the pretend-carrier check there (`scripts/preflight.sh`,
+   which the test copy's deploy runs automatically: about 10 minutes, every way of connecting; a pass
+   is recorded per commit in `~/preflight-passed.log`). Otherwise it refuses and says what to run.
+   Rollbacks are exempt. Emergency only: `--skip-preflight "why"` deploys anyway and writes the reason
+   to `~/deploys.log`. The script backs up the live database to
    `~/backups/production-predeploy-<time>.sql.gz` first and requires a fresh, nonempty backup.
    It checks `/health/deploy/` for database and migration readiness and checks core services.
    Stuck queues produce warnings. It prints the exact undo command.
