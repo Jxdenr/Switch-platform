@@ -566,7 +566,6 @@ class HandsetReplyStaysInItsPortal(PortalMixin, TestCase):
             engine.vendor_accepted(later.pk, self.b.v1.pk, self.b.b1.pk, "777", Decimal("0.01"))
         M.unscoped.filter(pk=later.pk).update(created_at=timezone.now() + timezone.timedelta(seconds=5))
 
-    @unittest.expectedFailure  # issue #169
     def test_reply_on_portal_a_route_goes_to_portal_a_customer(self):
         from core.tenancy import all_tenants
         from wholesale import pdu as wpdu
@@ -576,6 +575,28 @@ class HandsetReplyStaysInItsPortal(PortalMixin, TestCase):
             r = engine.vendor_reply(self.v1.pk, self.b1.pk, wpdu.parse_mo(mo))
         self.assertEqual(r.customer_id, self.cust_acc.pk, "portal A's reply went to portal B's customer")
         self.assertEqual(r.tenant_id, self.tenant.pk)
+
+
+    def test_rewritten_sender_falls_back_to_this_route(self):
+        from core.tenancy import all_tenants
+        reply = dict(source="447700900123", destination="Rewritten", esm_class=0,
+                     data_coding=0, payload=b"Yes", body="Yes")
+        with all_tenants():
+            saved = engine.vendor_reply(self.v1.pk, self.b1.pk, reply)
+        self.assertEqual(saved.original_id, self.mine.pk)
+
+    async def test_unexpected_reply_store_failure_requests_redelivery(self):
+        link = wr.Link(None, self.b1, wr.BIND_TRX)
+        link.writer = object()
+        link.send = mock.AsyncMock()
+        with mock.patch.object(wr.wpdu, "parse_deliver", return_value=(0, b"Yes", {})), \
+                mock.patch.object(wr.wpdu, "parse_mo", return_value={}), \
+                mock.patch.object(wr, "store_reply", new=mock.AsyncMock(side_effect=RuntimeError("private"))), \
+                self.assertLogs(wr.logger, level="ERROR") as logs:
+            await link._on_deliver(42, b"")
+        link.send.assert_awaited_once_with(pdu(DELIVER_SM | RESP, 0x08, 42, b"\\0"))
+        self.assertIn(f"bind {self.b1.pk} portal {self.tenant.pk}", logs.output[0])
+        self.assertNotIn("private", logs.output[0])
 
 
 class OriginationIpBelongsToOnePortal(PortalMixin, TestCase):
