@@ -11,6 +11,7 @@ Receipts are POSTed to the key's DLR callback URL: id, status, err, to, from, do
 """
 import json
 import random
+import threading
 import time
 
 from django.db import transaction
@@ -26,18 +27,22 @@ from . import engine
 from core.tenancy import use_tenant
 from .models import ApiKey, Customer
 
-_buckets = {}  # per process; with several web workers the real limit is workers x tps
+# Threads share one bucket per key. Separate worker processes still have
+# independent buckets: three workers can sustain up to three times the key TPS.
+_buckets = {}
+_bucket_lock = threading.Lock()
 
 
-def _throttled(key):
-    now = time.monotonic()
-    tokens, last = _buckets.get(key.pk, (float(key.tps), now))
-    tokens = min(float(key.tps), tokens + (now - last) * key.tps)
-    if tokens < 1:
-        _buckets[key.pk] = (tokens, now)
-        return True
-    _buckets[key.pk] = (tokens - 1, now)
-    return False
+def _throttled(key, parts=1):
+    """Reserve the entire request. Only a full bucket can borrow for a long SMS."""
+    with _bucket_lock:
+        now = time.monotonic()
+        capacity = float(key.tps)
+        tokens, last = _buckets.get(key.pk, (capacity, now))
+        tokens = min(capacity, tokens + (now - last) * capacity)
+        refused = capacity <= 0 or tokens < min(parts, capacity)
+        _buckets[key.pk] = (tokens if refused else tokens - parts, now)
+        return refused
 
 
 def _gsm_chunks(text, size):
@@ -110,7 +115,7 @@ def send(request):
     if not to or not text:
         return JsonResponse({"status": "error", "error": "to and text are required"}, status=400)
     parts = split(text)
-    if _throttled(key):
+    if _throttled(key, len(parts)):
         return JsonResponse({"status": "error", "error": "throttled: over your messages per second"}, status=429)
     if len(parts) == 1:
         return _send_parts(key, parts, to, frm, text)
