@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% load guide humanize %}
+{% block title %}Number allocations{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Number allocations</h1>
+<div class="sub">Give Clients test numbers in the ranges where a Supplier's traffic really lands, then open up the ranges that get hits.</div></div>
+<div class="actions">{% if can_change %}<a class="btn primary" href="/numbers/allocations/new/">+ Build a run</a>{% endif %}</div></div>
+{% page_help "womble" %}
+
+<section class="card stack"><h2>Every day, by itself</h2>
+<p class="muted small">{% if st.daily and st.daily_supplier %}On: every day at {{ st.daily_hour }}:00 UTC it looks at {{ st.daily_supplier }}'s last 24 hours. Last run: {{ st.last_daily|date:"d M Y"|default:"not yet" }}.{% else %}Off. Switch it on to build, load and allocate new ranges for the Clients below every day.{% endif %}</p>
+<form method="post" class="grid-form">{% csrf_token %}<input type="hidden" name="form" value="settings">
+{% with form=sform %}{% include "partials/form.html" %}{% endwith %}
+{% if can_change %}<div><button class="btn primary">Save settings</button></div>{% endif %}</form>
+</section>
+
+<section class="card stack"><h2>Clients on the daily run</h2>
+<div class="tablewrap"><table><thead><tr><th>Client</th><th class="num">Money out per SMS</th><th>Preferred apps</th><th>Daily run</th><th></th></tr></thead><tbody>
+{% for c in clients %}<tr><td>{{ c.client }}</td><td class="num mono">{{ c.rate_out }}</td><td>{{ c.apps|default:"Any" }}</td>
+<td>{% if c.active %}<span class="pill ok">On</span>{% else %}<span class="pill free">Paused</span>{% endif %}</td>
+<td class="rowacts">{% if can_change %}<a href="?edit={{ c.pk }}">Edit</a><form method="post" action="/numbers/allocations/clients/{{ c.pk }}/remove/" style="display:inline">{% csrf_token %}<button class="btn" title="Take this Client off the daily run. Numbers already given stay.">Remove</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">No Clients yet. Add one below.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if can_change %}<form method="post" class="grid-form">{% csrf_token %}<input type="hidden" name="form" value="client">
+<h3>{% if editing %}Edit {{ editing.client }}{% else %}Add a Client{% endif %}</h3>
+{% with form=cform %}{% include "partials/form.html" %}{% endwith %}
+<div><button class="btn primary">{% if editing %}Save Client{% else %}Add Client{% endif %}</button></div></form>{% endif %}
+</section>
+
+<section class="card stack"><h2>Runs</h2>
+<div class="tablewrap"><table><thead><tr><th>Made</th><th>Kind</th><th>Supplier</th><th>Client</th><th class="num">Ranges</th><th class="num">Numbers</th><th class="num">Hits</th><th>Status</th><th>Sent to Client</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="mono">{{ r.created|date:"Y-m-d H:i" }}</td><td>{{ r.kind }}</td><td>{{ r.supplier }}</td><td>{{ r.client }}</td>
+<td class="num mono">{{ r.seeds }}</td><td class="num mono">{{ r.numbers|intcomma }}</td><td class="num mono">{{ r.hits }}</td>
+<td>{% if r.run.status == "loaded" %}<span class="pill ok">Loaded</span>{% elif r.run.status == "draft" %}<span class="pill warn">Draft</span>{% else %}<span class="pill free">Cancelled</span>{% endif %}</td>
+<td class="mono muted">{{ r.run.emailed_at|date:"Y-m-d H:i"|default:"—" }}</td>
+<td class="rowacts"><a href="/numbers/allocations/{{ r.id }}/">Open</a></td></tr>
+{% empty %}<tr><td colspan="10" class="muted">No runs yet.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card stack"><h2>Latest hits</h2>
+<div class="tablewrap"><table><thead><tr><th>When</th><th>Number</th><th>Client</th><th>Sender ID</th></tr></thead><tbody>
+{% for h in hits %}<tr><td class="mono">{{ h.at|date:"Y-m-d H:i" }}</td><td class="mono">{{ h.number.number }}</td><td>{{ h.number.run.client }}</td><td>{{ h.sender }}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">No hits yet. A hit is an SMS from the Supplier to one of these numbers that the Client took.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}
