@@ -346,12 +346,23 @@ class OverlongSenderIsRefused(PortalMixin, TestCase):
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=100)
         api._buckets.clear()  # other tests leave buckets behind (one froze the clock)
 
-    @unittest.expectedFailure  # remove with the fix for #143
     def test_21_character_sender_is_refused_not_cut(self):
         r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "B" * 21, "text": "hi"},
                              HTTP_X_API_KEY=self.key.key)
         self.assertEqual(r.status_code, 400, "a sender too long for SMPP was accepted")
         self.assertFalse(M.objects.filter(status=M.QUEUED).exists())
+
+        self.assertEqual(r.json()["ids"], [])
+        self.assertEqual(M.objects.get(status=M.REFUSED).answer_code, "smpp:0x0A")
+        self.cust.refresh_from_db()
+        self.assertEqual(self.cust.balance, 100)
+        self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (0, 0))
+
+    def test_long_sender_is_refused_by_the_shared_acceptance_path(self):
+        result = engine.accept(self.cust_acc, fields(src="B" * 80))
+        self.assertEqual(result.status, 0x0A)
+        self.assertEqual(result.message.status, M.REFUSED)
+        self.assertEqual(result.message.charged, 0)
 
     def test_20_character_sender_still_goes(self):
         # Guard: the longest sender SMPP allows must keep working.

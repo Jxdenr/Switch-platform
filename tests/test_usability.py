@@ -112,7 +112,10 @@ class BillingGroupFormTests(Base):
 class DashboardTests(Base):
     def test_currencies_are_not_added_together(self):
         eur = Currency.objects.get(code="EUR")
-        now = timezone.now() - timedelta(hours=1)
+        # An hour ago, but never before today's midnight: between 00:00 and 01:00 "an hour ago" is yesterday
+        # and the "today" dashboard rightly shows nothing (this failed every night in that hour).
+        midnight = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+        now = max(timezone.now() - timedelta(hours=1), midnight + timedelta(seconds=1))
         for cur, amount in (("GBP", "5"), ("EUR", "3")):
             Message.objects.create(received_at=now, source="x", destination="1", body="b", status="forwarded",
                                    client=self.cust, supplier=self.supplier, currency=cur,
