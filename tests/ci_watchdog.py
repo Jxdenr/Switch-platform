@@ -58,11 +58,14 @@ def cancel():
 
 class CIWatchdogResult(unittest.TextTestResult):
     def startTest(self, test):
+        from django.db import connections
         from django.db.backends.signals import connection_created
-        from .ci_db_locks import record_connection, set_current_test
+        from .ci_db_locks import attach_tracker, record_connection, set_current_test
 
         connection_created.connect(record_connection, dispatch_uid="ci-lock-owner", weak=False)
         set_current_test(test.id())
+        for connection in connections.all(initialized_only=True):
+            attach_tracker(connection)
         super().startTest(test)
         arm_test()
 
