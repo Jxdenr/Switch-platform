@@ -4,11 +4,13 @@ Jasmin receives the SMS from the supplier (over the supplier's SMPP bind) and po
 /ingest/jasmin/. `receive()` stores it and works out the client; `forward()` pushes it to
 the client's endpoint. `manage.py forward_pending` retries failures.
 """
+import hashlib
+import json
 import logging
 
 import requests
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from core.tenancy import use_tenant
@@ -66,7 +68,8 @@ def _rates_for(allocation, number):
 @transaction.atomic
 def receive(*, source, destination, body, origin_connector="", smpp_username="", received_at=None,
             source_ton=None, source_npi=None, dest_ton=None, dest_npi=None, registered_delivery=False,
-            http_user: HttpUser | None = None, channel="", part_ref=None, part_num=None, part_total=None):
+            http_user: HttpUser | None = None, channel="", part_ref=None, part_num=None, part_total=None,
+            jasmin_id=""):
     """Store and route one inbound SMS. `channel` is how it reached us ("smpp" = our SMPP server,
     "jasmin", "http"); it decides msg.supplier_code, the code the caller must answer the supplier with.
     part_*: one part of a long SMS; the Client gets the whole text once every part is in (sms/parts.py)."""
@@ -105,7 +108,25 @@ def receive(*, source, destination, body, origin_connector="", smpp_username="",
             return _send_back(msg, channel, dest, body)
         if not number:
             msg.supplier_code = NOT_OURS[channel]
-        msg = _route(msg, number, dest, body, channel)
+        if channel == "jasmin" and jasmin_id:
+            # Bound the index key without truncating the connector or callback ID.
+            identity = json.dumps([origin_connector, smpp_username, jasmin_id])
+            msg.jasmin_replay_key = hashlib.sha256(identity.encode()).hexdigest()
+            matches = Message.objects.filter(tenant_id=tenant_id, jasmin_replay_key=msg.jasmin_replay_key)
+            previous = matches.first()
+            if previous is not None:
+                return previous
+            try:
+                # Roll back just this attempt if a simultaneous callback wins the insert.
+                with transaction.atomic():
+                    msg = _route(msg, number, dest, body, channel)
+            except IntegrityError:
+                previous = matches.first()
+                if previous is None:
+                    raise
+                return previous
+        else:
+            msg = _route(msg, number, dest, body, channel)
         if part_total and msg.pk and msg.client_id:
             from . import parts
             msg = parts.hold(msg, part_ref, part_num, part_total)
