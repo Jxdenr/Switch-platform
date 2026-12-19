@@ -23,6 +23,7 @@ This is a context transfer from Claude (project coordinator since November 2026)
 
 **State at time of writing (18 Dec 2026, 04:00 UTC)**
 
+- The coordinator reported live on `8a3e857` at 19 Dec 05:01 UTC. Rollback: `./scripts/deploy.sh --live --rollback 9fc4331`.
 - At the 18 Dec 03:35 UTC deployment, live and test ran `8794fab` (through PR 109). The rollback command for the previous commit was `./scripts/deploy.sh --live --rollback 7c53ae0`.
 - Open PRs: #65 (Setup API), #39 (Interconnect forms Word versions), #2 (demo data fix). See Conflicts in section 5.
 - No secrets, passwords or API keys appear in this document. They live in `.env` files on the server and on Jaden’s Mac.
@@ -459,7 +460,7 @@ Current focus (Jaden, 17 Dec): a **hardening sprint**. No new screens; make ever
 | Live-only failure modes | Test copy cannot reach carriers | Preflight pretend carriers; lessons file |
 | Anthropic key expiry \~14 Jan 2027 | AI help stops on test and live | Replace with a no-expiry key in its own Console workspace (advised) |
 | Key-person dependency | Only Jaden’s Mac can reach the server | Documented; no alternative access path |
-| Duplicate or lost traffic under stress | Double sends (#113), stuck receipts (#114), receipts lost on database restart (#120), the expiry race (#115) and failed first queries after restart (#123) have fixes on main. Reconnect delays (#122) reopened after a soak failure. | Regression coverage and the CI soak test guard against recurrence. |
+| Duplicate or lost traffic under stress | Double sends (#113), stuck receipts (#114), receipts lost on database restart (#120), the expiry race (#115) and failed first queries after restart (#123) have fixes on main. Reconnect delays (#122) were fixed in PR #155 by releasing all claimed receipts on disconnect. | Regression coverage and the CI soak test guard against recurrence. |
 
 ## 7. How Codex works with us
 
