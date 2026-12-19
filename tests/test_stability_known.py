@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from django.db import OperationalError
-from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from tests.base import PortalMixin
@@ -739,3 +739,53 @@ class InboundHttpBadAddresses(PortalMixin, TestCase):
         # Guard: an ordinary SMS to our number is accepted.
         r = self.post(to="447700900100", **{"from": "Bank"})
         self.assertEqual(r.status_code, 200)
+
+
+@override_settings(INGEST_TOKEN="t")
+class VoiceSetupBadNetworkAddress(TestCase):
+    """Issue #183: call setup answers 500 when the network address isn't a bare IP (hostname, ip:port,
+    [ipv6]), because the inet column lookup fails. It should be treated as "no origination IP known"."""
+
+    def setUp(self):
+        self.client.raise_request_exception = False
+
+    @unittest.expectedFailure  # issue #183
+    def test_route_api_with_odd_address_answers(self):
+        for n, ip in enumerate(("sip.example.com", "1.2.3.4:5060", "[2001:db8::1]")):
+            with self.subTest(ip=ip):
+                r = self.client.post("/api/voice/route/?token=t", {"uuid": f"u{n}", "to": "447700900123", "ip": ip})
+                self.assertEqual(r.status_code, 200)
+                self.assertEqual(r.json()["action"], "reject")
+
+    @unittest.expectedFailure  # issue #183
+    def test_dialplan_with_odd_address_answers(self):
+        r = self.client.post("/api/voice/dialplan/?token=t", {
+            "Hunt-Context": "public", "Unique-ID": "u9", "Caller-Destination-Number": "447700900123",
+            "Hunt-Network-Addr": "sip.example.com"})
+        self.assertEqual(r.status_code, 200)
+
+    def test_bare_ip_still_answers(self):
+        # Guard: an ordinary unknown IP gets a normal refusal.
+        r = self.client.post("/api/voice/route/?token=t", {"uuid": "ok1", "to": "447700900123", "ip": "1.2.3.4"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["action"], "reject")
+
+
+class SearchWithNulCharacter(PortalMixin, TestCase):
+    """Issue #185: a NUL character in a list page's search box makes PostgreSQL refuse the query (500)."""
+
+    def setUp(self):
+        from tests.base import make_login
+        self.client.force_login(make_login("owner", self.tenant))
+        self.client.raise_request_exception = False
+
+    @unittest.expectedFailure  # issue #185
+    def test_nul_in_search_loads_the_page(self):
+        for page in ("/suppliers/", "/clients/", "/billing-groups/", "/settings/activity/"):
+            with self.subTest(page=page):
+                self.assertEqual(self.client.get(page, {"q": "a\x00b"}).status_code, 200)
+
+    def test_normal_search_still_loads(self):
+        for page in ("/suppliers/", "/clients/", "/billing-groups/", "/settings/activity/"):
+            with self.subTest(page=page):
+                self.assertEqual(self.client.get(page, {"q": "ab"}).status_code, 200)
