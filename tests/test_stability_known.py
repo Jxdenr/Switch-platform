@@ -594,7 +594,6 @@ class OriginationIpBelongsToOnePortal(PortalMixin, TestCase):
         with use_tenant(self.portal_b.pk):
             self.sup_b = Account.objects.create(title="B Supplier", is_supplier=True)
 
-    @unittest.expectedFailure  # issue #170
     def test_second_portal_cannot_list_the_same_ip(self):
         from django.core.exceptions import ValidationError
         from core.tenancy import use_tenant
@@ -602,6 +601,36 @@ class OriginationIpBelongsToOnePortal(PortalMixin, TestCase):
         with use_tenant(self.portal_b.pk):
             with self.assertRaises(ValidationError):
                 OriginationIp(account=self.sup_b, title="sbc", ip="203.0.113.50").full_clean()
+
+    def test_direct_save_and_edit_cannot_claim_another_portals_ip(self):
+        from django.core.exceptions import ValidationError
+        from core.tenancy import use_tenant
+        from crm.models import OriginationIp
+        with use_tenant(self.portal_b.pk):
+            row = OriginationIp.objects.create(account=self.sup_b, title="sbc", ip="203.0.113.51")
+            row.ip = "203.0.113.50"
+            with self.assertRaisesMessage(ValidationError, "already used by another portal"):
+                row.save()
+            row.refresh_from_db()
+            self.assertEqual(row.ip, "203.0.113.51")
+
+    def test_audit_distinguishes_shared_portals_from_local_reuse(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from core.tenancy import use_tenant
+        from crm.models import OriginationIp
+        original = OriginationIp.objects.get(ip="203.0.113.50")
+        OriginationIp.objects.create(account=original.account, title="local", ip=original.ip)
+        out = StringIO()
+        call_command("check_origination_ips", stdout=out)
+        self.assertNotIn(original.ip, out.getvalue())
+        with use_tenant(self.portal_b.pk):
+            row = OriginationIp.objects.create(account=self.sup_b, title="sbc", ip="203.0.113.51")
+            # Simulate a legacy conflict predating model validation.
+            OriginationIp.objects.filter(pk=row.pk).update(ip=original.ip)
+        out = StringIO()
+        call_command("check_origination_ips", stdout=out)
+        self.assertIn(original.ip, out.getvalue())
 
     def test_same_portal_may_list_an_ip_twice(self):
         # Guard: inside one portal two Suppliers (or two rows) may share an IP, as today.
