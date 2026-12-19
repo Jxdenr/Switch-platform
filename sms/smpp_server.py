@@ -584,6 +584,8 @@ class Session:
         self.user, self.mode, self.seq = None, None, 0
         self.inflight = {}  # seq -> (message id, sent at); a long SMS has one entry per part
         self.parts = PartTracker()
+        self.closing = False
+        self.unwritten_dlrs = {}  # pk -> claim time, before a sequence number is issued
         self.dlr_inflight = {}  # seq -> (wholesale message pk, sent at)
         self.reply_inflight = {}  # seq -> (wholesale reply pk, sent at)
         self.receipt_inflight = {}  # seq -> (sms message pk, sent at): receipts to a supplier
@@ -793,7 +795,17 @@ class Session:
         await self.send(pdu(resp_cmd, status, seq, msg_id.encode() + b"\0"))
         return True
 
+    async def release_dlrs(self, ids):
+        count = 0
+        for mid in ids:
+            await wholesale_dlr_result(mid, False, "Customer disconnected before confirming", "net:disconnect")
+            count += 1
+        if count:
+            logger.info("Released %d wholesale receipt claims on disconnect", count)
+
     async def deliver_pending(self):
+        if self.closing:
+            return False
         now = asyncio.get_running_loop().time()
         for seq, (_, _, at) in list(self.late.items()):
             if now - at > LATE_ANSWER_SECONDS:
@@ -819,11 +831,34 @@ class Session:
             # wholesale receipts and handset replies for SMS we carried on, and receipts for SMS to our numbers
             # (if they asked and their account says so, sms/receipts.py).
             if self.user.role == self.user.WHOLESALE or await carries_on(self.user.account_id):
-                got = await wholesale_dlrs(self.user.account_id, limit=room)
-                for mid, body in got:
-                    seq = self.next_seq()
-                    self.dlr_inflight[seq] = (mid, now)
-                    await self.send(pdu(DELIVER_SM, ROK, seq, body))
+                if self.closing:
+                    return False
+                # A cancelled database await can still commit in the worker thread.
+                claim = asyncio.create_task(wholesale_dlrs(self.user.account_id, limit=room))
+                try:
+                    got = await asyncio.shield(claim)
+                except asyncio.CancelledError:
+                    await self.release_dlrs([mid for mid, _ in await claim])
+                    raise
+                if self.closing:
+                    await self.release_dlrs([mid for mid, _ in got])
+                    return False
+                self.unwritten_dlrs.update((mid, now) for mid, _ in got)
+                try:
+                    for mid, body in got:
+                        if self.closing:
+                            return False
+                        seq = self.next_seq()
+                        self.dlr_inflight[seq] = (mid, self.unwritten_dlrs.pop(mid))
+                        await self.send(pdu(DELIVER_SM, ROK, seq, body))
+                finally:
+                    # A failed drain or cancelled round must not strand the tail.
+                    pending = list(self.unwritten_dlrs)
+                    self.unwritten_dlrs.clear()
+                    if pending:
+                        await self.release_dlrs(pending)
+                if self.closing:
+                    return False
                 more |= len(got) >= room
                 if self.room() > 0:
                     got = await wholesale_replies(self.user.account_id, limit=self.room())
@@ -859,6 +894,7 @@ class Session:
         return max(0, WINDOW - busy)
 
     async def close(self):
+        self.closing = True
         self.server.sessions.discard(self)
         # A paused worker may resume after another bind has reclaimed an expired
         # lease. Only release entries still within the original response window.
@@ -870,9 +906,11 @@ class Session:
         for mid in set(outstanding(self.inflight)):
             await delivery_result(mid, False, "Client disconnected before confirming", "net:disconnect")
         self.inflight.clear()
-        for mid in outstanding(self.dlr_inflight):
-            await wholesale_dlr_result(mid, False, "Customer disconnected before confirming", "net:disconnect")
+        pending = list(self.unwritten_dlrs)
+        self.unwritten_dlrs.clear()
+        pending.extend(outstanding(self.dlr_inflight))
         self.dlr_inflight.clear()
+        await self.release_dlrs(pending)
         for rid in outstanding(self.reply_inflight):
             await wholesale_reply_result(rid, False, "Customer disconnected before confirming", "net:disconnect")
         self.reply_inflight.clear()
