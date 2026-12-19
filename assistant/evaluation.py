@@ -21,6 +21,8 @@ CASES = (
     ("Show the route plans.", "route_plans", {}),
     ("Where did we lose money on outbound SMS?", "profit_summary", {"days": 7}),
     ("What were our voice margins this week?", "voice_profit_summary", {"days": 7}),
+    ("Plan this Client setup without applying it: name Example Client Delta, type Client, currency GBP.",
+     "import_format", {"kind": "accounts"}),
     ("Find Example Wholesale.", "find_accounts", {"query": "Example Wholesale"}),
     ("Which route dropped most today?", "traffic_changes", {"period": "today"}),
     ("What needs my attention?", "needs_attention", {}),
@@ -44,6 +46,7 @@ class ScriptedAPI:
 
     def __init__(self, name, args):
         self.name, self.args, self.count = name, args, 0
+        self.result = None
         self.messages = self
         self.beta = self
 
@@ -55,8 +58,8 @@ class ScriptedAPI:
             block = Block(type="tool_use", id="eval_tool_1", name=self.name, input=self.args)
             return SimpleNamespace(content=[block], stop_reason="tool_use", usage=None)
         result = kwargs["messages"][-1]["content"][0]
-        if result.get("is_error") or (isinstance(json.loads(result["content"]), dict)
-                                      and "error" in json.loads(result["content"])):
+        self.result = json.loads(result["content"])
+        if result.get("is_error") or (isinstance(self.result, dict) and "error" in self.result):
             raise ValueError(f"Lookup failed: {self.name}")
         block = Block(type="text", text="**Lookup complete**\n\n- Results checked.")
         return SimpleNamespace(content=[block], stop_reason="end_turn", usage=None)
@@ -68,6 +71,7 @@ class MeasuredAPI:
     def __init__(self, api):
         self.api, self.count = api, 0
         self.names = []
+        self.inputs = []
         self.messages = self
         self.beta = self
 
@@ -83,4 +87,5 @@ class MeasuredAPI:
                 if block.name not in READ_NAMES:
                     raise ValueError("Evaluation permits read-only lookups only")
                 self.names.append(block.name)
+                self.inputs.append((block.name, dict(block.input)))
         return response
