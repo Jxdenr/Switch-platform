@@ -3,8 +3,8 @@ import io
 import unittest
 from unittest import mock
 
-from tests.ci_db_locks import (LOCK_QUERY, connection_owner, dump_locks, record_connection,
-                               set_current_test)
+from tests.ci_db_locks import (LOCK_QUERY, connection_last_user, connection_owner, dump_locks,
+                               record_connection, set_current_test, track_execute)
 
 
 class LockDiagnosticsTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class LockDiagnosticsTests(unittest.TestCase):
         self.assertNotIn("synthetic-secret", stream.getvalue())
 
     def test_records_connection_origin_without_sql(self):
-        connection = mock.Mock(vendor="postgresql")
+        connection = mock.Mock(vendor="postgresql", execute_wrappers=[])
         connection.connection.info.backend_pid = -12345
         set_current_test("tests.synthetic.Test.test_case")
         try:
@@ -40,7 +40,7 @@ class LockDiagnosticsTests(unittest.TestCase):
     def test_dump_includes_connection_origins(self):
         connect = mock.MagicMock()
         cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
-        connection = mock.Mock(vendor="postgresql")
+        connection = mock.Mock(vendor="postgresql", execute_wrappers=[])
         connection.connection.info.backend_pid = -12345
         set_current_test("tests.synthetic.Test.test_case")
         try:
@@ -51,3 +51,20 @@ class LockDiagnosticsTests(unittest.TestCase):
         stream = io.StringIO()
         dump_locks(connect, {}, stream)
         self.assertIn("tests.synthetic.Test.test_case", stream.getvalue())
+
+    def test_last_use_updates_without_changing_execution(self):
+        connection = mock.Mock(vendor="postgresql", execute_wrappers=[])
+        connection.connection.info.backend_pid = -12346
+        execute = mock.Mock(return_value="result")
+        context = {"connection": connection}
+        set_current_test("opening test")
+        try:
+            record_connection(None, connection)
+            set_current_test("later test")
+            self.assertEqual(track_execute(execute, "SELECT %s", [1], False, context), "result")
+            execute.assert_called_once_with("SELECT %s", [1], False, context)
+            self.assertEqual(connection_owner(-12346)[0], "opening test")
+            self.assertEqual(connection_last_user(-12346)[0], "later test")
+            self.assertEqual(connection.execute_wrappers, [track_execute])
+        finally:
+            set_current_test("suite setup")
