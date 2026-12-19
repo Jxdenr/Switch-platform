@@ -328,6 +328,8 @@ def _accept(account, fields, smpp_user=None, api_key=None, send_back=False):
         return refuse(RINVDSTADR, "Destination is not a valid international number", route=True)
     if not msg.source:
         return refuse(RINVSRCADR, "Sender ID is missing")
+    if len(fields["source"]) > 20:
+        return refuse(RINVSRCADR, "Sender ID exceeds the SMPP maximum of 20 characters")
     if not customer.sender_allowed(msg.source):
         return refuse(RINVSRCADR, f"Sender ID {msg.source} is not on this customer's allowed list")
     if customer.daily_limit and not is_test:
