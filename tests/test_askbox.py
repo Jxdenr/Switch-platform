@@ -233,7 +233,7 @@ class AskBoxLookTests(PortalMixin, TestCase):
         self.assertEqual(str(chat_text("2 ** 3 and a*b")), "2 ** 3 and a*b")
 
     def test_lists_and_codes_become_bubble_formatting(self):
-        """Router Bot's answers come through as formatted bubbles (Jaden, 19 Dec 2026)."""
+        """Ruta's answers come through as formatted bubbles (Jaden, 19 Dec 2026)."""
         from assistant.templatetags.chat import chat_text
         html = str(chat_text("Two are down:\n- **Core** `0x0D`\n- Dream <x>\n\n1. Check\n2. Retry"))
         self.assertEqual(html, "Two are down:<ul><li><b>Core</b> <code>0x0D</code></li><li>Dream &lt;x&gt;</li></ul>"
