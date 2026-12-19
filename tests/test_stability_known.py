@@ -789,3 +789,37 @@ class SearchWithNulCharacter(PortalMixin, TestCase):
         for page in ("/suppliers/", "/clients/", "/billing-groups/", "/settings/activity/"):
             with self.subTest(page=page):
                 self.assertEqual(self.client.get(page, {"q": "ab"}).status_code, 200)
+
+
+@override_settings(INGEST_TOKEN="t")
+class CdrIngestBadShapes(TestCase):
+    """Issue #183 (CDR side): /ingest/freeswitch/ answers 500 for a CDR whose network address isn't a bare IP,
+    or whose body isn't a JSON object. FreeSWITCH keeps failed CDRs and re-sends them every 2 minutes, so a
+    500 here repeats forever; a CDR that can't be read should get a 400 (or be stored without the IP)."""
+
+    def setUp(self):
+        self.client.raise_request_exception = False
+
+    def post(self, body):
+        import json
+        return self.client.post("/ingest/freeswitch/?token=t", data=json.dumps(body), content_type="application/json")
+
+    def cdr(self, **kw):
+        v = {"uuid": "c1", "start_epoch": "1766150000", "answer_epoch": "1766150002", "end_epoch": "1766150010",
+             "billsec": "8", "duration": "10", "destination_number": "447700900123", "caller_id_number": "4420",
+             "hangup_cause": "NORMAL_CLEARING", "hangup_cause_q850": "16", "sip_network_ip": "1.2.3.4"}
+        v.update(kw)
+        return {"variables": v, "callflow": [{"caller_profile": {"destination_number": "447700900123"}}]}
+
+    @unittest.expectedFailure  # issue #183
+    def test_cdr_with_odd_network_address_is_not_500(self):
+        self.assertLess(self.post(self.cdr(uuid="c2", sip_network_ip="host.example")).status_code, 500)
+
+    @unittest.expectedFailure  # issue #183
+    def test_cdr_that_is_not_an_object_is_refused(self):
+        for body in ([], "x", {"variables": []}):
+            with self.subTest(body=body):
+                self.assertEqual(self.post(body).status_code, 400)
+
+    def test_normal_cdr_still_taken(self):
+        self.assertEqual(self.post(self.cdr()).status_code, 200)
