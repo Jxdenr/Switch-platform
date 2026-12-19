@@ -413,15 +413,24 @@ class UnsendableSenderIsRefused(PortalMixin, TestCase):
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=1000)
         api._buckets.clear()
 
-    @unittest.expectedFailure  # issue #160
     def test_sender_smpp_cannot_carry_is_refused(self):
         result = engine.accept(self.cust_acc, fields(src="Shop\u20ac\U0001F600"))
         self.assertEqual(result.status, 0x0A, "a sender SMPP can't carry was accepted")
         self.assertEqual(result.message.charged, 0)
 
+    def test_http_refuses_unencodable_sender_without_charging(self):
+        response = self.client.post("/api/wholesale/send/",
+                                    {"to": "447700900123", "from": "Ä€😀", "text": "hi"},
+                                    HTTP_X_API_KEY=self.key.key)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"], "Sender ID has characters SMPP can't carry")
+        self.assertEqual(response.json()["ids"], [])
+        refused = M.objects.get()
+        self.assertEqual((refused.status, refused.answer_code, refused.charged), (M.REFUSED, "smpp:0x0A", 0))
+
     def test_plain_senders_still_go(self):
         # Guard: ordinary alphanumeric and numeric senders keep working.
-        for src in ("Example", "+447700900123"):
+        for src in ("Example", "+447700900123", "Café"):
             r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": src, "text": "hi"},
                                  HTTP_X_API_KEY=self.key.key)
             self.assertEqual(r.status_code, 200, src)
