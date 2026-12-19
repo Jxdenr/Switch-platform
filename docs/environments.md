@@ -102,7 +102,8 @@ and carrier passwords. Use demo data, or set up the test portal by hand.
    already running on the test copy, and passed the pretend-carrier check there (`scripts/preflight.sh`,
    which the test copy's deploy runs automatically: about 10 minutes, every way of connecting; a pass
    is recorded per commit in `~/preflight-passed.log`). Otherwise it refuses and says what to run.
-   Rollbacks are exempt. Emergency only: `--skip-preflight "why"` deploys anyway and writes the reason
+   Both copies share `~/` on one server; if the test copy moves to its own server, copy that file
+   across. Rollbacks are exempt. Emergency only: `--skip-preflight "why"` deploys anyway and writes the reason
    to `~/deploys.log`. The script backs up the live database to
    `~/backups/production-predeploy-<time>.sql.gz` first and requires a fresh, nonempty backup.
    It checks `/health/deploy/` for database and migration readiness and checks core services.
