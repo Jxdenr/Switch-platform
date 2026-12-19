@@ -12,6 +12,7 @@ class Message(TenantOwned):
                 (NO_ROUTE, "No route"), (BLOCKED, "Blocked")]
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    jasmin_replay_key = models.CharField(max_length=64, null=True, blank=True, editable=False)
     received_at = models.DateTimeField(db_index=True)
     supplier = models.ForeignKey("crm.Account", null=True, on_delete=models.SET_NULL, related_name="+")
     smpp_user = models.ForeignKey("crm.SmppUser", null=True, blank=True, on_delete=models.SET_NULL)
@@ -71,6 +72,11 @@ class Message(TenantOwned):
     rate_out = models.DecimalField(max_digits=10, decimal_places=5, default=0)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "jasmin_replay_key"],
+                                    condition=models.Q(jasmin_replay_key__isnull=False),
+                                    name="sms_jasmin_replay_unique"),
+        ]
         ordering = ["-received_at"]
         indexes = [models.Index(fields=["client", "received_at"]), models.Index(fields=["supplier", "received_at"]),
                    models.Index(fields=["smpp_user", "registered_delivery", "receipt_state", "received_at"],
