@@ -88,7 +88,10 @@ class CarryOnTests(PortalMixin, TestCase):
         # The Client named just before each bridge is the one being tried.
         sets = [d for a, d in acts if a == "set" and d.startswith("switch_onward_client=")]
         self.assertEqual(sets, [f"switch_onward_client={self.cheap.pk}", f"switch_onward_client={self.mid.pk}"])
-        self.assertEqual(acts[-1], ("respond", "503 Service Unavailable"))
+        # Only intermediate Clients may trigger another bridge. Preserve the last answer.
+        self.assertEqual(acts[-3], ("set", "continue_on_fail=false"))
+        self.assertEqual(acts[-1], ("bridge", bridges[-1]))
+        self.assertFalse(any(app == "respond" for app, _ in acts))
         self.assertNotIn("USER_BUSY", RETRY_CAUSES)
         self.assertNotIn("NO_ANSWER", RETRY_CAUSES)
 

@@ -25,6 +25,9 @@ NOT_FOUND = ('<document type="freeswitch/xml"><section name="result">'
 # Seconds we let a client's side ring before trying their next termination IP.
 RING_TIMEOUT = 60
 
+# Causes for our own refusals only. Never invent a cause for a remote answer.
+REFUSAL_CAUSES = {403: 21, 404: 1, 480: 18, 486: 17, 503: 34}
+
 
 def call_details(post):
     """The call setup question, from the fields FreeSWITCH posts (Hunt-* are the call as it is
@@ -76,6 +79,9 @@ def answer(post):
     d = authorise(uuid=q["uuid"], to=q["to"], caller=q["caller"], from_ip=q["from_ip"])
     if not d.allow:
         phrase = SIP.get(d.sip_code, ("",))[0]
+        cause = REFUSAL_CAUSES.get(d.sip_code)
+        reason = [("set", "disable_q850_reason=true"),
+                  ("set", f"sip_rh_Reason=Q.850;cause={cause}")] if cause else []
         logger.info("Call %s to %s from %s refused: %s %s (%s)", q["uuid"], q["to"], q["from_ip"], d.sip_code,
                     phrase, d.reason)
         return document("public", _actions(
@@ -83,6 +89,7 @@ def answer(post):
             # Kept in the call record, so Call records shows the code even though no SIP answer came back.
             ("set", f"switch_sip_code={d.sip_code}"),
             ("set", f"switch_refused={_safe(d.reason)}"),
+            *reason,
             ("respond", f"{d.sip_code} {phrase}".strip()),
         ))
     limit = []
@@ -126,9 +133,11 @@ def carry_on_actions(d):
         ("set", "media_timeout=300000"),
         ("set", "media_hold_timeout=1800000"),
     ]
-    for leg in d.legs:
+    for index, leg in enumerate(d.legs):
+        # Let the final bridge end the call with its own protocol cause, as
+        # on a direct call. Only earlier Clients can fail over to another.
+        if index == len(d.legs) - 1:
+            acts.append(("set", "continue_on_fail=false"))
         acts.append(("set", f"switch_onward_client={int(leg.client_id)}"))
         acts.append(("bridge", leg.trunk_bridge or trunk_route(d.number, leg.targets)[1]))
-    # Every Client failed: answer the Supplier with a code that tells them to try their next route.
-    acts.append(("respond", "503 Service Unavailable"))
     return acts

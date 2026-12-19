@@ -160,6 +160,8 @@
         <condition field="destination_number" expression="^.*$">
           <action application="log" data="ERR Call setup: the web app didn't answer for ${destination_number}, refusing the call"/>
           <action application="set" data="switch_sip_code=503"/>
+          <action application="set" data="disable_q850_reason=true"/>
+          <action application="set" data="sip_rh_Reason=Q.850;cause=34"/>
           <action application="respond" data="503"/>
         </condition>
       </extension>
