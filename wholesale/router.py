@@ -172,17 +172,23 @@ class Link:
         status = 0
         try:
             esm, sm, tlvs = wpdu.parse_deliver(body)
-            if wpdu.is_receipt(esm, sm, tlvs):
-                receipt = wpdu.parse_receipt(esm, sm, tlvs)
-                if not await self._store_with_backoff(receipt):
-                    asyncio.get_running_loop().create_task(self.retry_receipt(receipt))
-            else:  # a handset's reply (two-way SMS): pass it to the customer it belongs to
-                await store_reply(self.bind.account_id, self.bind.pk, wpdu.parse_mo(body))
-        except (DatabaseError, InterfaceError, BrokenProcessPool):
-            status = 0x08  # ESME_RSYSERR: ask the Client to redeliver.
-            logger.warning("Could not store deliver_sm on Client bind %s", self.bind.pk)
+            is_receipt = wpdu.is_receipt(esm, sm, tlvs)
+            fields = wpdu.parse_receipt(esm, sm, tlvs) if is_receipt else wpdu.parse_mo(body)
         except Exception:
             logger.exception("Bad deliver_sm from vendor %s", self.bind)
+        else:
+            try:
+                if is_receipt:
+                    if not await self._store_with_backoff(fields):
+                        asyncio.get_running_loop().create_task(self.retry_receipt(fields))
+                else:
+                    await store_reply(self.bind.account_id, self.bind.pk, fields)
+            except Exception as exc:
+                # A parsed PDU that failed to persist must be retried. Exception
+                # details may include the message, so log only the error class.
+                status = 0x08  # ESME_RSYSERR
+                logger.error("Could not store deliver_sm on Client bind %s portal %s (%s)",
+                             self.bind.pk, getattr(self.bind, "tenant_id", None), type(exc).__name__)
         # Sequence numbers only belong to the connection that sent the PDU.
         if writer and self.writer is writer:
             await self.send(pdu(DELIVER_SM | RESP, status, seq, b"\0"))
