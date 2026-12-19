@@ -56,11 +56,13 @@ def connection_last_user(pid):
 
 LOCK_QUERY = """
 SELECT w.pid, w.wait_event_type, w.wait_event, md5(w.query),
-       b.pid, b.state, md5(b.query)
+       b.pid, b.state, md5(b.query), w.state,
+       EXTRACT(EPOCH FROM clock_timestamp() - w.query_start)
 FROM pg_stat_activity AS w
-CROSS JOIN LATERAL unnest(pg_blocking_pids(w.pid)) AS p(pid)
+LEFT JOIN LATERAL unnest(pg_blocking_pids(w.pid)) AS p(pid) ON true
 LEFT JOIN pg_stat_activity AS b ON b.pid = p.pid
 WHERE w.datname = current_database() AND w.pid <> pg_backend_pid()
+  AND w.state IN ('active', 'idle in transaction', 'idle in transaction (aborted)')
 """
 
 
@@ -77,8 +79,8 @@ def dump_locks(connect, params, stream=None):
                 cursor.execute(LOCK_QUERY)
                 rows = cursor.fetchall()
         for row in rows:
-            print("CI database lock (waiter, wait type, event, query hash, "
-                  "blocker, state, query hash):", row,
+            print("CI database activity (pid, wait type, event, query hash, "
+                  "blocker, blocker state, blocker query hash, state, query age seconds):", row,
                   "waiter opened by:", connection_owner(row[0]),
                   "blocker opened by:", connection_owner(row[4]),
                   "waiter last used by:", connection_last_user(row[0]),
