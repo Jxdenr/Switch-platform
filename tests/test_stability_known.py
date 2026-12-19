@@ -463,3 +463,53 @@ class BrokenUnicodeTextIsRefused(PortalMixin, TestCase):
     def test_real_emoji_still_goes(self):
         # Guard: a valid surrogate pair (an emoji) is normal text.
         self.assertEqual(self.post("hi \\ud83d\\ude00").status_code, 200)
+
+
+class VoiceNeverCrossesPortals(PortalMixin, TestCase):
+    """Issue #164: a call from a Supplier's origination IP in portal A, to a number held in portal B, is taken
+    by portal B (connected to B's Client, billed to B's Supplier) whenever B's Supplier has no origination IPs
+    listed. voice/routing.py identify() finds numbers platform-wide and the only check is the number's own
+    Supplier IPs. SMS already refuses this ("another portal's number: never route across portals")."""
+
+    def setUp(self):
+        from decimal import Decimal
+        from django.core.management import call_command
+        from core.models import Country, Currency, PaymentTerms
+        from core.tenancy import use_tenant
+        from crm.models import Account, OriginationIp, TerminationIp
+        from inventory import services
+        from inventory.models import BillingGroup, BillingGroupRate, Number
+        from tests.base import make_portal
+        call_command("seed_lookups", verbosity=0)
+        uk, gbp = Country.objects.get(name="United Kingdom"), Currency.objects.get(code="GBP")
+        terms = PaymentTerms.objects.get(title="30/45")
+        # Portal A (current): a Supplier whose calls arrive from 203.0.113.1.
+        self.sup_a = Account.objects.create(title="A Supplier", is_supplier=True, send_back_sip=503)
+        OriginationIp.objects.create(account=self.sup_a, title="sbc", ip="203.0.113.1")
+        # Portal B: a number block whose Supplier lists no origination IPs, allocated to B's Client.
+        self.portal_b = make_portal("Portal B")
+        with use_tenant(self.portal_b.pk):
+            sup_b = Account.objects.create(title="B Supplier", is_supplier=True)
+            self.cli_b = Account.objects.create(title="B Client", is_client=True, client_kind="numbers")
+            TerminationIp.objects.create(account=self.cli_b, title="pbx", ip="192.0.2.77")
+            g = BillingGroup.objects.create(supplier=sup_b, title="B block", routing_type="voice", country=uk,
+                                            currency=gbp)
+            BillingGroupRate.objects.create(billing_group=g, channel="voice", slot=1, payment_terms=terms,
+                                            rate_in=Decimal("0.06"), rate_out=Decimal("0.04"))
+            services.add_numbers(g, ["442079469999"])
+            services.allocate(Number.objects.filter(number="442079469999"), self.cli_b, terms)
+
+    @unittest.expectedFailure  # issue #164
+    def test_call_from_portal_a_supplier_is_not_taken_by_portal_b(self):
+        from voice.routing import authorise
+        d = authorise(uuid="x-portal-1", to="442079469999", from_ip="203.0.113.1")
+        self.assertNotEqual(d.client, "B Client", "portal A's call was connected to portal B's Client")
+        self.assertFalse(any("192.0.2.77" in t for t in d.targets))
+        self.assertFalse(d.allow, "with carry-on off, a number that isn't ours in portal A is sent back")
+
+    def test_call_from_unknown_ip_to_open_block_still_connects(self):
+        # Guard: a block with no origination IPs still takes calls from IPs no portal has listed.
+        from voice.routing import authorise
+        d = authorise(uuid="x-portal-2", to="442079469999", from_ip="198.18.0.9")
+        self.assertTrue(d.allow)
+        self.assertEqual(d.client, "B Client")
