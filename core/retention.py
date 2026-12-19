@@ -80,7 +80,8 @@ def _month_totals(tenant, start, end):
               .values("client", "currency").annotate(n=Count("pk"), c=done, a=Sum("rate_out"))):
         out.append((T.SMS_IN, "client", r["client"], r["currency"], r["n"], r["c"], 0, r["a"]))
     calls = Call.objects.filter(tenant=tenant, start_stamp__gte=start, start_stamp__lt=end)
-    for role, field, amount, extra in (("supplier", "supplier", "due_in", Q(number__isnull=False)),
+    from crm.statements import SUPPLIER_CALLS  # same calls as the Supplier's invoice (#119)
+    for role, field, amount, extra in (("supplier", "supplier", "due_in", SUPPLIER_CALLS),
                                        ("client", "client", "due_out", Q())):
         for r in (calls.filter(extra, **{f"{field}__isnull": False}).values(field, "currency")
                   .annotate(n=Count("pk"), c=Count("pk", filter=Q(billsec__gt=0)), s=Sum("billable_seconds"),

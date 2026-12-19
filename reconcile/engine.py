@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta, timezone as dt_tz
 from decimal import Decimal, InvalidOperation
 
 from django.db.models import Count, F, Q, Sum
-from django.db.models.functions import TruncDate
+from django.db.models.functions import Coalesce, TruncDate
 
 from core.models import Country
 from .fields import norm
@@ -258,11 +258,14 @@ def our_queryset(rec, start, end):
         return qs, "created_at", "destination", "country_id", "vendor_id", "buy_rate", None
     from voice.models import Call as M
     qs = M.objects.filter(start_stamp__gte=start, start_stamp__lt=end, billable_seconds__gt=0)
+    from crm.statements import SUPPLIER_CALLS
+    # A call we carried on has no billing group; its country is the number dialled (#119).
+    country = Coalesce(F("billing_group__country_id"), F("country_id"))
     if rec.side == R.SUPPLIER:
-        qs = qs.filter(number__isnull=False, **({"supplier": acc} if acc else {}))
-        return qs, "start_stamp", "number_called", "billing_group__country_id", "supplier_id", "due_in", "billable_seconds"
+        qs = qs.filter(SUPPLIER_CALLS, **({"supplier": acc} if acc else {}))
+        return qs, "start_stamp", "number_called", country, "supplier_id", "due_in", "billable_seconds"
     qs = qs.filter(**({"client": acc} if acc else {"client__isnull": False}))
-    return qs, "start_stamp", "number_called", "billing_group__country_id", "client_id", "due_out", "billable_seconds"
+    return qs, "start_stamp", "number_called", country, "client_id", "due_out", "billable_seconds"
 
 
 def ours(rec, zone, start, end):
@@ -271,7 +274,8 @@ def ours(rec, zone, start, end):
     agg = {"n": Count("pk"), "amt": Sum(amount)}
     if secs:
         agg["s"] = Sum(secs)
-    groups = (qs.order_by().annotate(day=TruncDate(t, tzinfo=zone), ctry=F(country), comp=F(company))
+    groups = (qs.order_by().annotate(day=TruncDate(t, tzinfo=zone), ctry=F(country) if isinstance(country, str) else country,
+                                          comp=F(company))
               .values("ctry", "day", "comp").annotate(**agg))
     out = []
     for g in groups:
