@@ -668,7 +668,6 @@ class NumbersFilteredByClientAreTheirsNow(PortalMixin, TestCase):
         services.unallocate([moved])
         services.allocate([moved], new, terms)
 
-    @unittest.expectedFailure  # issue #174
     def test_client_filter_lists_only_numbers_they_hold_now(self):
         page = self.client.get(f"/numbers/?client={self.old.pk}")
         self.assertEqual([n.number for n, _ in page.context["rows"]], ["447700900302"])
