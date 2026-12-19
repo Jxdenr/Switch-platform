@@ -339,8 +339,11 @@ def _numbers_qs(request):
         qs = filter_id(qs, "billing_group__country_id", f["country"])
     since = _parse_since(f.get("since"))
     if f.get("client"):
+        client_id = as_id(f["client"])
         extra = {"allocations__starts_at__gte": since} if since else {}
-        qs = filter_id(qs, "allocations__client_id", f["client"]).filter(allocations__ends_at__isnull=True, **extra)
+        # All conditions must refer to the same allocation.
+        qs = (qs.filter(allocations__client_id=client_id, allocations__ends_at__isnull=True, **extra)
+              if client_id else qs.none())
     status = f.get("status")
     if status == "free":
         qs = qs.filter(is_alloc=False, blocked=False)
@@ -367,11 +370,12 @@ def number_list(request):
     per = request.GET.get("per", "50")
     per = min(max(int(per), 10), 1000) if per.isdigit() else 50
     page = Paginator(qs, per).get_page(request.GET.get("page"))
+    numbers = list(page.object_list)
     allocs = {}
-    for a in (Allocation.objects.filter(number__in=page.object_list, ends_at__isnull=True)
+    for a in (Allocation.objects.filter(number_id__in=[n.pk for n in numbers], ends_at__isnull=True)
               .select_related("client", "payment_terms").order_by("channel")):
         allocs.setdefault(a.number_id, []).append(a)
-    rows = [(n, allocs.get(n.pk, [])) for n in page.object_list]
+    rows = [(n, allocs.get(n.pk, [])) for n in numbers]
     stats = Number.objects.aggregate(total=Count("pk"), blocked=Count("pk", filter=Q(blocked=True)))
     stats["allocated"] = Allocation.objects.filter(ends_at__isnull=True).values("number").distinct().count()
     stats["free"] = stats["total"] - stats["allocated"] - stats["blocked"]
@@ -401,19 +405,23 @@ def _export_numbers(qs, own=None, f=None):
         c = Account.objects.filter(pk=as_id(f["client"]) or 0).first()
         name = f"{c.title} numbers" if c else name
     name += f" {timezone.localdate():%Y-%m-%d}"
-    alloc_qs = Allocation.objects.filter(ends_at__isnull=True, number__in=qs.values("pk"))
-    if own:  # a client sees only its own allocations, never who has the other channel
-        alloc_qs = alloc_qs.filter(client=own)
-    allocs = {}
-    for a in alloc_qs.select_related("client", "payment_terms").iterator(chunk_size=5000):
-        allocs.setdefault(a.number_id, {})[a.channel] = a
+    from itertools import islice
+
     w = csv.writer(Echo())
 
     def rows():
         yield w.writerow(["number", "country", "supplier" if not own else "", "billing_group", "usable_for",
                           "status", "sms_client", "voice_client", "terms", "date_allocated"])
-        for n in qs.iterator(chunk_size=2000):
-            yield from _export_row(w, n, allocs.get(n.pk, {}), own)
+        numbers = qs.iterator(chunk_size=2000)
+        while batch := list(islice(numbers, 2000)):
+            alloc_qs = Allocation.objects.filter(ends_at__isnull=True, number_id__in=[n.pk for n in batch])
+            if own:
+                alloc_qs = alloc_qs.filter(client=own)
+            allocs = {}
+            for a in alloc_qs.select_related("client", "payment_terms"):
+                allocs.setdefault(a.number_id, {})[a.channel] = a
+            for n in batch:
+                yield from _export_row(w, n, allocs.get(n.pk, {}), own)
 
     resp = StreamingHttpResponse(rows(), content_type="text/csv")
     resp["Content-Disposition"] = f'attachment; filename="{name}.csv"'
