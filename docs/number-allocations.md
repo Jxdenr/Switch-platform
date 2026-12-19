@@ -29,4 +29,5 @@ rates (skipping held numbers), once per block per Client.
 
 ## Where it runs
 `womble.services.tick` runs inside the alert checker (`check_alerts --loop`) every 5 minutes: hits first, then the
-daily run when due. By hand: `python manage.py womble --portal <name> [--daily-now]`.
+daily run when due. By hand: `python manage.py womble --portal <name> [--daily-now]`. Numbers loaded by hand before this existed:
+`--adopt MMD` records them as loaded runs so their ranges count as used and their hits are tracked.

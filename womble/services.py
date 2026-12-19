@@ -489,3 +489,42 @@ def tick(now=None):
         except Exception:  # noqa: BLE001 - keep going for the other portals
             logging.getLogger("womble").exception("Number allocations failed for portal %s", tid)
     return out
+
+
+def adopt(supplier, user=None, via="adopt"):
+    """Record numbers loaded by hand before this page existed (e.g. Mozambique, 19 Dec 2026) as loaded runs, one
+    per Client, so their ranges count as used and their hits are tracked and expanded. Numbers already in a run
+    are left alone. Returns {client: numbers adopted}."""
+    from inventory.models import Allocation
+    known = set(WombleNumber.objects.exclude(run__status=WombleRun.CANCELLED).values_list("number", flat=True))
+    allocs = (Allocation.objects.filter(ends_at__isnull=True, channel=SMS, number__billing_group__supplier=supplier)
+              .select_related("client", "number__billing_group__country", "number__billing_group__currency")
+              .prefetch_related("rates"))
+    by_client = defaultdict(list)
+    for a in allocs:
+        if a.number.number not in known:
+            by_client[a.client].append(a)
+    out = {}
+    now = timezone.now()
+    for client, rows in by_client.items():
+        first = rows[0]
+        g = first.number.billing_group
+        rate_out = next((r.rate_out for r in first.rates.all()), Decimal("0"))
+        rate_in = g.rates.filter(channel=SMS).values_list("rate_in", flat=True).first() or Decimal("0")
+        run = WombleRun.objects.create(supplier=supplier, client=client, currency=g.currency, rate_in=rate_in,
+                                       rate_out=rate_out, traffic_from=now, traffic_to=now, status=WombleRun.LOADED,
+                                       loaded_at=now, created_via=via, note="Loaded by hand before this page existed.")
+        seeds = {}
+        nums = []
+        for a in rows:
+            n = a.number.number
+            b = block_of(n)
+            if b not in seeds:
+                bg = a.number.billing_group
+                seeds[b] = WombleSeed.objects.create(run=run, block=b, seed=n, country=bg.country,
+                                                     network=bg.network, billing_group=bg)
+            nums.append(WombleNumber(run=run, seed=seeds[b], number=n))
+        WombleNumber.objects.bulk_create(nums, batch_size=2000)
+        out[client] = len(nums)
+        log(user, "womble.adopt", client, via=via, run=run.pk, numbers=len(nums))
+    return out

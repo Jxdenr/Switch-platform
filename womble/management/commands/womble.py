@@ -11,6 +11,8 @@ class Command(BaseCommand):
 
     def add_arguments(self, p):
         p.add_argument("--portal", required=True, help="Portal name")
+        p.add_argument("--adopt", metavar="SUPPLIER",
+                       help="Record numbers already allocated from this Supplier (loaded by hand) as runs.")
         p.add_argument("--daily-now", action="store_true", help="Run today's daily build now, even if it ran.")
 
     def handle(self, *a, **o):
@@ -18,6 +20,13 @@ class Command(BaseCommand):
         if not t:
             raise CommandError("No portal with that name.")
         with use_tenant(t):
+            if o["adopt"]:
+                from crm.models import Account
+                sup = Account.objects.filter(title__iexact=o["adopt"], is_supplier=True).first()
+                if not sup:
+                    raise CommandError("No Supplier with that name in this portal.")
+                for client, n in services.adopt(sup).items():
+                    self.stdout.write(f"Adopted {n} numbers for {client}")
             hits, exp = services.check_hits()
             self.stdout.write(f"Hits: {hits}, 10k blocks opened: {exp}")
             if o["daily_now"]:

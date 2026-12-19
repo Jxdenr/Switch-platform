@@ -286,3 +286,16 @@ class ConnectorTools(Base):
         ct.womble_mark_emailed(ctx, run.pk, "Connie")
         self.assertEqual(ct.womble_status(ctx)["not_sent_yet"], [])
         self.assertIn("womble_status", ct.available(ctx))
+
+
+class Adopt(Base):
+    def test_numbers_loaded_by_hand_become_runs(self):
+        g = BillingGroup.objects.create(supplier=self.mmd, title="MZ by hand", country=self.mz, currency=self.eur)
+        inv.add_numbers(g, ["258861000123", "258861001456", "258870000001"])
+        inv.allocate(list(Number.objects.all()), self.dream, None,
+                     rates=[dict(slot=1, payment_terms=None, time_of_day=None, rate_out=Decimal("0.0175"))])
+        self.assertEqual(W.adopt(self.mmd), {self.dream: 3})
+        run = WombleRun.objects.get()
+        self.assertEqual((run.status, run.rate_out), (WombleRun.LOADED, Decimal("0.0175")))
+        self.assertEqual(W.used_blocks(), {"2588610", "2588700"})
+        self.assertEqual(W.adopt(self.mmd), {})  # never twice
