@@ -465,33 +465,32 @@ class OriginationIp(TenantOwned):
         if tenant_id is not None and self.ip:
             self._check_owner(tenant_id)
 
-    def _check_owner(self, tenant_id):
+    def _check_owner(self, tenant_id, *, lock=False):
         from django.core.exceptions import ValidationError
+        from django.db import connection
 
         # Validate before querying an inet column, even when another form field failed.
-        field = self._meta.get_field("ip")
         try:
-            self.ip = field.clean(self.ip, self)
+            self.ip = self._meta.get_field("ip").clean(self.ip, self)
         except ValidationError as exc:
             raise ValidationError({"ip": exc}) from exc
+        # Concurrent forms can both pass validation. Serialize the final check
+        # per canonical IP inside the save transaction, even for a first insert.
+        if lock and connection.vendor == "postgresql":
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtext('voice.origin'), hashtext(%s))",
+                               [self.ip])
         # Platform-wide ownership check. Never disclose the other account or portal.
         if OriginationIp.unscoped.filter(ip=self.ip).exclude(tenant_id=tenant_id).exists():
             raise ValidationError({"ip": "This IP is already used by another portal on this switch"})
 
     def save(self, *args, **kwargs):
-        from django.db import connection, transaction
+        from django.db import transaction
         from core.tenancy import stamp
 
         stamp(self, kwargs.get("update_fields"))
         with transaction.atomic():
-            # Two portals may both pass form validation before either inserts a row.
-            # Serialize the final check per canonical IP, including the first insert.
-            self.ip = self._meta.get_field("ip").clean(self.ip, self)
-            if connection.vendor == "postgresql":
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT pg_advisory_xact_lock(hashtext('voice.origin'), hashtext(%s))",
-                                   [self.ip])
-            self._check_owner(self.tenant_id)
+            self._check_owner(self.tenant_id, lock=True)
             return super().save(*args, **kwargs)
 
     def __str__(self):
