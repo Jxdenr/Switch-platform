@@ -330,6 +330,12 @@ def _accept(account, fields, smpp_user=None, api_key=None, send_back=False):
         return refuse(RINVSRCADR, "Sender ID is missing")
     if len(fields["source"]) > 20:
         return refuse(RINVSRCADR, "Sender ID exceeds the SMPP maximum of 20 characters")
+    try:
+        msg.source.encode("latin-1")  # submit_sm must carry the sender without replacement.
+    except UnicodeEncodeError:
+        # A lone JSON surrogate cannot be stored even in the refusal record.
+        msg.source = msg.source.encode("utf-8", "replace").decode("utf-8")
+        return refuse(RINVSRCADR, "Sender ID has characters SMPP can't carry")
     if not customer.sender_allowed(msg.source):
         return refuse(RINVSRCADR, f"Sender ID {msg.source} is not on this customer's allowed list")
     if customer.daily_limit and not is_test:
