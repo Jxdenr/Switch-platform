@@ -2,8 +2,9 @@
 import sys
 import threading
 
-# The CI runner is serial. Record the test that opened each connection.
+# The CI runner is serial. Track both the opening test and the last SQL user.
 _owners = {}
+_last_users = {}
 _owner_lock = threading.Lock()
 _current_test = "suite setup"
 
@@ -13,18 +14,44 @@ def set_current_test(name):
     _current_test = name
 
 
+def _backend_pid(connection):
+    raw = connection.connection
+    return raw.info.backend_pid if hasattr(raw, "info") else raw.get_backend_pid()
+
+
+def track_execute(execute, sql, params, many, context):
+    connection = context["connection"]
+    pid = _backend_pid(connection)
+    with _owner_lock:
+        _last_users[pid] = (_current_test, threading.current_thread().name)
+    return execute(sql, params, many, context)
+
+
+def attach_tracker(connection):
+    if connection.vendor == "postgresql" and connection.connection is not None:
+        if track_execute not in connection.execute_wrappers:
+            connection.execute_wrappers.append(track_execute)
+
+
 def record_connection(sender, connection, **kwargs):
     if connection.vendor != "postgresql":
         return
-    raw = connection.connection
-    pid = raw.info.backend_pid if hasattr(raw, "info") else raw.get_backend_pid()
+    pid = _backend_pid(connection)
     with _owner_lock:
-        _owners[pid] = (_current_test, threading.current_thread().name)
+        owner = (_current_test, threading.current_thread().name)
+        _owners[pid] = owner
+        _last_users[pid] = owner
+    attach_tracker(connection)
 
 
 def connection_owner(pid):
     with _owner_lock:
         return _owners.get(pid, ("unknown", "unknown"))
+
+
+def connection_last_user(pid):
+    with _owner_lock:
+        return _last_users.get(pid, ("unknown", "unknown"))
 
 
 LOCK_QUERY = """
@@ -53,6 +80,8 @@ def dump_locks(connect, params, stream=None):
             print("CI database lock (waiter, wait type, event, query hash, "
                   "blocker, state, query hash):", row,
                   "waiter opened by:", connection_owner(row[0]),
-                  "blocker opened by:", connection_owner(row[4]), file=stream, flush=True)
+                  "blocker opened by:", connection_owner(row[4]),
+                  "waiter last used by:", connection_last_user(row[0]),
+                  "blocker last used by:", connection_last_user(row[4]), file=stream, flush=True)
     except Exception as exc:
         print("CI database lock diagnostics unavailable:", type(exc).__name__, file=stream, flush=True)
