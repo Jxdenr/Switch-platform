@@ -513,3 +513,79 @@ class VoiceNeverCrossesPortals(PortalMixin, TestCase):
         d = authorise(uuid="x-portal-2", to="442079469999", from_ip="198.18.0.9")
         self.assertTrue(d.allow)
         self.assertEqual(d.client, "B Client")
+
+
+class HandsetReplyStaysInItsPortal(PortalMixin, TestCase):
+    """Issue #169: a handset's reply arriving on portal A's route (vendor) is matched to the newest message
+    to that handset with the same sender ID in ANY portal. wholesale/engine.py match_reply() filters
+    OutboundMessage by handset + sender only, and the router calls it with every portal open. When portal B
+    messaged the same handset more recently with the same sender ID, the Reply is built with A's vendor and
+    B's customer; the tenancy guard refuses to save it (CrossTenantError), the router logs "Bad deliver_sm",
+    answers the vendor OK, and portal A's customer never gets the reply."""
+
+    def setUp(self):
+        from types import SimpleNamespace
+        from decimal import Decimal
+        from core.tenancy import use_tenant
+        from tests.base import make_portal
+        world(self)
+        self.mine = engine.accept(self.cust_acc, fields(src="MyBank")).message
+        engine.vendor_accepted(self.mine.pk, self.v1.pk, self.b1.pk, "555", Decimal("0.01"))
+        self.portal_b, self.b = make_portal("Portal B"), SimpleNamespace()
+        with use_tenant(self.portal_b.pk):
+            from crm.models import Account
+            from wholesale.models import BuyRate, Customer, SellRate, Vendor, VendorBind
+            self.b.cust_acc = Account.objects.create(title="B Buyer")
+            Customer.objects.create(account=self.b.cust_acc, balance=Decimal("10"))
+            SellRate.objects.create(account=self.b.cust_acc, country=self.uk, rate=Decimal("0.030"))
+            self.b.v1 = Account.objects.create(title="B Vendor")
+            Vendor.objects.create(account=self.b.v1)
+            BuyRate.objects.create(account=self.b.v1, country=self.uk, rate=Decimal("0.010"))
+            self.b.b1 = VendorBind.objects.create(account=self.b.v1, title="bv1", host="127.0.0.1", port=1,
+                                                  username="me", password="pw")
+            later = engine.accept(self.b.cust_acc, fields(src="MyBank")).message
+            engine.vendor_accepted(later.pk, self.b.v1.pk, self.b.b1.pk, "777", Decimal("0.01"))
+        M.unscoped.filter(pk=later.pk).update(created_at=timezone.now() + timezone.timedelta(seconds=5))
+
+    @unittest.expectedFailure  # issue #169
+    def test_reply_on_portal_a_route_goes_to_portal_a_customer(self):
+        from core.tenancy import all_tenants
+        from wholesale import pdu as wpdu
+        mo = (b"\0" + bytes([1, 1]) + b"447700900123\0" + bytes([5, 0]) + b"MyBank\0" + bytes([0, 0, 0])
+              + b"\0\0" + bytes([0, 0, 0, 0, 3]) + b"Yes")
+        with all_tenants():  # how the router runs
+            r = engine.vendor_reply(self.v1.pk, self.b1.pk, wpdu.parse_mo(mo))
+        self.assertEqual(r.customer_id, self.cust_acc.pk, "portal A's reply went to portal B's customer")
+        self.assertEqual(r.tenant_id, self.tenant.pk)
+
+
+class OriginationIpBelongsToOnePortal(PortalMixin, TestCase):
+    """Issue #170: nothing stops two portals listing the same origination IP. Voice decides the Supplier (and
+    so the portal) from the caller's IP alone: voice/routing.py and voice/billing.py take
+    OriginationIp.unscoped.filter(ip=...).first(), so with a shared IP, carry-on, send-backs and their records
+    land in whichever portal's row the database returns first."""
+
+    def setUp(self):
+        from core.tenancy import use_tenant
+        from crm.models import Account, OriginationIp
+        from tests.base import make_portal
+        sup_a = Account.objects.create(title="A Supplier", is_supplier=True)
+        OriginationIp.objects.create(account=sup_a, title="sbc", ip="203.0.113.50")
+        self.portal_b = make_portal("Portal B")
+        with use_tenant(self.portal_b.pk):
+            self.sup_b = Account.objects.create(title="B Supplier", is_supplier=True)
+
+    @unittest.expectedFailure  # issue #170
+    def test_second_portal_cannot_list_the_same_ip(self):
+        from django.core.exceptions import ValidationError
+        from core.tenancy import use_tenant
+        from crm.models import OriginationIp
+        with use_tenant(self.portal_b.pk):
+            with self.assertRaises(ValidationError):
+                OriginationIp(account=self.sup_b, title="sbc", ip="203.0.113.50").full_clean()
+
+    def test_same_portal_may_list_an_ip_twice(self):
+        # Guard: inside one portal two Suppliers (or two rows) may share an IP, as today.
+        from crm.models import Account, OriginationIp
+        other = Account.objects.create(title="A Supplier 2", is_supplier=True)
+        OriginationIp(account=other, title="sbc", ip="203.0.113.50").full_clean()
