@@ -576,7 +576,6 @@ class HandsetReplyStaysInItsPortal(PortalMixin, TestCase):
         self.assertEqual(r.customer_id, self.cust_acc.pk, "portal A's reply went to portal B's customer")
         self.assertEqual(r.tenant_id, self.tenant.pk)
 
-
     def test_rewritten_sender_falls_back_to_this_route(self):
         from core.tenancy import all_tenants
         reply = dict(source="447700900123", destination="Rewritten", esm_class=0,
@@ -594,7 +593,7 @@ class HandsetReplyStaysInItsPortal(PortalMixin, TestCase):
                 mock.patch.object(wr, "store_reply", new=mock.AsyncMock(side_effect=RuntimeError("private"))), \
                 self.assertLogs(wr.logger, level="ERROR") as logs:
             await link._on_deliver(42, b"")
-        link.send.assert_awaited_once_with(pdu(DELIVER_SM | RESP, 0x08, 42, b"\\0"))
+        link.send.assert_awaited_once_with(pdu(DELIVER_SM | RESP, 0x08, 42, b"\0"))
         self.assertIn(f"bind {self.b1.pk} portal {self.tenant.pk}", logs.output[0])
         self.assertNotIn("private", logs.output[0])
 
