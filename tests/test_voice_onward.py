@@ -53,6 +53,21 @@ class CarryOnTests(PortalMixin, TestCase):
         self.assertEqual(r.status_code, 200)
         return actions(r.content.decode())
 
+    def test_per_address_trunk_settings(self):
+        for fmt, digits, transport, suffix in (
+            ("", "447700900555", "", ""),
+            ("plus", "+447700900555", "tcp", ";transport=tcp"),
+            ("00", "00447700900555", "tls", ";transport=tls"),
+            ("national", "07700900555", "", ""),
+        ):
+            with self.subTest(fmt=fmt):
+                TerminationIp.objects.filter(account=self.cheap, priority=1).update(
+                    tech_prefix="1234#", number_format=fmt, transport=transport)
+                acts = self.ask(uuid="trunk-" + fmt)
+                bridges = [v for k, v in acts if k == "bridge"]
+                self.assertEqual(bridges[0], f"sofia/external/1234#{digits}@198.51.100.1{suffix}")
+                self.assertIn(("set", "switch_route_number=447700900555"), acts)
+
     def test_cheapest_first_dearer_than_money_in_left_out(self):
         acts = self.ask()
         bridges = [d for a, d in acts if a == "bridge"]

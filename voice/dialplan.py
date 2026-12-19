@@ -15,7 +15,7 @@ from xml.sax.saxutils import quoteattr
 
 from core.codes import SIP
 
-from .routing import authorise
+from .routing import authorise, trunk_route
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +128,7 @@ def carry_on_actions(d):
     ]
     for leg in d.legs:
         acts.append(("set", f"switch_onward_client={int(leg.client_id)}"))
-        acts.append(("bridge", "|".join(f"sofia/external/{_safe(d.number, 32)}@{t}" for t in leg.targets)))
+        acts.append(("bridge", leg.trunk_bridge or trunk_route(d.number, leg.targets)[1]))
     # Every Client failed: answer the Supplier with a code that tells them to try their next route.
     acts.append(("respond", "503 Service Unavailable"))
     return acts

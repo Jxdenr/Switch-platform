@@ -54,6 +54,34 @@ class DialplanTests(PortalMixin, TestCase):
     def ask(self, data, token="t0k"):
         return self.client.post(f"/api/voice/dialplan/?token={token}", data)
 
+    def test_per_address_trunk_settings(self):
+        for fmt, digits, transport, suffix in (
+            ("", "442079460000", "", ""),
+            ("plus", "+442079460000", "tcp", ";transport=tcp"),
+            ("00", "00442079460000", "tls", ";transport=tls"),
+            ("national", "02079460000", "", ""),
+        ):
+            with self.subTest(fmt=fmt):
+                TerminationIp.objects.filter(account=self.cli, priority=1).update(
+                    tech_prefix="1234#", number_format=fmt, transport=transport)
+                acts = actions(self.ask(fs_post("442079460000", uuid="trunk-" + fmt)).content)
+                bridges = [v for k, v in acts if k == "bridge"]
+                self.assertEqual(bridges[0], f"sofia/external/1234#{digits}@198.51.100.1{suffix}|sofia/external/442079460000@198.51.100.2:5080")
+                self.assertIn(("set", "switch_route_number=442079460000"), acts)
+
+    def test_invalid_trunk_settings_are_never_dialled(self):
+        from django.core.exceptions import ValidationError
+        target = TerminationIp.objects.get(account=self.cli, priority=1)
+        for prefix in ("9|", "9,", "9{", "9\n"):
+            target.tech_prefix = prefix
+            with self.assertRaises(ValidationError):
+                target.full_clean()
+        for field in ("tech_prefix", "transport", "number_format"):
+            TerminationIp.objects.filter(pk=target.pk).update(**{field: "9|"})
+            acts = actions(self.ask(fs_post("442079460000", uuid=field)).content)
+            self.assertEqual(dict(acts)["bridge"], "sofia/external/442079460000@198.51.100.2:5080")
+            TerminationIp.objects.filter(pk=target.pk).update(**{field: ""})
+
     def test_allowed_call_bridges_to_termination_ips_in_order(self):
         r = self.ask(fs_post("+442079460000"))
         self.assertEqual(r.status_code, 200)

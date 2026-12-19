@@ -43,6 +43,7 @@ class Leg:
     rate: object  # Money out per minute
     targets: list = field(default_factory=list)
     dearer: bool = False
+    trunk_bridge: str = ""
 
 
 @dataclass
@@ -64,7 +65,7 @@ def plan(supplier, dialled, at=None, *, live_counts=True):
     from crm.models import Account, TerminationIp
     from inventory import ratecards
     from wholesale.engine import lookup
-    from .routing import usable_targets
+    from .routing import trunk_route
 
     p = Plan(supplier_id=supplier.pk)
     country, network = lookup(dialled)
@@ -86,7 +87,7 @@ def plan(supplier, dialled, at=None, *, live_counts=True):
         return p
     ips = {}
     for t in TerminationIp.objects.filter(account__in=clients).order_by("priority", "pk"):
-        ips.setdefault(t.account_id, []).append(t.ip)
+        ips.setdefault(t.account_id, []).append(t)
     busy = live_calls([c.pk for c in clients if c.voice_channels]) if live_counts else {}
     cheap, dear = [], []
     for c in clients:
@@ -97,14 +98,14 @@ def plan(supplier, dialled, at=None, *, live_counts=True):
         if out[1] != p.currency:
             p.skipped.append((c, f"their price is in {out[1]}, the Supplier pays in {p.currency}"))
             continue
-        targets = usable_targets(ips.get(c.pk, []))[:MAX_TARGETS_PER_CLIENT]
+        targets, bridge = trunk_route(dialled, ips.get(c.pk, []), MAX_TARGETS_PER_CLIENT)
         if not targets:
             p.skipped.append((c, "no termination IP we can send calls to"))
             continue
         if c.voice_channels and busy.get(c.pk, 0) >= c.voice_channels:
             p.skipped.append((c, f"at their limit of {c.voice_channels} calls at once"))
             continue
-        leg = Leg(c.pk, str(c), out[0], targets, dearer=out[0] > p.rate_in)
+        leg = Leg(c.pk, str(c), out[0], targets, dearer=out[0] > p.rate_in, trunk_bridge=bridge)
         if leg.dearer and not supplier.voice_allow_loss:
             p.skipped.append((c, f"costs {out[0]} a minute, more than the {p.rate_in} the Supplier pays"))
             continue

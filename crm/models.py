@@ -509,6 +509,13 @@ def validate_sip_target(value):
                               "e.g. 203.0.113.20 or 203.0.113.20:5080. No sip: or spaces.")
 
 
+def validate_tech_prefix(value):
+    import re
+    from django.core.exceptions import ValidationError
+    if not re.fullmatch(r"[0-9#*+]{0,32}", value):
+        raise ValidationError("Use only digits, #, * and + in the tech prefix.")
+
+
 class TerminationIp(TenantOwned):
     """Voice: IPs we send calls to, in fail-over order."""
 
@@ -516,6 +523,15 @@ class TerminationIp(TenantOwned):
     title = models.CharField(max_length=80)
     ip = models.CharField(max_length=120, validators=[validate_sip_target])
     priority = models.PositiveSmallIntegerField(default=1)
+    tech_prefix = models.CharField(max_length=32, blank=True, default="", validators=[validate_tech_prefix],
+        help_text="Optional digits, #, * or + placed before the formatted number, for example 1234#.")
+    number_format = models.CharField(max_length=12, blank=True, default="",
+        choices=[("", "International without +"), ("plus", "International with +"),
+                 ("00", "International with 00"), ("national", "National")],
+        help_text="How this Client expects numbers. National uses local dialling rules, such as a leading 0 in the UK.")
+    transport = models.CharField(max_length=3, blank=True, default="",
+        choices=[("", "UDP (default)"), ("tcp", "TCP"), ("tls", "TLS")],
+        help_text="How to send SIP signalling to this address. Choose the transport agreed with the Client.")
 
     class Meta:
         ordering = ["priority"]

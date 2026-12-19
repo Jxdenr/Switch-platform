@@ -170,21 +170,19 @@ def menu_actions(menu, number):
 
 
 def _send(number_str, targets, client=None):
-    from .routing import Decision, usable_targets
-    usable = usable_targets(targets)
+    from .routing import trunk_route
+    usable, bridge = trunk_route(number_str, targets)
     if not usable:
         return [("hangup", "NO_ROUTE_DESTINATION")]
-    d = Decision(True, number=number_str, targets=usable)
     acts = []
     if client is not None:
         acts.append(("set", f"switch_ivr_client={client.pk}"))
-    return acts + [("set", "hangup_after_bridge=true"), ("set", "call_timeout=60"), ("bridge", d.bridge)]
+    return acts + [("set", "hangup_after_bridge=true"), ("set", "call_timeout=60"), ("bridge", bridge)]
 
 
 def _client_targets(account_id):
     from crm.models import TerminationIp
-    return list(TerminationIp.unscoped.filter(account_id=account_id).order_by("priority", "pk")
-                .values_list("ip", flat=True))
+    return list(TerminationIp.unscoped.filter(account_id=account_id).order_by("priority", "pk"))
 
 
 def choice_actions(menu, number, key):
