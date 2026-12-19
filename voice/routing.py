@@ -91,18 +91,20 @@ def usable_targets(addresses):
     return out
 
 
-def find_number(dialled):
+def find_number(dialled, *, tenant_id=None):
     """Our Number for a dialled number: exact match first, then the longest number of ours that it
     starts with, in groups that allow partial matches."""
     dest = normalise(dialled)
     if not dest:
         return None
-    exact = Number.unscoped.select_related("billing_group").filter(number=dest).first()  # global: numbers are unique
+    numbers = Number.unscoped.select_related("billing_group")
+    if tenant_id is not None:
+        numbers = numbers.filter(tenant_id=tenant_id)
+    exact = numbers.filter(number=dest).first()
     if exact:
         return exact
     starts = [dest[:i] for i in range(len(dest) - 1, 5, -1)]
-    hits = list(Number.unscoped.select_related("billing_group")
-                .filter(number__in=starts, billing_group__allow_partial_match=True))
+    hits = list(numbers.filter(number__in=starts, billing_group__allow_partial_match=True))
     return max(hits, key=lambda n: len(n.number)) if hits else None
 
 
@@ -110,8 +112,12 @@ def identify(dialled, caller="", from_ip=""):
     """The number a call is for. Calls from an origination IP marked "Caller's number (A-number)"
     are matched on the caller ID, all others on the number dialled."""
     # Platform level: an IP arrives before we know the portal. IPs are compared exactly.
-    by_a = bool(from_ip) and OriginationIp.unscoped.filter(ip_type="A", ip=from_ip).exists()
-    return find_number(caller if by_a else dialled)
+    # Use the same origin as send-back and carry-on. Scope both exact and prefix
+    # matches before choosing a number, including when reconstructing a CDR.
+    origin = OriginationIp.unscoped.filter(ip=from_ip).first() if from_ip else None
+    if origin is None:
+        return find_number(dialled)
+    return find_number(caller if origin.ip_type == "A" else dialled, tenant_id=origin.tenant_id)
 
 
 def stale_before():
