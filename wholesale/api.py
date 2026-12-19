@@ -14,7 +14,10 @@ import random
 import threading
 import time
 
+from datetime import timedelta
+
 from django.db import transaction
+from django.db.models import Max
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -25,7 +28,7 @@ from core.security import client_ip as _client_ip
 from sms import gsm7
 from . import engine
 from core.tenancy import use_tenant
-from .models import ApiKey, Customer
+from .models import ApiKey, Customer, OutboundMessage
 
 # Threads share one bucket per key. Separate worker processes still have
 # independent buckets: three workers can sustain up to three times the key TPS.
@@ -124,6 +127,7 @@ def send(request):
     # checks for this account and let accept() apply the normal per-part rules.
     with use_tenant(key.account.tenant_id), transaction.atomic():
         Customer.objects.select_for_update().filter(account_id=key.account_id).first()
+        parts = _distinct_reference(key, frm, to, parts)
         try:
             with transaction.atomic():
                 return _send_parts(key, parts, to, frm, text, multipart=True)
@@ -136,6 +140,24 @@ def send(request):
                 if result.limit_key:
                     engine._limit(result, result.limit_key)
             return _refusal(result)
+
+
+def _distinct_reference(key, sender, destination, parts):
+    """Called under the customer row lock, before any part is accepted."""
+    recent = (OutboundMessage.objects.filter(
+        customer_id=key.account_id, source=sender, destination=engine.normalise(destination),
+        created_at__gte=timezone.now() - timedelta(hours=24), part_ref__lte=255,
+    ).exclude(status=OutboundMessage.REFUSED).order_by().values("part_ref")
+              .annotate(latest=Max("created_at")).order_by("latest", "part_ref"))
+    used = {row["part_ref"]: None for row in recent}
+    original = parts[0][3][0]
+    if original not in used:
+        return parts
+    # The 8-bit namespace is finite. Reuse the oldest only when all are occupied.
+    ref = next(((original + i) % 256 for i in range(1, 256)
+                if (original + i) % 256 not in used), next(iter(used)))
+    return [(coding, esm, payload[:3] + bytes([ref]) + payload[4:], (ref, udh[1], udh[2]))
+            for coding, esm, payload, udh in parts]
 
 
 class _PartRefused(Exception):
