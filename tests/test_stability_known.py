@@ -369,3 +369,34 @@ class OverlongSenderIsRefused(PortalMixin, TestCase):
         r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "B" * 20, "text": "hi"},
                              HTTP_X_API_KEY=self.key.key)
         self.assertEqual(r.status_code, 200)
+
+
+class OverlongHttpTextIsRefused(PortalMixin, TestCase):
+    """Issue #158: over the HTTP API, a text needing more than 255 parts crashes the request with a server
+    error (500). The long-SMS header holds the part count in one byte, so wholesale/api.py split() raises
+    ValueError. The customer gets no clear answer and may retry the same oversized text forever."""
+
+    def setUp(self):
+        from wholesale.models import ApiKey
+        from wholesale import api
+        world(self, balance="100")
+        self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=1000)
+        api._buckets.clear()
+
+    @unittest.expectedFailure  # issue #158
+    def test_text_over_255_parts_gets_a_clear_refusal(self):
+        self.client.raise_request_exception = False
+        r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "Soak", "text": "a" * (153 * 256)},
+                             HTTP_X_API_KEY=self.key.key)
+        self.assertEqual(r.status_code, 400, "an oversized text crashed the request instead of being refused")
+        self.assertIn("error", r.json())
+        self.assertFalse(M.objects.exclude(status=M.REFUSED).exists())
+        self.cust.refresh_from_db()
+        self.assertEqual(self.cust.balance, 100)
+
+    def test_255_part_split_still_works(self):
+        # Guard: the largest text the header can describe must still split cleanly.
+        from wholesale.api import split
+        parts = split("a" * (153 * 255))
+        self.assertEqual(len(parts), 255)
+        self.assertEqual(parts[-1][3][1:], (255, 255))
