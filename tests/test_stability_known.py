@@ -637,3 +637,40 @@ class OriginationIpBelongsToOnePortal(PortalMixin, TestCase):
         from crm.models import Account, OriginationIp
         other = Account.objects.create(title="A Supplier 2", is_supplier=True)
         OriginationIp(account=other, title="sbc", ip="203.0.113.50").full_clean()
+
+
+class NumbersFilteredByClientAreTheirsNow(PortalMixin, TestCase):
+    """Issue #174: the Numbers page and its CSV, filtered by Client, list numbers the Client USED to hold and
+    that are now allocated to someone else. inventory/views.py _numbers_qs() applies the client and the
+    "still active" conditions in two separate .filter() calls on the multi-valued allocations relation, so
+    Django joins allocations twice: "any allocation was this Client's" AND "any allocation is active".
+    The "<Client> numbers" CSV can then hand one Client another Client's numbers. The double join (plus
+    DISTINCT) is also the query the #149 CI hang sits in."""
+
+    def setUp(self):
+        from django.core.management import call_command
+        from core.models import Country, Currency, PaymentTerms
+        from crm.models import Account
+        from inventory import services
+        from inventory.models import BillingGroup, Number
+        from tests.base import make_login
+        call_command("seed_lookups", verbosity=0)
+        self.client.force_login(make_login("owner", self.tenant))
+        terms = PaymentTerms.objects.get(title="30/45")
+        sup = Account.objects.create(title="Sup", is_supplier=True)
+        g = BillingGroup.objects.create(supplier=sup, title="UK", country=Country.objects.get(name="United Kingdom"),
+                                        currency=Currency.objects.get(code="GBP"))
+        services.add_numbers(g, ["447700900301", "447700900302"])
+        self.old = Account.objects.create(title="Old Client", is_client=True)
+        new = Account.objects.create(title="New Client", is_client=True)
+        moved, kept = Number.objects.get(number="447700900301"), Number.objects.get(number="447700900302")
+        services.allocate([moved, kept], self.old, terms)
+        services.unallocate([moved])
+        services.allocate([moved], new, terms)
+
+    @unittest.expectedFailure  # issue #174
+    def test_client_filter_lists_only_numbers_they_hold_now(self):
+        page = self.client.get(f"/numbers/?client={self.old.pk}")
+        self.assertEqual([n.number for n, _ in page.context["rows"]], ["447700900302"])
+        csv = b"".join(self.client.get(f"/numbers/?client={self.old.pk}&export=csv").streaming_content).decode()
+        self.assertNotIn("447700900301", csv, "Old Client's CSV lists a number now held by New Client")
