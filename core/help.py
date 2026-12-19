@@ -553,6 +553,31 @@ PAGES = {
         "A change AI help suggested. It only happens if someone allowed to change that area approves it.",
         [("Approve and apply", "Checks nothing changed since it was proposed, then makes the change."),
          ("Undo", "Puts the setting back, as long as nobody has changed it again since.")]),
+    "womble": _p(
+        "Number allocations",
+        "Finds the ranges where a Supplier's traffic really lands and gives each Client test numbers there: one "
+        "random number from every 1,000 in each busy 100k range. Every Client gets different ranges.",
+        [("Range", "A block of 100,000 numbers: every digit but the last 5."),
+         ("Every day, by itself", "Once a day it looks at the chosen Supplier's last 24 hours, takes every app seen "
+                                  "more than the minimum, and builds, loads and allocates new ranges for each Client "
+                                  "on the list."),
+         ("Hit", "An SMS from the Supplier to one of these numbers that the Client took."),
+         ("Expand on a hit", "On a hit, the whole 10,000 block around that number goes to the same Client at the same "
+                             "rate. Numbers already held are skipped.")]),
+    "womble_new": _p(
+        "Build a run",
+        "Picks the busiest new ranges in a Supplier's traffic for one Client and saves a draft. Nothing is "
+        "allocated until you press Load and allocate.",
+        [("Ranges", "100k blocks, busiest first. Blocks another run already used are skipped, so every Client "
+                    "gets different ones."),
+         ("Money in", GLOSSARY["money_in"]), ("Money out", GLOSSARY["money_out"])]),
+    "womble_run": _p(
+        "Run",
+        "One set of test numbers for one Client: its ranges, the Client file to send, and any hits.",
+        [("Load and allocate", "Adds the numbers to billing groups under the Supplier (one per range) and allocates "
+                               "them to the Client at the Money out rate."),
+         ("Client file", "Number, destination country, network, sender ID and content. No range columns, so it "
+                         "can go straight to the Client.")]),
 }
 
 # Empty tables: a friendly line and the one button that fixes it.
@@ -722,7 +747,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "seconds", "time_zone", "billing_time_zone", "code", "cause", "sip", "connection"}  # code lists: each option carries its meaning as a title
+           "portal", "daily_supplier", "seconds", "time_zone", "billing_time_zone", "code", "cause", "sip", "connection"}  # code lists: each option carries its meaning as a title
 
 _G = GLOSSARY
 _SMS_STATUS = ("Accepted: we took it from the Supplier but it isn't passed on to a Client (yet). Rejected: we "
@@ -770,7 +795,31 @@ _ROUTE_TEST_TERMS = {
     "Connected": "This bind is up right now.", "Not connected": "This bind is down right now, so a test can't go out.",
 }
 
+_WOMBLE_TERMS = {
+    "Client": "The Client that gets these numbers.", "Supplier": "Whose traffic the ranges come from.",
+    "Money out per SMS": "What we pay this Client per SMS to these numbers.",
+    "Preferred apps": "Apps (sender IDs) this Client asked for. Ranges with them go to this Client first.",
+    "Daily run": "On: the daily run builds new ranges for this Client. Paused: it skips them.",
+    "On": "The daily run builds for this Client.", "Paused": "The daily run skips this Client.",
+    "Made": "When the run was built, in UTC.", "Kind": "New ranges, or a 10k block opened after a hit.",
+    "Ranges": "How many 100k blocks the numbers come from.", "Numbers": "Numbers in this run, not counting skipped ones.",
+    "Hits": "SMS from the Supplier to these numbers that the Client took.",
+    "Status": "Draft (not loaded yet), Loaded (allocated to the Client) or Cancelled.",
+    "Loaded": "The numbers are on the switch and allocated to the Client.", "Draft": "Built but not loaded yet.",
+    "Cancelled": "Never loaded. Its ranges are free for another run.",
+    "Sent to Client": "When the Client was sent this run's file.",
+    "When": "When the SMS came in, in UTC.", "Number": "Our number the SMS went to.",
+    "Sender ID": "The app or sender that sent the SMS.",
+    "Range": "The 100k block: every digit but the last 5.", "Country": "The range's country.",
+    "Network": "The mobile network, from the shared prefix list (blank if it isn't known).",
+    "SMS seen": "SMS the Supplier sent into this range in the time looked at.",
+    "Sender IDs": "The apps seen most in this range.", "Content": "What those apps send, with every digit hidden as #.",
+    "Billing group": "Where the numbers were loaded, under the Supplier.",
+    "Skipped": "Numbers that were taken by the time the run was loaded, so they weren't given.",
+}
+
 TERMS = {
+    "womble": _WOMBLE_TERMS, "womble_run": _WOMBLE_TERMS, "womble_new": _WOMBLE_TERMS,
     "route_test_new": _ROUTE_TEST_TERMS, "route_test_detail": _ROUTE_TEST_TERMS, "route_tests": _ROUTE_TEST_TERMS,
     "claude_connector": {
         "Login": "The portal login that connected Claude. Claude only gets that login's rights.",
@@ -1391,6 +1440,16 @@ OPTIONS["*"]["drop_percent"] = {
     "75": "Flag only big falls: three quarters or more gone.", "90": "Flag only when traffic has nearly stopped."}
 
 BUTTONS = {
+    "womble": {"Build a run": "Pick the busiest new ranges in a Supplier's traffic for one Client.",
+               "Save settings": "Save the daily run settings.", "Add Client": "Put this Client on the daily run.",
+               "Save Client": "Save this Client's rate and apps.", "Open": "See this run, its ranges and its file."},
+    "womble_new": {"Build the draft": "Pick the numbers and save them as a draft. Nothing is allocated yet.",
+                   "Cancel": "Go back without building anything."},
+    "womble_run": {"Download the Client file": "The Excel to send the Client: their numbers, network, sender ID "
+                                               "and content, plus the note to test them all.",
+                   "Cancel run": "Throw this draft away. Its ranges become free for another run.",
+                   "Load and allocate": "Add the numbers under the Supplier and allocate them to the Client now.",
+                   "Mark as sent": "Note that the Client has been sent this file."},
     "route_test_new": {"Send test SMS": "Send one real SMS on this connection only and open the result.",
                        "Place test call": "Call the number now, straight to this IP, and open the result.",
                        "Open": "See this test's result step by step."},

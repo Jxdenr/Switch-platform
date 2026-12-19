@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "imports",
     "reconcile",
     "connector",
+    "womble",
 ]
 
 MIDDLEWARE = [
