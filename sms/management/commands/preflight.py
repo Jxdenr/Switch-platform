@@ -454,6 +454,10 @@ class Command(BaseCommand):
         counts = at_route()
         for who, kind, text in sent:
             n = counts[(who, kind)]
+            if n != 1 and kind in ("long", "long-unicode"):
+                parts = [(m["part_ref"], m["part_num"], m["part_total"])
+                         for m in list(self.route_srv.submits) if m["part_ref"] is not None]
+                self.stdout.write(f"{who} {kind}: route parts (part_ref, part_num, part_total) {parts}")
             self.verify(n == 1, f"wholesale: {who}'s {kind} SMS reached the route Client once, unchanged",
                         "" if n == 1 else f"arrived {n} times")
         tried = [t for _, _, t, _ in self.refusing_srv.received() if t.startswith(f"PF{self.stamp}")]
