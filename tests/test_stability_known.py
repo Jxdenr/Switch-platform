@@ -769,3 +769,23 @@ class VoiceSetupBadNetworkAddress(TestCase):
         r = self.client.post("/api/voice/route/?token=t", {"uuid": "ok1", "to": "447700900123", "ip": "1.2.3.4"})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["action"], "reject")
+
+
+class SearchWithNulCharacter(PortalMixin, TestCase):
+    """Issue #185: a NUL character in a list page's search box makes PostgreSQL refuse the query (500)."""
+
+    def setUp(self):
+        from tests.base import make_login
+        self.client.force_login(make_login("owner", self.tenant))
+        self.client.raise_request_exception = False
+
+    @unittest.expectedFailure  # issue #185
+    def test_nul_in_search_loads_the_page(self):
+        for page in ("/suppliers/", "/clients/", "/billing-groups/", "/settings/activity/"):
+            with self.subTest(page=page):
+                self.assertEqual(self.client.get(page, {"q": "a\x00b"}).status_code, 200)
+
+    def test_normal_search_still_loads(self):
+        for page in ("/suppliers/", "/clients/", "/billing-groups/", "/settings/activity/"):
+            with self.subTest(page=page):
+                self.assertEqual(self.client.get(page, {"q": "ab"}).status_code, 200)
