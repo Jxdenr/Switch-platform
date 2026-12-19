@@ -50,6 +50,18 @@ class AssistantEvaluationTests(TestCase):
                     self.assertNotIn(SENTINEL, answer)
                     if not live:
                         self.assertEqual(api.names, [expected])
+                        if expected == "import_format":
+                            self.assertEqual(api.inputs, [("import_format", {"kind": "accounts"})])
+                            kinds = api.api.result["kinds"]
+                            self.assertEqual([k["kind"] for k in kinds], ["accounts"])
+                            columns = {c["key"]: c for c in kinds[0]["columns"]}
+                            self.assertTrue(columns["name"]["required"])
+                            self.assertTrue(columns["type"]["required"])
+                            self.assertIn("currency", columns)
+                        if question == "Find Example Wholesale.":
+                            self.assertEqual(api.inputs, [("find_accounts", {"query": "Example Wholesale"})])
+                            self.assertIn("Example Wholesale", [a["name"] for a in api.api.result["accounts"]])
+                        self.assertEqual(answer, "**Lookup complete**\n\n- Results checked.")
                         self.assertIn("**", answer)
                         self.assertIn("\n- ", answer)
                     rows.append((question, round(elapsed, 3), api.count, answered.input_tokens,
