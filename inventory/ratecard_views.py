@@ -159,7 +159,7 @@ def _post(request, acc, side, ch=rc.SMS):
                 sheets = reader.read(request.FILES["file"])
             except reader.FileProblem as e:
                 raise ValueError(str(e))
-            rows, problems = rc.read_rows(sheets)
+            rows, problems = rc.read_rows(sheets, currency=card.currency, owner=str(acc))
             if rows:
                 n, removed = rc.merge(card, rows, whole_card=bool(request.POST.get("whole_card")))
                 messages.success(request, f"Read {n} price{'s' if n != 1 else ''} into the draft"

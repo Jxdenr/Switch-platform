@@ -283,6 +283,7 @@ COLUMNS = {  # names we recognise in the header row, best first
     "rate": ("payout", "new rate", "new price", "rate", "price", "sms rate", "price per sms", "rate per sms",
              "rate per minute", "price per minute", "per minute", "rate min", "rate per min",
              "cost", "sell rate", "buy rate", "amount", "tariff"),
+    "currency": ("currency", "ccy", "curr", "currency code"),
 }
 NOT_RATE = ("old", "previous", "prev", "current", "last")
 
@@ -377,9 +378,29 @@ def _mcc_country(row, cols):
     return None
 
 
-def read_rows(sheets):
-    """[(row number, country, network, rate)] and a list of problems, from imports.reader sheets."""
+def read_rows(sheets, currency=None, owner=""):
+    """[(row number, country, network, rate)] and a list of problems, from imports.reader sheets.
+
+    currency: the card's currency. When the file has a Currency column and any row names another
+    currency, nothing is read: amounts are never converted, and a EUR price must not be billed as GBP.
+    Rows with no currency, or the card's own, read as normal."""
     out, problems = [], []
+    if currency:
+        other = {}
+        for sheet in sheets:
+            cols = find_columns(sheet["headers"])
+            if "currency" not in cols or "rate" not in cols:
+                continue
+            for row in sheet["rows"]:
+                code = str(row[cols["currency"]] or "").strip().upper() if cols["currency"] < len(row) else ""
+                if code and code != currency.upper():
+                    other[code] = other.get(code, 0) + 1
+        if other:
+            whose = f"{owner}'s rate card" if owner else "this rate card"
+            found = ", ".join(f"{n} row{'s' if n != 1 else ''} in {c}" for c, n in sorted(other.items()))
+            return [], [f"Nothing was read: the file has {found}, but {whose} is in {currency.upper()}. "
+                        f"Prices are never converted. Upload a {currency.upper()} card, or change the "
+                        "card's currency first."]
     for sheet in sheets:
         cols = find_columns(sheet["headers"])
         if "rate" not in cols or not ({"country", "dial", "mccmnc", "mcc"} & set(cols)):

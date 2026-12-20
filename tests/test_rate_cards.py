@@ -176,6 +176,30 @@ class RateCardTests(PortalMixin, TestCase):
                                "Philippines": Decimal("0.03")})
         self.assertTrue(all(l.network_id is None for l in d.lines.all()))  # bare MCC = whole country
 
+    def test_upload_in_another_currency_reads_nothing(self):
+        # Issue #232: an EUR card on a GBP account used to be read as GBP prices, silently.
+        Account.objects.filter(pk=self.mmd.pk).update(currency=Currency.objects.get(code="GBP"))
+        self.post(action="start", side="in")
+        r = self.client.post(self.url, {"action": "upload", "side": "in", "file": xlsx(TEMPLATE)}, follow=True)
+        d = rc.draft_for(self.mmd, rc.IN, create=False)
+        self.assertFalse(d.lines.exists())
+        text = " ".join(str(m) for m in r.context["messages"])
+        self.assertIn("4 rows in EUR", text)
+        self.assertIn("in GBP", text)
+
+    def test_mixed_currency_card_is_refused(self):
+        rows, problems = rc.read_rows([{"name": "s", "headers": ["Country", "Currency", "Rate"],
+                                        "rows": [["Egypt", "EUR", "0.03"], ["Kenya", "gbp ", "0.02"],
+                                                 ["Serbia", "", "0.01"]]}], currency="GBP")
+        self.assertEqual(rows, [])
+        self.assertIn("1 row in EUR", problems[0])
+
+    def test_rows_in_the_cards_currency_or_blank_read_as_before(self):
+        rows, problems = rc.read_rows([{"name": "s", "headers": ["Country", "Currency", "Rate"],
+                                        "rows": [["Kenya", "gbp ", "0.02"], ["Serbia", "", "0.01"]]}], currency="GBP")
+        self.assertEqual([(c.name, r) for _, c, _, r in rows], [("Kenya", Decimal("0.02")), ("Serbia", Decimal("0.01"))])
+        self.assertEqual(problems, [])
+
     def test_upload_network_rows_and_problems(self):
         rows, problems = rc.read_rows([{"name": "s", "headers": ["Country", "MCCMNC", "Rate (EUR)", "Old rate"],
                                         "rows": [["Egypt", "60201", "€0,031", "0.02"], ["Egypt", "", "0.03", ""],
