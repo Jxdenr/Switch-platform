@@ -102,7 +102,16 @@
       else if(d>last){view=new Date(d.getFullYear(),d.getMonth()-n+1,1);draw(iso(d),1)}
       else focusDay(iso(d),true)});
     draw();
-    return {set(a,b){start=a;end=b;hover=null;const old=view.getTime();if(a)view=new Date((b||a).getFullYear(),(b||a).getMonth()-(two()&&!(a&&b&&a.getMonth()!==b.getMonth())?1:0),1);if(old!==view.getTime())draw();else paint()},
+    function ensureTabStop(){
+      const buttons=[...host.querySelectorAll('.pp-grid button')];
+      const current=buttons.find(b=>b.tabIndex===0&&!b.disabled);
+      if(current)return;
+      buttons.forEach(b=>b.tabIndex=-1);
+      const pick=buttons.find(b=>!b.disabled&&b.classList.contains('s'))||
+        buttons.find(b=>!b.disabled&&b.classList.contains('today'))||buttons.filter(b=>!b.disabled).pop();
+      if(pick)pick.tabIndex=0;
+    }
+    return {set(a,b){start=a;end=b;hover=null;const old=view.getTime();if(a)view=new Date((b||a).getFullYear(),(b||a).getMonth()-(two()&&!(a&&b&&a.getMonth()!==b.getMonth())?1:0),1);if(old!==view.getTime())draw();else{paint();ensureTabStop()}},
             redraw:()=>draw()};
   }
 
