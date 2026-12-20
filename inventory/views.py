@@ -475,7 +475,7 @@ def _carry(request):
 def bulk_action(request):
     if request.method != "POST":
         return redirect("number_list")
-    ids = request.POST.getlist("ids")
+    ids = valid_ids(request.POST.getlist("ids"))
     select_all = request.POST.get("select_all_matching") == "1"
     action = request.POST.get("action")
     back = safe_back(request, "/numbers/")
