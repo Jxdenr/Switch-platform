@@ -31,3 +31,22 @@ rates (skipping held numbers), once per block per Client.
 `womble.services.tick` runs inside the alert checker (`check_alerts --loop`) every 5 minutes: hits first, then the
 daily run when due. By hand: `python manage.py womble --portal <name> [--daily-now]`. Numbers loaded by hand before this existed:
 `--adopt MMD` records them as loaded runs so their ranges count as used and their hits are tracked.
+
+## Traffic insights (20 Dec 2026)
+
+`/numbers/allocations/insights/` (and the connector tool `womble_insights`, and
+`manage.py womble --portal P --insights HOURS [--supplier NAME|all]`) read one window of SMS records
+(newest 300k at most) plus the window of the same length just before, and report:
+
+- SMS in per Supplier and out per Client: accepted / sent back (status no_route or a non-OK send-back code) /
+  blocked / failed;
+- busiest destinations (country + network), 100k ranges (new ones, and **free** ones no Client has yet: the
+  next sweep's picks) and numbers seen more than once;
+- top apps (sender IDs, case folded) with their share, trend and main destinations;
+- destination + app **pairs**: SMS, share of the app, lift (how much more than the app's normal share),
+  spread (days, or hours for a window of a day or less), trend, and a label: Strong (10+ SMS, spread over 2+
+  days / 3+ hours, and lift ≥ 1.2x or half the app goes there), New, Rising, Steady, Fading, Thin;
+- SMS into numbers already given to each Client and how many the Client took;
+- SMS by hour (UTC) and a few plain headlines.
+
+Read only: nothing is built, loaded or sent from here.

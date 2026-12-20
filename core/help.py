@@ -564,6 +564,17 @@ PAGES = {
          ("Hit", "An SMS from the Supplier to one of these numbers that the Client took."),
          ("Expand on a hit", "On a hit, the whole 10,000 block around that number goes to the same Client at the same "
                              "rate. Numbers already held are skipped.")]),
+    "womble_insights": _p(
+        "Traffic insights",
+        "What the Number allocations agent knows about the traffic: what came in from Suppliers and went out to "
+        "Clients, the busiest destinations, ranges and numbers, the apps seen most, and which destination + app "
+        "pairs look strong. Compared with the same length of time just before.",
+        [("Pair", "One destination (country and network) with one app (sender ID)."),
+         ("Lift", "How much more this app goes to this destination than its normal share. 2x means twice as "
+                  "often as you'd expect; under 1x means less."),
+         ("Strong", "At least 10 SMS, spread over 2 or more days (3 or more hours in a window of a day or less), "
+                    "and either half or more of the app goes here or a lift of 1.2x or more."),
+         ("Free range", "A busy 100k range that no Client has been given yet: the next sweep's best picks.")]),
     "womble_new": _p(
         "Build a run",
         "Picks the busiest new ranges in a Supplier's traffic for one Client and saves a draft. Nothing is "
@@ -820,6 +831,33 @@ _WOMBLE_TERMS = {
 
 TERMS = {
     "womble": _WOMBLE_TERMS, "womble_run": _WOMBLE_TERMS, "womble_new": _WOMBLE_TERMS,
+    "womble_insights": _WOMBLE_TERMS | {
+        "SMS in": "SMS this Supplier sent us in the time span.", "Accepted": "SMS a Client took.",
+        "Sent back": "SMS we refused back to the Supplier with its send-back code (number not ours).",
+        "Blocked": "SMS a blocking rule stopped.", "Accepted %": "Accepted as a share of all SMS in.",
+        "SMS out": "SMS we passed to this Client.", "Failed": "SMS this Client refused or never answered.",
+        "App": "The sender ID, e.g. PayPal. Upper and lower case count as one.",
+        "SMS": "How many SMS in the time span.", "Share %": "This row's share of the total.",
+        "Change %": "Against the same length of time just before. A dash means there was none then.",
+        "Mostly to": "The destinations this app goes to most, with their share.",
+        "Destination": "Country and mobile network of the number.",
+        "Strength": "Strong, Rising (1.5x or more on before), New (none before), Steady, Fading (half or less of "
+                    "before) or Thin (under 5 SMS).",
+        "Lift": "How much more this app goes to this destination than its normal share. Over 1x is a real pairing.",
+        "Share of app %": "How much of this app's traffic goes to this destination.",
+        "Spread": "Different days (or hours, for a day or less) the pair was seen. Steady pairs are spread out.",
+        "Ranges": "Different 100k ranges these SMS went to.", "Range": "A block of 100,000 numbers.",
+        "Numbers": "Different numbers these SMS went to.", "Top apps": "The apps seen most here.",
+        "New": "Traffic now, none in the time just before.", "Given to": "Clients already given numbers in this range.",
+        "Free": "No Client has numbers in this range yet.",
+        "Number": "A number the Supplier sent to more than once.",
+        "Taken": "SMS to these numbers the Client took (hits).",
+        "Taken %": "Taken as a share of all SMS to these numbers.",
+        "Hour": "Hour of the day, UTC.", "Share of the busiest hour": "This hour against the busiest one.",
+        "Supplier": "Whose traffic to look at. Every Supplier adds them all together.",
+        "Rising": "1.5x or more on the time just before.", "Steady": "About the same as before.",
+        "Fading": "Half or less of before.", "Thin": "Under 5 SMS: too few to call.",
+        "Strong": "Plenty of SMS, spread out, and this destination is where the app really goes."},
     "route_test_new": _ROUTE_TEST_TERMS, "route_test_detail": _ROUTE_TEST_TERMS, "route_tests": _ROUTE_TEST_TERMS,
     "claude_connector": {
         "Login": "The portal login that connected Claude. Claude only gets that login's rights.",
@@ -1459,7 +1497,10 @@ OPTIONS["*"]["drop_percent"] = {
 BUTTONS = {
     "womble": {"Build a run": "Pick the busiest new ranges in a Supplier's traffic for one Client.",
                "Save settings": "Save the daily run settings.", "Add Client": "Put this Client on the daily run.",
-               "Save Client": "Save this Client's rate and apps.", "Open": "See this run, its ranges and its file."},
+               "Save Client": "Save this Client's rate and apps.", "Open": "See this run, its ranges and its file.",
+               "Traffic insights": "What's coming in and out, top apps and the strongest destination + app pairs."},
+    "womble_insights": {"Show": "Reload with this Supplier.",
+                        "Back to Number allocations": "Go back to the runs, Clients and daily settings."},
     "womble_new": {"Build the draft": "Pick the numbers and save them as a draft. Nothing is allocated yet.",
                    "Cancel": "Go back without building anything."},
     "womble_run": {"Download the Client file": "The Excel to send the Client: their numbers, network, sender ID "

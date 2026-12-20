@@ -365,6 +365,33 @@ def womble_status(ctx, days=7):
             "page": "/numbers/allocations/"}
 
 
+def womble_insights(ctx, supplier="", hours=24, top=25):
+    """What the traffic looks like: in/out, top destinations, ranges, numbers and apps, strongest pairs."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from crm.models import Account
+    from womble import insights as I
+    from womble import services as W
+    if ctx.is_client:
+        raise ToolError("This login can't see Number allocations.")
+    sup = None
+    if supplier and str(supplier).lower() not in ("all", "every"):
+        q = Account.objects.filter(is_supplier=True)
+        sup = (q.filter(pk=supplier).first() if str(supplier).isdigit() else None) or q.filter(
+            title__iexact=str(supplier)).first() or q.filter(title__icontains=str(supplier)).first()
+        if not sup:
+            raise ToolError("No Supplier by that name. Leave it empty for the daily run's Supplier, or 'all'.")
+    elif not supplier:
+        sup = W.settings_for_portal().daily_supplier
+    hours = max(1, min(int(hours or 24), 24 * 92))
+    until = timezone.now()
+    r = I.traffic(sup, until - timedelta(hours=hours), until, top=max(5, min(int(top or 25), 100)),
+                  private=_private(ctx))
+    return r | {"page": "/numbers/allocations/insights/"}
+
+
 def womble_client_file(ctx, run_id):
     """Everything needed to email one run to its Client: the numbers rows, one row per range, and the email."""
     from womble import services as W
@@ -481,6 +508,21 @@ EXTRA = {
                       "runs made in the last N days with numbers and hits, which loaded runs haven't been sent "
                       "to their Client yet, and recent hits.",
                       _obj({"days": {"type": "integer", "description": "1 to 92, default 7."}}), "read"),
+    "womble_insights": (womble_insights, "numbers",
+                        "Number allocations traffic insights for a Supplier (default: the daily run's Supplier; "
+                        "'all' for every one) over the last N hours, against the same length just before: SMS in "
+                        "per Supplier (accepted / sent back) and out per Client, busiest destinations (country + "
+                        "network), 100k ranges (new ones, and free ones no Client has yet = next sweep's picks), "
+                        "numbers seen again and again, top apps (sender IDs), destination + app pairs with lift, "
+                        "spread, trend and a Strong/Rising/New/Steady/Fading/Thin label, SMS into numbers already "
+                        "given to each Client and how many they took, SMS by hour, and plain headlines. Use it "
+                        "before a sweep to pick ranges and apps, and to tell Jaden which pairings look strong.",
+                        _obj({"supplier": {"type": "string", "description": "Supplier name or id; empty = the "
+                                           "daily run's Supplier; 'all' = every Supplier."},
+                              "hours": {"type": "integer", "description": "How far back, 1 to 2208 (92 days). "
+                                        "Default 24."},
+                              "top": {"type": "integer", "description": "Rows per list, 5 to 100. Default 25."}}),
+                        "read"),
     "womble_client_file": (womble_client_file, "numbers",
                            "One Number allocations run ready to email to its Client: every number row (Number, "
                            "Destination country, Network, SID, Content), one row per range, the disclaimer and the "

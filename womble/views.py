@@ -193,3 +193,24 @@ def client_remove(request, pk):
     get_object_or_404(WombleClient, pk=pk).delete()
     messages.success(request, "Removed from the daily run. Numbers already given stay where they are.")
     return redirect("womble")
+
+
+@require("numbers")
+def insights(request):
+    """What the traffic looks like: in and out, busiest destinations, ranges and numbers, top apps and the
+    strongest destination + app pairs, and how the ranges already given to Clients are doing."""
+    from core.periods import rolling
+
+    from . import insights as I
+    per = rolling(request.GET, default="1")
+    suppliers = Account.objects.filter(is_supplier=True).order_by("title")
+    want = request.GET.get("supplier", "")
+    if want == "":
+        sup = services.settings_for_portal().daily_supplier
+    else:
+        sup = suppliers.filter(pk=want).first() if want.isdigit() else None
+    r = I.traffic(sup, per.start, per.end)
+    peak = max(r["hours_utc"]) or 1
+    hours = [(h, n, round(n * 100 / peak)) for h, n in enumerate(r["hours_utc"])]
+    return render(request, "womble/insights.html", {
+        "nav": "womble", "per": per, "r": r, "suppliers": suppliers, "sup": sup, "hours": hours})

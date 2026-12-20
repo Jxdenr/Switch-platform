@@ -20,6 +20,7 @@ from inventory.models import Allocation, BillingGroup, Number
 from sms.models import Message
 from tests.base import PortalMixin, make_login, make_portal
 from tests.explain_audit import missing
+from womble import insights as I
 from womble import services as W
 from womble.models import WombleClient, WombleHit, WombleNumber, WombleRun, WombleSeed
 
@@ -299,3 +300,71 @@ class Adopt(Base):
         self.assertEqual((run.status, run.rate_out), (WombleRun.LOADED, Decimal("0.0175")))
         self.assertEqual(W.used_blocks(), {"2588610", "2588700"})
         self.assertEqual(W.adopt(self.mmd), {})  # never twice
+
+
+class Insights(Base):
+    """Jaden, 20 Dec: the agent should know what's going in and out, which numbers and apps appear most and which
+    destination + app pairings are strong."""
+
+    def setUp(self):
+        super().setUp()
+        for day in range(3):  # PayPal to 258861 every day: a steady, strong pair
+            for i in range(5):
+                self.sms(f"25886100{i:04d}", ago=day * 24 + 1 + i % 3)
+        self.sms("258862100000", sender="kakao", body="[Kakao] 4321 code", ago=2)
+        self.sms("258862100000", sender="KAKAO", body="[Kakao] 4321 code", ago=3)
+        self.sms("258861000000", sender="PayPal", ago=200)  # the window before
+
+    def test_apps_pairs_ranges_and_numbers(self):
+        r = I.traffic(self.mmd, self.now - timedelta(days=7), self.now + timedelta(minutes=1))
+        self.assertEqual(r["totals"]["sms"], 17)
+        self.assertEqual(r["totals"]["sent_back"], 17)
+        self.assertEqual([a["app"] for a in r["apps"]], ["PayPal", "kakao"])
+        self.assertEqual(r["apps"][1]["sms"], 2)  # KAKAO and kakao are one app
+        top = r["pairs"][0]
+        self.assertEqual((top["app"], top["country"], top["sms"], top["label"]), ("PayPal", "MZ", 15, "Strong"))
+        self.assertEqual(top["spread"], 3)
+        self.assertEqual(r["ranges"][0]["range"], "2588610")
+        self.assertFalse(r["ranges"][0]["new"])  # PayPal hit it in the week before too
+        self.assertTrue(next(g for g in r["ranges"] if g["range"] == "2588621")["new"])
+        self.assertEqual(r["free_ranges"][0]["range"], "2588610")
+        self.assertEqual(r["numbers"][0]["sms"], 3)
+        self.assertTrue(any("PayPal" in h for h in r["headlines"]))
+
+    def test_given_ranges_and_hits_per_client(self):
+        seeds = W.find_seeds(self.mmd, self.now - timedelta(days=7), self.now, limit=1)
+        run = W.build_run(self.mmd, self.dream, seeds, Decimal("0.03"), Decimal("0.0175"), self.eur, self.now,
+                          self.now, rng=self.rng)
+        W.load_run(run)
+        n = run.numbers.first().number
+        self.sms(n, status=Message.FORWARDED, client=self.dream, supplier_code="smpp:0x00")
+        self.sms(n)
+        r = I.traffic(self.mmd, self.now - timedelta(days=1), self.now + timedelta(minutes=1))
+        c = r["allocations"]["clients"][0]
+        self.assertEqual((c["client"], c["sms"], c["accepted"], c["sent_back"]), ("Dream SMS", 2, 1, 1))
+        self.assertEqual(r["out_by_client"][0]["client"], "Dream SMS")
+        self.assertNotIn("2588610", [g["range"] for g in r["free_ranges"]])
+        self.assertEqual(next(g for g in r["ranges"] if g["range"] == "2588610")["given_to"], ["Dream SMS"])
+
+    def test_page_tool_and_command(self):
+        owner = make_login("owner", self.tenant)
+        self.client.force_login(owner)
+        page = self.client.get(f"/numbers/allocations/insights/?supplier={self.mmd.pk}&days=7")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "PayPal")
+        self.assertEqual(missing(page.content.decode(), page.resolver_match.url_name), [])
+        ov = self.client.get("/numbers/allocations/")
+        self.assertContains(ov, "/numbers/allocations/insights/")
+        ctx = Ctx(owner)
+        self.assertIn("womble_insights", ct.available(ctx))
+        res = ct.womble_insights(ctx, supplier="MMD", hours=24 * 7)
+        self.assertEqual(res["apps"][0]["app"], "PayPal")
+        out = io.StringIO()
+        call_command("womble", portal=self.tenant.name, insights=168, supplier="MMD", stdout=out)
+        self.assertIn("Strong", out.getvalue())
+
+    def test_another_portal_sees_none_of_it(self):
+        other = make_portal("Other")
+        with tenancy.use_tenant(other):
+            r = I.traffic(None, self.now - timedelta(days=7), self.now)
+        self.assertEqual(r["totals"]["sms"], 0)
