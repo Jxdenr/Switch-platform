@@ -119,6 +119,26 @@ class PagesTests(PortalMixin, TestCase):
         self.assertContains(r, "Margin, " + r.context["per"].label)
         self.assertEqual(self.client.get(f"/wholesale/accounts/{self.cust_acc.pk}/").context["sent30"]["n"], 140)
 
+    def test_dashboard_record_links_preserve_resolved_bounds(self):
+        from urllib.parse import urlsplit
+        from sms.models import Message
+        from sms.views import _date_range
+
+        now = timezone.now()
+        for ago in (timedelta(hours=2), timedelta(days=20), timedelta(days=40)):
+            Message.objects.create(received_at=now - ago, source="Test", destination="12345", status=Message.FAILED)
+        old = timezone.localdate() - timedelta(days=20)
+        for query in ("period=30d&channel=sms", f"period=custom&from={old}&to={old}&channel=sms"):
+            response = self.client.get("/?" + query)
+            per = response.context["per"]
+            link = "/sms/records/?status=failed&" + per.record_query()
+            self.assertContains(response, link.replace("&", "&amp;"), html=False)
+            start, end = _date_range(QueryDict(urlsplit(link).query))
+            self.assertEqual(start, per.start)
+            self.assertEqual(end, per.end - timedelta(microseconds=1))
+            records = self.client.get(link)
+            self.assertEqual(records.context["totals"]["n"], response.context["dl"]["sms_failed"])
+
     def test_dashboard_custom_range_keeps_other_filters(self):
         r = self.client.get("/?period=custom&from=2026-03-01&to=2026-03-31&channel=sms")
         self.assertEqual(r.status_code, 200)
