@@ -36,4 +36,5 @@ cp scripts/voice-tls-profile.xml "$work/profile.xml"
 '
 docker compose exec -T freeswitch fs_cli -x reloadxml
 docker compose exec -T freeswitch fs_cli -x 'sofia profile citls start'
+docker compose exec -T freeswitch fs_cli -x 'sofia loglevel tport 9'
 python3 scripts/voice-tls-peer.py "$work"

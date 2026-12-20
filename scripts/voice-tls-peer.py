@@ -66,10 +66,17 @@ def check(folder, name, port):
                 assert raw.recv(1, socket.MSG_PEEK) == b"\x16", "plaintext TCP fallback"
                 try:
                     with ctx.wrap_socket(raw, server_side=True) as conn:
-                        if name != "good":
-                            data = conn.recv(8)
-                            raise AssertionError(f"untrusted handshake completed, SIP prefix={data!r}")
-                        answer(conn, port)
+                        if name == "good":
+                            answer(conn, port)
+                        else:
+                            # Sofia can reject the chain after the TLS handshake, before any SIP bytes.
+                            conn.settimeout(3)
+                            try:
+                                data = conn.recv(8)
+                            except (BrokenPipeError, ConnectionResetError):
+                                data = b""
+                            assert data == b"", f"untrusted peer received {data!r}"
+                            print("Switch closed the untrusted connection without sending SIP")
                 except ssl.SSLError as error:
                     if name != "bad" or "UNKNOWN_CA" not in str(error):
                         raise
