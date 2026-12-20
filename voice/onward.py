@@ -77,7 +77,7 @@ def order_legs(legs, mode, entries, rng=random):
     return ordered
 
 
-def plan(supplier, dialled, at=None, *, live_counts=True):
+def plan(supplier, dialled, at=None, *, live_counts=True, caller=""):
     """The route for one call from `supplier` to `dialled` (international format). Runs inside the
     Supplier's portal."""
     from crm.models import Account, TerminationIp
@@ -127,7 +127,7 @@ def plan(supplier, dialled, at=None, *, live_counts=True):
         if out[1] != p.currency:
             p.skipped.append((c, f"their price is in {out[1]}, the Supplier pays in {p.currency}"))
             continue
-        targets, bridge = trunk_route(dialled, ips.get(c.pk, []), MAX_TARGETS_PER_CLIENT)
+        targets, bridge = trunk_route(dialled, ips.get(c.pk, []), MAX_TARGETS_PER_CLIENT, caller=caller)
         if not targets:
             p.skipped.append((c, "no termination IP we can send calls to"))
             continue

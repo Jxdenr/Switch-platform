@@ -171,9 +171,9 @@ def menu_actions(menu, number):
     ]
 
 
-def _send(number_str, targets, client=None):
+def _send(number_str, targets, client=None, *, caller=""):
     from .routing import trunk_route
-    usable, bridge = trunk_route(number_str, targets)
+    usable, bridge = trunk_route(number_str, targets, caller=caller)
     if not usable:
         return [("hangup", "NO_ROUTE_DESTINATION")]
     acts = []
@@ -187,7 +187,7 @@ def _client_targets(account_id):
     return list(TerminationIp.unscoped.filter(account_id=account_id).order_by("priority", "pk"))
 
 
-def choice_actions(menu, number, key):
+def choice_actions(menu, number, key, caller=""):
     from crm.models import Account
     from inventory.models import Allocation
     from .models import IvrOption
@@ -200,12 +200,12 @@ def choice_actions(menu, number, key):
                  .filter(number=number, channel="voice", ends_at__isnull=True).first())
         if not alloc:
             return acts + [("hangup", "NO_ROUTE_DESTINATION")]
-        return acts + _send(number.number, _client_targets(alloc.client_id), alloc.client)
+        return acts + _send(number.number, _client_targets(alloc.client_id), alloc.client, caller=caller)
     if opt.action == IvrOption.OTHER_CLIENT:
         acc = Account.unscoped.filter(pk=opt.target_client_id, tenant_id=menu.tenant_id).first()
         if not acc:
             return acts + [("hangup", "NO_ROUTE_DESTINATION")]
-        return acts + _send(number.number, _client_targets(acc.pk), acc)
+        return acts + _send(number.number, _client_targets(acc.pk), acc, caller=caller)
     if opt.action == IvrOption.SIP:
         dial = re.sub(r"\D", "", opt.target_number or "") or number.number
         return acts + _send(dial, [opt.target_address])
@@ -231,7 +231,7 @@ def choice_actions(menu, number, key):
     return acts + [("hangup", "NORMAL_CLEARING")]
 
 
-def step(destination):
+def step(destination, caller=""):
     """Actions for one call step in the ivr context, or None if the step isn't one of ours."""
     m = MENU_RE.match(destination or "")
     if m:
@@ -240,5 +240,5 @@ def step(destination):
     m = CHOICE_RE.match(destination or "")
     if m:
         menu, number = _find(int(m.group(1)), int(m.group(2)))
-        return choice_actions(menu, number, m.group(3)) if menu else [("hangup", "NORMAL_CLEARING")]
+        return choice_actions(menu, number, m.group(3), caller) if menu else [("hangup", "NORMAL_CLEARING")]
     return None

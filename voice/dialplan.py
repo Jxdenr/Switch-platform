@@ -72,7 +72,7 @@ def answer(post):
     if q["context"] == "ivr" and q["uuid"]:
         # A step inside one of our phone menus (voice/ivr.py).
         from . import ivr
-        acts = ivr.step(q["to"])
+        acts = ivr.step(q["to"], caller=q["caller"])
         return document("ivr", _actions(*acts)) if acts is not None else NOT_FOUND
     if q["context"] != "public" or not q["uuid"] or not q["to"]:
         return NOT_FOUND

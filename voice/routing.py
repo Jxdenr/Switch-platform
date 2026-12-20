@@ -105,7 +105,20 @@ def _national(number):
     return re.sub(r"[^0-9]", "", formatted)
 
 
-def trunk_route(number, addresses, limit=None):
+def _caller_leg(caller, fmt):
+    """Only emit a leg variable for a numeric caller and a known override."""
+    if not fmt or not re.fullmatch(r"\+?[0-9]+", caller or ""):
+        return ""
+    digits = normalise(caller)
+    if not re.fullmatch(r"[1-9][0-9]{0,14}", digits):
+        return ""
+    value = _national(digits) if fmt == "national" else {"digits": digits, "plus": "+" + digits}.get(fmt)
+    if not value or not re.fullmatch(r"\+?[0-9]+", value):
+        return ""
+    return f"[origination_caller_id_number={value}]"
+
+
+def trunk_route(number, addresses, limit=None, *, caller=""):
     """Keep raw targets for the API and the original number for CDRs. Format only the SIP legs."""
     targets, legs = [], []
     if not re.fullmatch(r"[0-9]+", number):
@@ -129,7 +142,8 @@ def trunk_route(number, addresses, limit=None):
             continue
         suffix = f";transport={transport}" if transport else ""
         targets.append(host)
-        legs.append(f"sofia/external/{prefix}{digits}@{host}{suffix}")
+        cli = _caller_leg(caller, getattr(address, "caller_id_format", ""))
+        legs.append(f"{cli}sofia/external/{prefix}{digits}@{host}{suffix}")
         if limit and len(legs) >= limit:
             break
     return targets, "|".join(legs)
@@ -235,7 +249,7 @@ def authorise(*, uuid, to, caller="", from_ip=""):
     number = match_origin(to, caller, origin)
     if not number:
         if origin and origin.account.voice_onward and origin.account.active:
-            return _carry_on(origin.account, to, uuid, from_ip)
+            return _carry_on(origin.account, to, uuid, from_ip, caller)
         return _send_back("Not one of our numbers", 404, to=to, from_ip=from_ip)
     with use_tenant(number.tenant_id):
         g = number.billing_group
@@ -271,7 +285,7 @@ def authorise(*, uuid, to, caller="", from_ip=""):
         configured = list(TerminationIp.objects.filter(account_id=alloc.client_id).order_by("priority", "pk"))
         if not configured:
             return undeliverable(f"{alloc.client} has no termination IP to send calls to", 480)
-        targets, bridge = trunk_route(number.number, configured)
+        targets, bridge = trunk_route(number.number, configured, caller=caller)
         if not targets:
             return undeliverable(f"None of {alloc.client}'s termination IPs can be used here "
                                  "(not a valid address, or a TEST copy can't reach it)", 480)
@@ -282,7 +296,7 @@ def authorise(*, uuid, to, caller="", from_ip=""):
                         number_pk=number.pk, max_seconds=max_seconds)
 
 
-def _carry_on(supplier, to, uuid, from_ip):
+def _carry_on(supplier, to, uuid, from_ip, caller=""):
     """A call for a number that isn't ours, from a Supplier whose calls we carry on (voice/onward.py).
     Nowhere to send it: sent back with their code, like any other number that isn't ours."""
     from . import onward
@@ -290,7 +304,7 @@ def _carry_on(supplier, to, uuid, from_ip):
         if over_cps(supplier):
             return _reject(f"{supplier} sent more than {supplier.voice_cps} new calls in one second", 503)
         dest = normalise(to)
-        p = onward.plan(supplier, dest)
+        p = onward.plan(supplier, dest, caller=caller)
         if not p.legs:
             return _send_back(f"Not one of our numbers, and not carried on: {p.reason}", 404, to=to,
                               from_ip=from_ip, supplier=supplier, tenant_id=supplier.tenant_id)
