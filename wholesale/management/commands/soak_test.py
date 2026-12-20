@@ -54,6 +54,7 @@ DB_MARKER = "SOAK: restart the database now"
 
 # check name -> GitHub issue number. Keep this short: every entry is a known way the stream can break.
 KNOWN_ISSUES = {
+    "voice:db-500": 248,
 }
 
 
@@ -350,6 +351,7 @@ class Command(BaseCommand):
     help = "Stability (soak) test: constant wholesale stream + spikes + misbehaving partners (test/local only)."
 
     def add_arguments(self, p):
+        p.add_argument("--voice", action="store_true", help="Include the disposable Compose voice phase")
         p.add_argument("--smpp-host", default="smpp")
         p.add_argument("--smpp-port", type=int, default=settings.SMPP_SERVER_PORT)
         p.add_argument("--vendor-host", default="web",
@@ -380,6 +382,7 @@ class Command(BaseCommand):
         if unknown:
             raise CommandError(f"Unknown phase(s): {', '.join(sorted(unknown))}. Choose from {', '.join(PHASES)}.")
         o["phase_list"] = ["baseline"] + [p for p in PHASES if p in phases and p != "baseline"]
+        self.voice_checks = []
         asyncio.run(self.run(o))
 
     # ---------- setup ----------
@@ -536,6 +539,9 @@ class Command(BaseCommand):
             await p.close()
         for r in routes:
             r.server.close()
+        if o["voice"]:
+            from wholesale import voice_soak
+            self.voice_checks = await sync_to_async(voice_soak.run)(P, self.stdout)
         self.report(o, windows, stream, neighbour, spiker, bad, routes)
 
     async def restart_db(self, o):
@@ -581,7 +587,7 @@ class Command(BaseCommand):
         w(f"Bad Supplier did: " + (", ".join(f"{k} x{v}" for k, v in bad.done.items()) or "nothing"))
         w("Routes took: " + ", ".join(f"{r.name} {r.taken}" for r in routes))
 
-        checks = []   # (name, ok, detail)
+        checks = list(self.voice_checks)   # (name, ok, detail)
 
         def check(name, ok, detail):
             checks.append((name, ok, detail))

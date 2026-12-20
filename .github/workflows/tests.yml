@@ -193,7 +193,7 @@ jobs:
           -e 's/CHANGE-test-db-password/ci-db-password/g'
           deploy/staging.env.example > .env
       - name: Start the app, SMPP server and router, as on the test server
-        run: docker compose up -d --build db web smpp router
+        run: docker compose up -d --build db web smpp router voiceapi
       - name: Wait for the app and the SMPP server
         run: |
           for i in $(seq 1 60); do
@@ -203,8 +203,8 @@ jobs:
             docker compose exec -T web python -c "import socket; socket.create_connection(('smpp', 2775), 2)" 2>/dev/null && break
             sleep 3
           done
-      - name: Soak (7 phases x 20 s)
-        run: ./scripts/soak.sh --phase 20
+      - name: Soak (7 SMS phases plus voice)
+        run: ./scripts/soak.sh --phase 20 --voice
       - name: Logs
         if: failure()
         run: docker compose logs --no-color --tail 300 web smpp router db

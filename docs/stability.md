@@ -76,3 +76,12 @@ in the issue) and a severity:
 - `severity:p2`: minor or rare.
 
 Owner label: `codex` (default: Codex fixes it) or `claude` (needs Jaden's business knowledge first).
+
+### Voice phase in CI (#244)
+
+The disposable Compose job adds `--voice` after SMS. It uses the existing pretend voice portal,
+20 dialplan requests per second and an extra burst of 20. Direct, carried and sent-back calls post
+synthetic JSON CDRs after one second. The wrapper stops the disposable database for two seconds
+and starts it again. The command probes database availability, reports p95 per state, requires
+recovery within ten seconds, retries unacknowledged CDRs immediately after the phase and replays
+one CDR to check idempotency. Only this run's UUIDs count. No SIP peer is contacted.
