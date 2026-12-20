@@ -122,6 +122,15 @@
     const show=()=>{box.hidden=sel.value!=='custom';if(!box.hidden&&!box.querySelector('input').value){const t=iso(portalToday());box.querySelectorAll('input').forEach(i=>{i.value=t;i.max=t})}};
     sel.addEventListener('change',show)});
 
+  // Fit a date-range popover inside the viewport, below the sticky navigation.
+  function popupBounds(anchor,width,height,vw,vh,topInset){
+    const gap=12, top=topInset+gap, bottom=vh-gap;
+    const below=anchor.bottom+6, above=anchor.top-6-height;
+    const preferred=below+height<=bottom&&below>=top?below:above>=top?above:top;
+    const y=Math.max(top,Math.min(preferred,bottom-height));
+    return {left:Math.max(gap,Math.min(anchor.left,vw-width-gap)),top:y,maxHeight:Math.max(0,bottom-y)};
+  }
+
   /* 2. "Date range" text boxes on records and stats pages */
   const QUICK=[['Today',0,0],['Yesterday',1,1],['Last 7 days',6,0],['Last 30 days',29,0],['This month','m',0],['Last month','lm',0]];
   document.querySelectorAll('input[name="date_range"]').forEach(box=>{
@@ -149,13 +158,24 @@
         else if(back==='lm'){a=new Date(today.getFullYear(),today.getMonth()-1,1);b=new Date(today.getFullYear(),today.getMonth(),0)}
         else{a=addDays(today,-back);b=addDays(today,-fwd)}
         ft.value='00:00';tt.value='23:59';sync(a,b);if(cal)cal.set(a,b)};q.appendChild(c)});
+    function place(){
+      if(!wrap.classList.contains('open'))return;
+      const nav=document.querySelector('.shell .nav'), nr=nav&&nav.getBoundingClientRect();
+      const sticky=nav&&getComputedStyle(nav).position==='sticky'&&nr.top<=0&&nr.width>window.innerWidth*.7;
+      const inset=sticky?Math.max(0,nr.bottom):0;
+      const p=popupBounds(btn.getBoundingClientRect(),pop.offsetWidth,pop.scrollHeight+2,
+                          window.innerWidth,window.innerHeight,inset);
+      pop.style.left=p.left+'px';pop.style.top=p.top+'px';pop.style.maxHeight=p.maxHeight+'px';
+    }
+    window.addEventListener('resize',place);
+    window.addEventListener('scroll',e=>{if(!pop.contains(e.target))place()},true);
     function open(){
       closeOthers(wrap);
       const m=/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s+-\s+(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/.exec(box.value.trim());
       let a=null,b=null;if(m){a=parse(m[1]);b=parse(m[3]);ft.value=m[2];tt.value=m[4]}
       sync(a,b);
       if(!cal)cal=Calendar(pop.querySelector('.pp-cal'),{today,max:3660,start:a,end:b,onChange:sync});else cal.set(a,b);
-      wrap.classList.add('open');btn.setAttribute('aria-expanded','true');
+      wrap.classList.add('open');btn.setAttribute('aria-expanded','true');place();
       const f=pop.querySelector('.pp-grid button[tabindex="0"]');if(f)f.focus({preventScroll:true})}
     btn.addEventListener('click',e=>{e.stopPropagation();if(wrap.classList.contains('open')){wrap.classList.remove('open');btn.setAttribute('aria-expanded','false')}else open()});
     [fd,td].forEach(i=>i.addEventListener('change',()=>{const a=parse(fd.value),b=parse(td.value);count.textContent=countText(a,b);if(cal)cal.set(a,b)}));
