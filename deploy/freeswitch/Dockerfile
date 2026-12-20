@@ -5,16 +5,16 @@
 FROM alpine:3.24 AS codec
 WORKDIR /build
 RUN apk add --no-cache build-base cmake curl freeswitch-dev pkgconf git
-RUN curl -fsSL --retry 3 https://codeload.github.com/xadhoom/mod_bcg729/tar.gz/refs/heads/master -o mod.tar.gz \
+RUN git init mod_bcg729 \
+ && git -C mod_bcg729 fetch --depth=1 https://github.com/xadhoom/mod_bcg729.git 4203247dee4719545005ec7ab9ea536fc83df1d8 \
+ && git -C mod_bcg729 checkout --detach FETCH_HEAD \
  && curl -fsSL --retry 3 https://codeload.github.com/BelledonneCommunications/bcg729/tar.gz/refs/tags/1.1.1 -o lib.tar.gz \
- && echo "408f9af0b219d400eb491c1b54e139ce582dd3e7a2eb0403c659cd2089fa43f5  mod.tar.gz" | sha256sum -c - \
  && echo "68599a850535d1b182932b3f86558ac8a76d4b899a548183b062956c5fdc916d  lib.tar.gz" | sha256sum -c - \
- && gzip -dc mod.tar.gz | git get-tar-commit-id \
- && tar xzf mod.tar.gz && tar xzf lib.tar.gz \
+ && tar xzf lib.tar.gz \
  && cmake -S bcg729-1.1.1 -B out -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DENABLE_SHARED=NO -DENABLE_STATIC=YES -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=YES \
  && cmake --build out -j2 \
  && cc -O2 -fPIC -shared -Ibcg729-1.1.1/include -I/usr/include/freeswitch $(pkg-config --cflags freeswitch) \
-      -o mod_bcg729.so mod_bcg729-master/mod_bcg729.c out/src/libbcg729.a -lm
+      -o mod_bcg729.so mod_bcg729/mod_bcg729.c out/src/libbcg729.a -lm
 
 FROM alpine:3.24
 RUN apk add --no-cache freeswitch tini iproute2 curl \
