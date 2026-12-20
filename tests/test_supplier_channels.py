@@ -62,12 +62,13 @@ class SupplierChannelTests(SupplierFixture, PortalMixin, TestCase):
         self.assertContains(page, "1 active now")
         self.assertNotContains(self.client.get(f"/accounts/{self.ours.pk}/edit/"), 'name="voice_channels_in"')
 
-    def test_blank_limit_allows_both_and_tracks_calls(self):
+    def test_blank_limit_preserves_default_tracking(self):
         self.sup.voice_channels_in = None
         self.sup.save(update_fields=["voice_channels_in"])
         self.assertTrue(self.call(OWN, "direct").allow)
+        self.assertFalse(ActiveCall.objects.filter(uuid="direct").exists())
         self.assertTrue(self.call(CARRIED, "onward").allow)
-        self.assertEqual(routing.supplier_calls(self.sup.pk).count(), 2)
+        self.assertEqual(routing.supplier_calls(self.sup.pk).get().uuid, "onward")
 
 
 class ConcurrentSupplierTests(SupplierFixture, PortalMixin, TransactionTestCase):

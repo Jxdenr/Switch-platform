@@ -144,7 +144,12 @@ class AccountForm(FoldMixin, forms.ModelForm):
         elif self.instance.pk:
             from voice.routing import supplier_calls
             count = supplier_calls(self.instance.pk).count()
-            self.fields["voice_channels_in"].label += f" ({count} active now)"
+            field = self.fields["voice_channels_in"]
+            if self.instance.voice_channels_in:
+                field.label += f" ({count} active now)"
+            else:
+                field.label += f" ({count} tracked now)"
+                field.help_text += " Calls to our numbers without any limits are untracked until a limit is set."
         if not (self.instance.is_client or self.initial.get("is_client") or self.data.get("is_client")):
             for name in self.client_voice_fields + ["client_kind"]:
                 del self.fields[name]

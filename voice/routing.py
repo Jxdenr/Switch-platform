@@ -337,6 +337,10 @@ def supplier_calls(supplier_id):
 
 
 def _limits(g, number, uuid, client=None):
+    # Preserve the no-write path for allocated calls when every limit is off.
+    if not (g.restrict_overlapping or g.concurrent_limit or (client and client.voice_channels)
+            or (g.supplier and g.supplier.voice_channels_in)):
+        return None
     return _reserve(g.supplier, uuid, client.pk if client else None, g, number, client)
 
 
@@ -366,7 +370,6 @@ def _reserve(supplier, uuid, client_id, g=None, number=None, client=None):
         return _reject(f"Range is at its limit of {g.concurrent_limit} calls at once", 503)
     if channels and live.filter(client=client).count() >= channels:
         return _reject(f"{client} is at their limit of {channels} calls at once", 503)
-    # Track unlimited calls too, so the edit page and a newly enabled cap see existing calls.
     ActiveCall.objects.update_or_create(uuid=uuid, defaults=dict(
         number=number, billing_group=g, supplier=supplier, client_id=client_id, started_at=timezone.now()))
     return None
