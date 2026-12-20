@@ -447,6 +447,13 @@ class NotificationEvent(TenantOwned):
         return f"{self.event} -> {self.notification}"
 
 
+def validate_tech_prefix(value):
+    import re
+    from django.core.exceptions import ValidationError
+    if not re.fullmatch(r"[0-9#*+]{0,32}", value):
+        raise ValidationError("Use only digits, #, * and + in the tech prefix.")
+
+
 class OriginationIp(TenantOwned):
     """Voice: IPs calls will come from."""
 
@@ -455,10 +462,22 @@ class OriginationIp(TenantOwned):
     ip = models.GenericIPAddressField()
     ip_type = models.CharField(max_length=5, choices=[("B", "B-Num"), ("A", "A-Num")], default="B")
 
+    strip_prefix = models.CharField(max_length=32, blank=True, default="", validators=[validate_tech_prefix],
+                                    help_text="Remove this exact prefix once if present. Use digits, #, * or +.")
+    number_format = models.CharField(max_length=16, choices=[("international", "International"), ("national", "National")],
+                                     default="international", blank=True,
+                                     help_text="Use National when this Supplier sends local numbers. International keeps the existing format.")
+    country = models.ForeignKey("core.Country", null=True, blank=True, on_delete=models.PROTECT,
+                                help_text="Country for national numbers on this trunk. Also applies to caller matching in A-number mode.")
+
     def clean(self):
         from core.tenancy import current_id
 
         super().clean()
+        from django.core.exceptions import ValidationError
+        if self.number_format == "national" and not (self.country_id and self.country.iso2):
+            raise ValidationError({"country": "Choose a country with a two-letter country code for national numbers."})
+        self.number_format = self.number_format or "international"
         tenant_id = self.tenant_id or current_id()
         if tenant_id is None and self.account_id:
             tenant_id = Account.unscoped.filter(pk=self.account_id).values_list("tenant_id", flat=True).first()
@@ -507,13 +526,6 @@ def validate_sip_target(value):
     if not TARGET_RE.match(v) or (port and not 0 < int(port) < 65536):
         raise ValidationError("Enter an IP address or host name, with :port only if it isn't 5060, "
                               "e.g. 203.0.113.20 or 203.0.113.20:5080. No sip: or spaces.")
-
-
-def validate_tech_prefix(value):
-    import re
-    from django.core.exceptions import ValidationError
-    if not re.fullmatch(r"[0-9#*+]{0,32}", value):
-        raise ValidationError("Use only digits, #, * and + in the tech prefix.")
 
 
 class TerminationIp(TenantOwned):

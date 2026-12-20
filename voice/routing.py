@@ -162,17 +162,41 @@ def origin_ip(value):
         return ""
 
 
-def identify(dialled, caller="", from_ip=""):
-    """The number a call is for. Calls from an origination IP marked "Caller's number (A-number)"
-    are matched on the caller ID, all others on the number dialled."""
-    # Platform level: an IP arrives before we know the portal. IPs are compared exactly.
-    # Use the same origin as send-back and carry-on. Scope both exact and prefix
-    # matches before choosing a number, including when reconstructing a CDR.
-    from_ip = origin_ip(from_ip)
-    origin = OriginationIp.unscoped.filter(ip=from_ip).first() if from_ip else None
+def origin_for(from_ip):
+    ip = origin_ip(from_ip)
+    if not ip:
+        return None
+    return OriginationIp.unscoped.select_related("country", "account").filter(ip=ip).first()
+
+
+def trunk_number(raw, origin):
+    """Strip one exact trunk prefix before punctuation is lost. Keep explicit international numbers."""
+    if origin is None:
+        return raw
+    value = (raw or "").removeprefix(origin.strip_prefix)
+    if origin.number_format != "national" or value.lstrip().startswith(("+", "00")):
+        return value
+    import phonenumbers
+    if not origin.country_id or not origin.country.iso2:
+        return ""
+    try:
+        parsed = phonenumbers.parse(normalise(value), origin.country.iso2.upper())
+    except phonenumbers.NumberParseException:
+        return ""
+    return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
+
+
+def match_origin(dialled, caller, origin):
+    """The destination is already formatted. Format the caller only for A-number matching."""
     if origin is None:
         return find_number(dialled)
-    return find_number(caller if origin.ip_type == "A" else dialled, tenant_id=origin.tenant_id)
+    target = trunk_number(caller, origin) if origin.ip_type == "A" else dialled
+    return find_number(target, tenant_id=origin.tenant_id)
+
+
+def identify(dialled, caller="", from_ip=""):
+    origin = origin_for(from_ip)
+    return match_origin(trunk_number(dialled, origin), caller, origin)
 
 
 def stale_before():
@@ -206,11 +230,12 @@ def authorise(*, uuid, to, caller="", from_ip=""):
     # Which number identifies the call: the dialled one, unless the call comes from an
     # origination IP marked "Caller's number (A-number)".
     from_ip = origin_ip(from_ip)
-    number = identify(to, caller, from_ip)
+    origin = origin_for(from_ip)
+    to = trunk_number(to, origin)
+    number = match_origin(to, caller, origin)
     if not number:
-        o = (OriginationIp.unscoped.select_related("account").filter(ip=from_ip).first() if from_ip else None)
-        if o and o.account.voice_onward and o.account.active:
-            return _carry_on(o.account, to, uuid, from_ip)
+        if origin and origin.account.voice_onward and origin.account.active:
+            return _carry_on(origin.account, to, uuid, from_ip)
         return _send_back("Not one of our numbers", 404, to=to, from_ip=from_ip)
     with use_tenant(number.tenant_id):
         g = number.billing_group
