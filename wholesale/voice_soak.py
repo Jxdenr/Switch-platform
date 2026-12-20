@@ -127,7 +127,7 @@ def run(seconds, stdout):
             tick += 1
             time.sleep(max(0, start + tick / 20 - time.monotonic()))
 
-        retries, outage_posts = [], 0
+        retries, outage_posts = {}, 0
         wrong, bad_setup, slow = Counter(), Counter(), 0
         db_errors = 0
         recovered = set()
@@ -137,7 +137,7 @@ def run(seconds, stdout):
             slow += elapsed >= 4
             records[key] = body
             if not ok:
-                retries.append(body)
+                retries[key] = body
             if down and back and down <= posted < back:
                 outage_posts += 1
             if outcome == "http-500" and sent and finished >= restart and back and finished - elapsed < back:
@@ -151,9 +151,13 @@ def run(seconds, stdout):
                 wrong[state, outcome] += 1
             if back and state == "recovery" and finished <= back + 10 and outcome == expected[number]:
                 recovered.add(number)
-        # Accelerate the mod_json_cdr retry interval. Replay an acknowledged CDR too.
-        replay = retries + [next(iter(records.values()))]
-        acknowledged = list(pool.map(ingest, replay))
+        # Check the first pass before replay can conceal a falsely acknowledged write.
+        initial = set(Call.unscoped.filter(uuid__startswith=prefix).values_list("uuid", flat=True))
+        missing = records.keys() - retries.keys() - initial
+        # Accelerate mod_json_cdr retries, then replay a stored call separately. Never race
+        # the duplicate against the same UUID's first successful delivery.
+        acknowledged = list(pool.map(ingest, retries.values()))
+        replayed = ingest(records[next(iter(records))])
 
     for state, times in samples.items():
         p95 = sorted(times)[math.ceil(len(times) * .95) - 1]
@@ -170,5 +174,6 @@ def run(seconds, stdout):
         ("voice:latency", not slow, f"{slow} setups took 4 s or more"),
         ("voice:recovery", recovered == set(TARGETS), "voice routes did not recover within 10 s"),
         ("voice:active", observed_active and not stuck, f"active observed={observed_active}, stuck={stuck}"),
-        ("voice:cdr", all(acknowledged) and stored == Counter(records.keys()), "missing, duplicate or unacknowledged CDR"),
+        ("voice:ack", not missing, f"{len(missing)} CDRs acknowledged but missing before replay"),
+        ("voice:cdr", replayed and all(acknowledged) and stored == Counter(records.keys()), "missing, duplicate or unacknowledged CDR"),
     ]
