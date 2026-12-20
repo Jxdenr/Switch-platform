@@ -8,7 +8,7 @@
     <param name="tls-sip-port" value="15961"/>
     <param name="tls-cert-dir" value="/tmp/ci-sofia"/>
     <param name="tls-version" value="tlsv1.2"/>
-    <param name="tls-verify-policy" value="out"/>
+    <param name="tls-verify-policy" value="out|subjects_out"/>
     <param name="tls-verify-date" value="true"/>
     <param name="tls-verify-depth" value="3"/>
     <param name="auth-calls" value="true"/>

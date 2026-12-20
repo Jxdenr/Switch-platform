@@ -66,7 +66,9 @@ def check(folder, name, port):
                 assert raw.recv(1, socket.MSG_PEEK) == b"\x16", "plaintext TCP fallback"
                 try:
                     with ctx.wrap_socket(raw, server_side=True) as conn:
-                        assert name == "good", "untrusted peer accepted"
+                        if name != "good":
+                            data = conn.recv(8)
+                            raise AssertionError(f"untrusted handshake completed, SIP prefix={data!r}")
                         answer(conn, port)
                 except ssl.SSLError as error:
                     if name != "bad" or "UNKNOWN_CA" not in str(error):
