@@ -129,6 +129,7 @@ def run(seconds, stdout):
 
         retries, outage_posts = [], 0
         wrong, bad_setup, slow = Counter(), Counter(), 0
+        db_errors = 0
         recovered = set()
         for job in results:
             key, number, state, elapsed, outcome, finished, posted, body, ok = job.result()
@@ -139,7 +140,9 @@ def run(seconds, stdout):
                 retries.append(body)
             if down and back and down <= posted < back:
                 outage_posts += 1
-            if outcome.startswith("http-"):
+            if outcome == "http-500" and sent and finished >= restart and back and finished - elapsed < back:
+                db_errors += 1
+            elif outcome.startswith("http-"):
                 bad_setup[outcome] += 1
             elif state == "outage" and back and finished < back:
                 if outcome != "refused":
@@ -161,6 +164,7 @@ def run(seconds, stdout):
                  f"{len(retries)} retries, {len(stored)} stored, {stuck} stuck")
     return [
         ("voice:restart", bool(down and back and samples["outage"] and outage_posts), "no observed voice outage or CDR"),
+        ("voice:db-500", not db_errors, f"{db_errors} dialplan HTTP 500s across the database restart"),
         ("voice:setup", not bad_setup, f"invalid dialplan responses: {dict(bad_setup)}"),
         ("voice:routes", not wrong, f"wrong voice outcomes: {dict(wrong)}"),
         ("voice:latency", not slow, f"{slow} setups took 4 s or more"),

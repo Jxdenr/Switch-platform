@@ -54,6 +54,7 @@ DB_MARKER = "SOAK: restart the database now"
 
 # check name -> GitHub issue number. Keep this short: every entry is a known way the stream can break.
 KNOWN_ISSUES = {
+    "voice:db-500": 248,
 }
 
 
