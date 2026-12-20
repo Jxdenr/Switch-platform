@@ -101,8 +101,9 @@ class ExplanationTests(TestCase):
             response = self.client.get(url)
             self.assertContains(response, "Money in")
             self.assertContains(response, "Money out")
-            self.assertNotContains(response, ">Due in<", html=False)
-            self.assertNotContains(response, ">Due out<", html=False)
+            self.assertContains(response, '<th class="num">Money in</th>', html=False)
+            self.assertContains(response, '<th class="num">Money out ', html=False)
+            self.assertContains(response, 'data-tip="What the switch pays Clients for these calls."', html=False)
 
     def test_voice_trunk_choices_have_plain_labels_and_help(self):
         from crm.views import panel_form
