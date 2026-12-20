@@ -84,6 +84,14 @@ class Period:
         from urllib.parse import urlencode
         return urlencode(self.params())
 
+    def record_query(self):
+        """Carry the resolved window to records, including its precise inclusive end."""
+        from urllib.parse import urlencode
+        last = self.end - timedelta(microseconds=1) if self.end > self.start else self.end
+        a, b = timezone.localtime(self.start), timezone.localtime(last)
+        return urlencode({"date_range": f"{a:%Y-%m-%d %H:%M} - {b:%Y-%m-%d %H:%M}",
+                          "range_start": a.isoformat(), "range_end": b.isoformat()})
+
     def cache_key(self):
         return f"{self.key}:{self.day_from}:{self.day_to}" if self.custom else self.key
 

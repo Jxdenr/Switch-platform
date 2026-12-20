@@ -30,10 +30,10 @@
   <div class="stat"><b>{% if channel == "voice" %}Answered calls{% else %}Delivered to {% if is_client %}you{% else %}clients{% endif %}{% endif %}</b>
     {% if channel == "voice" %}<span class="v">{% if dl.asr is not None %}{{ dl.asr|floatformat:0 }}%{% else %}–{% endif %}</span><small>ASR · average call {% if dl.acd is not None %}{{ dl.acd|floatformat:0 }}s{% else %}–{% endif %}</small>
     {% else %}<span class="v {% if dl.sms_pct is not None and dl.sms_pct < 95 %}warn{% endif %}">{% if dl.sms_pct is not None %}{{ dl.sms_pct|floatformat:1 }}%{% else %}–{% endif %}</span>
-      <small>{% if dl.sms_failed %}{% if see.sms %}<a href="/sms/records/?status=failed">{{ dl.sms_failed|intcomma }} failed</a>{% else %}{{ dl.sms_failed|intcomma }} failed{% endif %}{% else %}No failures{% endif %}{% if channel == "all" and dl.asr is not None %} · calls {{ dl.asr|floatformat:0 }}% answered{% endif %}</small>{% endif %}</div>
+      <small>{% if dl.sms_failed %}{% if see.sms %}<a href="/sms/records/?status=failed&amp;{{ per.record_query }}">{{ dl.sms_failed|intcomma }} failed</a>{% else %}{{ dl.sms_failed|intcomma }} failed{% endif %}{% else %}No failures{% endif %}{% if channel == "all" and dl.asr is not None %} · calls {{ dl.asr|floatformat:0 }}% answered{% endif %}</small>{% endif %}</div>
   {% if not is_client %}
   <div class="stat"><b>Unrouted {% tip "unrouted" %}</b><span class="v {% if unrouted.total %}warn{% endif %}">{{ unrouted.total|intcomma }}</span>
-    <small>{% if unrouted.total %}{% if see.sms %}<a href="/sms/records/?status=no_route">To numbers with no client</a>{% else %}To numbers with no client{% endif %}{% if see.numbers and can_change %} · <a href="/numbers/allocate/">Allocate</a>{% endif %}{% else %}Everything had a client{% endif %}{% if unrouted.blocked %} · {{ unrouted.blocked|intcomma }} blocked{% endif %}</small></div>
+    <small>{% if unrouted.total %}{% if see.sms %}<a href="/sms/records/?status=no_route&amp;{{ per.record_query }}">To numbers with no client</a>{% else %}To numbers with no client{% endif %}{% if see.numbers and can_change %} · <a href="/numbers/allocate/">Allocate</a>{% endif %}{% else %}Everything had a client{% endif %}{% if unrouted.blocked %} · {{ unrouted.blocked|intcomma }} blocked{% endif %}</small></div>
   {% endif %}
 </div>
 {% if other_currencies and can_money %}<div class="infostrip" role="note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.8v.1"/></svg>
@@ -51,7 +51,7 @@
   {% if is_client %}<section class="card"><h2>Your account</h2>
     <ul class="checklist">
       <li><a href="/numbers/"><span class="pill free">{{ my_numbers|intcomma }}</span> numbers allocated to you</a><div class="muted small">{{ my_sms_numbers|intcomma }} for SMS · {{ my_voice_numbers|intcomma }} for voice</div></li>
-      <li><a href="/sms/records/?status=failed">{% if my_failed %}<span class="pill warn">{{ my_failed|intcomma }}</span> SMS we couldn't deliver to you{% else %}<span class="pill ok">OK</span> Every SMS reached you{% endif %}</a>
+      <li><a href="/sms/records/?status=failed&amp;{{ per.record_query }}">{% if my_failed %}<span class="pill warn">{{ my_failed|intcomma }}</span> SMS we couldn't deliver to you{% else %}<span class="pill ok">OK</span> Every SMS reached you{% endif %}</a>
         {% if my_failed %}<div class="muted small">Usually your endpoint was down or answered with an error. We retry automatically.</div>{% endif %}</li>
       <li><b>How you receive SMS</b>
         <ul>{% for e in my_endpoints %}<li>HTTP · {{ e.url|truncatechars:40 }}</li>{% endfor %}
@@ -64,18 +64,18 @@
 
 {% if not is_client %}
 {% if can_money %}<div class="grid2">
-  <section class="card"><div class="panelhead"><h2>Top suppliers</h2><a class="textlink" href="/sms/stats/?by=supplier">All</a></div>
+  <section class="card"><div class="panelhead"><h2>Top suppliers</h2>{% if channel != "voice" %}<a class="textlink" href="/sms/stats/?by=supplier&amp;{{ per.record_query }}">SMS</a>{% endif %}{% if channel != "sms" and has_voice %}<a class="textlink" href="/voice/stats/?by=supplier&amp;{{ per.record_query }}">Voice</a>{% endif %}</div>
     <table class="rank"><thead><tr><th>Supplier</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Money in ({{ cur }})</th></tr></thead><tbody>
     {% for r in top_suppliers %}<tr><td>{% if see.customers or see.money %}<a href="/accounts/{{ r.id }}/?tab=statement">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}<div class="bar thin"><i style="width:{{ r.share|floatformat:0 }}%"></i></div></td>{% if channel != "voice" %}<td class="num">{{ r.sms|intcomma }}</td>{% endif %}{% if channel != "sms" and has_voice %}<td class="num">{{ r.minutes|floatformat:0 }}</td>{% endif %}<td class="num"><b>{{ r.amount|money }}</b></td></tr>
     {% empty %}<tr><td colspan="4" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></section>
-  <section class="card"><div class="panelhead"><h2>Top clients</h2><a class="textlink" href="/sms/stats/?by=client">All</a></div>
+  <section class="card"><div class="panelhead"><h2>Top clients</h2>{% if channel != "voice" %}<a class="textlink" href="/sms/stats/?by=client&amp;{{ per.record_query }}">SMS</a>{% endif %}{% if channel != "sms" and has_voice %}<a class="textlink" href="/voice/stats/?by=client&amp;{{ per.record_query }}">Voice</a>{% endif %}</div>
     <table class="rank"><thead><tr><th>Client</th>{% if channel != "voice" %}<th class="num">SMS</th>{% endif %}{% if channel != "sms" and has_voice %}<th class="num">Min</th>{% endif %}<th class="num">Money out ({{ cur }})</th></tr></thead><tbody>
     {% for r in top_clients %}<tr><td>{% if see.customers or see.money %}<a href="/accounts/{{ r.id }}/?tab=statement">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}<div class="bar thin"><i style="width:{{ r.share|floatformat:0 }}%"></i></div></td>{% if channel != "voice" %}<td class="num">{{ r.sms|intcomma }}</td>{% endif %}{% if channel != "sms" and has_voice %}<td class="num">{{ r.minutes|floatformat:0 }}</td>{% endif %}<td class="num"><b>{{ r.amount|money }}</b></td></tr>
     {% empty %}<tr><td colspan="4" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></section>
 </div>{% endif %}
 {% if recent_failed %}<details class="card fold"><summary><h2>Latest delivery failures</h2><span class="muted">{{ n_failed|intcomma }} waiting to retry or failed</span></summary>
   <table><tbody>{% for m in recent_failed %}<tr><td class="mono">{{ m.received_at|date:"d M H:i" }}</td><td>{{ m.client }}</td><td class="mono">{{ m.destination|e164 }}</td><td class="muted">{{ m.last_error|truncatechars:60 }}</td></tr>{% endfor %}</tbody></table>
-  {% if see.sms %}<p style="margin:10px 0 0"><a href="/sms/records/?status=failed">See all failed SMS</a></p>{% endif %}</details>{% endif %}
+  {% if see.sms %}<p style="margin:10px 0 0"><a href="/sms/records/?status=failed&amp;{{ per.record_query }}">See all failed SMS</a></p>{% endif %}</details>{% endif %}
 {% endif %}
 {% endblock %}
 {% block scripts %}<script src="{% static 'js/charts.js' %}" defer></script>{% endblock %}

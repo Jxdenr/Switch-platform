@@ -541,6 +541,10 @@ class TerminationIp(TenantOwned):
         choices=[("", "International without +"), ("plus", "International with +"),
                  ("00", "International with 00"), ("national", "National")],
         help_text="How this Client expects numbers. National uses local dialling rules, such as a leading 0 in the UK.")
+    caller_id_format = models.CharField(max_length=12, blank=True, default="",
+        choices=[("", "As received"), ("digits", "International digits"),
+                 ("plus", "+ international"), ("national", "National")],
+        help_text="How to present the caller ID on this address. Withheld and alphanumeric IDs stay unchanged.")
     transport = models.CharField(max_length=3, blank=True, default="",
         choices=[("", "UDP (default)"), ("tcp", "TCP")],
         help_text="How to send SIP signalling to this address. Choose the transport agreed with the Client.")

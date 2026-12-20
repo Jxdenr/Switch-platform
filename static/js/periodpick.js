@@ -69,7 +69,7 @@
       /* One day button is in the Tab order; arrow keys move between days (roving focus). */
       const btns=[...host.querySelectorAll('.pp-grid button')];
       const pick=btns.find(b=>b.dataset.d===focusIso)||btns.find(b=>b.classList.contains('e')&&!b.disabled)||btns.find(b=>b.classList.contains('today'))||btns.filter(b=>!b.disabled).pop()||btns[0];
-      if(pick){pick.tabIndex=0;if(focusIso)pick.focus()}
+      if(pick){pick.tabIndex=0;if(focusIso)pick.focus({preventScroll:true})}
     }
     host.addEventListener('click',e=>{const b=e.target.closest('.pp-grid button');if(!b||b.disabled)return;
       const d=parse(b.dataset.d);
@@ -95,8 +95,8 @@
   function closeOthers(keep){document.querySelectorAll('.periodpick details[open],.dr-wrap.open').forEach(d=>{if(d!==keep){if(d.tagName==='DETAILS')d.open=false;else d.classList.remove('open')}})}
   document.addEventListener('click',e=>{document.querySelectorAll('.periodpick details[open],.dr-wrap.open').forEach(d=>{if(!e.composedPath().includes(d)){if(d.tagName==='DETAILS')d.open=false;else{d.classList.remove('open');d.querySelector('.dr-btn').setAttribute('aria-expanded','false')}}})});
   document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
-    document.querySelectorAll('.periodpick details[open]').forEach(d=>{d.open=false;d.querySelector('summary').focus()});
-    document.querySelectorAll('.dr-wrap.open').forEach(w=>{w.classList.remove('open');const b=w.querySelector('.dr-btn');b.setAttribute('aria-expanded','false');b.focus()})});
+    document.querySelectorAll('.periodpick details[open]').forEach(d=>{d.open=false;d.querySelector('summary').focus({preventScroll:true})});
+    document.querySelectorAll('.dr-wrap.open').forEach(w=>{w.classList.remove('open');const b=w.querySelector('.dr-btn');b.setAttribute('aria-expanded','false');b.focus({preventScroll:true})})});
 
   /* 1. Period controls */
   document.querySelectorAll('[data-periodpick]').forEach(det=>{
@@ -108,7 +108,7 @@
     det.addEventListener('toggle',()=>{if(!det.open)return;closeOthers(det);
       if(!cal)cal=Calendar(host,{today,max,start:parse(from.value),end:parse(to.value),onChange:sync});
       count.textContent=countText(parse(from.value),parse(to.value));
-      const f=host.querySelector('.pp-grid button[tabindex="0"]');if(f)f.focus()});
+      const f=host.querySelector('.pp-grid button[tabindex="0"]');if(f)f.focus({preventScroll:true})});
     det.closest('.periodpick').querySelectorAll('details.menu').forEach(m=>m.addEventListener('toggle',()=>{if(m.open)closeOthers(m)}));
     [from,to].forEach(i=>i.addEventListener('change',()=>{const a=parse(from.value),b=parse(to.value);count.textContent=countText(a,b);if(cal)cal.set(a,b)}));
     form.addEventListener('submit',e=>{let a=parse(from.value),b=parse(to.value);
@@ -156,7 +156,7 @@
       sync(a,b);
       if(!cal)cal=Calendar(pop.querySelector('.pp-cal'),{today,max:3660,start:a,end:b,onChange:sync});else cal.set(a,b);
       wrap.classList.add('open');btn.setAttribute('aria-expanded','true');
-      const f=pop.querySelector('.pp-grid button[tabindex="0"]');if(f)f.focus()}
+      const f=pop.querySelector('.pp-grid button[tabindex="0"]');if(f)f.focus({preventScroll:true})}
     btn.addEventListener('click',e=>{e.stopPropagation();if(wrap.classList.contains('open')){wrap.classList.remove('open');btn.setAttribute('aria-expanded','false')}else open()});
     [fd,td].forEach(i=>i.addEventListener('change',()=>{const a=parse(fd.value),b=parse(td.value);count.textContent=countText(a,b);if(cal)cal.set(a,b)}));
     pop.querySelector('.pp-actions .btn').addEventListener('click',()=>{

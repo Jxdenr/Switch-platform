@@ -545,8 +545,8 @@ class VoiceNeverCrossesPortals(PortalMixin, TestCase):
         self.sup_a.voice_onward = True
         self.sup_a.save(update_fields=["voice_onward"])
         with mock.patch("voice.routing._carry_on") as onward:
-            authorise(uuid="x-portal-3", to="442079469999", from_ip="203.0.113.1")
-            onward.assert_called_once_with(self.sup_a, "442079469999", "x-portal-3", "203.0.113.1")
+            authorise(uuid="x-portal-3", to="442079469999", from_ip="203.0.113.1", caller="+447700900123")
+            onward.assert_called_once_with(self.sup_a, "442079469999", "x-portal-3", "203.0.113.1", "+447700900123")
 
     def test_call_from_unknown_ip_to_open_block_still_connects(self):
         # Guard: a block with no origination IPs still takes calls from IPs no portal has listed.
@@ -857,3 +857,72 @@ class CdrIngestBadShapes(TestCase):
 
     def test_normal_cdr_still_taken(self):
         self.assertEqual(self.post(self.cdr()).status_code, 200)
+
+
+class SmppGenericNackFromPartner(TestCase):
+    """Weekly review 20 Dec, issue #227: when a partner answers our deliver_sm with generic_nack (SMPP 3.4
+    section 4.3: "the PDU could not be processed"), the in-flight entry isn't released. We wait the full
+    DELIVERY_TIMEOUT and then resend the same PDU, which gets nacked again: a loop with 30 s of dead
+    time per try. A generic_nack for that sequence should be treated as that PDU's (failed) answer."""
+
+    @unittest.expectedFailure  # issue #227
+    def test_generic_nack_answers_the_inflight_receipt(self):
+        from tests.test_smpp_workers import FakeWriter
+        from sms import smpp_server
+        from sms.smpp_server import Session, SmppServer, GENERIC_NACK
+
+        async def run():
+            s = Session(SmppServer(), None, FakeWriter())
+            s.dlr_inflight[7] = (42, asyncio.get_running_loop().time())
+            with mock.patch.object(smpp_server, "wholesale_dlr_result", mock.AsyncMock()) as result:
+                await s.handle(GENERIC_NACK, 0x03, 7, b"")
+                self.assertEqual(s.dlr_inflight, {}, "generic_nack left the receipt in flight")
+                result.assert_awaited_once()
+                self.assertFalse(result.await_args.args[1])
+
+        asyncio.run(run())
+
+
+class WholesaleValidityPeriod(PortalMixin, TestCase):
+    """Weekly review 20 Dec, issue #228: submit_sm validity_period is parsed (wholesale/pdu.py) but thrown away.
+    A one-time code sent with a 5-minute validity that waits in our queue (busy or throttled Client) is still
+    sent after it has expired, and the validity is never passed on to the Client either."""
+
+    def setUp(self):
+        world(self)
+
+    @unittest.expectedFailure  # issue #228
+    def test_queued_message_past_its_validity_is_not_sent(self):
+        from datetime import timedelta
+        from wholesale import router
+        r = engine.accept(self.cust_acc, dict(source="Bank", destination="447700900123", payload=b"code 1234",
+                                              body="code 1234", registered_delivery=1,
+                                              validity="000000000500000R"))  # relative: 5 minutes
+        M.objects.filter(pk=r.message.pk).update(status=M.QUEUED, next_attempt_at=timezone.now())
+        later = timezone.now() + timedelta(minutes=6)  # move the clock on, so an expiry saved at acceptance counts
+        with mock.patch("django.utils.timezone.now", return_value=later):
+            self.assertFalse(router._claim_submit(r.message.pk), "an expired message was claimed for sending")
+
+    @unittest.expectedFailure  # issue #228
+    def test_validity_is_passed_on_to_the_client(self):
+        from wholesale.pdu import parse_submit_raw, submit_sm
+        body = submit_sm("Bank", 5, 0, "447700900123", 0, 0, b"hi", registered=1, validity="000000000500000R")
+        self.assertEqual(parse_submit_raw(body)["validity"], "000000000500000R")
+
+
+@override_settings(INGEST_TOKEN="t0k", VOICE_MAX_CALL_HOURS=4)
+class VoiceHardCallLimit(PortalMixin, TestCase):
+    """Weekly review 20 Dec, issue #230: a call with no Max duration set gets no hang-up timer at all, and
+    carried-on calls never get one. ActiveCall treats a call as finished after VOICE_MAX_CALL_HOURS (for
+    "Max calls at once" and range limits), so a call still up after that stops counting while it is still
+    using the Client's channel. Every bridged call should be cut at VOICE_MAX_CALL_HOURS at the latest."""
+
+    from tests.test_voice_switch import DialplanTests as _D
+    setUp = _D.setUp
+    ask = _D.ask
+
+    @unittest.expectedFailure  # issue #230
+    def test_call_with_no_max_duration_still_gets_the_hard_limit(self):
+        from tests.test_voice_switch import actions, fs_post
+        acts = actions(self.ask(fs_post("442079460000", uuid="hard-1")).content)
+        self.assertIn(("set", "execute_on_answer=sched_hangup +14400 ALLOTTED_TIMEOUT"), acts)
