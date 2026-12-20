@@ -8,6 +8,7 @@ import json
 import logging
 from functools import lru_cache
 from pathlib import Path
+from time import monotonic
 
 from django.conf import settings
 from django.utils import timezone
@@ -20,6 +21,7 @@ from .models import ChatMessage, Conversation
 
 logger = logging.getLogger("assistant")
 
+STREAM_SAVE_INTERVAL = 0.5
 MAX_STEPS = 12          # model calls per answer (each may run several look-ups)
 MAX_TOOL_CHARS = 20000  # one look-up's result, as sent to the model
 
@@ -235,7 +237,7 @@ def _usage(conv, usage):
     conv.cache_write_tokens += getattr(usage, "cache_creation_input_tokens", 0) or 0
 
 
-def ask(api, conv, messages, tool_defs, asking=None):
+def ask(api, conv, messages, tool_defs, asking=None, on_text=None):
     from .models import plan_for
     model = conv.model or plan_for(conv.tenant)["model"]
     kwargs = dict(
@@ -244,10 +246,21 @@ def ask(api, conv, messages, tool_defs, asking=None):
         messages=messages, tools=tool_defs, cache_control={"type": "ephemeral"},
         output_config={"effort": settings.ASSISTANT_EFFORT},
     )
-    if model.startswith(("claude-opus-5", "claude-fable", "claude-sonnet-5-5")):
-        # If the model declines for a policy reason, let the API retry on its default fallback model.
-        return api.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
-    return api.messages.create(**kwargs)
+    fallback = model.startswith(("claude-opus-5", "claude-fable", "claude-sonnet-5-5"))
+    endpoint = api.beta.messages if fallback else api.messages
+    if fallback:
+        # Let the API retry a policy refusal on its default fallback model.
+        kwargs.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+    if on_text is None or not hasattr(endpoint, "stream"):
+        # Scripted APIs used in tests implement create only.
+        response = endpoint.create(**kwargs)
+        if on_text and response.stop_reason != "tool_use":
+            on_text(_text(response.content))
+        return response
+    with endpoint.stream(**kwargs) as stream:
+        for chunk in stream.text_stream:
+            on_text(chunk)
+        return stream.get_final_message()
 
 
 def answer(conv_id, api=None):
@@ -334,7 +347,54 @@ def _step(conv, text):
     Conversation.unscoped.filter(pk=conv.pk).update(step=text)
 
 
+class AnswerStream:
+    """Publish partial text to this conversation's portal at a limited rate."""
+
+    def __init__(self, conv):
+        self.conv = conv
+        self.message = None
+        self.text = ""
+        self.saved_at = 0
+
+    def append(self, chunk):
+        if not chunk:
+            return
+        self.text += chunk
+        now = monotonic()
+        if self.message is None:
+            self.message = ChatMessage.objects.create(conversation=self.conv, role=ChatMessage.ASSISTANT, text=self.text)
+            self.saved_at = now
+        elif now - self.saved_at >= STREAM_SAVE_INTERVAL:
+            self._save(self.text)
+            self.saved_at = now
+
+    def _save(self, text):
+        self.message.text = text
+        self.message.save(update_fields=["text"])
+
+    def reset(self):
+        # Text preceding a tool call or a failed response is not the final answer.
+        if self.message is not None:
+            self.message.delete()
+        self.message, self.text, self.saved_at = None, "", 0
+
+    def finish(self, text):
+        if self.message is None:
+            ChatMessage.objects.create(conversation=self.conv, role=ChatMessage.ASSISTANT, text=text)
+        else:
+            self._save(text)
+
+
 def _answer(conv, api):
+    stream = AnswerStream(conv)
+    try:
+        _answer_with_stream(conv, api, stream)
+    except Exception:
+        stream.reset()
+        raise
+
+
+def _answer_with_stream(conv, api, stream):
     if role(conv.user) is None or not conv.user.is_active:
         raise PermissionError("This login can no longer use the portal.")
     from .models import AiUsage, plan_for
@@ -352,13 +412,14 @@ def _answer(conv, api):
     _step(conv, "Reading your question")
     for _ in range(MAX_STEPS):
         try:
-            resp = ask(api, conv, messages, defs, asking)
+            resp = ask(api, conv, messages, defs, asking, stream.append)
         except Exception as e:  # noqa: BLE001 - only the "reasoning bound elsewhere" refusal is retried
+            stream.reset()
             if retried or not bound_elsewhere(e):
                 raise
             logger.info("Chat %s: earlier reasoning no longer matches; resending without it", conv.pk)
             retried, messages = True, without_thinking(messages)
-            resp = ask(api, conv, messages, defs, asking)
+            resp = ask(api, conv, messages, defs, asking, stream.append)
         _usage(conv, resp.usage)
         messages.append({"role": "assistant", "content": [_dump(b) for b in resp.content]})
         if resp.stop_reason == "refusal":
@@ -366,11 +427,13 @@ def _answer(conv, api):
                     "up.")
             break
         if resp.stop_reason == "pause_turn":
+            stream.reset()
             continue
         calls = [b for b in resp.content if getattr(b, "type", "") == "tool_use"]
         if resp.stop_reason != "tool_use" or not calls:
             text = _text(resp.content)
             break
+        stream.reset()
         results = []
         for b in calls:
             _step(conv, STEPS.get(b.name, "Looking into it"))
@@ -391,8 +454,7 @@ def _answer(conv, api):
         "input_tokens": conv.input_tokens - before[0], "output_tokens": conv.output_tokens - before[1],
         "cache_read_input_tokens": conv.cache_read_tokens - before[2],
         "cache_creation_input_tokens": conv.cache_write_tokens - before[3]}, tenant=conv.tenant)
-    ChatMessage.objects.create(conversation=conv, role=ChatMessage.ASSISTANT,
-                               text=text or "I couldn't find an answer. Press Send to support.")
+    stream.finish(text or "I couldn't find an answer. Press Send to support.")
 
 
 def pending(limit=5):
