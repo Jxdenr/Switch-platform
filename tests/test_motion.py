@@ -51,3 +51,13 @@ class MotionRules(TestCase):
 
     def test_downloads_do_not_trigger_loading_state(self):
         self.assertIn("export|format", JS)
+
+    def test_control_hover_feedback(self):
+        for selector in (".btn.primary:hover", ".seg a:hover", ".seg button:hover",
+                         ".seg-radio label:hover input:not(:checked)+span", ".pagehelp>summary:hover"):
+            self.assertIn(selector, CSS)
+        self.assertIn(".seg a:active", CSS)
+
+    def test_checked_segment_keeps_its_selected_colours_on_hover(self):
+        self.assertNotIn(".seg-radio label:hover span", CSS)
+        self.assertIn(".seg-radio label:hover input:not(:checked)+span", CSS)
