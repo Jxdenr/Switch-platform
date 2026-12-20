@@ -1015,3 +1015,30 @@ class VoiceHardCallLimit(PortalMixin, TestCase):
         self.assertEqual(acts.count(timer), 1)
         self.assertLess(acts.index(timer), acts.index(("bridge", "synthetic-1")))
         self.assertIn(("bridge", "synthetic-2"), acts)
+
+
+class BadIdsAndBackLinks(PortalMixin, TestCase):
+    """Break-it round 20 Dec, issue #242: junk ids in a bulk form raise a 500, and `back` is followed to any
+    site. Non-numeric ids should be ignored; `back` only followed when it stays on this site."""
+
+    def setUp(self):
+        from tests.base import make_login
+        self.client.force_login(make_login("owner242", self.tenant))
+
+    @unittest.expectedFailure  # issue #242
+    def test_non_numeric_number_ids_are_ignored(self):
+        r = self.client.post("/numbers/bulk/", {"action": "allocate", "ids": ["abc"]})
+        self.assertEqual(r.status_code, 302)
+
+    @unittest.expectedFailure  # issue #242
+    def test_non_numeric_billing_group_ids_are_ignored(self):
+        r = self.client.post("/billing-groups/", {"action": "block", "ids": ["abc"]})
+        self.assertLess(r.status_code, 500)
+
+    @unittest.expectedFailure  # issue #242
+    def test_back_link_never_leaves_the_site(self):
+        for back in ("https://evil.example/", "//evil.example/"):
+            for url, data in (("/numbers/bulk/", {"action": "allocate", "ids": []}), ("/ui/", {})):
+                with self.subTest(url=url, back=back):
+                    r = self.client.post(url, {**data, "back": back})
+                    self.assertNotIn("evil.example", r.get("Location", ""))
