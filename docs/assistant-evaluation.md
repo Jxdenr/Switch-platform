@@ -4,7 +4,7 @@ Run `python manage.py assistant_eval` on a local copy with a local database.
 The command creates and removes a uniquely named Django test database and fills
 it with `demo_data`. It runs 21 fixed questions through the normal answer and
 lookup path with a scripted API. The table reports lookup matches, call counts,
-tokens and elapsed time. Scripted timings and token counts do not measure model
+tokens, cache read and write tokens, and elapsed time. Scripted timings and token counts do not measure model
 performance.
 
 The default test `python manage.py test tests.test_assistant_eval` runs the

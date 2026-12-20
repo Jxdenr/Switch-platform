@@ -34,9 +34,9 @@ class Command(BaseCommand):
             db["TEST"]["NAME"] = original_name
         if failures:
             raise CommandError("Evaluation failed; see the test output.")
-        self.stdout.write("| Question | Seconds | API calls | Input tokens | Output tokens | Expected lookup |")
-        self.stdout.write("|---|---:|---:|---:|---:|---|")
-        for question, seconds, calls, inp, out, matched in report:
-            self.stdout.write(f"| {question} | {seconds} | {calls} | {inp} | {out} | {'yes' if matched else 'no'} |")
+        self.stdout.write("| Question | Seconds | API calls | Input tokens | Output tokens | Cache read | Cache write | Expected lookup |")
+        self.stdout.write("|---|---:|---:|---:|---:|---:|---:|---|")
+        for question, seconds, calls, inp, out, cache_read, cache_write, matched in report:
+            self.stdout.write(f"| {question} | {seconds} | {calls} | {inp} | {out} | {cache_read} | {cache_write} | {'yes' if matched else 'no'} |")
         if not opts["live_api"]:
             self.stdout.write("Scripted API timings do not measure model latency.")

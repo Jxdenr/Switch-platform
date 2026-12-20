@@ -6,11 +6,14 @@ request, so a slow answer never ties up the portal.
 """
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from functools import lru_cache
 from pathlib import Path
 from time import monotonic
 
 from django.conf import settings
+from django.db import connections
 from django.utils import timezone
 
 from core import tenancy
@@ -23,6 +26,7 @@ logger = logging.getLogger("assistant")
 
 STREAM_SAVE_INTERVAL = 0.5
 MAX_STEPS = 12          # model calls per answer (each may run several look-ups)
+MAX_PARALLEL_LOOKUPS = 4
 MAX_TOOL_CHARS = 20000  # one look-up's result, as sent to the model
 
 ROLE = """You are {name}, the built-in assistant of this SMS and voice switch portal (the chat box at the bottom right).
@@ -319,6 +323,75 @@ def run_tool(ctx, name, args):
     return ct.run(ctx, name, args)
 
 
+def tool_body(result):
+    """Keep tool results valid JSON and report any omitted rows to the model."""
+    def encode(value):
+        return json.dumps(value, default=str, ensure_ascii=False, separators=(",", ":"))
+
+    body = encode(result)
+    if len(body) <= MAX_TOOL_CHARS:
+        return body
+    if isinstance(result, dict) and "_truncated" not in result:
+        reduced = dict(result)
+        counts = {k: len(v) for k, v in reduced.items() if isinstance(v, list)}
+        while len(body) > MAX_TOOL_CHARS:
+            candidates = [k for k in counts if len(reduced[k]) > 1]
+            if not candidates:
+                break
+            key = max(candidates, key=lambda k: len(encode(reduced[k])))
+            reduced[key] = reduced[key][:max(1, len(reduced[key]) // 2)]
+            reduced["_truncated"] = {
+                k: {"shown": len(reduced[k]), "total": count}
+                for k, count in counts.items() if len(reduced[k]) < count
+            }
+            body = encode(reduced)
+        if len(body) <= MAX_TOOL_CHARS:
+            return body
+    preview = body[:MAX_TOOL_CHARS // 3]
+    shortened = encode({"_truncated": True, "preview": preview,
+                        "note": "Ask for a narrower look-up."})
+    while len(shortened) > MAX_TOOL_CHARS:
+        preview = preview[:len(preview) // 2]
+        shortened = encode({"_truncated": True, "preview": preview,
+                            "note": "Ask for a narrower look-up."})
+    return shortened
+
+
+def _tool_result(ctx, call):
+    out, is_error = run_tool(ctx, call.name, call.input)
+    return {"type": "tool_result", "tool_use_id": call.id, "content": tool_body(out),
+            **({"is_error": True} if is_error else {})}
+
+
+def _can_parallel(calls):
+    from connector import tools as ct
+    # A separate connection cannot see the caller's uncommitted transaction.
+    if len(calls) < 2 or connections["default"].in_atomic_block:
+        return False
+    catalogue = ct.catalogue()
+    return all(c.name == "read_guide" or
+               (c.name in catalogue and catalogue[c.name][4] == "read") for c in calls)
+
+
+def _thread_tool_result(ctx, call, zone):
+    try:
+        with timezone.override(zone):
+            return _tool_result(ctx, call)
+    finally:
+        # Each worker owns its Django connections.
+        connections.close_all()
+
+
+def tool_results(ctx, calls):
+    """Run independent reads concurrently, keeping result order and portal context."""
+    if not _can_parallel(calls):
+        return [_tool_result(ctx, call) for call in calls]
+    zone = timezone.get_current_timezone()
+    with ThreadPoolExecutor(max_workers=min(len(calls), MAX_PARALLEL_LOOKUPS)) as pool:
+        futures = [pool.submit(copy_context().run, _thread_tool_result, ctx, call, zone) for call in calls]
+        return [future.result() for future in futures]
+
+
 # What the chat box shows while each look-up runs. Anything not listed shows the default.
 STEPS = {
     "list_binds": "Checking your binds", "bind_history": "Checking bind history", "switch_status": "Checking the switch",
@@ -434,15 +507,8 @@ def _answer_with_stream(conv, api, stream):
             text = _text(resp.content)
             break
         stream.reset()
-        results = []
-        for b in calls:
-            _step(conv, STEPS.get(b.name, "Looking into it"))
-            out, is_error = run_tool(ctx, b.name, b.input)
-            body = json.dumps(out, default=str)
-            if len(body) > MAX_TOOL_CHARS:
-                body = body[:MAX_TOOL_CHARS] + ' ... (cut short: ask for a narrower look-up)'
-            results.append({"type": "tool_result", "tool_use_id": b.id, "content": body,
-                            **({"is_error": True} if is_error else {})})
+        _step(conv, STEPS.get(calls[0].name, "Looking into it") if len(calls) == 1 else "Checking your data")
+        results = tool_results(ctx, calls)
         messages.append({"role": "user", "content": results})
         _step(conv, "Putting the answer together")
     else:

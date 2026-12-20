@@ -65,6 +65,7 @@ class AssistantEvaluationTests(TestCase):
                         self.assertIn("**", answer)
                         self.assertIn("\n- ", answer)
                     rows.append((question, round(elapsed, 3), api.count, answered.input_tokens,
-                                 answered.output_tokens, expected in api.names))
+                                 answered.output_tokens, answered.cache_read_tokens, answered.cache_write_tokens,
+                                 expected in api.names))
         if report is not None:
             report.extend(rows)
