@@ -209,3 +209,50 @@ Found by reading every background loop, before any carrier hit them:
   failed with code net:expired, EXPIRED receipt to the Supplier, query_sm answers EXPIRED (sms/expiry.py).
   Wholesale already did this (wholesale.engine.expire_unanswered).
 - Check: `preflight` (numbers part) and tests/test_sms_expiry.py.
+
+### Voice trunks
+
+Use a separate account for each Supplier or Client. The Supplier sends calls to us. We send calls
+to the Client. Use the portal that owns the numbers and accounts.
+
+**Supplier — calls coming to us**
+
+1. Open the Supplier account and add its Origination IPs. An IP identifies one portal, so do not
+   reuse it in another portal. Set whether the trunk identifies our number by the dialled number
+   (B-number) or caller ID (A-number).
+2. Set Strip prefix if the Supplier adds one. It is removed once. Choose International or National
+   number format. National requires the country used to interpret local numbers.
+3. Set Max new calls per second if agreed, and check the billing group's concurrent call limit.
+   Choose the Calls send-back code agreed with the Supplier. By default, numbers that aren't ours
+   go back with that code. Enable carrying calls to numbers that aren't ours only if approved.
+   Carried calls need a Supplier rate and an eligible wholesale Client with a rate and termination IP.
+
+**Client — calls going to them**
+
+1. Add Termination IPs in the order they should be tried, with lower priority numbers first.
+   Enter the agreed address and port if needed. Set the tech prefix, number format and caller ID
+   format for each address. Choose UDP (default) or TCP. TLS is not available here.
+2. Set Max calls at once if agreed. A Numbers client receives calls only for numbers allocated to
+   it. A wholesale route is a separate product for calls carried on to other numbers.
+
+**Numbers and plans**
+
+1. Create a Voice or SMS & voice billing group under the Supplier. Upload the DIDs through
+   Numbers → Add. Allocate them to the Client for Voice from Numbers → Bulk or Allocate.
+2. For a phone menu, create it under Voice → Phone menus, set the greeting and key choices, then
+   put it on the number. A menu answers before passing the call to its chosen destination.
+3. For carried calls, open Route plans → Voice plans. Choose the Supplier and country, and add
+   a prefix if needed. The longest matching prefix wins, and a block wins over other plans.
+   Priority tries lower numbers first. Split picks the first Client by weight. Use Explain route
+   to preview the choice for a number. Our allocated numbers follow their allocation path.
+
+**Firewall and checks**
+
+- `python manage.py voice_firewall` prints firewall rules for listed carrier addresses. It does
+  not apply them. Keep live SIP and RTP closed until Jaden explicitly says “open voice on live”.
+  Do not run the printed rules as part of setup checks.
+- In an approved local test environment, use Place test call and inspect the Calls record.
+  Check the Supplier, Client, SIP response and Q.850 cause. SIP 404 means Not Found, 403 means
+  Forbidden and 503 means Service Unavailable. Q.850 describes the telephony cause. Check the
+  actual recorded code before interpreting the refusal. Confirm Money in and Money out on the
+  record for a connected call.
