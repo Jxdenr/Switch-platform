@@ -68,6 +68,12 @@ class ConnectionFormTests(PortalMixin, TestCase):
             self.assertContains(r, f"New {kind}")
             self.assertContains(r, f'href="/{kind}s/">Cancel', html=False)
 
+    def test_unknown_account_kind_uses_internal_fallback(self):
+        r = self.client.get("/accounts/new/", {"kind": "//example.test/escape"})
+        self.assertContains(r, 'href="/accounts/">Cancel', html=False)
+        self.assertContains(r, "New account")
+        self.assertNotContains(r, "//example.test/escape")
+
     def test_smpp_login_rejects_long_and_duplicate_values(self):
         from crm.models import SmppUser
         url = f"/accounts/{self.acc.pk}/smpp-user/new/"
