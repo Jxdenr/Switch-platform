@@ -908,3 +908,21 @@ class WholesaleValidityPeriod(PortalMixin, TestCase):
         from wholesale.pdu import parse_submit_raw, submit_sm
         body = submit_sm("Bank", 5, 0, "447700900123", 0, 0, b"hi", registered=1, validity="000000000500000R")
         self.assertEqual(parse_submit_raw(body)["validity"], "000000000500000R")
+
+
+@override_settings(INGEST_TOKEN="t0k", VOICE_MAX_CALL_HOURS=4)
+class VoiceHardCallLimit(PortalMixin, TestCase):
+    """Weekly review 20 Dec, issue #230: a call with no Max duration set gets no hang-up timer at all, and
+    carried-on calls never get one. ActiveCall treats a call as finished after VOICE_MAX_CALL_HOURS (for
+    "Max calls at once" and range limits), so a call still up after that stops counting while it is still
+    using the Client's channel. Every bridged call should be cut at VOICE_MAX_CALL_HOURS at the latest."""
+
+    from tests.test_voice_switch import DialplanTests as _D
+    setUp = _D.setUp
+    ask = _D.ask
+
+    @unittest.expectedFailure  # issue #230
+    def test_call_with_no_max_duration_still_gets_the_hard_limit(self):
+        from tests.test_voice_switch import actions, fs_post
+        acts = actions(self.ask(fs_post("442079460000", uuid="hard-1")).content)
+        self.assertIn(("set", "execute_on_answer=sched_hangup +14400 ALLOTTED_TIMEOUT"), acts)
