@@ -47,12 +47,14 @@ class SmppLimitTests(PortalMixin, TestCase):
         self.assertContains(r, "SMPP allows a username of 15 characters at most")
         self.assertContains(r, "SMPP allows a system type of 12 characters at most")
 
-    def test_form_stops_typing_at_the_limit_and_explains_why(self):
+    def test_form_explains_limits_without_truncating_input(self):
         for kind in ("smsc", "smpp-user", "vendor-bind"):
             r = self.client.get(f"/accounts/{self.acc.pk}/{kind}/new/")
-            self.assertContains(r, 'maxlength="8"')
             self.assertContains(r, "8 characters at most")
-            self.assertContains(r, 'maxlength="15"')
+            for name in ("password", "username", "system_type"):
+                field = r.context["form"].fields[name]
+                self.assertIsNone(field.max_length)
+                self.assertNotIn("maxlength", field.widget.attrs)
 
 
 class FakeJCli:
