@@ -96,7 +96,7 @@ class Account(TenantOwned):
         "Also send back our numbers we can't deliver", default=False,
         help_text="Suppliers only. Off: an SMS or call for a number we hold is always taken, even if it isn't "
                   "given to a client or the client has no connection, and it shows in the records as No route. "
-                  "On: it is sent back with the code below, so the supplier can deliver it another way. Turn on "
+                  "On: it is sent back with the code above, so the supplier can deliver it another way. Turn on "
                   "for suppliers that send us a whole country's traffic.")
     record_sent_back = models.BooleanField(
         "Keep a record of each SMS sent back", default=True,
@@ -106,10 +106,10 @@ class Account(TenantOwned):
     # SMS to any number on the same bind (Jaden, 2026-12-17). A Supplier with sms_onward on sends everything on
     # one bind: an SMS for one of our numbers is "Our numbers" (revenue share, sms.Message); any other number is
     # "Wholesale" and goes to the outbound SMS router (wholesale.engine) instead of being sent back. What the
-    # router can't take (no price, no route) is still sent back with the code below. See sms/streams.py.
+    # router can't take (no price, no route) is still sent back with the code above. See sms/streams.py.
     sms_onward = models.BooleanField(
         "Carry their SMS to numbers that aren't ours", default=False,
-        help_text="Suppliers only. Off: an SMS for a number that isn't ours is sent back with the code below. On: "
+        help_text="Suppliers only. Off: an SMS for a number that isn't ours is sent back with the code above. On: "
                   "it is wholesale traffic, carried on to a Client at this Supplier's outbound SMS price (Outbound "
                   "SMS > Accounts), on the SAME bind they use for our numbers. SMS for our numbers still land "
                   "on our numbers. Countries with no outbound price or no Client are still sent back.")
@@ -120,7 +120,7 @@ class Account(TenantOwned):
                   ("60/60", "60/60: per whole minute")]
     voice_onward = models.BooleanField(
         "Carry their calls to numbers that aren't ours", default=False,
-        help_text="Suppliers only. Off: a call to a number that isn't ours is sent back with the code below. On: "
+        help_text="Suppliers only. Off: a call to a number that isn't ours is sent back with the code above. On: "
                   "we carry it to a Client that takes calls to any number, cheapest first, and try the next "
                   "Client if one fails. Needs a Calls rate card (Money in) for this Supplier with the country "
                   "on it; countries not on it are still sent back.")
