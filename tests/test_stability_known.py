@@ -1052,3 +1052,40 @@ class BadIdsAndBackLinks(PortalMixin, TestCase):
         for back in ("https://evil.example/", "//evil.example/", "javascript:alert(1)"):
             request = factory.post("/ui/", {"back": back})
             self.assertEqual(safe_back(request, "dashboard"), "dashboard")
+
+
+@override_settings(INGEST_TOKEN="t0k")
+class VoiceCallIdWithNul(PortalMixin, TestCase):
+    """Break-it round 20 Dec, issue #249: a call id (uuid) with a NUL byte makes every voice machine endpoint
+    answer 500 (PostgreSQL text can't hold NUL). A bad call id should be refused cleanly, never 500; for CDRs a
+    500 also makes FreeSWITCH re-send the CDR every 2 minutes forever."""
+
+    from tests.test_voice_onward import CarryOnTests as _C
+    _setup = _C.setUp
+
+    def setUp(self):
+        self._setup()  # a Supplier with an origination IP and Clients, so call setup reaches the database
+        self.client.raise_request_exception = False
+
+    @unittest.expectedFailure  # issue #249
+    def test_dialplan(self):
+        from tests.test_voice_switch import fs_post
+        r = self.client.post("/api/voice/dialplan/?token=t0k", fs_post("447700900555", uuid="a\x00b"))
+        self.assertLess(r.status_code, 500)
+
+    @unittest.expectedFailure  # issue #249
+    def test_route_and_hangup(self):
+        for url, data in (("/api/voice/route/", {"uuid": "a\x00b", "to": "447700900555", "ip": "203.0.113.1"}),
+                          ("/api/voice/hangup/", {"uuid": "a\x00b"})):
+            with self.subTest(url=url):
+                self.assertLess(self.client.post(url + "?token=t0k", data).status_code, 500)
+
+    @unittest.expectedFailure  # issue #249
+    def test_cdr_ingest_refuses_with_400(self):
+        import json
+        v = {"uuid": "c\x00", "start_epoch": "1766150000", "answer_epoch": "1766150002", "end_epoch": "1766150010",
+             "billsec": "8", "duration": "10", "destination_number": "447700900123", "caller_id_number": "4420",
+             "hangup_cause": "NORMAL_CLEARING", "hangup_cause_q850": "16", "sip_network_ip": "1.2.3.4"}
+        r = self.client.post("/ingest/freeswitch/?token=t0k", data=json.dumps({"variables": v, "callflow": []}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 400)
