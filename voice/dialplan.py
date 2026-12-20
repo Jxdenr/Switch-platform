@@ -13,6 +13,8 @@ dialplan takes over (which refuses the call with 503). See deploy/freeswitch/con
 import logging
 from xml.sax.saxutils import quoteattr
 
+from django.conf import settings
+
 from core.codes import SIP
 
 from .routing import authorise, trunk_route
@@ -64,6 +66,15 @@ def document(context, actions):
             '</extension></context></section></document>')
 
 
+def _call_limit(d):
+    ceiling = max(1, int(getattr(settings, "VOICE_MAX_CALL_HOURS", 4) * 3600))
+    return min(int(d.max_seconds), ceiling) if d.max_seconds else ceiling
+
+
+def _answer_timer(d):
+    return ("set", f"execute_on_answer=sched_hangup +{_call_limit(d)} ALLOTTED_TIMEOUT")
+
+
 def answer(post):
     """XML for one call setup request."""
     if post.get("section", "dialplan") != "dialplan":
@@ -92,22 +103,19 @@ def answer(post):
             *reason,
             ("respond", f"{d.sip_code} {phrase}".strip()),
         ))
-    limit = []
-    if d.max_seconds:
-        # The range's Max duration: hang up when it's reached (counted from when the call is answered).
-        limit = [("set", f"execute_on_answer=sched_hangup +{int(d.max_seconds)} ALLOTTED_TIMEOUT")]
     if d.ivr:
+        # The menu answers first. Its existing, possibly shorter timer survives transfer.
         from . import ivr
         return document("public", _actions(
             ("set", f"switch_route_number={d.number}"),
             ("set", "media_timeout=300000"),
-            *ivr.entry_actions(d.ivr, d.number_pk, d.max_seconds)))
+            *ivr.entry_actions(d.ivr, d.number_pk, _call_limit(d))))
     if d.legs:
         return document("public", _actions(*carry_on_actions(d)))
     return document("public", _actions(
         ("set", f"switch_route_number={d.number}"),
         ("set", "continue_on_fail=false"),
-        *limit,
+        _answer_timer(d),
         ("set", "hangup_after_bridge=true"),
         ("set", f"call_timeout={RING_TIMEOUT}"),
         ("set", "inherit_codec=true"),
@@ -127,6 +135,7 @@ def carry_on_actions(d):
     Client being tried, so the call record shows the one that took the call (or the last one tried)."""
     from .onward import RETRY_CAUSES
     acts = [
+        _answer_timer(d),
         ("set", f"switch_route_number={d.number}"),
         ("set", f"switch_onward_supplier={int(d.supplier_id)}"),
         ("set", "hangup_after_bridge=true"),
