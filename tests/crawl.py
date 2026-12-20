@@ -146,6 +146,8 @@ class Crawler:
         took = time.monotonic() - t
         self.timings.append((took, url))
         self.statuses[url] = r.status_code
+        if r.status_code == 200 and "text/html" in r.get("Content-Type", "") and b"{{" in r.content:
+            self.problems.append(Problem("unrendered template", url, "", via))
         if r.status_code >= 500:
             self.problems.append(Problem("500", url, "", via))
         elif r.status_code in (403, 404):

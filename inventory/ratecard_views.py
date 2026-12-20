@@ -101,6 +101,16 @@ def rate_card(request, pk):
         return _post(request, acc, side, ch)
     ctx = {"acc": acc, "tab": "ratecard", "nav": acc.nav_key, "side": side, "sides": rc.sides(acc), "ch": ch,
            "countries": Country.objects.order_by("name"), "today": timezone.localdate(), **WORDS[ch]}
+    ctx.update({
+        "money_label": "Money in" if side == rc.IN else "Money out",
+        "in_use_tip": f"The latest published card whose start date has come, used to price {WORDS[ch]['what_plural']} now.",
+        "full_stream_tip": (f"Use this when a Supplier sends us a whole country's {WORDS[ch]['what_plural']} "
+                            "(for example all of Egypt). Register the country and agreed price before traffic starts, "
+                            f"so every {WORDS[ch]['what']} on our numbers is priced from the first one."),
+        "full_stream_price_tip": (f"The price agreed with them for each {WORDS[ch]['unit']} on our numbers, "
+                                  f"e.g. {WORDS[ch]['example']}."),
+        "draft_price_tip": f"The new price per {WORDS[ch]['unit']}. Change it here and press Save changes.",
+    })
     if side:
         draft = rc.draft_for(acc, side, create=False, channel=ch)
         if draft:

@@ -5,6 +5,7 @@ to open, an odd filter value that crashes a page, a bad IP/port/rate that a form
 one portal that opens for another portal's login.
 """
 import logging
+from django.conf import settings
 import re
 
 from django.contrib.auth.models import User
@@ -101,3 +102,23 @@ class _Null:
 
     def flush(self):
         pass
+
+
+class RateCardHelpTests(TestCase):
+    def test_input_styles_include_untyped_and_date_fields(self):
+        css = (settings.BASE_DIR / "static/css/app.css").read_text()
+        rule = next(line for line in css.splitlines() if line.startswith("input:not([type])"))
+        for selector in ("input[type=date]", "input[type=time]", "input[type=tel]"):
+            self.assertIn(selector, rule)
+
+    def test_rate_card_help_renders_for_supplier(self):
+        call_command("demo_data", portal="Rate help", verbosity=0, stdout=_Null())
+        tenant = Tenant.objects.get(name="Rate help")
+        owner = make_login("rate-help-owner", tenant)
+        with tenancy.use_tenant(tenant):
+            supplier = Account.objects.filter(is_supplier=True).first()
+        self.client.force_login(owner)
+        response = self.client.get(f"/accounts/{supplier.pk}/rate-card/?side=in")
+        self.assertContains(response, "Money in")
+        self.assertContains(response, 'data-tip="The latest published card whose start date has come, used to price SMS now."')
+        self.assertNotContains(response, "{{")
