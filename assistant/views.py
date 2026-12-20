@@ -145,8 +145,10 @@ def live(request, pk):
     conv = _own(request, pk)
     return JsonResponse({
         "c": conv.pk, "status": conv.status, "step": conv.step if conv.status == Conversation.THINKING else "", "full": f"/help/?c={conv.pk}",
-        "messages": [{"role": m.role, "who": settings.ASSISTANT_NAME if m.role == ChatMessage.ASSISTANT else m.get_role_display(), "at": timezone.localtime(m.at).strftime("%H:%M"),
-                      "html": str(chat_text(m.text))} for m in conv.messages.all()],
+        "messages": [{"id": m.pk, "role": m.role, "rating": m.rating,
+                      "who": settings.ASSISTANT_NAME if m.role == ChatMessage.ASSISTANT else m.get_role_display(),
+                      "at": timezone.localtime(m.at).strftime("%H:%M"), "html": str(chat_text(m.text))}
+                     for m in conv.messages.all()],
         "drafts": _drafts(conv, request.user),
         "at_limit": conv.messages.filter(role=ChatMessage.USER).count() >= settings.ASSISTANT_MAX_MESSAGES})
 
@@ -181,6 +183,22 @@ def import_draft(request, pk):
         return JsonResponse({"ok": ok, "message": msg})
     (messages.success if ok else messages.error)(request, msg)
     return redirect(f"/help/?c={conv.pk}")
+
+
+@ai_user
+@require_POST
+def rate_message(request, pk, message_id):
+    """Rate a completed answer in the signed-in person's own conversation."""
+    conv = _own(request, pk)
+    message = get_object_or_404(conv.messages, pk=message_id, role=ChatMessage.ASSISTANT)
+    rating = request.POST.get("rating")
+    if rating not in ("good", "bad"):
+        return JsonResponse({"ok": False, "message": "Choose helpful or not helpful."}, status=400)
+    if conv.status != Conversation.READY:
+        return JsonResponse({"ok": False, "message": "Wait for the answer to finish."}, status=409)
+    message.rating = 1 if rating == "good" else -1
+    message.save(update_fields=["rating"])
+    return JsonResponse({"ok": True, "rating": message.rating})
 
 
 @ai_user
