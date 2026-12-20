@@ -42,15 +42,27 @@
         const d=new Date(first.getFullYear(),first.getMonth(),i),b=document.createElement('button');
         b.type='button';b.textContent=i;b.dataset.d=iso(d);b.tabIndex=-1;
         b.setAttribute('aria-label',nice(d)+(same(d,today)?', today':''));
-        const isS=same(d,start),isE=same(d,end)||(!end&&same(d,start));
-        if(isS)b.classList.add('s');if(isE)b.classList.add('e');
-        if(inRange(d))b.classList.add('in');
-        if(same(d,today))b.classList.add('today');
-        if(isS||(end&&same(d,end)))b.setAttribute('aria-pressed','true');
-        if(disabled(d)){b.disabled=true;b.title=d>today?'In the future':'More than '+max+' days from the start'}
         g.appendChild(b)}
       wrap.appendChild(g);return wrap}
-    function draw(focusIso){
+    // Keep the day elements alive while selection or hover changes.
+    function paint(){
+      host.querySelectorAll('.pp-grid button').forEach(b=>{
+        const d=parse(b.dataset.d),isS=same(d,start),isE=same(d,end)||(!end&&isS);
+        b.classList.toggle('s',!!isS);b.classList.toggle('e',!!isE);
+        b.classList.toggle('in',!!inRange(d));b.classList.toggle('today',!!same(d,today));
+        if(isS||(end&&same(d,end)))b.setAttribute('aria-pressed','true');else b.removeAttribute('aria-pressed');
+        b.disabled=!!disabled(d);
+        if(b.disabled)b.title=d>today?'In the future':'More than '+max+' days from the start';else b.removeAttribute('title');
+      });
+    }
+    function focusDay(day,focus){
+      const buttons=[...host.querySelectorAll('.pp-grid button')],pick=buttons.find(b=>b.dataset.d===day&&!b.disabled);
+      if(!pick)return false;
+      buttons.forEach(b=>b.tabIndex=b===pick?0:-1);
+      if(focus)pick.focus({preventScroll:true});
+      return true;
+    }
+    function draw(focusIso,direction=0,navFocus=null){
       host.innerHTML='';
       const nav=document.createElement('div');nav.className='pp-nav';
       const prev=document.createElement('button'),next=document.createElement('button');
@@ -60,36 +72,50 @@
       prev.setAttribute('aria-label','Earlier month');next.setAttribute('aria-label','Later month');
       const n=two()?2:1,last=new Date(view.getFullYear(),view.getMonth()+n-1,1);
       next.disabled=last.getFullYear()>today.getFullYear()||(last.getFullYear()===today.getFullYear()&&last.getMonth()>=today.getMonth());
-      prev.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);draw()};
-      next.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);draw()};
+      prev.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);draw(null,-1,'prev')};
+      next.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);draw(null,1,'next')};
       nav.append(prev,next);host.appendChild(nav);
       const months=document.createElement('div');months.className='pp-months';
+      if(direction)months.classList.add(direction>0?'pp-slide-next':'pp-slide-prev');
       for(let i=0;i<n;i++)months.appendChild(month(new Date(view.getFullYear(),view.getMonth()+i,1)));
       host.appendChild(months);
+      paint();
+      if(navFocus){const target=navFocus==='prev'?prev:next;(target.disabled?prev:target).focus({preventScroll:true})}
       /* One day button is in the Tab order; arrow keys move between days (roving focus). */
       const btns=[...host.querySelectorAll('.pp-grid button')];
-      const pick=btns.find(b=>b.dataset.d===focusIso)||btns.find(b=>b.classList.contains('e')&&!b.disabled)||btns.find(b=>b.classList.contains('today'))||btns.filter(b=>!b.disabled).pop()||btns[0];
+      const pick=btns.find(b=>b.dataset.d===focusIso&&!b.disabled)||btns.find(b=>b.classList.contains('e')&&!b.disabled)||btns.find(b=>b.classList.contains('today'))||btns.filter(b=>!b.disabled).pop()||btns[0];
       if(pick){pick.tabIndex=0;if(focusIso)pick.focus({preventScroll:true})}
     }
     host.addEventListener('click',e=>{const b=e.target.closest('.pp-grid button');if(!b||b.disabled)return;
       const d=parse(b.dataset.d);
       if(!start||end){start=d;end=null}else if(d<start){end=start;start=d}else end=d;
-      hover=null;opts.onChange(start,end);draw(b.dataset.d)});
-    host.addEventListener('mouseover',e=>{const b=e.target.closest('.pp-grid button');if(!b||!start||end)return;
-      hover=parse(b.dataset.d);host.querySelectorAll('.pp-grid button').forEach(x=>x.classList.toggle('in',inRange(parse(x.dataset.d))))});
+      hover=null;paint();focusDay(b.dataset.d,false);opts.onChange(start,end)});
+    host.addEventListener('mouseover',e=>{const b=e.target.closest('.pp-grid button');if(!start||end)return;
+      if(!b||b.disabled){if(hover){hover=null;paint()}return}
+      hover=parse(b.dataset.d);paint()});
+    host.addEventListener('mouseleave',()=>{if(hover){hover=null;paint()}});
     host.addEventListener('keydown',e=>{const b=e.target.closest('.pp-grid button');if(!b)return;
       const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];if(!step)return;e.preventDefault();
       let d=addDays(parse(b.dataset.d),step);if(d>today)d=today;
       const n=two()?2:1,first=view,last=new Date(view.getFullYear(),view.getMonth()+n,0);
-      if(d<first)view=new Date(d.getFullYear(),d.getMonth(),1);
-      else if(d>last)view=new Date(d.getFullYear(),d.getMonth()-n+1,1);
-      draw(iso(d))});
+      if(d<first){view=new Date(d.getFullYear(),d.getMonth(),1);draw(iso(d),-1)}
+      else if(d>last){view=new Date(d.getFullYear(),d.getMonth()-n+1,1);draw(iso(d),1)}
+      else focusDay(iso(d),true)});
     draw();
-    return {set(a,b){start=a;end=b;if(a)view=new Date((b||a).getFullYear(),(b||a).getMonth()-(two()&&!(a&&b&&a.getMonth()!==b.getMonth())?1:0),1);draw()},
+    function ensureTabStop(){
+      const buttons=[...host.querySelectorAll('.pp-grid button')];
+      const current=buttons.find(b=>b.tabIndex===0&&!b.disabled);
+      if(current)return;
+      buttons.forEach(b=>b.tabIndex=-1);
+      const pick=buttons.find(b=>!b.disabled&&b.classList.contains('s'))||
+        buttons.find(b=>!b.disabled&&b.classList.contains('today'))||buttons.filter(b=>!b.disabled).pop();
+      if(pick)pick.tabIndex=0;
+    }
+    return {set(a,b){start=a;end=b;hover=null;const old=view.getTime();if(a)view=new Date((b||a).getFullYear(),(b||a).getMonth()-(two()&&!(a&&b&&a.getMonth()!==b.getMonth())?1:0),1);if(old!==view.getTime())draw();else{paint();ensureTabStop()}},
             redraw:()=>draw()};
   }
 
-  function countText(a,b){return a&&b?span(a,b)+' day'+(span(a,b)===1?'':'s')+': '+nice(a)+(same(a,b)?'':' to '+nice(b)):a?'Now pick the last day.':''}
+  function countText(a,b){return a&&b?span(a,b)+' day'+(span(a,b)===1?'':'s')+': '+nice(a)+(same(a,b)?'':' to '+nice(b)):a?'Now pick the last day.':'Pick the first day.'}
 
   /* Only one popover open at a time; a click elsewhere or Escape closes it. */
   function closeOthers(keep){document.querySelectorAll('.periodpick details[open],.dr-wrap.open').forEach(d=>{if(d!==keep){if(d.tagName==='DETAILS')d.open=false;else d.classList.remove('open')}})}
