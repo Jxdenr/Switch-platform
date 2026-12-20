@@ -402,22 +402,33 @@ PANEL_TEXT.update({
                         "their traffic, or when their balance drops below the warning level."},
     },
     "origination-ip": {
-        "labels": {"title": "Name", "ip": "IP address", "ip_type": "Match calls by"},
+        "labels": {"title": "Name", "ip": "IP address", "ip_type": "Match calls by",
+                   "strip_prefix": "Prefix to remove", "number_format": "Incoming number format",
+                   "country": "Country for local numbers"},
         "help": {"title": "Your own label, e.g. \"Acme SBC 1\".",
                  "ip": "An address their calls come to us from, e.g. 203.0.113.10. They send calls to our "
                        "server's IP on SIP port 5060. Once a supplier has any, calls from other addresses "
                        "are refused (SIP 403). None = calls from any address.",
                  "ip_type": "How we find which of our numbers a call from this address is for: by the number "
                             "dialled (usual), or by the caller's number for routes where our numbers show as "
-                            "the caller."},
-        "choices": {"ip_type": [("B", "Number dialled (B-number)"), ("A", "Caller's number (A-number)")]},
+                            "the caller.",
+                 "strip_prefix": "Remove this exact prefix once from incoming numbers, if present.",
+                 "number_format": "Choose National for local numbers without the country code.",
+                 "country": "Country used to interpret local numbers on this Supplier trunk."},
+        "choices": {"ip_type": [("B", "Number dialled"), ("A", "Caller's number")]},
     },
     "termination-ip": {
-        "labels": {"title": "Name", "ip": "IP address or host", "priority": "Order"},
+        "labels": {"title": "Name", "ip": "IP address or host", "priority": "Order",
+                   "tech_prefix": "Prefix to send", "number_format": "Number format",
+                   "caller_id_format": "Caller ID format", "transport": "Signalling transport"},
         "help": {"title": "Your own label, e.g. \"Acme SBC 1\".",
                  "ip": "Where we send their calls, e.g. 203.0.113.20 or sip.example.com. Add :port if it isn't "
                        "5060, e.g. 203.0.113.20:5080. They must accept calls from our server's IP.",
-                 "priority": "1 is tried first, then 2 if it fails, and so on."},
+                 "priority": "1 is tried first, then 2 if it fails, and so on.",
+                 "tech_prefix": "Optional prefix sent before the formatted number, e.g. 1234#.",
+                 "number_format": "How this Client expects the dialled number, with or without a country code.",
+                 "caller_id_format": "How to present the caller ID to this Client. Withheld IDs stay unchanged.",
+                 "transport": "How to send call setup messages to this address. Use the transport agreed with the Client."},
     },
     "contact": {
         "labels": {"surname": "Last name"},
