@@ -8,6 +8,7 @@ given to Clients are doing (SMS into them, how many the Client took).
 Everything is counted in Python from one pass over the records (newest first, capped at MAX_SCAN), so it costs
 two queries for the window and the one before it, plus a few small lookups.
 """
+import re
 from collections import Counter, defaultdict
 from datetime import timedelta
 
@@ -91,8 +92,12 @@ def _kind(status, supplier_code):
 KINDS = ("accepted", "sent_back", "blocked", "failed", "waiting")
 
 
+PHONE_LIKE = re.compile(r"\+?[\d\s-]{7,}")  # short codes (5-6 digits) are apps, not people
+
+
 def _hide(number):
-    return number[:-3] + "xxx" if len(number) > 6 else number
+    """Last 3 digits hidden; a short number is hidden whole."""
+    return number[:-3] + "xxx" if len(number) > 6 else "x" * len(number)
 
 
 def _scan(supplier, since, until, fields):
@@ -198,7 +203,11 @@ def traffic(supplier=None, since=None, until=None, top=25, private=True):
     with_app = sum(app_n.values()) or 1
 
     def app_name(a):
-        return app_case[a].most_common(1)[0][0] if app_case[a] else a
+        if a == NO_APP:
+            return a
+        name = app_case[a].most_common(1)[0][0] if app_case[a] else a
+        # A sender that is a phone number is a person's number: hidden unless the portal shares numbers.
+        return "(phone number)" if not private and PHONE_LIKE.fullmatch(name) else name
 
     def place_dict(p):
         return {"country": p[0], "network": p[1] or "Unknown network"}
@@ -244,8 +253,7 @@ def traffic(supplier=None, since=None, until=None, top=25, private=True):
     def range_row(b, n):
         iso, net = places.blocks[b]
         return {"range": b, "country": iso, "network": net or "Unknown network", "sms": n,
-                "numbers": len(block_numbers[b]), "apps": [app_name(a) if a != NO_APP else a
-                                                           for a, _ in block_apps[b].most_common(3)],
+                "numbers": len(block_numbers[b]), "apps": [app_name(a) for a, _ in block_apps[b].most_common(3)],
                 "accepted": block_status[b]["accepted"], "sent_back": block_status[b]["sent_back"],
                 "before": prev_block[b], "new": not prev_block[b],
                 "given_to": sorted(names.get(c, "?") for c in given_blocks.get(b, ()))}
@@ -255,7 +263,7 @@ def traffic(supplier=None, since=None, until=None, top=25, private=True):
     new = [range_row(b, n) for b, n in block_n.most_common() if not prev_block[b]][:top]
 
     numbers = [{"number": d if private else _hide(d), "sms": n,
-                "apps": [app_name(a) if a != NO_APP else a for a, _ in number_apps[d].most_common(3)],
+                "apps": [app_name(a) for a, _ in number_apps[d].most_common(3)],
                 "given_to": names.get(given[d][0], "?") if d in given else ""}
                for d, n in number_n.most_common(top) if n > 1]
 

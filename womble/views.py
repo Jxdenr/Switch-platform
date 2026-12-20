@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib import messages
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -207,8 +207,13 @@ def insights(request):
     want = request.GET.get("supplier", "")
     if want == "":
         sup = services.settings_for_portal().daily_supplier
+    elif want == "all":
+        sup = None
     else:
-        sup = suppliers.filter(pk=want).first() if want.isdigit() else None
+        # An unknown Supplier is an error, never a quiet switch to every Supplier.
+        sup = get_object_or_404(suppliers, pk=want) if want.isdigit() else None
+        if sup is None:
+            raise Http404("No such Supplier.")
     r = I.traffic(sup, per.start, per.end)
     peak = max(r["hours_utc"]) or 1
     hours = [(h, n, round(n * 100 / peak)) for h, n in enumerate(r["hours_utc"])]

@@ -363,6 +363,26 @@ class Insights(Base):
         call_command("womble", portal=self.tenant.name, insights=168, supplier="MMD", stdout=out)
         self.assertIn("Strong", out.getvalue())
 
+    def test_not_private_hides_phone_senders_and_short_numbers(self):
+        self.sms("258861000777", sender="+447700900123", body="Call me")
+        self.sms("258861000777", sender="+447700900123", body="Call me")
+        self.sms("12345", sender="PayPal")
+        self.sms("12345", sender="PayPal")
+        owner = make_login("owner", self.tenant)
+        ctx = Ctx(owner)
+        ctx.private = False
+        res = str(ct.womble_insights(ctx, supplier="MMD", hours=24 * 7, top=100))
+        self.assertNotIn("447700900123", res)
+        self.assertNotIn("12345", res)
+        self.assertNotIn("258861000777", res)
+        self.assertIn("(phone number)", res)
+
+    def test_unknown_supplier_is_refused(self):
+        self.client.force_login(make_login("owner", self.tenant))
+        self.assertEqual(self.client.get("/numbers/allocations/insights/?supplier=999999").status_code, 404)
+        self.assertEqual(self.client.get("/numbers/allocations/insights/?supplier=abc").status_code, 404)
+        self.assertEqual(self.client.get("/numbers/allocations/insights/?supplier=all").status_code, 200)
+
     def test_another_portal_sees_none_of_it(self):
         other = make_portal("Other")
         with tenancy.use_tenant(other):
