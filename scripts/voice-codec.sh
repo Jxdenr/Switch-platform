@@ -13,7 +13,8 @@ result=$(fs "originate {origination_uuid=$id,absolute_codec_string=G729,originat
 [[ "$result" == "+OK $id"* ]] || { echo "G729 originate failed: $result"
   sleep 2
   docker compose exec -T freeswitch sh -c 'tail -1000 /var/log/freeswitch/freeswitch.log | grep -Ei "Audio Codec|Set Codec|INCOMPATIBLE|[Gg]729|No [Cc]odec|[Cc]odec [Mm]ismatch" | tail -40'
-  exit 1 }
+  exit 1
+}
 sleep 1
 # Both synthetic endpoints are local. Require negotiated codecs on this call, not just an SDP offer.
 fs "show channels as json" | python3 -c '
