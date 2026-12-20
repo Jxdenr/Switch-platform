@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from core.access import client_account, portal_view, require
 from core.models import Country, PaymentTerms
-from core.params import as_id, filter_id
+from core.params import as_id, filter_id, safe_back, valid_ids
 from crm.models import Account
 from . import services
 from .models import Allocation, BillingGroup, BillingGroupRate, Number
@@ -162,7 +162,7 @@ def group_list(request):
     if f.get("q"):
         qs = qs.filter(title__icontains=f["q"])
     if request.method == "POST":
-        ids = request.POST.getlist("ids")
+        ids = valid_ids(request.POST.getlist("ids"))
         action = request.POST.get("action")
         sel = BillingGroup.objects.filter(pk__in=ids)
         if action in ("block", "unblock"):
@@ -207,7 +207,7 @@ def group_edit(request, pk=None):
         rates.instance = g
         rates.save()
         BlockRule.objects.filter(scope=BlockRule.GROUP, billing_group=g,
-                                 pk__in=request.POST.getlist("remove_rule")).delete()
+                                 pk__in=valid_ids(request.POST.getlist("remove_rule"))).delete()
         R.save_quick(rules_form, BlockRule.GROUP, group=g, reason="Set on billing group")
         from core.models import log
         log(request.user, "billing_group.save" if obj else "billing_group.add", g, changes=changes)
@@ -478,7 +478,7 @@ def bulk_action(request):
     ids = request.POST.getlist("ids")
     select_all = request.POST.get("select_all_matching") == "1"
     action = request.POST.get("action")
-    back = request.POST.get("back") or "/numbers/"
+    back = safe_back(request, "/numbers/")
     if select_all:
         request.GET = request.GET.copy()
         for k in ("group", "supplier", "country", "client", "status", "routing", "q"):
