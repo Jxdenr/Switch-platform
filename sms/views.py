@@ -50,6 +50,13 @@ def allowed_columns(user):
 def _date_range(f):
     """'2026-08-01 00:00 - 2026-08-31 23:59' (same format as the old platform) or from/to fields."""
     tz = timezone.get_current_timezone()
+    # Dashboard links retain the exact resolved bounds alongside the editable minute range.
+    try:
+        a, b = datetime.fromisoformat(f.get("range_start", "")), datetime.fromisoformat(f.get("range_end", ""))
+        if timezone.is_aware(a) and timezone.is_aware(b) and a <= b:
+            return a.astimezone(tz), b.astimezone(tz)
+    except (ValueError, TypeError):
+        pass
     raw = f.get("date_range", "")
     start = end = None
     if " - " in raw:
