@@ -857,3 +857,54 @@ class CdrIngestBadShapes(TestCase):
 
     def test_normal_cdr_still_taken(self):
         self.assertEqual(self.post(self.cdr()).status_code, 200)
+
+
+class SmppGenericNackFromPartner(TestCase):
+    """Weekly review 20 Dec, issue #227: when a partner answers our deliver_sm with generic_nack (SMPP 3.4
+    section 4.3: "the PDU could not be processed"), the in-flight entry isn't released. We wait the full
+    DELIVERY_TIMEOUT and then resend the same PDU, which gets nacked again: a loop with 30 s of dead
+    time per try. A generic_nack for that sequence should be treated as that PDU's (failed) answer."""
+
+    @unittest.expectedFailure  # issue #227
+    def test_generic_nack_answers_the_inflight_receipt(self):
+        from tests.test_smpp_workers import FakeWriter
+        from sms import smpp_server
+        from sms.smpp_server import Session, SmppServer, GENERIC_NACK
+
+        async def run():
+            s = Session(SmppServer(), None, FakeWriter())
+            s.dlr_inflight[7] = (42, asyncio.get_running_loop().time())
+            with mock.patch.object(smpp_server, "wholesale_dlr_result", mock.AsyncMock()) as result:
+                await s.handle(GENERIC_NACK, 0x03, 7, b"")
+                self.assertEqual(s.dlr_inflight, {}, "generic_nack left the receipt in flight")
+                result.assert_awaited_once()
+                self.assertFalse(result.await_args.args[1])
+
+        asyncio.run(run())
+
+
+class WholesaleValidityPeriod(PortalMixin, TestCase):
+    """Weekly review 20 Dec, issue #228: submit_sm validity_period is parsed (wholesale/pdu.py) but thrown away.
+    A one-time code sent with a 5-minute validity that waits in our queue (busy or throttled Client) is still
+    sent after it has expired, and the validity is never passed on to the Client either."""
+
+    def setUp(self):
+        world(self)
+
+    @unittest.expectedFailure  # issue #228
+    def test_queued_message_past_its_validity_is_not_sent(self):
+        from datetime import timedelta
+        from wholesale import router
+        r = engine.accept(self.cust_acc, dict(source="Bank", destination="447700900123", payload=b"code 1234",
+                                              body="code 1234", registered_delivery=1,
+                                              validity="000000000500000R"))  # relative: 5 minutes
+        M.objects.filter(pk=r.message.pk).update(status=M.QUEUED, next_attempt_at=None,
+                                                 created_at=timezone.now() - timedelta(minutes=6))
+        M.objects.filter(pk=r.message.pk).update(next_attempt_at=timezone.now() - timedelta(seconds=1))
+        self.assertFalse(router._claim_submit(r.message.pk), "an expired message was claimed for sending")
+
+    @unittest.expectedFailure  # issue #228
+    def test_validity_is_passed_on_to_the_client(self):
+        from wholesale.pdu import parse_submit_raw, submit_sm
+        body = submit_sm("Bank", 5, 0, "447700900123", 0, 0, b"hi", registered=1, validity="000000000500000R")
+        self.assertEqual(parse_submit_raw(body)["validity"], "000000000500000R")
