@@ -85,3 +85,13 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
   .loadbar.go{transform:none;opacity:.7}
   .btn.is-busy::after{display:none}
 }
+
+/* Unslop: hover is a quick colour or surface change. Keep the selected segment distinct. */
+.btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 88%,#000);border-color:var(--accent)}
+.seg a:hover:not(.on),.seg button:hover:not(.on),.seg-radio label:hover span{background:var(--surface-2);color:var(--fg)}
+.seg a,.seg button,.seg-radio span{transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease),transform 120ms var(--ease)}
+.seg a:active,.seg button:active,.seg-radio label:active span{transform:scale(.98)}
+.pagehelp>summary:hover{color:var(--fg)}
+.pagehelp>summary:hover .ph-toggle{text-decoration:underline}
+@media (prefers-reduced-motion:reduce){.seg a,.seg button,.seg-radio span{transition:none}
+  .seg a:active,.seg button:active,.seg-radio label:active span{transform:none}}
