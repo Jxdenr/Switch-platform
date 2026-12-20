@@ -39,7 +39,7 @@ class Element {
   }
 }
 
-function browser(resultAt) {
+function browser(resultAt, firstResponse) {
   let now = 1000, next = 0;
   const tasks = new Map();
   function timer(fn, delay, repeat = false) {
@@ -81,6 +81,7 @@ function browser(resultAt) {
         savedRating = opts.body.get('rating') === 'good' ? 1 : -1;
         return { status: 200, ok: true, json: async () => ({ ok: true, rating: savedRating }) };
       }
+      if (requests === 1 && firstResponse) await firstResponse;
       const data = resultAt(now - 1000);
       data.messages.forEach(m => { if (m.role === 'assistant') m.rating = savedRating; });
       return { status: 200, ok: true, json: async () => data };
@@ -108,7 +109,7 @@ function browser(resultAt) {
     now = end;
     await flush();
   }
-  return { box, log, send, advance, flush, posts, requests: () => requests };
+  return { box, log, send, advance, flush, posts, newChat: () => selectors['[data-ask="new"]'].click(), requests: () => requests };
 }
 
 function chat(ready, partial = false) {
@@ -155,4 +156,17 @@ test('a completed answer can be rated and shows the saved selection', async () =
   assert.deepEqual(b.posts, [['/help/123/messages/2/rate/', 'good']]);
   const selected = b.log.find(n => n['aria-label'] === 'Helpful');
   assert.equal(selected['aria-pressed'], 'true');
+});
+
+test('New chat ignores a delayed response and does not schedule old polls', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const b = browser(() => chat(false, true), pending);
+  b.newChat();
+  release();
+  await b.advance(10000);
+  assert.equal(b.requests(), 1);
+  assert.equal(b.box.classList.contains('busy'), false);
+  assert.equal(b.log.find(n => n.innerHTML === 'Partial answer'), null);
+  assert.equal(b.send.disabled, false);
 });
