@@ -12,5 +12,8 @@ class AssistantGuideTermsTests(SimpleTestCase):
         self.assertIsNone(re.search(r"\bdue\s+(in|out)\b", guide, re.IGNORECASE))
         self.assertIn("Margin = Money in − Money out.", guide)
         self.assertIn("Wholesale SMS (Suppliers send traffic, Clients receive it)", guide)
+        self.assertIn("status we gave the Supplier", guide)
+        self.assertNotIn("status we gave the customer", guide)
+        self.assertIn("split by percentage", guide)
         self.assertIn("submit_sm_resp", guide)
         self.assertIn("set_route_vendor", guide)  # Tool identifiers remain unchanged.
