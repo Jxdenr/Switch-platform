@@ -201,10 +201,10 @@ def route_call(request):
     if not _token_ok(request):
         return HttpResponseForbidden("bad token")
     q = request.POST if request.method == "POST" else request.GET
-    if not _valid_call_id(q.get("uuid")):
-        return JsonResponse({"action": "reject", "reason": "Invalid call ID", "sip_code": 503})
     if not q.get("to"):
         return HttpResponseBadRequest("to is required")
+    if not _valid_call_id(q.get("uuid")):
+        return JsonResponse({"action": "reject", "reason": "Invalid call ID", "sip_code": 503})
     d = authorise(uuid=q["uuid"], to=q["to"], caller=q.get("from", ""), from_ip=q.get("ip", "").strip())
     return JsonResponse(d.as_dict())
 
