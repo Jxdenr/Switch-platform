@@ -261,9 +261,9 @@ def from_freeswitch_json(cdr: dict):
     return dict(
         uuid=v.get("uuid") or cdr.get("core-uuid", ""),
         # A phone menu moves the call between its own steps ("menu_1_3", "ivr_1_3_9"), which become the
-        # call's destination_number; the number the caller dialled is kept in switch_route_number.
+        # call's destination_number; keep the original input separate from the matched number.
         route_already_matched=bool(v.get("switch_ivr") and v.get("switch_route_number")),
-        raw_number_called=((v.get("switch_ivr") and profile.get("destination_number"))
+        raw_number_called=((v.get("switch_ivr") and (v.get("switch_raw_number") or profile.get("destination_number")))
                            or v.get("destination_number") or profile.get("destination_number") or ""),
         number_called=((v.get("switch_ivr") and v.get("switch_route_number")) or v.get("destination_number")
                        or profile.get("destination_number", "")),

@@ -171,6 +171,8 @@ class IvrSwitchTests(Base):
         self.assertIn(("answer", ""), acts)
         self.assertIn(("transfer", f"menu_{self.m.pk}_{self.num.pk} XML ivr"), acts)
         self.assertIn(("set", f"switch_ivr={self.m.pk}"), acts)
+        self.assertLess(acts.index(("set", "switch_raw_number=${destination_number}")),
+                        acts.index(("transfer", f"menu_{self.m.pk}_{self.num.pk} XML ivr")))
         acts = dict(actions(self.ask(fs_post(f"menu_{self.m.pk}_{self.num.pk}", context="ivr")).content))
         self.assertTrue(acts["play_and_get_digits"].startswith(f"1 1 3 5000 none {self.media}/g.wav "))
         self.assertIn(r" ^[\*129]$ ", acts["play_and_get_digits"])
@@ -206,6 +208,13 @@ class IvrSwitchTests(Base):
         acts = actions(self.ask(fs_post(f"menu_{foreign.pk}_{self.num.pk}", context="ivr")).content)
         self.assertEqual(acts, [("hangup", "NORMAL_CLEARING")])
         self.assertIn(b'status="not found"', self.ask(fs_post("menu_x;rm", context="ivr")).content)
+
+    def test_menu_transfer_keeps_raw_supplier_number(self):
+        call = self.cdr("raw-menu", f"ivr_{self.m.pk}_{self.num.pk}_1", 20,
+                        switch_ivr=str(self.m.pk), switch_ivr_key="1",
+                        switch_raw_number="1234#02079460000", switch_route_number="442079460000")
+        self.assertEqual(call.raw_number_called, "1234#02079460000")
+        self.assertEqual(call.number_called, "442079460000")
 
     def test_billing_client_paid_only_for_their_part(self):
         start = timezone.now() - timedelta(seconds=70)

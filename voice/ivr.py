@@ -138,6 +138,8 @@ def entry_actions(menu_id, number_pk, max_seconds=None):
     """Step 1, in the public context: pick up, then go to the menu."""
     limit = min(int(max_seconds or MAX_IVR_SECONDS), MAX_IVR_SECONDS)
     return [("set", f"switch_ivr={int(menu_id)}"),
+            # Transfer replaces destination_number with the menu step.
+            ("set", "switch_raw_number=${destination_number}"),
             ("answer", ""),
             ("sched_hangup", f"+{limit} ALLOTTED_TIMEOUT"),
             ("sleep", "300"),
