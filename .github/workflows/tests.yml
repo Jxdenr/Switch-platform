@@ -119,6 +119,8 @@ jobs:
           docker compose logs --no-color --tail 100 web; exit 1
       - name: Real SIP calls through the switch (answered and billed; unknown number refused with 404)
         run: ./scripts/voice-test-call.sh
+      - name: Verify TLS signalling and reject an untrusted SIP Client without fallback
+        run: bash scripts/voice-tls-ci.sh
       - name: Estimate G729 codec CPU with synthetic audio
         run: |
           docker build --target codec -t voice-codec-bench deploy/freeswitch
