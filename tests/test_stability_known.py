@@ -865,7 +865,6 @@ class SmppGenericNackFromPartner(TestCase):
     DELIVERY_TIMEOUT and then resend the same PDU, which gets nacked again: a loop with 30 s of dead
     time per try. A generic_nack for that sequence should be treated as that PDU's (failed) answer."""
 
-    @unittest.expectedFailure  # issue #227
     def test_generic_nack_answers_the_inflight_receipt(self):
         from tests.test_smpp_workers import FakeWriter
         from sms import smpp_server
@@ -879,6 +878,37 @@ class SmppGenericNackFromPartner(TestCase):
                 self.assertEqual(s.dlr_inflight, {}, "generic_nack left the receipt in flight")
                 result.assert_awaited_once()
                 self.assertFalse(result.await_args.args[1])
+
+        asyncio.run(run())
+
+
+    def test_nack_reports_each_pending_delivery_once(self):
+        from tests.test_smpp_workers import FakeWriter
+        from sms import smpp_server as smpp
+
+        async def run():
+            for pending, callback, status, expected in (
+                ("inflight", "delivery_result", 3, (42, False, "SMPP error 0x03", "smpp:0x03")),
+                ("reply_inflight", "wholesale_reply_result", 3, (42, False, "SMPP error 0x03", "smpp:0x03")),
+                ("receipt_inflight", "supplier_receipt_result", 0, (42, False)),
+                ("inflight", "delivery_throttled", 0x58, (42, "smpp:0x58")),
+            ):
+                with self.subTest(pending=pending, status=status):
+                    session = smpp.Session(smpp.SmppServer(), None, FakeWriter())
+                    entries = getattr(session, pending)
+                    entries[7] = (42, asyncio.get_running_loop().time())
+                    if pending == "inflight":
+                        session.parts.sent(42, 1)
+                    with mock.patch.object(smpp, callback, mock.AsyncMock()) as result:
+                        await session.handle(smpp.GENERIC_NACK, status, 8, b"")
+                        self.assertIn(7, entries)
+                        result.assert_not_awaited()
+                        with self.assertLogs("smpp", level="WARNING") as logs:
+                            await session.handle(smpp.GENERIC_NACK, status, 7, b"")
+                        self.assertIn(f"status=0x{status:02X}", logs.output[0])
+                        self.assertNotIn(7, entries)
+                        await session.handle(smpp.GENERIC_NACK, status, 7, b"")
+                        result.assert_awaited_once_with(*expected)
 
         asyncio.run(run())
 

@@ -643,37 +643,45 @@ class Session:
             await self.send(pdu(UNBIND | RESP, ROK, seq))
             self.close_reason = "They sent an unbind (a normal, deliberate disconnect from their side)."
             return False
-        if cmd == DELIVER_SM | RESP and seq in self.dlr_inflight:
+        if cmd == GENERIC_NACK:
+            # A nack can also answer a control PDU. Only consume a pending delivery.
+            if not any(seq in pending for pending in (self.inflight, self.dlr_inflight,
+                                                       self.reply_inflight, self.receipt_inflight)):
+                return True
+            logger.warning("generic_nack for deliver_sm seq=%d status=0x%02X", seq, status)
+        delivery_answer = cmd in (DELIVER_SM | RESP, GENERIC_NACK)
+        accepted = cmd == DELIVER_SM | RESP and status == ROK
+        if delivery_answer and seq in self.dlr_inflight:
             mid, _ = self.dlr_inflight.pop(seq)
-            await wholesale_dlr_result(mid, status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
+            await wholesale_dlr_result(mid, accepted, "" if accepted else f"SMPP error 0x{status:02X}",
                                        smpp_key(status))
             return True
-        if cmd == DELIVER_SM | RESP and seq in self.reply_inflight:
+        if delivery_answer and seq in self.reply_inflight:
             rid, _ = self.reply_inflight.pop(seq)
-            await wholesale_reply_result(rid, status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
+            await wholesale_reply_result(rid, accepted, "" if accepted else f"SMPP error 0x{status:02X}",
                                          smpp_key(status))
             return True
-        if cmd == DELIVER_SM | RESP and seq in self.receipt_inflight:
+        if delivery_answer and seq in self.receipt_inflight:
             mid, _ = self.receipt_inflight.pop(seq)
-            await supplier_receipt_result(mid, status == ROK)
+            await supplier_receipt_result(mid, accepted)
             return True
-        if cmd == DELIVER_SM | RESP and seq in self.late:
+        if delivery_answer and seq in self.late:
             # They answered after we gave up waiting (we were busy, or they were slow). If they took it,
             # record that now, so the receipt or reply isn't sent to them a second time.
             kind, key, _ = self.late.pop(seq)
-            if status == ROK:
+            if accepted:
                 done = {"dlr": wholesale_dlr_result, "reply": wholesale_reply_result, "sms": delivery_result,
                         "receipt": supplier_receipt_result}[kind]
                 await done(key, True, "", smpp_key(status))
             return True
-        if cmd == DELIVER_SM | RESP:
+        if delivery_answer:
             msg = self.inflight.pop(seq, None)
-            outcome = msg and self.parts.answer(msg[0], "ok" if status == ROK else "slow" if status in SLOW_DOWN
+            outcome = msg and self.parts.answer(msg[0], "ok" if accepted else "slow" if status in SLOW_DOWN
                                                 else "fail")
             if outcome == "slow":
                 await delivery_throttled(msg[0], smpp_key(status))
             elif outcome:
-                await delivery_result(msg[0], status == ROK, "" if status == ROK else f"SMPP error 0x{status:02X}",
+                await delivery_result(msg[0], accepted, "" if accepted else f"SMPP error 0x{status:02X}",
                                       smpp_key(status))
             return True
         if cmd & RESP:
