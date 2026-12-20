@@ -1596,6 +1596,49 @@ def _build():
     BUTTONS_F = {p: {norm_button(k).casefold(): v for k, v in d.items()} for p, d in BUTTONS.items()}
 
 
+
+# Voice pages use the same short explanations for visible headings and hover tips.
+TERMS.setdefault("ivr_list", {}).update({
+    "Menu": "The name of this phone menu.",
+    "Greeting": "What callers hear before choosing a key.",
+    "Keys": "How many keys have an action.",
+    "Changed": "When the menu was last saved.",
+})
+TERMS.setdefault("ivr_edit", {}).update({
+    "Key": "The key the caller can press.",
+    "Does": "What happens when the caller presses this key.",
+    "Where to / what to say": "The destination or words for the selected action.",
+    "For": "Your own note about the key. Callers don't hear it.",
+})
+TERMS.setdefault("ivr_new", {}).update(TERMS["ivr_edit"])
+TERMS.setdefault("voicemail", {}).update({
+    "When": "When the caller left the message.",
+    "Menu": "The phone menu that took the message.",
+    "Length": "The recording length in seconds.",
+    "Listen": "Play the recording here.",
+})
+TERMS.setdefault("voice_margins", {}).update({
+    "ASR": GLOSSARY["asr"],
+    "Per minute": "Margin divided by billed minutes for this route.",
+    "Product": "Calls to our numbers or calls carried on to a route Client.",
+    "Company": "The Supplier or Client whose calls are counted.",
+    "Calls they sent us": "Calls this company sent to our switch.",
+    "Margin as Supplier": "Money in less money out for calls they sent us.",
+    "Calls we sent them": "Calls our switch sent to this company.",
+    "Margin as Client": "Margin on calls sent to this Client.",
+    "Overall": "Combined margin for this company in both directions.",
+})
+
+BUTTONS.setdefault("*", {}).update({
+    "New menu": "Create a phone menu with a greeting and a choice for each key.",
+    "Save menu": "Save the greeting and key actions.",
+    "Explain route": "Preview the Client and retry order without placing a call.",
+    "Save Client": "Save this Client's preference for the destination.",
+    "Add plan": "Add a plan for matching carried calls.",
+    "Delete plan and blocks": "Remove the plan and all its Client preferences and blocks.",
+    "Clear preference": "Remove this Client's preference or block.",
+})
+
 _build()
 
 
