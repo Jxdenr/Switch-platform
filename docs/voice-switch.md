@@ -39,8 +39,9 @@ The audio (RTP) goes through our server, on UDP ports **16384 to 32767**. Codecs
 order: G.711 A-law (PCMA), G.711 µ-law (PCMU), G.729, G.722. DTMF as RFC 2833. Carriers send by IP: there
 are no SIP registrations or passwords.
 
-Override the list with `VOICE_CODECS`. The Client leg gets the configured list so that a
-G.729-only Supplier can reach a PCMA-only Client. The switch decodes and encodes audio when
+Override the list with `VOICE_CODECS`. The switch offers the Supplier’s codecs to the Client first,
+then the configured list. A shared codec can pass through unchanged, while a G.729-only
+Supplier can still reach a PCMA-only Client. The switch decodes and encodes audio when
 the codecs differ. The image builds mod_bcg729 from a pinned revision with bcg729 1.1.1.
 
 The [synthetic CI benchmark](https://github.com/Jxdenr/Switch-platform/actions/runs/50569182631)
@@ -144,3 +145,16 @@ docker compose exec freeswitch fs_cli -x "show calls count"      # calls up righ
 docker compose exec freeswitch fs_cli -x "sofia global siptrace on"   # print SIP messages to the log
 docker compose logs --tail=100 freeswitch                        # refused calls say why
 ```
+
+## Choosing a Client for carried calls
+
+Open Route plans → Voice plans to preview a number or set an order for one Supplier and country.
+Optional prefixes include the country code. The longest matching prefix wins, with a matching
+network preferred over an unrestricted plan at equal length. A block in any matching plan wins.
+Our own numbers stay on their allocation path.
+
+Without a plan the cheapest eligible Client goes first. Priority uses lower numbers first,
+breaking ties by price and keeping unlisted Clients as least-cost fallback. Split picks the
+first Client in proportion to available weights, then tries the others cheapest first.
+No available weight means least cost. The call attempt limit applies after ordering.
+Deleting a plan removes its blocks too. A preview samples the split once without placing a call.

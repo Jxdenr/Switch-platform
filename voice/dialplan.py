@@ -112,7 +112,7 @@ def answer(post):
         ("set", f"call_timeout={RING_TIMEOUT}"),
         ("set", "inherit_codec=true"),
         # Late negotiation otherwise offers only the Supplier's codecs to the Client.
-        ("export", "nolocal:absolute_codec_string=${codecs}"),
+        ("export", "nolocal:absolute_codec_string=${ep_codec_string},${codecs}"),
         # Hang up a call whose audio has stopped for 5 minutes (30 if on hold): no billing a dead line.
         ("set", "media_timeout=300000"),
         ("set", "media_hold_timeout=1800000"),
@@ -134,7 +134,7 @@ def carry_on_actions(d):
         ("set", f"call_timeout={RING_TIMEOUT}"),
         ("set", "inherit_codec=true"),
         # Late negotiation otherwise offers only the Supplier's codecs to the Client.
-        ("export", "nolocal:absolute_codec_string=${codecs}"),
+        ("export", "nolocal:absolute_codec_string=${ep_codec_string},${codecs}"),
         ("set", "media_timeout=300000"),
         ("set", "media_hold_timeout=1800000"),
     ]

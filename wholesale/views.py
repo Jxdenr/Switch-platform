@@ -239,6 +239,9 @@ def _entry_words(e):
 
 @require("wholesale")
 def routes(request):
+    if request.GET.get("voice") == "1":
+        from voice.plans import voice_routes
+        return voice_routes(request)
     plan_form = PlanForm(request.POST if request.POST.get("form") == "plan" else None)
     if request.method == "POST":
         if request.POST.get("delete_entry"):

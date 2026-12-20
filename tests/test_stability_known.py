@@ -463,7 +463,6 @@ class BrokenUnicodeTextIsRefused(PortalMixin, TestCase):
         return self.client.post("/api/wholesale/send/", body, content_type="application/json",
                                 HTTP_X_API_KEY=self.key.key)
 
-    @unittest.expectedFailure  # issue #161
     def test_lone_surrogate_gets_a_clear_refusal(self):
         self.client.raise_request_exception = False
         r = self.post("\\ud800")
@@ -471,6 +470,17 @@ class BrokenUnicodeTextIsRefused(PortalMixin, TestCase):
         self.assertFalse(M.objects.exclude(status=M.REFUSED).exists())
         self.cust.refresh_from_db()
         self.assertEqual(self.cust.balance, 100)
+
+    def test_broken_text_is_rejected_before_queueing_any_part(self):
+        before = M.objects.count()
+        for text in ("\\udfff", "a" * 170 + "\\ud800x", "\\ud800\\ud800"):
+            with self.subTest(text=text):
+                response = self.post(text)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["error"], "text has characters that can't be sent")
+                self.assertEqual(M.objects.count(), before)
+                self.cust.refresh_from_db()
+                self.assertEqual(self.cust.balance, 100)
 
     def test_real_emoji_still_goes(self):
         # Guard: a valid surrogate pair (an emoji) is normal text.
@@ -722,13 +732,34 @@ class InboundHttpBadAddresses(PortalMixin, TestCase):
         self.client.raise_request_exception = False
         return self.client.post("/api/sms/inbound/", {"message": "hi", **data}, HTTP_X_API_KEY=self.user.api_key)
 
-    @unittest.expectedFailure  # issue #179
+    def test_address_aliases_rejected_before_routing(self):
+        from unittest.mock import patch
+        from sms.models import Message
+        before = Message.objects.count()
+        with patch("sms.views.routing.receive") as receive:
+            for key in ("to", "msisdn", "destination", "from", "sender", "source"):
+                with self.subTest(key=key):
+                    data = {"message": "hi", key: "9" * 33}
+                    if key in ("from", "sender", "source"):
+                        data["to"] = "447700900100"
+                    response = self.client.get("/api/sms/inbound/", data, HTTP_X_API_KEY=self.user.api_key)
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("32 characters", response.json()["error"])
+            receive.assert_not_called()
+        self.assertEqual(Message.objects.count(), before)
+
+    def test_sender_at_limit_is_preserved(self):
+        from sms.models import Message
+        sender = "B" * 32
+        response = self.post(to="447700900100", **{"from": sender})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Message.objects.get(uuid=response.json()["id"]).source, sender)
+
     def test_overlong_destination_is_refused_not_500(self):
         r = self.post(to="447700900100" + "9" * 30, **{"from": "Bank"})
         self.assertEqual(r.status_code, 400, "an over-long destination crashed the request")
         self.assertIn("error", r.json())
 
-    @unittest.expectedFailure  # issue #179
     def test_overlong_sender_is_refused_not_cut(self):
         from sms.models import Message
         r = self.post(to="447700900100", **{"from": "B" * 40})
@@ -749,7 +780,14 @@ class VoiceSetupBadNetworkAddress(TestCase):
     def setUp(self):
         self.client.raise_request_exception = False
 
-    @unittest.expectedFailure  # issue #183
+    def test_only_bare_addresses_identify_origins(self):
+        from voice.routing import origin_ip
+        for value in ("host.example", "192.0.2.1:5060", "[2001:db8::1]", "fe80::1%eth0", None, 1, []):
+            with self.subTest(value=value):
+                self.assertEqual(origin_ip(value), "")
+        self.assertEqual(origin_ip("192.0.2.1"), "192.0.2.1")
+        self.assertEqual(origin_ip("2001:db8::1"), "2001:db8::1")
+
     def test_route_api_with_odd_address_answers(self):
         for n, ip in enumerate(("sip.example.com", "1.2.3.4:5060", "[2001:db8::1]")):
             with self.subTest(ip=ip):
@@ -757,7 +795,6 @@ class VoiceSetupBadNetworkAddress(TestCase):
                 self.assertEqual(r.status_code, 200)
                 self.assertEqual(r.json()["action"], "reject")
 
-    @unittest.expectedFailure  # issue #183
     def test_dialplan_with_odd_address_answers(self):
         r = self.client.post("/api/voice/dialplan/?token=t", {
             "Hunt-Context": "public", "Unique-ID": "u9", "Caller-Destination-Number": "447700900123",
@@ -810,13 +847,11 @@ class CdrIngestBadShapes(TestCase):
         v.update(kw)
         return {"variables": v, "callflow": [{"caller_profile": {"destination_number": "447700900123"}}]}
 
-    @unittest.expectedFailure  # issue #183
     def test_cdr_with_odd_network_address_is_not_500(self):
         self.assertLess(self.post(self.cdr(uuid="c2", sip_network_ip="host.example")).status_code, 500)
 
-    @unittest.expectedFailure  # issue #183
     def test_cdr_that_is_not_an_object_is_refused(self):
-        for body in ([], "x", {"variables": []}):
+        for body in ([], "x", {"variables": []}, {"callflow": [1]}, {"callflow": [{"caller_profile": []}]}):
             with self.subTest(body=body):
                 self.assertEqual(self.post(body).status_code, 400)
 

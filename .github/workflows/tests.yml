@@ -40,6 +40,11 @@ jobs:
         run: bash scripts/tests/test-deploy.sh
       - name: No database changes left out of a migration
         run: python manage.py makemigrations --check --dry-run
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Chat polling browser regression
+        run: node --test tests/js/askbox.test.cjs
       - name: Tests
         run: python -X faulthandler manage.py test tests --exclude-tag crawl --testrunner=tests.ci_runner.CITestRunner --verbosity 2
 
@@ -118,7 +123,7 @@ jobs:
         run: |
           docker build --target codec -t voice-codec-bench deploy/freeswitch
           docker run --rm -i --network none voice-codec-bench sh -ec 'cc -O2 -Ibcg729-1.1.1/include -x c - -x none out/src/libbcg729.a -lm -o bench && ./bench' < scripts/voice-codec-bench.c
-      - name: G729 Supplier to PCMA Client on loopback
+      - name: Check codec pass-through and transcoding on loopback
         run: bash scripts/voice-codec.sh 127.0.0.1 "$(docker compose exec -T freeswitch fs_cli -x 'global_getvar sip_port' | tr -d '\r')"
       - name: Portal "Place test call" goes out through the switch (answered with a call record; dead IP fails)
         run: |

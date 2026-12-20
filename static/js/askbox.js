@@ -16,6 +16,7 @@
   const fresh = box.querySelector('.askbox-new');
   let conv = null, timer = null, polls = 0, lastSig = '', lastStatus = null, hideTimer = null;
   let thinkStart = 0, ticker = null;
+  const POLL_WINDOW_MS = 15 * 60 * 1000;
   const openLabel = opener.querySelector('.askbox-open-label');
   const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -104,7 +105,7 @@
   function note(text) { log.appendChild(el('div', 'flash error rb-note', text)); log.scrollTop = log.scrollHeight; }
 
   function render(d) {
-    const sig = JSON.stringify([d.status, d.step, d.messages.length, d.drafts]);
+    const sig = JSON.stringify([d.status, d.step, d.messages.map(m => [m.role, m.html]), d.drafts]);
     if (sig === lastSig) return;
     lastSig = sig;
     log.replaceChildren();
@@ -112,7 +113,8 @@
     let prev = null;
     d.messages.forEach(m => { log.appendChild(bubble(m, m.role !== prev)); prev = m.role; });
     d.drafts.forEach(x => { log.appendChild(row(false, draftCard(x), null, prev !== 'assistant')); prev = 'assistant'; });
-    if (d.status === 'thinking') {
+    const writing = d.messages.length && d.messages[d.messages.length - 1].role === 'assistant';
+    if (d.status === 'thinking' && !writing) {
       /* The loading card: a spinner, what it's doing right now (from the server) and how long it's been. */
       const t = el('div', 'rb-bubble askbox-working'); t.setAttribute('role', 'status');
       t.title = 'It is reading your live data. Each step it takes shows here; the answer usually takes 10 to 40 seconds.';
@@ -150,16 +152,41 @@
     ticker = setInterval(() => { const e = log.querySelector('.askbox-elapsed'); if (e) e.textContent = elapsed(); }, 1000);
   }
 
+  function pollTimeout() {
+    const row = el('div', 'flash error rb-note');
+    row.setAttribute('role', 'status');
+    row.append(el('span', null, 'This answer is taking longer than expected. '));
+    const retry = el('button', 'btn sm', 'Check again');
+    retry.type = 'button';
+    retry.addEventListener('click', () => {
+      thinkStart = Date.now(); polls = 0; lastSig = ''; refresh();
+    });
+    row.append(retry); log.appendChild(row); log.scrollTop = log.scrollHeight;
+  }
+
+  function schedulePoll(delay) {
+    if (Date.now() - thinkStart >= POLL_WINDOW_MS) { pollTimeout(); return; }
+    timer = setTimeout(refresh, delay);
+  }
+
   function refresh() {
     if (!conv) return;
     clearTimeout(timer);
+    if (!thinkStart) thinkStart = Date.now();
     fetch('/help/' + conv + '/live/', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-      .then(r => { if (r.status === 404) { reset(); return null; } return r.json(); })
+      .then(r => {
+        if (r.status === 404) { reset(); return null; }
+        if (r.ok === false) throw new Error('Could not load chat');
+        return r.json();
+      })
       .then(d => {
         if (!d) return;
         render(d);
-        if (d.status === 'thinking' && polls++ < 120) timer = setTimeout(refresh, polls < 10 ? 1500 : 3000);
-      }).catch(() => { timer = setTimeout(refresh, 5000); });
+        if (d.status === 'thinking') {
+          polls++;
+          schedulePoll(polls < 20 ? 750 : polls < 60 ? 1500 : 3000);
+        }
+      }).catch(() => schedulePoll(5000));
   }
 
   function reset() {

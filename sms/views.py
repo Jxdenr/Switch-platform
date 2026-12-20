@@ -366,6 +366,11 @@ def api_inbound(request):
         "message", "text", "content")
     if not to or not text:
         return JsonResponse({"status": "error", "error": "to and message are required"}, status=400)
+    for name, value, field in (("to", to, "destination"), ("from", frm, "source")):
+        limit = Message._meta.get_field(field).max_length
+        if len(value) > limit:
+            return JsonResponse({"status": "error", "error": f"{name} must be at most {limit} characters"},
+                                status=400)
     msg = routing.receive(source=frm, destination=to, body=text, http_user=user, channel="http")
     type(user).objects.filter(pk=user.pk).update(last_used=msg.received_at)
     if msg.supplier_code != routing.ACCEPTED["http"]:
