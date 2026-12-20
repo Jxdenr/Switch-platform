@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% load guide humanize switch %}
+{% block title %}Traffic insights{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Traffic insights</h1>
+<div class="sub">{{ r.supplier }}, {{ per.lower_label }}: what comes in and goes out, which apps and destinations are busiest, and which pairs look strong.</div></div>
+<div class="actions">{% period_picker per %}<a class="btn" href="/numbers/allocations/">Back to Number allocations</a></div></div>
+{% page_help "womble_insights" %}
+
+<form method="get" class="grid-form">{% for k, v in per.params.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<label>Supplier<select name="supplier" data-help="Whose traffic to look at. Every Supplier adds them all together." onchange="this.form.submit()">
+<option value="all"{% if not sup %} selected{% endif %}>Every Supplier</option>
+{% for s in suppliers %}<option value="{{ s.pk }}"{% if sup and sup.pk == s.pk %} selected{% endif %}>{{ s.title }}</option>{% endfor %}
+</select></label><div><button class="btn">Show</button></div></form>
+
+<section class="card stack"><h2>What the agent sees first</h2>
+<ul>{% for h in r.headlines %}<li>{{ h }}</li>{% endfor %}</ul>
+{% if r.capped %}<p class="muted small">Only the newest {{ r.scanned|intcomma }} SMS were read. Pick a shorter time span for the full picture.</p>{% endif %}
+</section>
+
+<section class="card stack"><h2>In and out</h2>
+<div class="tablewrap"><table><thead><tr><th>Supplier</th><th class="num">SMS in</th><th class="num">Accepted</th><th class="num">Sent back</th><th class="num">Blocked</th><th class="num">Accepted %</th></tr></thead><tbody>
+{% for s in r.in_by_supplier %}<tr><td>{{ s.supplier }}</td><td class="num mono">{{ s.sms|intcomma }}</td><td class="num mono">{{ s.accepted|intcomma }}</td><td class="num mono">{{ s.sent_back|intcomma }}</td><td class="num mono">{{ s.blocked|intcomma }}</td><td class="num mono">{{ s.accepted_pct|default_if_none:"—" }}</td></tr>
+{% empty %}<tr><td colspan="6" class="muted">No SMS came in in this time span.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Client</th><th class="num">SMS out</th><th class="num">Accepted</th><th class="num">Failed</th><th class="num">Accepted %</th></tr></thead><tbody>
+{% for c in r.out_by_client %}<tr><td>{{ c.client }}</td><td class="num mono">{{ c.sms|intcomma }}</td><td class="num mono">{{ c.accepted|intcomma }}</td><td class="num mono">{{ c.failed|intcomma }}</td><td class="num mono">{{ c.accepted_pct|default_if_none:"—" }}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">Nothing went out to a Client in this time span.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card stack"><h2>Top apps</h2>
+<div class="tablewrap"><table><thead><tr><th>App</th><th class="num">SMS</th><th class="num">Share %</th><th class="num">Numbers</th><th class="num">Change %</th><th>Mostly to</th></tr></thead><tbody>
+{% for a in r.apps %}<tr><td>{{ a.app }}</td><td class="num mono">{{ a.sms|intcomma }}</td><td class="num mono">{{ a.share_pct }}</td><td class="num mono">{{ a.numbers|intcomma }}</td><td class="num mono">{{ a.change_pct|default_if_none:"—" }}</td>
+<td class="small">{% for d in a.top_destinations %}<div>{{ d.country }} {{ d.network }} <span class="muted">{{ d.share_pct }}%</span></div>{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="6" class="muted">No sender IDs seen.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card stack"><h2>Strongest destination and app pairs</h2>
+<div class="tablewrap"><table><thead><tr><th>Destination</th><th>App</th><th class="num">SMS</th><th>Strength</th><th class="num">Lift</th><th class="num">Share of app %</th><th class="num">Spread</th><th class="num">Ranges</th><th class="num">Change %</th></tr></thead><tbody>
+{% for p in r.pairs %}<tr><td>{{ p.country }} {{ p.network }}</td><td>{{ p.app }}</td><td class="num mono">{{ p.sms|intcomma }}</td>
+<td>{% if p.label == "Strong" %}<span class="pill ok">Strong</span>{% elif p.label == "Rising" or p.label == "New" %}<span class="pill warn">{{ p.label }}</span>{% else %}<span class="pill free">{{ p.label }}</span>{% endif %}</td>
+<td class="num mono">{{ p.lift }}×</td><td class="num mono">{{ p.share_of_app_pct }}</td><td class="num mono">{{ p.spread }} {{ p.spread_unit }}</td><td class="num mono">{{ p.ranges }}</td><td class="num mono">{{ p.change_pct|default_if_none:"—" }}</td></tr>
+{% empty %}<tr><td colspan="9" class="muted">No pair was seen twice yet.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card stack"><h2>Busiest destinations</h2>
+<div class="tablewrap"><table><thead><tr><th>Destination</th><th class="num">SMS</th><th class="num">Share %</th><th class="num">Ranges</th><th>Top apps</th></tr></thead><tbody>
+{% for d in r.destinations %}<tr><td>{{ d.country }} {{ d.network }}</td><td class="num mono">{{ d.sms|intcomma }}</td><td class="num mono">{{ d.share_pct }}</td><td class="num mono">{{ d.ranges }}</td><td>{{ d.top_apps|join:", " }}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">No destinations yet.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card stack"><h2>Busiest ranges</h2>
+<div class="tablewrap"><table><thead><tr><th>Range</th><th>Destination</th><th class="num">SMS</th><th class="num">Numbers</th><th>Top apps</th><th>New</th><th>Given to</th></tr></thead><tbody>
+{% for g in r.ranges %}<tr><td class="mono">{{ g.range }}xxxxx</td><td>{{ g.country }} {{ g.network }}</td><td class="num mono">{{ g.sms|intcomma }}</td><td class="num mono">{{ g.numbers|intcomma }}</td><td>{{ g.apps|join:", " }}</td>
+<td>{% if g.new %}<span class="pill warn">New</span>{% else %}—{% endif %}</td><td>{{ g.given_to|join:", "|default:"Free" }}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">No ranges yet.</td></tr>{% endfor %}
+</tbody></table></div>
+<h3>Busiest free ranges (next sweep)</h3>
+<div class="tablewrap"><table><thead><tr><th>Range</th><th>Destination</th><th class="num">SMS</th><th>Top apps</th></tr></thead><tbody>
+{% for g in r.free_ranges %}<tr><td class="mono">{{ g.range }}xxxxx</td><td>{{ g.country }} {{ g.network }}</td><td class="num mono">{{ g.sms|intcomma }}</td><td>{{ g.apps|join:", " }}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">Every busy range is already given to a Client.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card stack"><h2>Numbers seen again and again</h2>
+<div class="tablewrap"><table><thead><tr><th>Number</th><th class="num">SMS</th><th>Top apps</th><th>Given to</th></tr></thead><tbody>
+{% for n in r.numbers %}<tr><td class="mono">{{ n.number }}</td><td class="num mono">{{ n.sms|intcomma }}</td><td>{{ n.apps|join:", " }}</td><td>{{ n.given_to|default:"—" }}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">No number got more than one SMS.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card stack"><h2>Numbers given to Clients</h2>
+<p class="muted small">{{ r.allocations.numbers_given|intcomma }} numbers are live with Clients.</p>
+<div class="tablewrap"><table><thead><tr><th>Client</th><th class="num">SMS in</th><th class="num">Taken</th><th class="num">Sent back</th><th class="num">Taken %</th></tr></thead><tbody>
+{% for c in r.allocations.clients %}<tr><td>{{ c.client }}</td><td class="num mono">{{ c.sms|intcomma }}</td><td class="num mono">{{ c.accepted|intcomma }}</td><td class="num mono">{{ c.sent_back|intcomma }}</td><td class="num mono">{{ c.accepted_pct|default_if_none:"—" }}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">No SMS reached a number given to a Client in this time span.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="card stack"><h2>By hour (UTC)</h2>
+<div class="tablewrap"><table><thead><tr><th>Hour</th><th class="num">SMS</th><th>Share of the busiest hour</th></tr></thead><tbody>
+{% for h, n, pct in hours %}<tr><td class="mono">{{ h|stringformat:"02d" }}:00</td><td class="num mono">{{ n|intcomma }}</td><td><span class="bar" style="display:inline-block;height:8px;width:{{ pct }}%;max-width:100%;background:currentColor;opacity:.35"></span></td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

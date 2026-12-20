@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib import messages
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -193,3 +193,29 @@ def client_remove(request, pk):
     get_object_or_404(WombleClient, pk=pk).delete()
     messages.success(request, "Removed from the daily run. Numbers already given stay where they are.")
     return redirect("womble")
+
+
+@require("numbers")
+def insights(request):
+    """What the traffic looks like: in and out, busiest destinations, ranges and numbers, top apps and the
+    strongest destination + app pairs, and how the ranges already given to Clients are doing."""
+    from core.periods import rolling
+
+    from . import insights as I
+    per = rolling(request.GET, default="1")
+    suppliers = Account.objects.filter(is_supplier=True).order_by("title")
+    want = request.GET.get("supplier", "")
+    if want == "":
+        sup = services.settings_for_portal().daily_supplier
+    elif want == "all":
+        sup = None
+    else:
+        # An unknown Supplier is an error, never a quiet switch to every Supplier.
+        sup = get_object_or_404(suppliers, pk=want) if want.isdigit() else None
+        if sup is None:
+            raise Http404("No such Supplier.")
+    r = I.traffic(sup, per.start, per.end)
+    peak = max(r["hours_utc"]) or 1
+    hours = [(h, n, round(n * 100 / peak)) for h, n in enumerate(r["hours_utc"])]
+    return render(request, "womble/insights.html", {
+        "nav": "womble", "per": per, "r": r, "suppliers": suppliers, "sup": sup, "hours": hours})
