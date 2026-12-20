@@ -308,9 +308,9 @@ def _carry_on(supplier, to, uuid, from_ip, caller=""):
         if not p.legs:
             return _send_back(f"Not one of our numbers, and not carried on: {p.reason}", 404, to=to,
                               from_ip=from_ip, supplier=supplier, tenant_id=supplier.tenant_id)
-        ActiveCall.objects.update_or_create(uuid=uuid, defaults=dict(
-            supplier=supplier, client_id=p.legs[0].client_id, number=None, billing_group=None,
-            started_at=timezone.now()))
+        refused = _reserve(supplier, uuid, p.legs[0].client_id)
+        if refused:
+            return refused
         return Decision(True, reason=f"Carried on to {', '.join(leg.client for leg in p.legs)}", number=dest,
                         legs=p.legs, supplier_id=supplier.pk)
 
@@ -331,27 +331,47 @@ def over_cps(supplier):
     return row.count > supplier.voice_cps
 
 
+def supplier_calls(supplier_id):
+    """Active calls across all inbound trunks and both routing paths in this portal."""
+    return ActiveCall.objects.filter(supplier_id=supplier_id, started_at__gte=stale_before())
+
+
 def _limits(g, number, uuid, client=None):
-    """The range's optional call limits and the Client's "Max calls at once". A refusal Decision, or None
-    when the call may go ahead (it then counts as live until it ends)."""
-    channels = client.voice_channels if client else None
-    if not (g.restrict_overlapping or g.concurrent_limit or channels):
+    # Preserve the no-write path for allocated calls when every limit is off.
+    if not (g.restrict_overlapping or g.concurrent_limit or (client and client.voice_channels)
+            or (g.supplier and g.supplier.voice_channels_in)):
         return None
+    return _reserve(g.supplier, uuid, client.pk if client else None, g, number, client)
+
+
+@transaction.atomic
+def _reserve(supplier, uuid, client_id, g=None, number=None, client=None):
+    """Count and reserve a channel together. Carry-on already selected its eligible Client."""
     from crm.models import Account
-    with transaction.atomic():
-        # Lock the group (and Client) so two calls at once can't both squeeze under a limit.
+    if g and (g.restrict_overlapping or g.concurrent_limit):
         g = BillingGroup.objects.select_for_update().get(pk=g.pk)
-        live = ActiveCall.objects.filter(started_at__gte=stale_before())
-        if g.restrict_overlapping and live.filter(number=number).exists():
-            return _reject("This number is already on a call", 486)
-        if g.concurrent_limit and live.filter(billing_group=g).count() >= g.concurrent_limit:
-            return _reject(f"Range is at its limit of {g.concurrent_limit} calls at once", 503)
-        if channels:
-            Account.objects.select_for_update().filter(pk=client.pk).first()
-            if live.filter(client=client).count() >= channels:
-                return _reject(f"{client} is at their limit of {channels} calls at once", 503)
-        ActiveCall.objects.update_or_create(uuid=uuid, defaults=dict(
-            number=number, billing_group=g, supplier_id=g.supplier_id, client=client, started_at=timezone.now()))
+    channels = client.voice_channels if client else None
+    # Lock dual-role accounts in a consistent order, including on reciprocal routes.
+    ids = {supplier.pk} if supplier and supplier.voice_channels_in else set()
+    if channels:
+        ids.add(client_id)
+    if ids:
+        locked = {a.pk: a for a in Account.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")}
+        if supplier and supplier.pk in locked:
+            supplier = locked[supplier.pk]
+    if supplier and supplier.voice_channels_in:
+        limit = supplier.voice_channels_in
+        if supplier_calls(supplier.pk).exclude(uuid=uuid).count() >= limit:
+            return _reject(f"{supplier} is at its limit of {limit} calls at once", 503)
+    live = ActiveCall.objects.filter(started_at__gte=stale_before())
+    if g and g.restrict_overlapping and live.filter(number=number).exists():
+        return _reject("This number is already on a call", 486)
+    if g and g.concurrent_limit and live.filter(billing_group=g).count() >= g.concurrent_limit:
+        return _reject(f"Range is at its limit of {g.concurrent_limit} calls at once", 503)
+    if channels and live.filter(client=client).count() >= channels:
+        return _reject(f"{client} is at their limit of {channels} calls at once", 503)
+    ActiveCall.objects.update_or_create(uuid=uuid, defaults=dict(
+        number=number, billing_group=g, supplier=supplier, client_id=client_id, started_at=timezone.now()))
     return None
 
 

@@ -2,6 +2,7 @@
 
 One Account can be a supplier, a client or both, as in the original CRM.
 """
+from django.core.validators import MinValueValidator
 from django.db import models
 
 from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
@@ -134,6 +135,11 @@ class Account(TenantOwned):
         help_text="Suppliers only. How call time is rounded up for calls we carry on to Clients, for Money in "
                   "and Money out alike. 1/1 = charged per second, 60/60 = every started minute counts as a full "
                   "one. Calls to our own numbers use their billing group's increment instead.")
+    voice_channels_in = models.PositiveIntegerField(
+        "Max calls at once from this Supplier", null=True, blank=True,
+        validators=[MinValueValidator(1)],
+        help_text="Shared across all this Supplier’s trunks, including calls to our numbers and calls carried on. "
+                  "Extra calls get SIP 503. Leave blank for no limit.")
     voice_cps = models.PositiveSmallIntegerField(
         "Max new calls per second", null=True, blank=True,
         help_text="Suppliers only. Optional. New calls from this Supplier above this many in one second are "
