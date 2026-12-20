@@ -505,14 +505,21 @@ def _number_choice(choices, label, help_text):
 
 
 class SmppLimitMixin:
-    """Stop typing at the SMPP limit. The database column is a character longer so older values
-    still load; the model's validator then explains the limit."""
+    """Validate SMPP lengths on save without silently truncating pasted values."""
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        for f, n in (("username", USERNAME_MAX), ("password", PASSWORD_MAX), ("system_type", SYSTEM_TYPE_MAX)):
+        from django.core.validators import MaxLengthValidator
+        for f, n, label in (("username", USERNAME_MAX, "System ID"), ("password", PASSWORD_MAX, "password"),
+                            ("system_type", SYSTEM_TYPE_MAX, "system type")):
             if f in self.fields:
-                self.fields[f].widget.attrs["maxlength"] = n
+                field = self.fields[f]
+                field.max_length = None
+                field.widget.attrs.pop("maxlength", None)
+                field.validators = [v for v in field.validators if not isinstance(v, MaxLengthValidator)]
+                field.validators.append(MaxLengthValidator(n, message=f"SMPP {label} is at most {n} characters."))
+        if "username" in self.fields:
+            self.fields["username"].error_messages["unique"] = "That login name is already used on the switch. Pick another."
 
 
 def panel_form(kind):
@@ -569,7 +576,8 @@ def account_edit(request, pk=None):
         messages.success(request, f"Saved {acc}.")
         return redirect("account_detail", acc.pk)
     return render(request, "crm/account_form.html", {
-        "form": form, "obj": obj, "nav": obj.nav_key if obj else (kind or "supplier") + "s",
+        "form": form, "obj": obj, "new_title": {"supplier": "New supplier", "client": "New client"}.get(kind, "New account"),
+        "nav": obj.nav_key if obj else (kind or "supplier") + "s",
         "list_url": obj.list_url if obj else f"/{kind or 'supplier'}s/",
         "list_label": obj.list_label if obj else ("Clients" if kind == "client" else "Suppliers")})
 
@@ -726,7 +734,10 @@ def panel_edit(request, pk, kind, item=None):
         if hasattr(form, "save_m2m"):
             form.save_m2m()
         log(request.user, f"{kind}.{'save' if obj else 'add'}", f"{acc} / {o}", changes=changes)
-        messages.success(request, f"Saved {label.split(' (')[0].lower()} “{o}”.")
+        if kind == "smpp-user":
+            messages.success(request, f"Saved the SMPP login {o}.")
+        else:
+            messages.success(request, f"Saved {label.split(' (')[0].lower()} “{o}”.")
         return redirect(f"/accounts/{acc.pk}/?tab={group}")
     head = FORM_HEAD.get(kind)
     return render(request, "crm/panel_form.html", {
