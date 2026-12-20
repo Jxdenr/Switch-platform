@@ -2,7 +2,7 @@
 {% block title %}Route plans{% endblock %}
 {% block content %}
 <div class="pagehead"><div><h1>Route plans</h1><div class="sub">{{ plans|length }} plan{{ plans|length|pluralize }} · a supplier without a plan uses every client with a rate, cheapest first</div></div>
-<div class="actions"><a class="btn primary" href="#new-plan">+ New plan</a></div></div>
+<div class="actions"><a class="btn" href="?voice=1" title="Choose and preview how calls are carried on.">Voice plans</a><a class="btn primary" href="#new-plan">+ New plan</a></div></div>
 {% page_help "ws_routes" %}
 {% for p in plans %}
 <section class="card" style="margin-bottom:16px"><div class="panelhead"><h2>{{ p.title }}</h2><span class="pill free">{{ p.get_mode_display }}</span><span class="muted small">{% if p.min_delivery_pct %}skips clients under {{ p.min_delivery_pct }}% delivered · {% endif %}{{ p.n_customers }} supplier{{ p.n_customers|pluralize }}</span></div>

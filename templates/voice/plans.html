@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Voice plans{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Voice plans</h1><a class="btn" href="{% url 'ws_routes' %}" title="Manage routes for messages.">SMS plans</a></div>
+<p>Calls outside our numbers use least cost by default. The longest matching prefix wins, with a specific network breaking ties. Blocks from every matching plan apply.</p>
+<section class="card">
+<h2>Explain a call</h2>
+<p>Preview current availability without placing a call. A split shows one sample choice.</p>
+<form method="get"><input type="hidden" name="voice" value="1">
+{% include "partials/form.html" with form=preview %}
+<button class="btn" title="Show the first Client and the order of retries.">Explain route</button></form>
+{% if reason %}<p>{{ reason }}</p>{% endif %}
+{% if result %}
+<h3>{{ result.mode }}</h3>
+{% if result.reason %}<p>{{ result.reason }}</p>{% endif %}
+<ol>{% for leg in result.legs %}<li>{% if forloop.first %}First choice{% else %}Failover{% endif %} · {{ leg.client }} · {{ leg.rate }} {{ result.currency }} per minute</li>{% endfor %}</ol>
+{% for client, why in result.skipped %}<p>Skipped {{ client }} · {{ why }}</p>{% endfor %}
+{% endif %}
+</section>
+<p>Priority tries listed Clients first. Split uses relative weights among available Clients for the first call attempt. Remaining Clients and splits with no available weight use least cost.</p>
+{% for row in plans %}
+<section class="card">
+<h2>{{ row }} · {{ row.get_mode_display }}</h2>
+{% for entry in row.entries.all %}
+<form method="post" action="?voice=1">{% csrf_token %}
+<input type="hidden" name="id" value="{{ entry.pk }}">
+{{ entry.client }} · {% if entry.blocked %}Blocked{% else %}Priority {{ entry.priority }} · Weight {{ entry.share }}{% endif %}
+<button class="btn" name="action" value="clear" title="Remove this Client preference, including any block.">Clear preference</button>
+</form>
+{% endfor %}
+<form method="post" action="?voice=1">{% csrf_token %}
+<input type="hidden" name="id" value="{{ row.pk }}">
+{% include "partials/form.html" with form=row.form %}
+<button class="btn primary" name="action" value="entry" title="Add or replace this Client’s settings for this destination.">Save Client</button>
+</form>
+<details><summary>Remove plan</summary>
+<form method="post" action="?voice=1">{% csrf_token %}
+<input type="hidden" name="id" value="{{ row.pk }}">
+<button class="btn" name="action" value="remove" title="Delete this plan and all its Client preferences and blocks.">Delete plan and blocks</button>
+</form></details>
+</section>
+{% endfor %}
+<section class="card"><h2>New voice plan</h2>
+<form method="post" action="?voice=1">{% csrf_token %}
+{% include "partials/form.html" with form=plan_form %}
+<button class="btn primary" name="action" value="plan" title="Use this order for matching carried calls.">Add plan</button>
+</form></section>
+{% endblock %}

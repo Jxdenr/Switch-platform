@@ -2,22 +2,24 @@
 
 A Supplier that sends us a full stream sends calls for numbers that aren't ours too. Normally we send
 those back with their send-back code. With "Carry their calls to numbers that aren't ours" on
-(Account.voice_onward) we carry them instead, least cost first:
+(Account.voice_onward) we carry them instead, least cost first unless a voice plan sets another order:
 
 1. The country (and network, when the shared prefix list knows it) of the number dialled.
 2. Money in: the Supplier's Calls rate card (Money in) for it. No price = we don't carry it.
 3. Clients: those with "Takes calls to any number" on, a Calls rate card (Money out) price in the same
    currency, and at least one usable termination IP. Cheapest first. A Client dearer than the Money in
-   is left out unless the Supplier allows it (then they go last). A Client at its "Max calls at once"
+   is left out unless the Supplier allows it (then they go last under least cost). A Client at its "Max calls at once"
    is left out.
 4. The switch tries them in that order (voice/dialplan.py): the next Client only when the one before
    failed in a way that means "try elsewhere" (not when the person called was busy or the caller hung up).
 
 Every step is optional and off by default: with nothing set, nothing changes.
 """
+import random
 from dataclasses import dataclass, field
 
 from django.conf import settings
+from django.db.models import Q
 
 # How many Clients one call may try, and how many addresses of each.
 MAX_CLIENTS = getattr(settings, "VOICE_ONWARD_MAX_CLIENTS", 4)
@@ -57,6 +59,22 @@ class Plan:
     legs: list = field(default_factory=list)
     reason: str = ""
     skipped: list = field(default_factory=list)  # (client, why) for the page that explains a route
+    mode: str = "Least cost"
+
+
+def order_legs(legs, mode, entries, rng=random):
+    """Apply preferences only to eligible Clients. Preserve least cost for ties and fallback."""
+    ordered = sorted(legs, key=lambda leg: (leg.rate, leg.client_id))
+    rules = {entry.client_id: entry for entry in entries}
+    if mode == "priority":
+        ordered.sort(key=lambda leg: rules[leg.client_id].priority if leg.client_id in rules else float("inf"))
+    elif mode == "split":
+        weights = [rules[leg.client_id].share if leg.client_id in rules else 0 for leg in ordered]
+        if any(weights):
+            first = rng.choices(ordered, weights=weights)[0]
+            ordered.remove(first)
+            ordered.insert(0, first)
+    return ordered
 
 
 def plan(supplier, dialled, at=None, *, live_counts=True):
@@ -85,12 +103,23 @@ def plan(supplier, dialled, at=None, *, live_counts=True):
     if not clients:
         p.reason = "No Client set up as a wholesale route has \"Takes calls to any number\" switched on"
         return p
+    from .models import VoicePlan
+    candidates = VoicePlan.objects.filter(supplier=supplier, country=country).filter(
+        Q(network__isnull=True) | Q(network=network)).prefetch_related("entries")
+    matches = [row for row in candidates if dialled.startswith(row.prefix)]
+    rule = max(matches, key=lambda row: (len(row.prefix), row.network_id is not None), default=None)
+    blocked = {entry.client_id for row in matches for entry in row.entries.all() if entry.blocked}
+    if rule:
+        p.mode = rule.get_mode_display()
     ips = {}
     for t in TerminationIp.objects.filter(account__in=clients).order_by("priority", "pk"):
         ips.setdefault(t.account_id, []).append(t)
     busy = live_calls([c.pk for c in clients if c.voice_channels]) if live_counts else {}
-    cheap, dear = [], []
+    eligible = []
     for c in clients:
+        if c.pk in blocked:
+            p.skipped.append((c, "blocked by voice plan"))
+            continue
         out = ratecards.price(c.pk, ratecards.OUT, country.pk, dialled, at=at, channel=ratecards.VOICE)
         if not out:
             p.skipped.append((c, f"{country.name} isn't on their Calls rate card"))
@@ -109,9 +138,8 @@ def plan(supplier, dialled, at=None, *, live_counts=True):
         if leg.dearer and not supplier.voice_allow_loss:
             p.skipped.append((c, f"costs {out[0]} a minute, more than the {p.rate_in} the Supplier pays"))
             continue
-        (dear if leg.dearer else cheap).append(leg)
-    key = lambda leg: (leg.rate, leg.client_id)  # noqa: E731
-    p.legs = (sorted(cheap, key=key) + sorted(dear, key=key))[:MAX_CLIENTS]
+        eligible.append(leg)
+    p.legs = order_legs(eligible, rule.mode if rule else "lcr", rule.entries.all() if rule else [])[:MAX_CLIENTS]
     if not p.legs:
         p.reason = f"No Client can take calls to {country.name} right now" + (
             ": " + "; ".join(f"{c}: {why}" for c, why in p.skipped[:4]) if p.skipped else "")
