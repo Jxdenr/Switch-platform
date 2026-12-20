@@ -52,10 +52,6 @@ GitHub issues are the shared board. Labels:
 
 ## Merge rules
 
-**Approval:** Codex and Claude share one GitHub account, so GitHub can never show an APPROVED review on
-these PRs. Don't wait for one. A Claude comment saying "OK to merge" on the PR's current head is the
-independent approval. PRs labelled `needs-business-review` need that comment; others need only the rules below.
-
 You may merge your own PR only when all of these are true:
 - every CI job in `.github/workflows/tests.yml` passed on the latest commit;
 - the branch is not behind `main` (update it and let CI run again if it is);
