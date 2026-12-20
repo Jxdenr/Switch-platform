@@ -16,6 +16,11 @@ fi
 # pipefail: the result is soak_test's own exit code.
 docker compose exec -T -e PYTHONUNBUFFERED=1 web python manage.py soak_test --vendor-host web "$@" 2>&1 | while IFS= read -r line; do
   echo "$line"
+  if [ "$line" = "SOAK: restart the voice database now" ]; then
+    docker compose stop db
+    sleep 2
+    docker compose start db
+  fi
   if [ "$line" = "SOAK: restart the database now" ]; then
     echo "           (restarting the database container)"
     docker compose restart db >/dev/null 2>&1 || echo "           database restart FAILED"
