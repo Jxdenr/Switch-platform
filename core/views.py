@@ -50,7 +50,7 @@ def dashboard(request):
             "my_endpoints": HttpEndpoint.objects.filter(account=acc),
             "my_binds": SmppUser.objects.filter(account=acc, role="client")})
     else:
-        failed = Message.objects.filter(status=Message.FAILED)
+        failed = Message.objects.filter(status=Message.FAILED, received_at__gte=start, received_at__lt=end)
         n_numbers = Number.objects.count()
         n_alloc = Allocation.objects.filter(ends_at__isnull=True).values("number").distinct().count()
         ctx.update({
