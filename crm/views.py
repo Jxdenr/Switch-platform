@@ -129,6 +129,9 @@ class AccountForm(FoldMixin, forms.ModelForm):
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
+        for name in ("send_back_undeliverable", "sms_onward", "voice_onward"):
+            if name in self.fields:
+                self.fields[name].help_text = self.fields[name].help_text.replace("code above", "code below")
         if not self.instance.pk and not self.initial.get("currency"):
             from core.models import portal_default_currency
             self.initial["currency"] = portal_default_currency()  # long list: start on the usual one
