@@ -569,7 +569,8 @@ def account_list(request, kind=None):
 @require("customers")
 def account_edit(request, pk=None):
     obj = get_object_or_404(m.Account, pk=pk) if pk else None
-    kind = request.GET.get("kind")
+    requested_kind = request.GET.get("kind")
+    kind = requested_kind if requested_kind in ("supplier", "client") else None
     initial = {"is_supplier": kind == "supplier", "is_client": kind == "client"} if not obj else None
     form = AccountForm(request.POST or None, instance=obj, initial=initial)
     if request.method == "POST" and form.is_valid():
@@ -581,8 +582,8 @@ def account_edit(request, pk=None):
     return render(request, "crm/account_form.html", {
         "form": form, "obj": obj, "new_title": {"supplier": "New supplier", "client": "New client"}.get(kind, "New account"),
         "nav": obj.nav_key if obj else (kind or "supplier") + "s",
-        "list_url": obj.list_url if obj else f"/{kind or 'supplier'}s/",
-        "list_label": obj.list_label if obj else ("Clients" if kind == "client" else "Suppliers")})
+        "list_url": obj.list_url if obj else {"supplier": "/suppliers/", "client": "/clients/"}.get(kind, "/accounts/"),
+        "list_label": obj.list_label if obj else {"supplier": "Suppliers", "client": "Clients"}.get(kind, "Accounts")})
 
 
 @require_any("customers", "money")
