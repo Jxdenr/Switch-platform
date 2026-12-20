@@ -4,7 +4,7 @@ from datetime import timedelta
 from threading import Barrier
 from unittest.mock import patch
 
-from django.db import connections
+from django.db import OperationalError, connections
 from django.test import TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
 
 from crm.models import OriginationIp
@@ -32,6 +32,29 @@ class SupplierFixture:
 
 @override_settings(INGEST_TOKEN="t0k")
 class SupplierChannelTests(SupplierFixture, PortalMixin, TestCase):
+    def test_failed_admission_rolls_back_before_dialplan_refusal(self):
+        reserve = routing._reserve
+
+        def fail_after_reservation(*args, **kwargs):
+            self.assertIsNone(reserve(*args, **kwargs))
+            self.assertTrue(ActiveCall.objects.filter(uuid="interrupted").exists())
+            raise OperationalError("synthetic failure after reservation")
+
+        for dest, next_dest in ((OWN, CARRIED), (CARRIED, OWN)):
+            with self.subTest(dest=dest):
+                with patch.object(routing, "_reserve", side_effect=fail_after_reservation) as attempt:
+                    response = self.client.post("/api/voice/dialplan/?token=t0k",
+                                                fs_post(dest, uuid="interrupted", ip=IP))
+                attempt.assert_called_once()
+                self.assertEqual(response.status_code, 200)
+                steps = actions(response.content)
+                self.assertIn(("set", "sip_rh_Reason=Q.850;cause=34"), steps)
+                self.assertIn(("respond", "503 Service Unavailable"), steps)
+                self.assertNotIn("bridge", dict(steps))
+                self.assertFalse(ActiveCall.objects.filter(uuid="interrupted").exists())
+                self.assertTrue(self.call(next_dest, "replacement").allow)
+                routing.hangup("replacement")
+
     def test_shared_limit_across_trunks_and_paths_and_hangup(self):
         other = "203.0.113.2"
         OriginationIp.objects.create(account=self.sup, title="Second", ip=other)
