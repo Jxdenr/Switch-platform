@@ -222,7 +222,9 @@ to the Client. Use the portal that owns the numbers and accounts.
    (B-number) or caller ID (A-number).
 2. Set Strip prefix if the Supplier adds one. It is removed once. Choose International or National
    number format. National requires the country used to interpret local numbers.
-3. Set Max new calls per second if agreed, and check the billing group's concurrent call limit.
+3. Set Max calls at once from this Supplier if agreed. It counts calls across all their trunks,
+   including calls to our numbers and calls carried on. Max new calls per second limits new calls
+   in each second. The billing group's concurrent call limit applies to its numbers separately.
    Choose the Calls send-back code agreed with the Supplier. By default, numbers that aren't ours
    go back with that code. Enable carrying calls to numbers that aren't ours only if approved.
    Carried calls need a Supplier rate and an eligible wholesale Client with a rate and termination IP.
@@ -251,8 +253,9 @@ to the Client. Use the portal that owns the numbers and accounts.
 - `python manage.py voice_firewall` prints firewall rules for listed carrier addresses. It does
   not apply them. Keep live SIP and RTP closed until Jaden explicitly says “open voice on live”.
   Do not run the printed rules as part of setup checks.
-- In an approved local test environment, use Place test call and inspect the Calls record.
-  Check the Supplier, Client, SIP response and Q.850 cause. SIP 404 means Not Found, 403 means
-  Forbidden and 503 means Service Unavailable. Q.850 describes the telephony cause. Check the
-  actual recorded code before interpreting the refusal. Confirm Money in and Money out on the
-  record for a connected call.
+- In an approved local test environment, use Place test call and inspect its test result.
+  These calls are kept with the test and do not appear in ordinary Calls records.
+- For a separate approved synthetic end-to-end call, inspect the Calls record for the Supplier,
+  Client, SIP response and Q.850 cause. SIP 404 means Not Found, 403 means Forbidden and 503
+  means Service Unavailable. Q.850 describes the telephony cause. Confirm Money in and Money out
+  on the record for a connected call.
