@@ -951,8 +951,17 @@ class VoiceHardCallLimit(PortalMixin, TestCase):
     setUp = _D.setUp
     ask = _D.ask
 
-    @unittest.expectedFailure  # issue #230
     def test_call_with_no_max_duration_still_gets_the_hard_limit(self):
         from tests.test_voice_switch import actions, fs_post
         acts = actions(self.ask(fs_post("442079460000", uuid="hard-1")).content)
         self.assertIn(("set", "execute_on_answer=sched_hangup +14400 ALLOTTED_TIMEOUT"), acts)
+
+    def test_carried_call_sets_one_timer_before_failover(self):
+        from types import SimpleNamespace
+        from voice.dialplan import carry_on_actions
+        legs = [SimpleNamespace(client_id=i, trunk_bridge=f"synthetic-{i}") for i in (1, 2)]
+        acts = carry_on_actions(SimpleNamespace(number="442079460000", supplier_id=1, legs=legs, max_seconds=0))
+        timer = ("set", "execute_on_answer=sched_hangup +14400 ALLOTTED_TIMEOUT")
+        self.assertEqual(acts.count(timer), 1)
+        self.assertLess(acts.index(timer), acts.index(("bridge", "synthetic-1")))
+        self.assertIn(("bridge", "synthetic-2"), acts)

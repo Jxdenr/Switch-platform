@@ -145,6 +145,13 @@ class VoiceRateCardTests(Base):
 
 
 class MaxDurationTests(Base):
+    @override_settings(VOICE_MAX_CALL_HOURS=1)
+    def test_range_cannot_extend_platform_limit(self):
+        self.g.max_duration = 7200
+        self.g.save()
+        acts = actions(self.ask(fs_post("442079460000")).content)
+        self.assertIn(("set", "execute_on_answer=sched_hangup +3600 ALLOTTED_TIMEOUT"), acts)
+
     def test_range_max_duration_hangs_up(self):
         self.g.max_duration = 3600
         self.g.save()
@@ -165,6 +172,16 @@ class IvrSwitchTests(Base):
         IvrOption.objects.create(ivr=self.m, key="none", action=IvrOption.HANGUP)
         self.num.ivr = self.m
         self.num.save()
+
+    @override_settings(VOICE_MAX_CALL_HOURS=0.5)
+    def test_menu_arms_timer_before_transfer_without_restarting_on_client(self):
+        acts = actions(self.ask(fs_post("442079460000")).content)
+        timer = ("sched_hangup", "+1800 ALLOTTED_TIMEOUT")
+        self.assertLess(acts.index(("answer", "")), acts.index(timer))
+        self.assertLess(acts.index(timer), acts.index(("transfer", f"menu_{self.m.pk}_{self.num.pk} XML ivr")))
+        client = self.key("1")
+        self.assertIn("bridge", dict(client))
+        self.assertFalse(any("sched_hangup" in app or "sched_hangup" in arg for app, arg in client))
 
     def test_number_with_menu_is_answered_then_menu_plays(self):
         acts = actions(self.ask(fs_post("442079460000")).content)
