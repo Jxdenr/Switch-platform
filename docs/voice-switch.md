@@ -36,8 +36,19 @@ If the portal can't take a record (restarting, deploying), FreeSWITCH keeps it o
 volume) and sends it again every 2 minutes. A record that arrives twice is only counted once.
 
 The audio (RTP) goes through our server, on UDP ports **16384 to 32767**. Codecs offered, in
-order: G.711 A-law (PCMA), G.711 µ-law (PCMU), G.722. DTMF as RFC 2833. Carriers send by IP: there
+order: G.711 A-law (PCMA), G.711 µ-law (PCMU), G.729, G.722. DTMF as RFC 2833. Carriers send by IP: there
 are no SIP registrations or passwords.
+
+Override the list with `VOICE_CODECS`. The switch offers the Supplier’s codecs to the Client first,
+then the configured list. A shared codec can pass through unchanged, while a G.729-only
+Supplier can still reach a PCMA-only Client. The switch decodes and encodes audio when
+the codecs differ. The image builds mod_bcg729 from a pinned revision with bcg729 1.1.1.
+
+The [synthetic CI benchmark](https://github.com/Jxdenr/Switch-platform/actions/runs/50569182631)
+used 0.211 CPU seconds for 100 seconds of G.729 encoding and decoding. That is roughly
+470 simultaneous calls per core for the codec alone on that runner. Real capacity is lower.
+The estimate excludes SIP, RTP, G.711 processing, scheduling and other traffic. Measure on
+representative hardware before sizing trunks.
 
 ## Live and test copies
 

@@ -32,6 +32,7 @@
         <load module="mod_event_socket"/>
         <load module="mod_xml_curl"/>
         <load module="mod_json_cdr"/>
+        <load module="mod_bcg729"/>
         <load module="mod_sofia"/>
         <load module="mod_commands"/>
         <load module="mod_dptools"/>

@@ -11,7 +11,7 @@
       <param name="sip-port" value="$${test_client_port}"/>
       <param name="auth-calls" value="false"/>
       <param name="disable-register" value="true"/>
-      <param name="inbound-codec-prefs" value="$${codecs}"/>
+      <param name="inbound-codec-prefs" value="PCMA"/>
       <param name="outbound-codec-prefs" value="$${codecs}"/>
       <param name="rtp-timer-name" value="soft"/>
       <param name="manage-presence" value="false"/>
