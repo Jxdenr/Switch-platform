@@ -49,7 +49,11 @@ def _ts(v):
 @transaction.atomic
 def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, end=None, duration=0, billsec=0,
                 **extra):
-    dest = normalise(number_called)
+    from .routing import match_origin, origin_for, trunk_number
+    origin = origin_for(extra.get("from_ip"))
+    dialled = number_called if extra.pop("route_already_matched", False) else trunk_number(number_called, origin)
+    dest = normalise(dialled)
+    extra.setdefault("raw_number_called", number_called or "")
     ivr_client = extra.pop("ivr_client", None)
     voicemail = extra.pop("voicemail", "")
     ivr_id = extra.pop("ivr_id", None)
@@ -60,11 +64,10 @@ def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, e
     call._ivr = (ivr_id, ivr_client)
     call._voicemail = voicemail
     from .models import ActiveCall
-    from .routing import identify
     ActiveCall.unscoped.filter(uuid=uuid).delete()  # the call has ended
     if onward[0]:
         return _carried_on(call, *onward)
-    number = identify(number_called, caller_id, extra.get("from_ip") or "")
+    number = match_origin(dialled, caller_id, origin)
     if not number:
         return _sent_back(call, extra.get("from_ip") or "")
     with use_tenant(number.tenant_id):
@@ -258,7 +261,10 @@ def from_freeswitch_json(cdr: dict):
     return dict(
         uuid=v.get("uuid") or cdr.get("core-uuid", ""),
         # A phone menu moves the call between its own steps ("menu_1_3", "ivr_1_3_9"), which become the
-        # call's destination_number; the number the caller dialled is kept in switch_route_number.
+        # call's destination_number; keep the original input separate from the matched number.
+        route_already_matched=bool(v.get("switch_ivr") and v.get("switch_route_number")),
+        raw_number_called=((v.get("switch_ivr") and (v.get("switch_raw_number") or profile.get("destination_number")))
+                           or v.get("destination_number") or profile.get("destination_number") or ""),
         number_called=((v.get("switch_ivr") and v.get("switch_route_number")) or v.get("destination_number")
                        or profile.get("destination_number", "")),
         caller_id=v.get("caller_id_number") or profile.get("caller_id_number", ""),

@@ -260,3 +260,59 @@ class OwnNumbersOnFullStreamTrunk(PortalMixin, TestCase):
         self.assertIsNotNone(ours.number)
         self.assertEqual((carried.supplier, carried.client, carried.rate_in, carried.rate_out, carried.service),
                          (self.sup, self.route, Decimal("0.01"), Decimal("0.005"), "Carried on"))
+
+    def test_supplier_prefix_national_and_caller_matching(self):
+        origin = OriginationIp.objects.get(account=self.sup)
+        origin.strip_prefix = "1234#"
+        origin.save()
+        decision = authorise(uuid="prefix", to="1234#442079460000", from_ip=origin.ip)
+        self.assertEqual(decision.client, str(self.ours))
+        origin.number_format = "national"
+        origin.country = Country.objects.get(name="United Kingdom")
+        origin.save()
+        for index, dialled in enumerate(("02079460000", "1234#02079460000", "+442079460000", "00442079460000")):
+            with self.subTest(dialled=dialled):
+                decision = authorise(uuid=f"national-{index}", to=dialled, from_ip=origin.ip)
+                self.assertEqual(decision.client, str(self.ours))
+        origin.ip_type = "A"
+        origin.save()
+        decision = authorise(uuid="caller", caller="1234#02079460000", to="07700900555", from_ip=origin.ip)
+        self.assertEqual(decision.client, str(self.ours))
+
+    def test_unconfigured_trunk_does_not_guess_country_or_strip_prefix(self):
+        from django.core.exceptions import ValidationError
+        origin = OriginationIp.objects.get(account=self.sup)
+        for index, dialled in enumerate(("02079460000", "1234#442079460000")):
+            decision = authorise(uuid=f"default-{index}", to=dialled, from_ip=origin.ip)
+            self.assertFalse(decision.allow)
+            self.assertEqual(decision.sip_code, 503)
+        origin.number_format = "national"
+        origin.strip_prefix = "unsafe!"
+        with self.assertRaises(ValidationError) as error:
+            origin.full_clean()
+        self.assertIn("country", error.exception.message_dict)
+        self.assertIn("strip_prefix", error.exception.message_dict)
+
+    def test_national_call_and_records_use_international_destination(self):
+        origin = OriginationIp.objects.get(account=self.sup)
+        origin.number_format = "national"
+        origin.country = Country.objects.get(name="United Kingdom")
+        origin.strip_prefix = "1234#"
+        origin.save()
+        raw = "1234#07700900555"
+        decision = authorise(uuid="national-route", to=raw, from_ip=origin.ip)
+        self.assertEqual(decision.number, UK_MOBILE)
+        self.assertEqual(decision.legs[0].client_id, self.route.pk)
+        for uuid, dialled, dest, client, rate, extra in (
+            ("national-route", raw, UK_MOBILE, self.route, "0.01",
+             dict(switch_onward_supplier=str(self.sup.pk), switch_onward_client=str(self.route.pk))),
+            ("national-ours", "1234#02079460000", "442079460000", self.ours, "0.06", {}),
+        ):
+            us = int(timezone.now().timestamp() * 1_000_000)
+            record_call(**from_freeswitch_json({"variables": {
+                "uuid": uuid, "destination_number": dialled, "sip_network_ip": origin.ip,
+                "start_uepoch": str(us), "answer_uepoch": str(us + 1_000_000), "end_uepoch": str(us + 61_000_000),
+                "billsec": "60", "duration": "61", "hangup_cause": "NORMAL_CLEARING", **extra}}))
+            call = Call.objects.get(uuid=uuid)
+            self.assertEqual((call.raw_number_called, call.number_called), (dialled, dest))
+            self.assertEqual((call.client, call.rate_in), (client, Decimal(rate)))

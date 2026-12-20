@@ -18,6 +18,7 @@ class Call(TenantOwned):
     billsec = models.PositiveIntegerField(default=0, help_text="Answered seconds (from the switch)")
     billable_seconds = models.PositiveIntegerField(default=0, help_text="After increments and minimum duration")
     pdd_ms = models.PositiveIntegerField(null=True, blank=True, help_text="Post-dial delay")
+    raw_number_called = models.TextField(blank=True, default="", help_text="Original dialled number before Supplier trunk formatting.")
     number_called = models.CharField(max_length=32, db_index=True)
     caller_id = models.CharField(max_length=64, blank=True)
     cnam = models.CharField(max_length=64, blank=True)

@@ -1428,6 +1428,7 @@ OPTIONS["*"]["client_kind"] = {
     "both": "One company that has our numbers and also takes traffic to any number. Both rules apply.",
 }
 OPTIONS["*"]["number_format"] = {
+    "international": "Read incoming numbers with the country code. A leading + or 00 is optional.",
     "": "Send the country code and number as digits, for example 442079460000.",
     "plus": "Add + before the country code, for example +442079460000.",
     "00": "Add 00 before the country code, for example 00442079460000.",
