@@ -1025,20 +1025,30 @@ class BadIdsAndBackLinks(PortalMixin, TestCase):
         from tests.base import make_login
         self.client.force_login(make_login("owner242", self.tenant))
 
-    @unittest.expectedFailure  # issue #242
     def test_non_numeric_number_ids_are_ignored(self):
         r = self.client.post("/numbers/bulk/", {"action": "allocate", "ids": ["abc"]})
         self.assertEqual(r.status_code, 302)
 
-    @unittest.expectedFailure  # issue #242
     def test_non_numeric_billing_group_ids_are_ignored(self):
         r = self.client.post("/billing-groups/", {"action": "block", "ids": ["abc"]})
         self.assertLess(r.status_code, 500)
 
-    @unittest.expectedFailure  # issue #242
     def test_back_link_never_leaves_the_site(self):
         for back in ("https://evil.example/", "//evil.example/"):
             for url, data in (("/numbers/bulk/", {"action": "allocate", "ids": []}), ("/ui/", {})):
                 with self.subTest(url=url, back=back):
                     r = self.client.post(url, {**data, "back": back})
                     self.assertNotIn("evil.example", r.get("Location", ""))
+
+    def test_valid_ids_and_local_back_links(self):
+        from django.test import RequestFactory
+        from core.params import safe_back, valid_ids
+
+        self.assertEqual(valid_ids(["12", "abc", "-1", str(2 ** 64), "", " 7 "]), [12, 7])
+        factory = RequestFactory()
+        for back in ("/numbers/?page=2", "https://testserver/numbers/"):
+            request = factory.post("/ui/", {"back": back})
+            self.assertEqual(safe_back(request, "dashboard"), back)
+        for back in ("https://evil.example/", "//evil.example/", "javascript:alert(1)"):
+            request = factory.post("/ui/", {"back": back})
+            self.assertEqual(safe_back(request, "dashboard"), "dashboard")
