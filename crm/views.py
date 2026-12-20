@@ -212,7 +212,7 @@ PANELS = {
     "prefix": (m.Prefix, ["prefix"], "Supplier prefix", "sms"),
     "notification": (m.Notification, ["url"], "Notification URL", "sms"),
     "origination-ip": (m.OriginationIp, ["title", "ip", "ip_type", "strip_prefix", "number_format", "country"], "Origination IP", "voice"),
-    "termination-ip": (m.TerminationIp, ["title", "ip", "priority", "tech_prefix", "number_format", "transport"], "Termination IP", "voice"),
+    "termination-ip": (m.TerminationIp, ["title", "ip", "priority", "tech_prefix", "number_format", "caller_id_format", "transport"], "Termination IP", "voice"),
     "contact": (m.Contact, ["title", "first_name", "surname", "email", "telephone", "skype", "telegram", "whatsapp"],
                 "Contact", "details"),
     "address": (m.Address, ["title", "address1", "address2", "address3", "postcode", "country"], "Address", "details"),

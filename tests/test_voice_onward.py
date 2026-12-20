@@ -64,6 +64,29 @@ class CarryOnTests(PortalMixin, TestCase):
         self.assertEqual([value for key, value in acts if key == "bridge"],
                          ["sofia/external/447700900555@198.51.100.3"])
 
+    def test_caller_format_is_local_to_each_bridge_leg(self):
+        cases = [
+            ("", "+442079460001", ""),
+            ("digits", "+442079460001", "442079460001"),
+            ("plus", "00442079460001", "+442079460001"),
+            ("national", "442079460001", "02079460001"),
+            ("plus", "anonymous", ""),
+            ("digits", "Withheld", ""),
+            ("national", "Brand123", ""),
+            ("plus", "123]sofia/external/456", ""),
+            ("plus", "１２３", ""),
+        ]
+        for index, (fmt, caller, expected) in enumerate(cases):
+            with self.subTest(fmt=fmt, caller=caller):
+                TerminationIp.objects.filter(account=self.cheap, priority=1).update(caller_id_format=fmt)
+                data = fs_post(UK_MOBILE, uuid=f"cli-{index}", caller=caller)
+                response = self.client.post("/api/voice/dialplan/?token=t0k", data)
+                self.assertEqual(response.status_code, 200)
+                bridges = [v for k, v in actions(response.content.decode()) if k == "bridge"]
+                prefix = f"[origination_caller_id_number={expected}]" if expected else ""
+                self.assertEqual(bridges, [prefix + f"sofia/external/{UK_MOBILE}@198.51.100.1",
+                                           f"sofia/external/{UK_MOBILE}@198.51.100.3"])
+
     def test_per_address_trunk_settings(self):
         for fmt, digits, transport, suffix in (
             ("", "447700900555", "", ""),

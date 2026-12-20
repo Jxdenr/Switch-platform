@@ -1427,6 +1427,12 @@ OPTIONS["*"]["client_kind"] = {
              "Least-cost routing may pick them. They don't get numbers of their own.",
     "both": "One company that has our numbers and also takes traffic to any number. Both rules apply.",
 }
+OPTIONS["*"]["caller_id_format"] = {
+    "": "Pass the caller ID through without changing it.",
+    "digits": "Send international digits only, for example 442079460000.",
+    "plus": "Put + before the country code, for example +442079460000.",
+    "national": "Use the caller’s national format, for example 02079460000 in the UK.",
+}
 OPTIONS["*"]["number_format"] = {
     "international": "Read incoming numbers with the country code. A leading + or 00 is optional.",
     "": "Send the country code and number as digits, for example 442079460000.",
