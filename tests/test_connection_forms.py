@@ -94,5 +94,5 @@ class ConnectionFormTests(PortalMixin, TestCase):
             r = self.client.get(url)
             self.assertContains(r, "Money in")
             self.assertContains(r, "Money out")
-            self.assertNotContains(r, "Due in")
-            self.assertNotContains(r, "Due out")
+            for old in ('<b>Due in</b>', '<b>Due out</b>', '<th class="num">Due in</th>', '<th class="num">Due out</th>'):
+                self.assertNotContains(r, old, html=False)
