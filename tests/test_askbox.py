@@ -53,6 +53,7 @@ class AskBoxTests(PortalMixin, TestCase):
     def test_rate_each_answer_and_enforce_ownership(self):
         c, data = self.ask("Hello", FakeAPI(say("First answer")))
         answer = ChatMessage.objects.get(pk=data["messages"][-1]["id"])
+        second_answer = ChatMessage.objects.create(conversation_id=c, role=ChatMessage.ASSISTANT, text="Second answer", rating=1)
         user_message = ChatMessage.objects.get(pk=data["messages"][0]["id"])
         url = f"/help/{c}/messages/{answer.pk}/rate/"
         r = self.client.post(url, {"rating": "good"}, HTTP_ACCEPT="application/json")
@@ -69,10 +70,14 @@ class AskBoxTests(PortalMixin, TestCase):
         self.client.force_login(other)
         self.assertEqual(self.client.post(url, {"rating": "good"}).status_code, 404)
         other_portal = make_portal("Other rating portal")
+        other_portal.assistant_enabled = True
+        other_portal.save()
         self.client.force_login(make_login("other-portal-owner", other_portal))
         self.assertEqual(self.client.post(url, {"rating": "good"}).status_code, 404)
         answer.refresh_from_db()
         self.assertEqual(answer.rating, -1)
+        second_answer.refresh_from_db()
+        self.assertEqual(second_answer.rating, 1)
 
     def test_uses_connector_tools_without_confirm(self):
         api = FakeAPI(say("hi"))
