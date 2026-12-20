@@ -953,6 +953,37 @@ class WholesaleValidityPeriod(PortalMixin, TestCase):
         self.assertIsNone(remaining_validity(end, end))
         self.assertEqual(remaining_validity(None, now), "")
 
+    def test_send_rechecks_deadline_after_reserving(self):
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from wholesale import router, pdu
+
+        async def run():
+            start = timezone.now()
+            msg = SimpleNamespace(pk=1, source="Bank", destination="447700900123", part_ref=None,
+                                  esm_class=0, data_coding=0, payload=b"hi", expires_at=start + timedelta(minutes=5))
+            bind = SimpleNamespace(pk=2, account_id=3, src_ton=None, src_npi=None)
+            link = SimpleNamespace(bind=bind, has_capacity=lambda: True, reserving=0,
+                                   submit=mock.AsyncMock(return_value=(0, b"")))
+            worker = SimpleNamespace(inflight={1})
+            with (mock.patch.object(router, "claim_submit", mock.AsyncMock(return_value=True)),
+                  mock.patch.object(router, "accepted", mock.AsyncMock()),
+                  mock.patch.object(router, "expire_reserved", mock.AsyncMock()) as expire,
+                  mock.patch.object(router.timezone, "now", return_value=start + timedelta(minutes=2)) as clock):
+                await router.Router.send(worker, link, msg, SimpleNamespace(buy_rate=1))
+                link.submit.assert_awaited_once()
+                body = link.submit.await_args.args[0]
+                self.assertEqual(pdu.parse_submit_raw(body)["validity"], "000000000300000R")
+                expire.assert_not_awaited()
+                clock.return_value = msg.expires_at
+                worker.inflight.add(1)
+                await router.Router.send(worker, link, msg, SimpleNamespace(buy_rate=1))
+                expire.assert_awaited_once_with(1)
+                link.submit.assert_awaited_once()
+                self.assertFalse(worker.inflight)
+
+        asyncio.run(run())
+
     def test_validity_is_passed_on_to_the_client(self):
         from wholesale.pdu import parse_submit_raw, submit_sm
         body = submit_sm("Bank", 5, 0, "447700900123", 0, 0, b"hi", registered=1, validity="000000000500000R")
