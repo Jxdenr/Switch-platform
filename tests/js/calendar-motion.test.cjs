@@ -33,13 +33,13 @@ class Element {
     return this.children.flatMap(c => [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)]);
   }
 }
-function setup() {
+function setup(max = 366) {
   const doc = { createElement(tag) { return new Element(tag, this); } };
   const ctx = { document: doc, window: { matchMedia: () => ({ matches: true }) }, Date };
   const prefix = js.slice(0, js.indexOf('  /* Only one popover'));
   runInNewContext(prefix + 'globalThis.Calendar=Calendar;globalThis.countText=countText;})();', ctx);
   const host = doc.createElement('div'), changes = [];
-  const cal = ctx.Calendar(host, { today: new Date(2026, 11, 20), max: 366, start: null, end: null,
+  const cal = ctx.Calendar(host, { today: new Date(2026, 11, 20), max, start: null, end: null,
     onChange: (a, b) => changes.push([a, b]) });
   return { host, doc, cal, changes, countText: ctx.countText };
 }
@@ -78,4 +78,13 @@ test('arrow navigation retains nodes within a month and moves focus across month
 test('month animations and day transitions respect reduced motion', () => {
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.pp-slide-next,\.pp-slide-prev\{animation:none\}/);
   assert.match(css, /\.pp-grid button\{transition:/);
+});
+
+test('text input changes keep an enabled day in the tab order', () => {
+  const { host, cal } = setup(1);
+  cal.set(new Date(2026, 11, 10), null);
+  const stops = host.querySelectorAll('.pp-grid button').filter(b => b.tabIndex === 0);
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].disabled, false);
+  assert.equal(stops[0].dataset.d, '2026-12-10');
 });
