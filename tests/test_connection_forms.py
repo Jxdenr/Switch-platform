@@ -61,3 +61,24 @@ class ConnectionFormTests(PortalMixin, TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "More options")
         self.assertNotContains(r, '<details class="fold advanced" open')
+
+    def test_new_account_titles_and_cancel(self):
+        for kind in ("supplier", "client"):
+            r = self.client.get(f"/accounts/new/?kind={kind}")
+            self.assertContains(r, f"New {kind}")
+            self.assertContains(r, f'href="/{kind}s/">Cancel', html=False)
+
+    def test_smpp_login_rejects_long_and_duplicate_values(self):
+        from crm.models import SmppUser
+        url = f"/accounts/{self.acc.pk}/smpp-user/new/"
+        data = {"title": "Test bind", "role": "supplier", "username": "testbind",
+                "password": "1234567890", "enabled": "on"}
+        r = self.client.post(url, data)
+        self.assertContains(r, "SMPP password is at most 8 characters.")
+        self.assertFalse(SmppUser.objects.filter(username="testbind").exists())
+        data["password"] = "12345678"
+        r = self.client.post(url, data, follow=True)
+        self.assertContains(r, "Saved the SMPP login Test bind (testbind).")
+        r = self.client.post(url, data)
+        self.assertContains(r, "That login name is already used on the switch. Pick another.")
+        self.assertNotContains(self.client.get(url), 'maxlength="8"', html=False)
