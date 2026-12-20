@@ -15,7 +15,7 @@
   const name = box.dataset.name || 'Ruta';
   const fresh = box.querySelector('.askbox-new');
   let conv = null, timer = null, polls = 0, lastSig = '', lastStatus = null, hideTimer = null;
-  let thinkStart = 0, ticker = null;
+  let thinkStart = 0, ticker = null, generation = 0;
   const POLL_WINDOW_MS = 15 * 60 * 1000;
   const openLabel = opener.querySelector('.askbox-open-label');
   const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -189,31 +189,35 @@
 
   function schedulePoll(delay) {
     if (Date.now() - thinkStart >= POLL_WINDOW_MS) { pollTimeout(); return; }
-    timer = setTimeout(refresh, delay);
+    const id = conv, gen = generation;
+    timer = setTimeout(() => { if (conv === id && generation === gen) refresh(); }, delay);
   }
 
   function refresh() {
     if (!conv) return;
     clearTimeout(timer);
     if (!thinkStart) thinkStart = Date.now();
-    fetch('/help/' + conv + '/live/', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    const id = conv, gen = generation;
+    const current = () => conv === id && generation === gen;
+    fetch('/help/' + id + '/live/', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(r => {
+        if (!current()) return null;
         if (r.status === 404) { reset(); return null; }
         if (r.ok === false) throw new Error('Could not load chat');
         return r.json();
       })
       .then(d => {
-        if (!d) return;
+        if (!d || !current()) return;
         render(d);
         if (d.status === 'thinking') {
           polls++;
           schedulePoll(polls < 20 ? 750 : polls < 60 ? 1500 : 3000);
         }
-      }).catch(() => schedulePoll(5000));
+      }).catch(() => { if (current()) schedulePoll(5000); });
   }
 
   function reset() {
-    clearTimeout(timer); conv = null; lastSig = ''; store(KEY_C, null); setBusy(false);
+    generation++; clearTimeout(timer); conv = null; polls = 0; lastStatus = null; lastSig = ''; store(KEY_C, null); setBusy(false);
     log.replaceChildren(hello); full.href = '/help/'; sendBtn.disabled = false;
     input.placeholder = 'Message ' + name + '…';
   }
@@ -225,11 +229,13 @@
     sendBtn.disabled = true;
     const data = { text, from: box.dataset.from };
     if (conv) data.c = conv;
+    const gen = generation;
     post('/help/send/', data).then(r => {
+      if (generation !== gen) return;
       if (!r.ok) { note(r.error); sendBtn.disabled = false; return; }
       input.value = ''; input.style.height = 'auto'; conv = String(r.c); store(KEY_C, conv); polls = 0;
       thinkStart = Date.now(); setBusy(true); refresh();
-    }).catch(() => { note('Could not reach the switch. Try again.'); sendBtn.disabled = false; });
+    }).catch(() => { if (generation === gen) { note('Could not reach the switch. Try again.'); sendBtn.disabled = false; } });
   });
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
