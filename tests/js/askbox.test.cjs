@@ -30,7 +30,7 @@ class Element {
   addEventListener(k, fn) { this.events[k] = fn; }
   click() { this.events.click(); }
   focus() {}
-  querySelector() { return null; }
+  querySelector(selector) { return this.find(n => n.className === selector.slice(1)); }
   querySelectorAll() { return []; }
   find(fn) {
     if (fn(this)) return this;
@@ -63,19 +63,27 @@ function browser(resultAt) {
     createElement: tag => new Element(tag)
   };
   const storage = new Map([['askbox:c', '123']]);
-  let requests = 0;
+  let requests = 0, savedRating = null;
+  const posts = [];
   class ClockDate extends Date { static now() { return now; } }
   const context = {
-    document, Date: ClockDate, window: { matchMedia: () => ({ matches: false }) },
+    document, Date: ClockDate, URLSearchParams, window: { matchMedia: () => ({ matches: false }) },
     sessionStorage: {
       getItem: k => storage.get(k) || null, setItem: (k, v) => storage.set(k, v),
       removeItem: k => storage.delete(k)
     },
     setTimeout: (fn, d) => timer(fn, d), clearTimeout: id => tasks.delete(id),
     setInterval: (fn, d) => timer(fn, d, true), clearInterval: id => tasks.delete(id),
-    fetch: async () => {
+    fetch: async (url, opts) => {
       requests++;
-      return { status: 200, ok: true, json: async () => resultAt(now - 1000) };
+      if (opts && opts.method === 'POST') {
+        posts.push([url, opts.body.get('rating')]);
+        savedRating = opts.body.get('rating') === 'good' ? 1 : -1;
+        return { status: 200, ok: true, json: async () => ({ ok: true, rating: savedRating }) };
+      }
+      const data = resultAt(now - 1000);
+      data.messages.forEach(m => { if (m.role === 'assistant') m.rating = savedRating; });
+      return { status: 200, ok: true, json: async () => data };
     }
   };
   const source = fs.readFileSync(path.join(__dirname, '../../static/js/askbox.js'), 'utf8');
@@ -100,12 +108,12 @@ function browser(resultAt) {
     now = end;
     await flush();
   }
-  return { box, log, send, advance, flush, requests: () => requests };
+  return { box, log, send, advance, flush, posts, requests: () => requests };
 }
 
 function chat(ready, partial = false) {
   const messages = [{ role: 'user', who: 'Owner', at: '10:00', html: 'Question' }];
-  if (partial || ready) messages.push({ role: 'assistant', at: '10:01', html: ready ? 'Final answer' : 'Partial answer' });
+  if (partial || ready) messages.push({ id: 2, role: 'assistant', at: '10:01', html: ready ? 'Final answer' : 'Partial answer' });
   return { status: ready ? 'ready' : 'thinking', step: 'Checking', messages, drafts: [], full: '/help/?c=123', at_limit: false };
 }
 
@@ -133,4 +141,18 @@ test('a long wait offers a retry that can recover the final answer', async () =>
   await b.flush();
   assert.ok(b.log.find(n => n.innerHTML === 'Final answer'));
   assert.equal(b.send.disabled, false);
+});
+
+
+test('a completed answer can be rated and shows the saved selection', async () => {
+  const b = browser(() => chat(true));
+  await b.flush();
+  const helpful = b.log.find(n => n['aria-label'] === 'Helpful');
+  assert.ok(helpful);
+  assert.equal(helpful['aria-pressed'], 'false');
+  helpful.click();
+  await b.flush();
+  assert.deepEqual(b.posts, [['/help/123/messages/2/rate/', 'good']]);
+  const selected = b.log.find(n => n['aria-label'] === 'Helpful');
+  assert.equal(selected['aria-pressed'], 'true');
 });

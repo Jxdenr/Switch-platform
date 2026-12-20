@@ -64,10 +64,33 @@
     r.appendChild(col);
     return r;
   }
-  function bubble(m, firstOfRun) {
+  function ratingControls(m) {
+    const controls = el('div', 'row rb-rating');
+    const buttons = [];
+    [['good', 1, 'Helpful', '👍'], ['bad', -1, 'Not helpful', '👎']].forEach(([value, score, label, icon]) => {
+      const button = el('button', 'btn sm', icon);
+      button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
+      button.setAttribute('aria-pressed', m.rating === score ? 'true' : 'false');
+      button.addEventListener('click', () => {
+        buttons.forEach(b => { b.disabled = true; });
+        post('/help/' + conv + '/messages/' + m.id + '/rate/', { rating: value })
+          .then(r => {
+            if (!r.ok) { note(r.message || 'Could not save the rating.'); return; }
+            lastSig = ''; refresh();
+          }).catch(() => note('Could not save the rating. Try again.'))
+          .finally(() => buttons.forEach(b => { b.disabled = false; }));
+      });
+      buttons.push(button); controls.appendChild(button);
+    });
+    return controls;
+  }
+
+  function bubble(m, firstOfRun, rateable) {
     const mine = m.role !== 'assistant';
     const md = el('div', 'rb-bubble md'); md.innerHTML = m.html;   // escaped on the server (chat_text)
-    return row(mine, md, (mine ? m.who : name) + ' · ' + m.at, firstOfRun);
+    const r = row(mine, md, (mine ? m.who : name) + ' · ' + m.at, firstOfRun);
+    if (!mine && m.id && rateable) r.querySelector('.rb-col').appendChild(ratingControls(m));
+    return r;
   }
 
   function draftCard(d) {
@@ -105,13 +128,13 @@
   function note(text) { log.appendChild(el('div', 'flash error rb-note', text)); log.scrollTop = log.scrollHeight; }
 
   function render(d) {
-    const sig = JSON.stringify([d.status, d.step, d.messages.map(m => [m.role, m.html]), d.drafts]);
+    const sig = JSON.stringify([d.status, d.step, d.messages.map(m => [m.id, m.role, m.html, m.rating]), d.drafts]);
     if (sig === lastSig) return;
     lastSig = sig;
     log.replaceChildren();
     if (!d.messages.length) log.appendChild(hello);
     let prev = null;
-    d.messages.forEach(m => { log.appendChild(bubble(m, m.role !== prev)); prev = m.role; });
+    d.messages.forEach(m => { log.appendChild(bubble(m, m.role !== prev, d.status === 'ready')); prev = m.role; });
     d.drafts.forEach(x => { log.appendChild(row(false, draftCard(x), null, prev !== 'assistant')); prev = 'assistant'; });
     const writing = d.messages.length && d.messages[d.messages.length - 1].role === 'assistant';
     if (d.status === 'thinking' && !writing) {

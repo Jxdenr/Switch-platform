@@ -135,6 +135,7 @@ class ChatMessage(TenantOwned):
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
     role = models.CharField(max_length=9, choices=[(USER, "You"), (ASSISTANT, "AI help")])
     text = models.TextField()
+    rating = models.SmallIntegerField(null=True, blank=True, help_text="1 helpful, -1 not helpful")
     at = models.DateTimeField(default=timezone.now)
 
     class Meta:

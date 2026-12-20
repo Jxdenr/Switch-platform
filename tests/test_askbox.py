@@ -9,7 +9,7 @@ from assistant.models import ChangeRequest, ChatMessage, Conversation
 from core.models import ActivityLog, Profile
 from crm.models import Account, SmppUser
 from imports.models import ImportBatch
-from tests.base import PortalMixin, make_login
+from tests.base import PortalMixin, make_login, make_portal
 from tests.explain_audit import missing
 from tests.test_assistant import FakeAPI, call, say
 
@@ -49,6 +49,35 @@ class AskBoxTests(PortalMixin, TestCase):
         self.tenant.assistant_enabled = False
         self.tenant.save()
         self.assertNotContains(self.client.get("/"), 'id="askbox"')
+
+    def test_rate_each_answer_and_enforce_ownership(self):
+        c, data = self.ask("Hello", FakeAPI(say("First answer")))
+        answer = ChatMessage.objects.get(pk=data["messages"][-1]["id"])
+        second_answer = ChatMessage.objects.create(conversation_id=c, role=ChatMessage.ASSISTANT, text="Second answer", rating=1)
+        user_message = ChatMessage.objects.get(pk=data["messages"][0]["id"])
+        url = f"/help/{c}/messages/{answer.pk}/rate/"
+        r = self.client.post(url, {"rating": "good"}, HTTP_ACCEPT="application/json")
+        self.assertEqual(r.json(), {"ok": True, "rating": 1})
+        answer.refresh_from_db()
+        self.assertEqual(answer.rating, 1)
+        self.assertEqual(self.client.get(f"/help/{c}/live/").json()["messages"][-1]["rating"], 1)
+        self.assertEqual(self.client.post(url, {"rating": "bad"}).json()["rating"], -1)
+        self.assertEqual(self.client.post(url, {"rating": "invalid"}).status_code, 400)
+        self.assertEqual(self.client.post(f"/help/{c}/messages/{user_message.pk}/rate/",
+                                          {"rating": "good"}).status_code, 404)
+
+        other = make_login("other-owner", self.tenant)
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(url, {"rating": "good"}).status_code, 404)
+        other_portal = make_portal("Other rating portal")
+        other_portal.assistant_enabled = True
+        other_portal.save()
+        self.client.force_login(make_login("other-portal-owner", other_portal))
+        self.assertEqual(self.client.post(url, {"rating": "good"}).status_code, 404)
+        answer.refresh_from_db()
+        self.assertEqual(answer.rating, -1)
+        second_answer.refresh_from_db()
+        self.assertEqual(second_answer.rating, 1)
 
     def test_uses_connector_tools_without_confirm(self):
         api = FakeAPI(say("hi"))
