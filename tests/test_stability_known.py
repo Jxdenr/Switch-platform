@@ -722,13 +722,34 @@ class InboundHttpBadAddresses(PortalMixin, TestCase):
         self.client.raise_request_exception = False
         return self.client.post("/api/sms/inbound/", {"message": "hi", **data}, HTTP_X_API_KEY=self.user.api_key)
 
-    @unittest.expectedFailure  # issue #179
+    def test_address_aliases_rejected_before_routing(self):
+        from unittest.mock import patch
+        from sms.models import Message
+        before = Message.objects.count()
+        with patch("sms.views.routing.receive") as receive:
+            for key in ("to", "msisdn", "destination", "from", "sender", "source"):
+                with self.subTest(key=key):
+                    data = {"message": "hi", key: "9" * 33}
+                    if key in ("from", "sender", "source"):
+                        data["to"] = "447700900100"
+                    response = self.client.get("/api/sms/inbound/", data, HTTP_X_API_KEY=self.user.api_key)
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("32 characters", response.json()["error"])
+            receive.assert_not_called()
+        self.assertEqual(Message.objects.count(), before)
+
+    def test_sender_at_limit_is_preserved(self):
+        from sms.models import Message
+        sender = "B" * 32
+        response = self.post(to="447700900100", **{"from": sender})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Message.objects.get(uuid=response.json()["id"]).source, sender)
+
     def test_overlong_destination_is_refused_not_500(self):
         r = self.post(to="447700900100" + "9" * 30, **{"from": "Bank"})
         self.assertEqual(r.status_code, 400, "an over-long destination crashed the request")
         self.assertIn("error", r.json())
 
-    @unittest.expectedFailure  # issue #179
     def test_overlong_sender_is_refused_not_cut(self):
         from sms.models import Message
         r = self.post(to="447700900100", **{"from": "B" * 40})
