@@ -373,9 +373,10 @@ def _can_parallel(calls):
                (c.name in catalogue and catalogue[c.name][4] == "read") for c in calls)
 
 
-def _thread_tool_result(ctx, call):
+def _thread_tool_result(ctx, call, zone):
     try:
-        return _tool_result(ctx, call)
+        with timezone.override(zone):
+            return _tool_result(ctx, call)
     finally:
         # Each worker owns its Django connections.
         connections.close_all()
@@ -385,8 +386,9 @@ def tool_results(ctx, calls):
     """Run independent reads concurrently, keeping result order and portal context."""
     if not _can_parallel(calls):
         return [_tool_result(ctx, call) for call in calls]
+    zone = timezone.get_current_timezone()
     with ThreadPoolExecutor(max_workers=min(len(calls), MAX_PARALLEL_LOOKUPS)) as pool:
-        futures = [pool.submit(copy_context().run, _thread_tool_result, ctx, call) for call in calls]
+        futures = [pool.submit(copy_context().run, _thread_tool_result, ctx, call, zone) for call in calls]
         return [future.result() for future in futures]
 
 
