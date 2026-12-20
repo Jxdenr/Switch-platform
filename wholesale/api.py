@@ -125,6 +125,8 @@ def send(request):
         return JsonResponse({"status": "error", "error": "to and text are required"}, status=400)
     try:
         parts = split(text)
+    except UnicodeEncodeError:
+        return JsonResponse({"status": "error", "error": "text has characters that can't be sent"}, status=400)
     except TooManyParts as exc:
         return JsonResponse({"status": "error", "error": str(exc)}, status=400)
     if _throttled(key, len(parts)):

@@ -463,7 +463,6 @@ class BrokenUnicodeTextIsRefused(PortalMixin, TestCase):
         return self.client.post("/api/wholesale/send/", body, content_type="application/json",
                                 HTTP_X_API_KEY=self.key.key)
 
-    @unittest.expectedFailure  # issue #161
     def test_lone_surrogate_gets_a_clear_refusal(self):
         self.client.raise_request_exception = False
         r = self.post("\\ud800")
@@ -471,6 +470,17 @@ class BrokenUnicodeTextIsRefused(PortalMixin, TestCase):
         self.assertFalse(M.objects.exclude(status=M.REFUSED).exists())
         self.cust.refresh_from_db()
         self.assertEqual(self.cust.balance, 100)
+
+    def test_broken_text_is_rejected_before_queueing_any_part(self):
+        before = M.objects.count()
+        for text in ("\\udfff", "a" * 170 + "\\ud800x", "\\ud800\\ud800"):
+            with self.subTest(text=text):
+                response = self.post(text)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["error"], "text has characters that can't be sent")
+                self.assertEqual(M.objects.count(), before)
+                self.cust.refresh_from_db()
+                self.assertEqual(self.cust.balance, 100)
 
     def test_real_emoji_still_goes(self):
         # Guard: a valid surrogate pair (an emoji) is normal text.
