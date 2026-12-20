@@ -1067,20 +1067,17 @@ class VoiceCallIdWithNul(PortalMixin, TestCase):
         self._setup()  # a Supplier with an origination IP and Clients, so call setup reaches the database
         self.client.raise_request_exception = False
 
-    @unittest.expectedFailure  # issue #249
     def test_dialplan(self):
         from tests.test_voice_switch import fs_post
         r = self.client.post("/api/voice/dialplan/?token=t0k", fs_post("447700900555", uuid="a\x00b"))
         self.assertLess(r.status_code, 500)
 
-    @unittest.expectedFailure  # issue #249
     def test_route_and_hangup(self):
         for url, data in (("/api/voice/route/", {"uuid": "a\x00b", "to": "447700900555", "ip": "203.0.113.1"}),
                           ("/api/voice/hangup/", {"uuid": "a\x00b"})):
             with self.subTest(url=url):
                 self.assertLess(self.client.post(url + "?token=t0k", data).status_code, 500)
 
-    @unittest.expectedFailure  # issue #249
     def test_cdr_ingest_refuses_with_400(self):
         import json
         v = {"uuid": "c\x00", "start_epoch": "1766150000", "answer_epoch": "1766150002", "end_epoch": "1766150010",
@@ -1089,3 +1086,38 @@ class VoiceCallIdWithNul(PortalMixin, TestCase):
         r = self.client.post("/ingest/freeswitch/?token=t0k", data=json.dumps({"variables": v, "callflow": []}),
                              content_type="application/json")
         self.assertEqual(r.status_code, 400)
+
+    def test_invalid_ids_never_reach_routing_or_hangup(self):
+        from tests.test_voice_switch import actions, fs_post
+        with (mock.patch("voice.routing.authorise") as route, mock.patch("voice.routing.hangup") as hangup,
+              mock.patch("voice.dialplan.authorise") as admit):
+            for value in ("", "a\x00b", "a" * 65, " spaced ", "abc\n", "call/1", "café"):
+                with self.subTest(value=value):
+                    r = self.client.post("/api/voice/dialplan/?token=t0k", fs_post("447700900555", uuid=value))
+                    self.assertEqual(r.status_code, 200)
+                    steps = actions(r.content)
+                    self.assertIn(("respond", "503 Service Unavailable"), steps)
+                    self.assertIn(("set", "sip_rh_Reason=Q.850;cause=34"), steps)
+                    self.assertNotIn("bridge", dict(steps))
+                    r = self.client.get("/api/voice/route/", {"token": "t0k", "uuid": value, "to": "447700900555"})
+                    self.assertEqual((r.json()["action"], r.json()["sip_code"]), ("reject", 503))
+                    r = self.client.post("/api/voice/hangup/?token=t0k", {"uuid": value})
+                    self.assertEqual(r.status_code, 400)
+            route.assert_not_called()
+            admit.assert_not_called()
+            hangup.assert_not_called()
+
+    def test_valid_id_reaches_hangup_unchanged(self):
+        value = "A9._:-" + "z" * 58
+        with mock.patch("voice.routing.hangup") as hangup:
+            r = self.client.post("/api/voice/hangup/?token=t0k", {"uuid": value})
+            self.assertEqual(r.status_code, 200)
+            hangup.assert_called_once_with(value)
+
+    def test_cdr_invalid_id_cannot_fall_back_to_core_uuid(self):
+        import json
+        for value in (None, 123, [], "", "a" * 65, "bad id"):
+            cdr = {"core-uuid": "core", "variables": {"uuid": value, "start_epoch": "1766150000"}}
+            r = self.client.post("/ingest/freeswitch/?token=t0k", data=json.dumps(cdr),
+                                 content_type="application/json")
+            self.assertEqual(r.status_code, 400)

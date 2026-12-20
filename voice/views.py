@@ -1,5 +1,6 @@
 import hmac
 import json
+import re
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
@@ -148,6 +149,11 @@ def stats(request):
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}"})
 
 
+def _valid_call_id(value):
+    # Validate the original value. Truncating or stripping it could target a different call.
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", value) is not None
+
+
 @machine_endpoint
 @csrf_exempt
 @require_POST
@@ -160,10 +166,14 @@ def ingest_freeswitch(request):
         from urllib.parse import unquote_plus
         raw = unquote_plus(raw[4:].decode()).encode()
     try:
-        data = from_freeswitch_json(json.loads(raw))
+        cdr = json.loads(raw)
+        if isinstance(cdr, dict) and isinstance(cdr.get("variables"), dict):
+            if "uuid" in cdr["variables"] and not _valid_call_id(cdr["variables"]["uuid"]):
+                return HttpResponseBadRequest("invalid uuid")
+        data = from_freeswitch_json(cdr)
     except (ValueError, KeyError) as e:
         return HttpResponseBadRequest(f"bad cdr: {e}")
-    if not data["uuid"] or not data["start"]:
+    if not _valid_call_id(data["uuid"]) or not data["start"]:
         return HttpResponseBadRequest("missing uuid or start time")
     from routetests.service import take_cdr
     if take_cdr(data):  # a "Place test call" from the portal: kept with the test, not in Call records
@@ -191,9 +201,11 @@ def route_call(request):
     if not _token_ok(request):
         return HttpResponseForbidden("bad token")
     q = request.POST if request.method == "POST" else request.GET
-    if not q.get("uuid") or not q.get("to"):
-        return HttpResponseBadRequest("uuid and to are required")
-    d = authorise(uuid=q["uuid"][:64], to=q["to"], caller=q.get("from", ""), from_ip=q.get("ip", "").strip())
+    if not _valid_call_id(q.get("uuid")):
+        return JsonResponse({"action": "reject", "reason": "Invalid call ID", "sip_code": 503})
+    if not q.get("to"):
+        return HttpResponseBadRequest("to is required")
+    d = authorise(uuid=q["uuid"], to=q["to"], caller=q.get("from", ""), from_ip=q.get("ip", "").strip())
     return JsonResponse(d.as_dict())
 
 
@@ -204,10 +216,20 @@ def freeswitch_dialplan(request):
     """FreeSWITCH (mod_xml_curl) asks here at the start of every call. Same rules as route_call,
     answered as a FreeSWITCH dialplan: bridge to the client, or refuse with a SIP code. See
     voice/dialplan.py and deploy/freeswitch/."""
-    from .dialplan import answer
+    from .dialplan import _actions, answer, call_details, document
     if not _token_ok(request):
         return HttpResponseForbidden("bad token")
-    return HttpResponse(answer(request.POST), content_type="text/xml")
+    post = request.POST
+    context = call_details(post)["context"]
+    if post.get("section", "dialplan") == "dialplan" and context in ("public", "ivr"):
+        raw_id = post.get("Unique-ID") or post.get("Channel-Call-UUID") or post.get("variable_uuid")
+        if not _valid_call_id(raw_id):
+            refusal = _actions(("set", "switch_sip_code=503"),
+                               ("set", "disable_q850_reason=true"),
+                               ("set", "sip_rh_Reason=Q.850;cause=34"),
+                               ("respond", "503 Service Unavailable"))
+            return HttpResponse(document(context, refusal), content_type="text/xml")
+    return HttpResponse(answer(post), content_type="text/xml")
 
 
 @machine_endpoint
@@ -219,6 +241,8 @@ def call_ended(request):
     from .routing import hangup
     if not _token_ok(request):
         return HttpResponseForbidden("bad token")
-    if request.POST.get("uuid") or request.GET.get("uuid"):
-        hangup((request.POST.get("uuid") or request.GET.get("uuid"))[:64])
+    call_id = request.POST.get("uuid", request.GET.get("uuid"))
+    if not _valid_call_id(call_id):
+        return HttpResponseBadRequest("invalid uuid")
+    hangup(call_id)
     return HttpResponse("ok")
