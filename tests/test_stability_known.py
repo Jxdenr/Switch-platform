@@ -898,10 +898,10 @@ class WholesaleValidityPeriod(PortalMixin, TestCase):
         r = engine.accept(self.cust_acc, dict(source="Bank", destination="447700900123", payload=b"code 1234",
                                               body="code 1234", registered_delivery=1,
                                               validity="000000000500000R"))  # relative: 5 minutes
-        M.objects.filter(pk=r.message.pk).update(status=M.QUEUED, next_attempt_at=None,
-                                                 created_at=timezone.now() - timedelta(minutes=6))
-        M.objects.filter(pk=r.message.pk).update(next_attempt_at=timezone.now() - timedelta(seconds=1))
-        self.assertFalse(router._claim_submit(r.message.pk), "an expired message was claimed for sending")
+        M.objects.filter(pk=r.message.pk).update(status=M.QUEUED, next_attempt_at=timezone.now())
+        later = timezone.now() + timedelta(minutes=6)  # move the clock on, so an expiry saved at acceptance counts
+        with mock.patch("django.utils.timezone.now", return_value=later):
+            self.assertFalse(router._claim_submit(r.message.pk), "an expired message was claimed for sending")
 
     @unittest.expectedFailure  # issue #228
     def test_validity_is_passed_on_to_the_client(self):
