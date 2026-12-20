@@ -126,7 +126,8 @@
   function popupBounds(anchor,width,height,vw,vh,topInset){
     const gap=12, top=topInset+gap, bottom=vh-gap;
     const below=anchor.bottom+6, above=anchor.top-6-height;
-    const y=below+height<=bottom&&below>=top?below:above>=top?above:top;
+    const preferred=below+height<=bottom&&below>=top?below:above>=top?above:top;
+    const y=Math.max(top,Math.min(preferred,bottom-height));
     return {left:Math.max(gap,Math.min(anchor.left,vw-width-gap)),top:y,maxHeight:Math.max(0,bottom-y)};
   }
 
