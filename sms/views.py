@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from core.access import machine_endpoint, client_account, portal_view, require
 from core.codes import explain
 from core.csvstream import csv_download
-from core.params import MAX_ID, as_id, as_int, filter_id
+from core.params import MAX_ID, as_id, as_int, filter_id, safe_back
 from core.models import log
 from crm.models import Account, HttpEndpoint, SmppUser, Smsc
 from . import routing
@@ -203,7 +203,7 @@ def resend(request, pk):
     ok = routing.forward(m)
     log(request.user, "sms.resend", m.uuid, ok=ok)
     (messages.success if ok else messages.error)(request, "Forwarded." if ok else f"Still failing: {m.last_error}")
-    return redirect(request.POST.get("back") or "sms_records")
+    return redirect(safe_back(request, "sms_records"))
 
 
 class BlockRuleForm(forms.ModelForm):
