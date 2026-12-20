@@ -86,6 +86,49 @@ class AssistantTests(PortalMixin, TestCase):
         conv.save()
         return engine.answer(conv.pk, api)
 
+    def test_stream_publishes_partial_text_to_the_chat(self):
+        conv = Conversation.objects.create(user=self.owner, topic="Streaming")
+        self.client.force_login(self.owner)
+        test = self
+
+        class StreamingAPI(FakeAPI):
+            def stream(api, **kwargs):
+                response = api.create(**kwargs)
+
+                class Stream:
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *exc):
+                        return False
+
+                    @property
+                    def text_stream(self):
+                        yield "First"
+                        partial = ChatMessage.objects.get(conversation=conv, role=ChatMessage.ASSISTANT)
+                        test.assertEqual(partial.text, "First")
+                        live = test.client.get(f"/help/{conv.pk}/live/").json()
+                        test.assertEqual(live["status"], Conversation.THINKING)
+                        test.assertIn("First", live["messages"][-1]["html"])
+                        yield " second"
+                        partial.refresh_from_db()
+                        test.assertEqual(partial.text, "First")
+                        yield " third"
+                        partial.refresh_from_db()
+                        test.assertEqual(partial.text, "First second third")
+
+                    def get_final_message(self):
+                        return response
+
+                return Stream()
+
+        with mock.patch("assistant.engine.monotonic", side_effect=[0, 0.2, 0.6]):
+            answered = self.chat(self.owner, "Stream a reply", StreamingAPI(say("First second third")), conv)
+        self.assertEqual(answered.status, Conversation.READY)
+        messages = ChatMessage.objects.filter(conversation=conv, role=ChatMessage.ASSISTANT)
+        self.assertEqual(messages.count(), 1)
+        self.assertEqual(messages.get().text, "First second third")
+
     # --- isolation and permissions ---------------------------------------------------------
 
     def test_lookups_never_see_another_portal(self):

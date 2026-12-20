@@ -40,6 +40,11 @@ jobs:
         run: bash scripts/tests/test-deploy.sh
       - name: No database changes left out of a migration
         run: python manage.py makemigrations --check --dry-run
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Chat polling browser regression
+        run: node --test tests/js/askbox.test.cjs
       - name: Tests
         run: python -X faulthandler manage.py test tests --exclude-tag crawl --testrunner=tests.ci_runner.CITestRunner --verbosity 2
 
