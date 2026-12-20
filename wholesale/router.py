@@ -18,6 +18,7 @@ from concurrent.futures.process import BrokenProcessPool
 from core.dbpool import DbPool
 from django.conf import settings
 from django.db import DatabaseError, InterfaceError
+from django.db.models import Q
 from django.utils import timezone
 
 from core.codes import explain, smpp_key
@@ -294,7 +295,8 @@ def _due_messages(exclude, limit=BATCH, per_customer=PER_CUSTOMER):
     from django.db.models import F, Window
     from django.db.models.functions import RowNumber
     now = timezone.now()
-    return list(M.objects.filter(status=M.QUEUED, test=False, next_attempt_at__lte=now).exclude(pk__in=exclude)
+    return list(M.objects.filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now),
+                                 status=M.QUEUED, test=False, next_attempt_at__lte=now).exclude(pk__in=exclude)
                 .annotate(turn=Window(RowNumber(), partition_by=[F("customer_id")], order_by=F("next_attempt_at").asc()))
                 .filter(turn__lte=per_customer).order_by("next_attempt_at")[:limit])
 
@@ -357,8 +359,18 @@ def _plan_one(msg, customers, shared):
 def _claim_submit(pk):
     """Reserve the queued row through the SMPP response window, including across restarts."""
     now = timezone.now()
-    return bool(M.objects.filter(pk=pk, status=M.QUEUED, test=False, next_attempt_at__lte=now).update(
+    return bool(M.objects.filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now),
+                                 pk=pk, status=M.QUEUED, test=False, next_attempt_at__lte=now).update(
         next_attempt_at=now + timezone.timedelta(seconds=SUBMIT_TIMEOUT + 10)))
+
+
+def _expire_reserved(pk):
+    from django.db import transaction
+    with transaction.atomic():
+        msg = M.objects.select_for_update().filter(pk=pk, status=M.QUEUED, test=False,
+                                                  expires_at__lt=timezone.now() + timezone.timedelta(milliseconds=100)).first()
+        if msg:
+            engine.reject(msg, "SMPP validity period expired", stat="EXPIRED")
 
 
 def _hold(pks, seconds=HOLD_SECONDS):
@@ -434,6 +446,7 @@ due_messages = _via_db(_due_messages)
 plan_for = _via_db(_plan_for)
 plan_batch = _via_db(_plan_batch)
 claim_submit = _via_db(_claim_submit)
+expire_reserved = _via_db(_expire_reserved)
 hold = _via_db(_hold)
 give_up = _via_db(_give_up)
 accepted = _via_db(_accepted)
@@ -597,8 +610,6 @@ class Router:
         sar = None
         if msg.part_ref is not None and msg.part_num and msg.part_total and not msg.esm_class & wpdu.ESM_UDHI:
             sar = (msg.part_ref, msg.part_num, msg.part_total)  # the customer used sar_ TLVs: keep them
-        body = wpdu.submit_sm(msg.source, ton, npi, msg.destination, msg.esm_class, msg.data_coding,
-                              bytes(msg.payload), registered=1, sar=sar)
         reserved = False
         if not link.has_capacity():
             self.inflight.discard(msg.pk)
@@ -613,6 +624,13 @@ class Router:
         if not reserved:
             return
         try:
+            # Planning and the atomic reservation may have consumed the remaining lifetime.
+            validity = wpdu.remaining_validity(getattr(msg, "expires_at", None), timezone.now())
+            if validity is None:
+                await expire_reserved(msg.pk)
+                return
+            body = wpdu.submit_sm(msg.source, ton, npi, msg.destination, msg.esm_class, msg.data_coding,
+                                  bytes(msg.payload), registered=1, sar=sar, validity=validity)
             status, resp = await link.submit(body)
             if status == 0:
                 vendor_id, _ = cstr(resp, 0) if resp else ("", 0)
