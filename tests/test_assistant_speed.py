@@ -4,11 +4,13 @@ from threading import Barrier, get_ident
 from types import SimpleNamespace
 from unittest import mock
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 
-from assistant import engine
+from assistant import engine, tools
 from core import tenancy
+from crm.models import Account
+from tests.base import make_login, make_portal
 
 
 def call(name, pk):
@@ -58,3 +60,24 @@ class AssistantSpeedTests(SimpleTestCase):
         body = engine.tool_body({"text": "\\" * 50000})
         self.assertLessEqual(len(body), engine.MAX_TOOL_CHARS)
         self.assertTrue(json.loads(body)["_truncated"])
+
+
+
+class AssistantSpeedIsolationTests(TransactionTestCase):
+    def test_parallel_database_reads_stay_in_the_current_portal(self):
+        portals = [make_portal("First evaluation portal"), make_portal("Second evaluation portal")]
+        owners = []
+        for i, portal in enumerate(portals):
+            with tenancy.use_tenant(portal):
+                owners.append(make_login(f"speed-owner-{i}", portal))
+                Account.objects.create(title=f"Supplier {i}", is_supplier=True)
+
+        calls = [call("find_accounts", "one"), call("find_accounts", "two")]
+        self.assertTrue(engine._can_parallel(calls))
+        for i, portal in enumerate(portals):
+            with tenancy.use_tenant(portal):
+                results = engine.tool_results(tools.Ctx(owners[i]), calls)
+            for result in results:
+                self.assertFalse(result.get("is_error", False))
+                names = [a["name"] for a in json.loads(result["content"])["accounts"]]
+                self.assertEqual(names, [f"Supplier {i}"])
