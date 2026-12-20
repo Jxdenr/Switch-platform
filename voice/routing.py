@@ -25,6 +25,7 @@ where to send it. This is where the billing group's and the account's voice sett
 Every one of these is optional: with nothing set, any call to a live, allocated number is taken.
 """
 import logging
+from ipaddress import ip_address
 import re
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -151,12 +152,23 @@ def find_number(dialled, *, tenant_id=None):
     return max(hits, key=lambda n: len(n.number)) if hits else None
 
 
+def origin_ip(value):
+    """Only bare IP literals can identify an origin or be compared to PostgreSQL inet."""
+    if not isinstance(value, str) or not value or "%" in value:
+        return ""
+    try:
+        return str(ip_address(value))
+    except ValueError:
+        return ""
+
+
 def identify(dialled, caller="", from_ip=""):
     """The number a call is for. Calls from an origination IP marked "Caller's number (A-number)"
     are matched on the caller ID, all others on the number dialled."""
     # Platform level: an IP arrives before we know the portal. IPs are compared exactly.
     # Use the same origin as send-back and carry-on. Scope both exact and prefix
     # matches before choosing a number, including when reconstructing a CDR.
+    from_ip = origin_ip(from_ip)
     origin = OriginationIp.unscoped.filter(ip=from_ip).first() if from_ip else None
     if origin is None:
         return find_number(dialled)
@@ -174,6 +186,7 @@ def _reject(reason, code):
 def _send_back(reason, default, *, to, from_ip, supplier=None, tenant_id=None):
     """Refuse with the supplier's send-back code and count it. The supplier is found by the origination
     IP the call came from when the number isn't ours; with none, the old default code is used."""
+    from_ip = origin_ip(from_ip)
     if supplier is None and from_ip:
         o = OriginationIp.unscoped.select_related("account").filter(ip=from_ip).first()
         supplier, tenant_id = (o.account, o.tenant_id) if o else (None, None)
@@ -192,6 +205,7 @@ def authorise(*, uuid, to, caller="", from_ip=""):
     """Decide one new call. Records it as active when allowed (until hang-up or its CDR)."""
     # Which number identifies the call: the dialled one, unless the call comes from an
     # origination IP marked "Caller's number (A-number)".
+    from_ip = origin_ip(from_ip)
     number = identify(to, caller, from_ip)
     if not number:
         o = (OriginationIp.unscoped.select_related("account").filter(ip=from_ip).first() if from_ip else None)

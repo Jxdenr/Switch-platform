@@ -749,7 +749,14 @@ class VoiceSetupBadNetworkAddress(TestCase):
     def setUp(self):
         self.client.raise_request_exception = False
 
-    @unittest.expectedFailure  # issue #183
+    def test_only_bare_addresses_identify_origins(self):
+        from voice.routing import origin_ip
+        for value in ("host.example", "192.0.2.1:5060", "[2001:db8::1]", "fe80::1%eth0", None, 1, []):
+            with self.subTest(value=value):
+                self.assertEqual(origin_ip(value), "")
+        self.assertEqual(origin_ip("192.0.2.1"), "192.0.2.1")
+        self.assertEqual(origin_ip("2001:db8::1"), "2001:db8::1")
+
     def test_route_api_with_odd_address_answers(self):
         for n, ip in enumerate(("sip.example.com", "1.2.3.4:5060", "[2001:db8::1]")):
             with self.subTest(ip=ip):
@@ -757,7 +764,6 @@ class VoiceSetupBadNetworkAddress(TestCase):
                 self.assertEqual(r.status_code, 200)
                 self.assertEqual(r.json()["action"], "reject")
 
-    @unittest.expectedFailure  # issue #183
     def test_dialplan_with_odd_address_answers(self):
         r = self.client.post("/api/voice/dialplan/?token=t", {
             "Hunt-Context": "public", "Unique-ID": "u9", "Caller-Destination-Number": "447700900123",
@@ -810,13 +816,11 @@ class CdrIngestBadShapes(TestCase):
         v.update(kw)
         return {"variables": v, "callflow": [{"caller_profile": {"destination_number": "447700900123"}}]}
 
-    @unittest.expectedFailure  # issue #183
     def test_cdr_with_odd_network_address_is_not_500(self):
         self.assertLess(self.post(self.cdr(uuid="c2", sip_network_ip="host.example")).status_code, 500)
 
-    @unittest.expectedFailure  # issue #183
     def test_cdr_that_is_not_an_object_is_refused(self):
-        for body in ([], "x", {"variables": []}):
+        for body in ([], "x", {"variables": []}, {"callflow": [1]}, {"callflow": [{"caller_profile": []}]}):
             with self.subTest(body=body):
                 self.assertEqual(self.post(body).status_code, 400)
 

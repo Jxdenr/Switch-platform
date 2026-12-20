@@ -114,6 +114,8 @@ def _sent_back(call, from_ip):
     a record of what we send back, it is listed in their portal's Call records (no money). Otherwise
     there is nobody to show it to: it's only counted on the stats page."""
     from crm.models import OriginationIp
+    from .routing import origin_ip
+    from_ip = origin_ip(from_ip)
     o = OriginationIp.unscoped.select_related("account").filter(ip=from_ip).first() if from_ip else None
     if not o or not o.account.record_sent_back:
         logger.info("CDR %s to %s isn't one of our numbers; not kept", call.uuid, call.number_called)
@@ -217,9 +219,14 @@ def _bill(call, number, billsec):
 
 def from_freeswitch_json(cdr: dict):
     """Map a FreeSWITCH mod_json_cdr document to record_call() arguments."""
+    from .routing import origin_ip
+    if not isinstance(cdr, dict) or not isinstance(cdr.get("variables", {}), dict):
+        raise ValueError("expected a CDR object with a variables object")
     v = cdr.get("variables", {})
     cf = (cdr.get("callflow") or [{}])
     cf = cf[0] if isinstance(cf, list) else cf
+    if not isinstance(cf, dict) or not isinstance(cf.get("caller_profile", {}), dict):
+        raise ValueError("invalid callflow or caller profile")
     profile = cf.get("caller_profile", {})
 
     def i(x):
@@ -262,7 +269,7 @@ def from_freeswitch_json(cdr: dict):
         duration=i(v.get("duration")) or 0,
         billsec=i(v.get("billsec")) or 0,
         pdd_ms=i(v.get("progress_mediamsec")),
-        from_ip=v.get("sip_network_ip", ""),
+        from_ip=origin_ip(v.get("sip_network_ip", "")),
         remote_media_ip=v.get("remote_media_ip", ""),
         hangup_cause=v.get("hangup_cause", ""),
         hangup_cause_q850=i(v.get("hangup_cause_q850")),
