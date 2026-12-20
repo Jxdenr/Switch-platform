@@ -104,7 +104,7 @@
   function note(text) { log.appendChild(el('div', 'flash error rb-note', text)); log.scrollTop = log.scrollHeight; }
 
   function render(d) {
-    const sig = JSON.stringify([d.status, d.step, d.messages.length, d.drafts]);
+    const sig = JSON.stringify([d.status, d.step, d.messages.map(m => [m.role, m.html]), d.drafts]);
     if (sig === lastSig) return;
     lastSig = sig;
     log.replaceChildren();
@@ -112,7 +112,8 @@
     let prev = null;
     d.messages.forEach(m => { log.appendChild(bubble(m, m.role !== prev)); prev = m.role; });
     d.drafts.forEach(x => { log.appendChild(row(false, draftCard(x), null, prev !== 'assistant')); prev = 'assistant'; });
-    if (d.status === 'thinking') {
+    const writing = d.messages.length && d.messages[d.messages.length - 1].role === 'assistant';
+    if (d.status === 'thinking' && !writing) {
       /* The loading card: a spinner, what it's doing right now (from the server) and how long it's been. */
       const t = el('div', 'rb-bubble askbox-working'); t.setAttribute('role', 'status');
       t.title = 'It is reading your live data. Each step it takes shows here; the answer usually takes 10 to 40 seconds.';
@@ -158,7 +159,7 @@
       .then(d => {
         if (!d) return;
         render(d);
-        if (d.status === 'thinking' && polls++ < 120) timer = setTimeout(refresh, polls < 10 ? 1500 : 3000);
+        if (d.status === 'thinking' && polls++ < 120) timer = setTimeout(refresh, polls < 40 ? 750 : 1500);
       }).catch(() => { timer = setTimeout(refresh, 5000); });
   }
 
