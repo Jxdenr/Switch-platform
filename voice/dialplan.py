@@ -14,10 +14,11 @@ import logging
 from xml.sax.saxutils import quoteattr
 
 from django.conf import settings
+from django.db import InterfaceError, OperationalError
 
 from core.codes import SIP
 
-from .routing import authorise, trunk_route
+from .routing import Decision, authorise, trunk_route
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,12 @@ def answer(post):
         return document("ivr", _actions(*acts)) if acts is not None else NOT_FOUND
     if q["context"] != "public" or not q["uuid"] or not q["to"]:
         return NOT_FOUND
-    d = authorise(uuid=q["uuid"], to=q["to"], caller=q["caller"], from_ip=q["from_ip"])
+    try:
+        d = authorise(uuid=q["uuid"], to=q["to"], caller=q["caller"], from_ip=q["from_ip"])
+    except (OperationalError, InterfaceError):
+        # A restart can interrupt a query or leave a closed connection. Never retry
+        # admission here: a reservation may already have committed.
+        d = Decision(False, "Routing database unavailable", 503)
     if not d.allow:
         phrase = SIP.get(d.sip_code, ("",))[0]
         cause = REFUSAL_CAUSES.get(d.sip_code)
