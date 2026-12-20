@@ -603,6 +603,8 @@ def account_detail(request, pk):
         tab = "statement"  # finance-only logins see the money side of an account, not its binds
     if tab == "wholesale":
         return redirect("ws_account", acc.pk)
+    if tab not in {"connections", "sms", "groups", "numbers", "statement", "users", "voice", "details"}:
+        tab = "connections"
     panels = []
     for kind, (model, fields, label, group) in PANELS.items():
         rows = model.objects.filter(account=acc)

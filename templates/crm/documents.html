@@ -24,7 +24,7 @@
 <td>{% if r.status == "paid" %}<span class="pill ok" title="{{ d.paid_note }}">{% if d.kind == "statement" %}Paid out{% else %}Paid{% endif %} {{ d.paid_on|date:"j M" }}</span>{% elif r.status == "overdue" %}<span class="pill bad">Overdue {{ r.late_days }} day{{ r.late_days|pluralize }}</span>{% elif r.status == "due" %}<span class="pill warn">Due</span>{% else %}<span class="pill free" title="Not emailed yet. Open it on the company's Statement tab to send it.">Draft</span>{% endif %}</td>
 <td style="text-align:right;white-space:nowrap">{% if r.status == "paid" %}
   <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="doc" value="{{ d.pk }}"><input type="hidden" name="action" value="unpaid"><button class="btn sm" title="Undo: mark it as not paid.">Not paid</button></form>
-{% elif r.status == "draft" %}<a class="btn sm" href="/accounts/{{ d.account_id }}/?tab=statement" title="Drafts are emailed from the company's Statement tab. Mark it paid once it's sent.">Send it</a>
+{% elif r.status == "draft" %}<a class="btn sm" href="/accounts/{{ d.account_id }}/?tab=statement" title="Drafts are emailed from the company's Statement tab. Mark it paid once it's sent.">Open to send</a>
 {% else %}
   <form method="post" style="display:inline-flex;gap:4px">{% csrf_token %}<input type="hidden" name="doc" value="{{ d.pk }}"><input type="hidden" name="action" value="paid">
   <input type="date" name="paid_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" aria-label="Date the money moved" title="Date the money moved." style="width:9.5em">

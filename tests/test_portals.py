@@ -457,3 +457,19 @@ class Migration(TestCase):
         for m in apps.get_models():
             if issubclass(m, tenancy.TenantOwned):
                 self.assertFalse(m._meta.get_field("tenant").null, m.__name__)
+
+
+class AccountNavigation(Base):
+    def test_unknown_account_tab_falls_back_to_connections(self):
+        self.client.force_login(self.owner_a)
+        r = self.client.get(f"/accounts/{self.wa['sup'].pk}/?tab=nonsense")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context["tab"], "connections")
+        self.assertContains(r, "SMPP user")
+
+    def test_new_login_explains_member_area_requirement_before_save(self):
+        self.client.force_login(self.owner_a)
+        r = self.client.get("/team/new/")
+        self.assertContains(r, "Choose at least one area for a Team member login.")
+        r = self.client.post("/team/new/", {"first_name": "Sam", "email": "sam@example.com", "role": "member"})
+        self.assertContains(r, "Choose at least one area, or they")
