@@ -114,6 +114,8 @@ jobs:
           docker compose logs --no-color --tail 100 web; exit 1
       - name: Real SIP calls through the switch (answered and billed; unknown number refused with 404)
         run: ./scripts/voice-test-call.sh
+      - name: G729 Supplier to PCMA Client on loopback
+        run: bash scripts/voice-codec.sh 127.0.0.1 "$(docker compose exec -T freeswitch fs_cli -x 'global_getvar sip_port' | tr -d '\r')"
       - name: Portal "Place test call" goes out through the switch (answered with a call record; dead IP fails)
         run: |
           docker compose exec -T web python manage.py route_test_call --expect answered
