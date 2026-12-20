@@ -82,3 +82,11 @@ class ConnectionFormTests(PortalMixin, TestCase):
         r = self.client.post(url, data)
         self.assertContains(r, "That login name is already used on the switch. Pick another.")
         self.assertNotContains(self.client.get(url), 'maxlength="8"', html=False)
+
+    def test_sms_money_labels(self):
+        for url in ("/sms/records/", "/sms/stats/"):
+            r = self.client.get(url)
+            self.assertContains(r, "Money in")
+            self.assertContains(r, "Money out")
+            self.assertNotContains(r, "Due in")
+            self.assertNotContains(r, "Due out")
