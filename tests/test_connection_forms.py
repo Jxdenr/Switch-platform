@@ -61,3 +61,38 @@ class ConnectionFormTests(PortalMixin, TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "More options")
         self.assertNotContains(r, '<details class="fold advanced" open')
+
+    def test_new_account_titles_and_cancel(self):
+        for kind in ("supplier", "client"):
+            r = self.client.get(f"/accounts/new/?kind={kind}")
+            self.assertContains(r, f"New {kind}")
+            self.assertContains(r, f'href="/{kind}s/">Cancel', html=False)
+
+    def test_unknown_account_kind_uses_internal_fallback(self):
+        r = self.client.get("/accounts/new/", {"kind": "//example.test/escape"})
+        self.assertContains(r, 'href="/accounts/">Cancel', html=False)
+        self.assertContains(r, "New account")
+        self.assertNotContains(r, "//example.test/escape")
+
+    def test_smpp_login_rejects_long_and_duplicate_values(self):
+        from crm.models import SmppUser
+        url = f"/accounts/{self.acc.pk}/smpp-user/new/"
+        data = {"title": "Test bind", "role": "supplier", "username": "testbind",
+                "password": "1234567890", "enabled": "on"}
+        r = self.client.post(url, data)
+        self.assertContains(r, "SMPP allows a password of 8 characters at most")
+        self.assertFalse(SmppUser.objects.filter(username="testbind").exists())
+        data["password"] = "12345678"
+        r = self.client.post(url, data, follow=True)
+        self.assertContains(r, "Saved the SMPP login Test bind (testbind).")
+        r = self.client.post(url, data)
+        self.assertContains(r, "That login name is already used on the switch. Pick another.")
+        self.assertNotContains(self.client.get(url), 'maxlength="8"', html=False)
+
+    def test_sms_money_labels(self):
+        for url in ("/sms/records/", "/sms/stats/"):
+            r = self.client.get(url)
+            self.assertContains(r, "Money in")
+            self.assertContains(r, "Money out")
+            for old in ('<b>Due in</b>', '<b>Due out</b>', '<th class="num">Due in</th>', '<th class="num">Due out</th>'):
+                self.assertNotContains(r, old, html=False)

@@ -188,7 +188,7 @@ class Isolation(Base):
                              {"title": "x", "role": "supplier", "username": "bravobind", "password": "pw",
                               "dlr_wait_time": 0, "enabled": "on"})
         self.assertEqual(r.status_code, 200)
-        self.assertContains(r, "already exists")
+        self.assertContains(r, "That login name is already used on the switch. Pick another.")
 
     def test_sms_on_one_portals_bind_never_routes_to_another_portals_number(self):
         from sms.routing import receive
