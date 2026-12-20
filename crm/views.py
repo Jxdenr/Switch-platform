@@ -513,14 +513,14 @@ class SmppLimitMixin:
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         from django.core.validators import MaxLengthValidator
-        for f, n, label in (("username", USERNAME_MAX, "System ID"), ("password", PASSWORD_MAX, "password"),
+        for f, n, label in (("username", USERNAME_MAX, "username"), ("password", PASSWORD_MAX, "password"),
                             ("system_type", SYSTEM_TYPE_MAX, "system type")):
             if f in self.fields:
                 field = self.fields[f]
                 field.max_length = None
                 field.widget.attrs.pop("maxlength", None)
                 field.validators = [v for v in field.validators if not isinstance(v, MaxLengthValidator)]
-                field.validators.append(MaxLengthValidator(n, message=f"SMPP {label} is at most {n} characters."))
+                field.validators.append(MaxLengthValidator(n, message=f"SMPP allows a {label} of {n} characters at most."))
         if "username" in self.fields:
             self.fields["username"].error_messages["unique"] = "That login name is already used on the switch. Pick another."
 
