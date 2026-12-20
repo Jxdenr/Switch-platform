@@ -304,7 +304,8 @@ def _accept(account, fields, smpp_user=None, api_key=None, send_back=False):
     test_cfg = getattr(smpp_user, "wholesale", None) if smpp_user else api_key
     is_test = bool(test_cfg and test_cfg.test_mode)
     dest = normalise(fields["destination"])
-    msg = M(created_at=now, customer=account, smpp_user=smpp_user, api_key=api_key, test=is_test,
+    expires_at = pdu.validity_deadline(fields.get("validity"), now) if not api_key else None
+    msg = M(created_at=now, expires_at=expires_at, customer=account, smpp_user=smpp_user, api_key=api_key, test=is_test,
             source=fields["source"][:21], source_ton=fields.get("source_ton") or 0,
             source_npi=fields.get("source_npi") or 0, destination=dest[:21],
             esm_class=fields.get("esm_class", 0), data_coding=fields.get("data_coding", 0),
@@ -526,7 +527,8 @@ def vendor_silent(msg_id, vendor_id, bind_id, error, code, buy_rate):
 
 def reject(msg: M, reason, stat="REJECTD"):
     """We accepted it but could not get it to any vendor. The receipt says exactly that."""
-    msg.status, msg.reason, msg.stat, msg.err = M.REJECTED, reason[:200], stat, ""
+    msg.status = M.EXPIRED if stat == "EXPIRED" else M.REJECTED
+    msg.reason, msg.stat, msg.err = reason[:200], stat, ""
     msg.done_at = timezone.now()
     msg.next_attempt_at = None
     refund(msg)
@@ -635,13 +637,17 @@ def expire_unanswered(now=None):
     Reply.objects.filter(received_at__lt=keep).exclude(body="").update(body="", payload=b"")
     qcut = now - timedelta(seconds=settings.WHOLESALE_QUEUE_TIMEOUT)
     candidates = M.objects.filter(Q(next_attempt_at__isnull=True) | Q(next_attempt_at__lte=now),
-                                  status=M.QUEUED, test=False, created_at__lt=qcut)
+                                  Q(created_at__lt=qcut) | Q(expires_at__lte=now),
+                                  status=M.QUEUED, test=False)
     for pk in _expiry_candidates(candidates):
         with transaction.atomic():
             msg = candidates.select_for_update(skip_locked=True).filter(pk=pk).first()
             if msg is None:
                 continue
-            reject(msg, "No vendor could take it in time", stat="UNDELIV")
+            if msg.expires_at and msg.expires_at <= now:
+                reject(msg, "SMPP validity period expired", stat="EXPIRED")
+            else:
+                reject(msg, "No vendor could take it in time", stat="UNDELIV")
             n += 1
     return n
 

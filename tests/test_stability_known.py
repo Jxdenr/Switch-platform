@@ -921,7 +921,6 @@ class WholesaleValidityPeriod(PortalMixin, TestCase):
     def setUp(self):
         world(self)
 
-    @unittest.expectedFailure  # issue #228
     def test_queued_message_past_its_validity_is_not_sent(self):
         from datetime import timedelta
         from wholesale import router
@@ -933,7 +932,27 @@ class WholesaleValidityPeriod(PortalMixin, TestCase):
         with mock.patch("django.utils.timezone.now", return_value=later):
             self.assertFalse(router._claim_submit(r.message.pk), "an expired message was claimed for sending")
 
-    @unittest.expectedFailure  # issue #228
+            self.assertNotIn(r.message.pk, [m.pk for m in router._due_messages([])])
+            engine.expire_unanswered()
+            r.message.refresh_from_db()
+            self.assertEqual((r.message.status, r.message.stat), (M.EXPIRED, "EXPIRED"))
+            self.assertEqual(r.message.dlr_state, M.DLR_PENDING)
+            self.assertEqual(r.message.charged, 0)
+
+    def test_validity_formats_and_remaining_lifetime(self):
+        from datetime import datetime, timedelta, timezone as tz
+        from wholesale.pdu import remaining_validity, validity_deadline
+        now = datetime(2026, 1, 31, 12, tzinfo=tz.utc)
+        end = now + timedelta(minutes=5)
+        for value in ("000000000500000R", "260131130500004+", "260131110500004-"):
+            self.assertEqual(validity_deadline(value, now), end)
+        self.assertEqual(validity_deadline("000100000000000R", now), now.replace(month=2, day=28))
+        for value in ("", "bad", "260231120000000+", "000000000500001R", "260131120000049+"):
+            self.assertIsNone(validity_deadline(value, now))
+        self.assertEqual(remaining_validity(end, now + timedelta(seconds=61)), "000000000359000R")
+        self.assertIsNone(remaining_validity(end, end))
+        self.assertEqual(remaining_validity(None, now), "")
+
     def test_validity_is_passed_on_to_the_client(self):
         from wholesale.pdu import parse_submit_raw, submit_sm
         body = submit_sm("Bank", 5, 0, "447700900123", 0, 0, b"hi", registered=1, validity="000000000500000R")

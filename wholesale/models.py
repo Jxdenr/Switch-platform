@@ -400,6 +400,7 @@ class OutboundMessage(TenantOwned):
     vendor_message_id_alt = models.CharField(max_length=65, blank=True, db_index=True,
                                              help_text="Same ID in the other base (hex/decimal)")
     tried = models.JSONField(default=list, blank=True, help_text="Client attempts: [{client, bind, error, at}]")
+    expires_at = models.DateTimeField(null=True, blank=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
 

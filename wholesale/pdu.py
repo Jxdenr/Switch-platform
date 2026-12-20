@@ -5,9 +5,10 @@ Receipt text format (SMPP 3.4 Appendix B, used by nearly every SMSC):
   id:IIIIIIIIII sub:SSS dlvrd:DDD submit date:YYMMDDhhmm done date:YYMMDDhhmm stat:DDDDDDD err:E text:...
 plus the TLVs receipted_message_id (0x001E), message_state (0x0427) and network_error_code (0x0423).
 """
+import calendar
 import re
 import struct
-from datetime import datetime, timezone as dt_tz
+from datetime import datetime, timedelta, timezone as dt_tz
 
 from sms.smpp_server import cstr, decode_text
 
@@ -81,13 +82,57 @@ def parse_udh(sm):
     return None, None, None
 
 
-def submit_sm(source, source_ton, source_npi, destination, esm_class, data_coding, payload, registered=1, sar=None):
+def _add_months(at, months):
+    year, month = divmod(at.year * 12 + at.month - 1 + months, 12)
+    day = min(at.day, calendar.monthrange(year, month + 1)[1])
+    return at.replace(year=year, month=month + 1, day=day)
+
+
+def validity_deadline(value, now):
+    """SMPP 3.4 absolute time or relative period, with tenths and quarter-hour offsets."""
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{15}[R+-]", value):
+        return None
+    year, month, day, hour, minute, second = (int(value[i:i + 2]) for i in range(0, 12, 2))
+    micros, offset = int(value[12]) * 100000, int(value[13:15])
+    if hour > 23 or minute > 59 or second > 59 or offset > 48:
+        return None
+    try:
+        if value[-1] == "R":
+            if offset or month > 11 or day > 30:
+                return None
+            return _add_months(now, year * 12 + month) + timedelta(
+                days=day, hours=hour, minutes=minute, seconds=second, microseconds=micros)
+        zone = dt_tz(timedelta(minutes=offset * (15 if value[-1] == "+" else -15)))
+        return datetime(2000 + year, month, day, hour, minute, second, micros, zone).astimezone(dt_tz.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def remaining_validity(deadline, now):
+    """Round down to SMPP tenths. None means too late to submit, empty means unrestricted."""
+    if deadline is None:
+        return ""
+    if deadline - now < timedelta(milliseconds=100):
+        return None
+    months = (deadline.year - now.year) * 12 + deadline.month - now.month
+    if _add_months(now, months) > deadline:
+        months -= 1
+    rest = deadline - _add_months(now, months)
+    years, months = divmod(months, 12)
+    hours, seconds = divmod(rest.seconds, 3600)
+    minutes, seconds = divmod(seconds, 60)
+    return (f"{years:02}{months:02}{rest.days:02}{hours:02}{minutes:02}{seconds:02}"
+            f"{rest.microseconds // 100000}00R")
+
+
+def submit_sm(source, source_ton, source_npi, destination, esm_class, data_coding, payload, registered=1, sar=None, validity=""):
     """Build a submit_sm body. The message bytes go through unchanged (UDH, coding and all).
     `sar` is (reference, part number, total parts) for a part the customer sent with sar_ TLVs
     rather than a UDH: they go on as the same TLVs, or the handset would show separate SMS."""
     head = (b"\0" + bytes([source_ton, source_npi]) + source.encode("latin-1", "replace")[:20] + b"\0"
             + bytes([1, 1]) + destination.encode()[:20] + b"\0"
-            + bytes([esm_class & ESM_UDHI, 0, 0]) + b"\0\0" + bytes([registered, 0, data_coding, 0]))
+            + bytes([esm_class & ESM_UDHI, 0, 0]) + b"\0" + validity.encode("ascii")
+            + b"\0" + bytes([registered, 0, data_coding, 0]))
     if len(payload) <= 254:
         body = head + bytes([len(payload)]) + payload
     else:
