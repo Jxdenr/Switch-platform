@@ -92,7 +92,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .filters label{display:flex;flex-direction:column;gap:3px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
 .filters input,.filters select{min-width:140px}
-input[type=text],input[type=number],input[type=email],input[type=url],input[type=password],input[type=search],input[type=file],select,textarea{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 8px;max-width:100%}
+input:not([type]),input[type=text],input[type=number],input[type=email],input[type=url],input[type=password],input[type=search],input[type=file],input[type=date],input[type=time],input[type=tel],select,textarea{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 8px;max-width:100%}
 textarea{width:100%}
 input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:15px;height:15px}
 .bulk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--fg);color:var(--bg);border-radius:8px;padding:8px 12px;position:sticky;top:0;z-index:5}
