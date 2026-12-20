@@ -15,7 +15,7 @@
 </form>
 <div class="tablewrap"><table><thead><tr>
 {% if by == "supplier_client" %}<th>Supplier</th><th>Client</th><th>Terms</th>{% elif by == "supplier" %}<th>Supplier</th>{% elif by == "client" %}<th>Client</th>{% elif by == "bind" %}<th>Supplier</th><th>SMPP user</th><th>SMSC</th>{% else %}<th>Day</th>{% endif %}
-<th>Currency</th><th class="num">Count</th><th class="num">Due in</th><th class="num">Due out</th><th class="num">Margin</th><th class="num">%</th></tr></thead><tbody>
+<th>Currency</th><th class="num">Count</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Margin</th><th class="num">%</th></tr></thead><tbody>
 {% for r in rows %}<tr>
 {% if by == "supplier_client" %}<td>{{ r.supplier__title|default:"—" }}</td><td>{{ r.client__title|default:"—" }}</td><td>{{ r.payment_terms }}</td>{% elif by == "supplier" %}<td>{{ r.supplier__title|default:"—" }}</td>{% elif by == "client" %}<td>{{ r.client__title|default:"—" }}</td>{% elif by == "bind" %}<td>{{ r.supplier__title|default:"—" }}</td><td>{{ r.smpp_user__title|default:"—" }}</td><td>{{ r.smsc__title|default:"—" }}</td>{% else %}<td class="mono">{{ r.received_at__date|date:"Y-m-d" }}</td>{% endif %}
 <td>{{ r.currency }}</td><td class="num mono">{{ r.count|intcomma }}</td><td class="num mono">{{ r.due_in|money }}</td><td class="num mono">{{ r.due_out|money }}</td><td class="num mono">{{ r.margin|money }}</td><td class="num mono">{{ r.pct|floatformat:1 }}</td></tr>
