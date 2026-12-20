@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.access import machine_endpoint, client_account, portal_view, require
+from core.params import safe_back
 from crm.models import SmppUser, Smsc
 from inventory.models import Allocation, Number
 from sms.models import Message
@@ -82,7 +83,7 @@ def set_ui(request):
     if request.POST.get("layout") in ("sidebar", "top", "rail"):
         p.layout = request.POST["layout"]
     p.save()
-    resp = redirect(request.POST.get("back") or "dashboard")
+    resp = redirect(safe_back(request, "dashboard"))
     resp.delete_cookie("cw")
     resp.delete_cookie("layout")
     return resp
