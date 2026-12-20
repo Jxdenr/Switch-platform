@@ -134,3 +134,16 @@ docker compose exec freeswitch fs_cli -x "show calls count"      # calls up righ
 docker compose exec freeswitch fs_cli -x "sofia global siptrace on"   # print SIP messages to the log
 docker compose logs --tail=100 freeswitch                        # refused calls say why
 ```
+
+## Choosing a Client for carried calls
+
+Open Route plans → Voice plans to preview a number or set an order for one Supplier and country.
+Optional prefixes include the country code. The longest matching prefix wins, with a matching
+network preferred over an unrestricted plan at equal length. A block in any matching plan wins.
+Our own numbers stay on their allocation path.
+
+Without a plan the cheapest eligible Client goes first. Priority uses lower numbers first,
+breaking ties by price and keeping unlisted Clients as least-cost fallback. Split picks the
+first Client in proportion to available weights, then tries the others cheapest first.
+No available weight means least cost. The call attempt limit applies after ordering.
+Deleting a plan removes its blocks too. A preview samples the split once without placing a call.

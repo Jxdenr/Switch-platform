@@ -6,6 +6,7 @@ billing we work out when the CDR arrives.
 from django.db import models
 
 from core.tenancy import TenantOwned
+from wholesale.models import RoutePlan
 
 
 class Call(TenantOwned):
@@ -196,3 +197,32 @@ class CallSetupRate(models.Model):
     account = models.OneToOneField("crm.Account", on_delete=models.CASCADE, related_name="+")
     second = models.BigIntegerField(default=0)
     count = models.PositiveIntegerField(default=0)
+
+
+VOICE_MODES = [(key, label) for key, label in RoutePlan.MODES if key != RoutePlan.QUALITY]
+
+
+class VoicePlan(TenantOwned):
+    supplier = models.ForeignKey("crm.Account", on_delete=models.CASCADE, help_text="Apply only to calls this Supplier carries on.")
+    country = models.ForeignKey("core.Country", on_delete=models.CASCADE, help_text="Destination country for these calls.")
+    network = models.ForeignKey("wholesale.Network", null=True, blank=True, on_delete=models.CASCADE, help_text="Leave blank for all networks in the country.")
+    prefix = models.CharField(max_length=15, blank=True, help_text="Optional international prefix in digits, including the country code. The longest match wins.")
+    mode = models.CharField(max_length=8, default="lcr", choices=VOICE_MODES, help_text="Choose the cheapest Client, a fixed order or a weighted first choice.")
+
+    def __str__(self):
+        return f"{self.supplier} / {self.country} / {self.network or 'all networks'} / {self.prefix or 'all prefixes'}"
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["supplier", "country", "network", "prefix"], name="voice_destination_once"),
+                       models.UniqueConstraint(fields=["supplier", "country", "prefix"], condition=models.Q(network__isnull=True), name="voice_country_once")]
+
+
+class VoiceEntry(TenantOwned):
+    plan = models.ForeignKey("voice.VoicePlan", on_delete=models.CASCADE, related_name="entries")
+    client = models.ForeignKey("crm.Account", on_delete=models.CASCADE, help_text="Wholesale Client for this destination.")
+    priority = models.PositiveSmallIntegerField(default=1, help_text="Smaller numbers go first in priority order. Equal priorities use least cost.")
+    share = models.PositiveSmallIntegerField(default=0, help_text="First choice weight from 0 to 100. Zero means failover only when another eligible Client has a weight.")
+    blocked = models.BooleanField(default=False, help_text="Never send matching calls to this Client, even under a more specific plan.")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["plan", "client"], name="voice_client_once")]
