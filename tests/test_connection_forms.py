@@ -80,7 +80,7 @@ class ConnectionFormTests(PortalMixin, TestCase):
         data = {"title": "Test bind", "role": "supplier", "username": "testbind",
                 "password": "1234567890", "enabled": "on"}
         r = self.client.post(url, data)
-        self.assertContains(r, "SMPP password is at most 8 characters.")
+        self.assertContains(r, "SMPP allows a password of 8 characters at most")
         self.assertFalse(SmppUser.objects.filter(username="testbind").exists())
         data["password"] = "12345678"
         r = self.client.post(url, data, follow=True)
