@@ -58,17 +58,22 @@ class VoicePlanTests(PortalMixin, TestCase):
         url = "/wholesale/routes/?voice=1"
         response = self.client.post(url, dict(action="plan", supplier=self.sup.pk,
                                               country=self.uk.pk, mode="split"))
-        self.assertEqual(response.status_code, 302)
+        self.assertRedirects(response, url)
         row = VoicePlan.objects.get()
         data = dict(action="entry", id=row.pk, client=self.mid.pk, priority=1, share=101)
         self.assertEqual(self.client.post(url, data).status_code, 200)
         self.assertFalse(VoiceEntry.objects.exists())
         data["share"] = 100
-        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.assertRedirects(self.client.post(url, data), url)
         self.assertEqual(self.routes(), [self.mid.pk, self.cheap.pk])
         data["blocked"] = "on"
-        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.assertRedirects(self.client.post(url, data), url)
         self.assertEqual(self.routes(), [self.cheap.pk])
+        entry = row.entries.get()
+        self.assertRedirects(self.client.post(url, dict(action="clear", id=entry.pk)), url)
+        self.assertFalse(row.entries.exists())
+        self.assertRedirects(self.client.post(url, dict(action="remove", id=row.pk)), url)
+        self.assertFalse(VoicePlan.objects.exists())
 
     def test_explain(self):
         self.client.force_login(make_login("planner", self.tenant))

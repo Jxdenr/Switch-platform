@@ -105,6 +105,16 @@ class DialplanTests(PortalMixin, TestCase):
                                          "sofia/external/442079460000@198.51.100.2:5080")
         self.assertIn(("set", "hangup_after_bridge=true"), actions(r.content))
 
+    def test_refusal_reason_matches_sip_status(self):
+        from unittest.mock import patch
+        from voice.routing import Decision
+        for code, cause in ((403, 21), (404, 1), (480, 18), (486, 17), (503, 34)):
+            with self.subTest(code=code), patch("voice.dialplan.authorise", return_value=Decision(False, sip_code=code)):
+                acts = actions(self.ask(fs_post("442079460001")).content)
+                self.assertIn(("set", f"sip_rh_Reason=Q.850;cause={cause}"), acts)
+                self.assertEqual(acts[-1][0], "respond")
+                self.assertTrue(acts[-1][1].startswith(str(code)))
+
     def test_refused_calls_get_a_real_sip_code(self):
         acts = actions(self.ask(fs_post("442079460001")).content)  # not allocated
         self.assertIn(("respond", "404 Not Found"), acts)

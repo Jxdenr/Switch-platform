@@ -56,7 +56,18 @@ sleep 16  # both menu calls run on their own for about 15 seconds
 echo -n "Waiting for the call records"
 for i in $(seq 1 20); do
   if docker compose exec -T web python manage.py voice_test_setup --check "$since" > /tmp/voice-test-result 2>&1; then
-    echo; cat /tmp/voice-test-result; exit 0
+    echo; cat /tmp/voice-test-result
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+      [[ "$sip_ip" == 127.0.0.1 ]] || exit 1
+      # Use the existing synthetic routes, with two deterministic rejecting Clients.
+      trap 'docker compose exec -T web python manage.py voice_test_setup --client-port "$client_port"' EXIT
+      docker compose exec -T web python manage.py voice_test_setup --client-port 5998
+      failed=0
+      python3 scripts/voice-status.py "$sip_port" || failed=1
+      docker compose exec -T web python manage.py shell < scripts/voice-status-cdr.py
+      exit "$failed"
+    fi
+    exit 0
   fi
   echo -n "."; sleep 2
 done

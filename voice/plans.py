@@ -1,6 +1,7 @@
 """Portal controls and read-only route previews for carried calls."""
 from django import forms
 from django.contrib import messages
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from core.access import require
@@ -67,13 +68,13 @@ def voice_routes(request):
         row = form.save()
         log(request.user, "voice.plan.add", row, mode=row.mode)
         messages.success(request, "Voice plan added.")
-        return redirect("?voice=1")
+        return redirect(reverse("ws_routes") + "?voice=1")
     if action in ("remove", "clear"):
         model = VoicePlan if action == "remove" else VoiceEntry
         row = get_object_or_404(model, pk=as_id(request.POST.get("id")))
         log(request.user, "voice.plan." + action, row, removed=str(row))
         row.delete()
-        return redirect("?voice=1")
+        return redirect(reverse("ws_routes") + "?voice=1")
     for row in plans:
         editing = action == "entry" and request.POST.get("id") == str(row.pk)
         row.form = EntryForm(request.POST if editing else None, auto_id=f"entry_{row.pk}_%s")
@@ -83,7 +84,7 @@ def voice_routes(request):
             VoiceEntry.objects.update_or_create(plan=row, client=client, defaults=values)
             log(request.user, "voice.plan.entry", row, client=str(client), **values)
             messages.success(request, "Client preferences saved.")
-            return redirect("?voice=1")
+            return redirect(reverse("ws_routes") + "?voice=1")
     preview = Preview(request.GET if "dialled" in request.GET else None, auto_id="preview_%s")
     result = None
     reason = ""
