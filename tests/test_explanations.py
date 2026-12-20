@@ -93,6 +93,30 @@ class ExplanationTests(TestCase):
         urls += [f"/accounts/{cust.pk}/{kind}/new/" for kind in PANELS]
         self.check(urls)
 
+    def test_voice_pages_explain_their_headings_and_controls(self):
+        self.client.force_login(make_login("voicehelp", self.tenant))
+        self.check(["/voice/cdrs/", "/voice/stats/", "/voice/margins/", "/voice/menus/",
+                    "/voice/voicemail/", "/wholesale/routes/?voice=1"])
+        for url in ("/voice/cdrs/", "/voice/stats/"):
+            response = self.client.get(url)
+            self.assertContains(response, "Money in")
+            self.assertContains(response, "Money out")
+            self.assertContains(response, '<th class="num">Money in</th>', html=False)
+            self.assertContains(response, '<th class="num">Money out ', html=False)
+            self.assertContains(response, 'data-tip="What the switch pays Clients for these calls."', html=False)
+
+    def test_voice_trunk_choices_have_plain_labels_and_help(self):
+        from crm.views import panel_form
+
+        incoming = panel_form("origination-ip")()
+        outgoing = panel_form("termination-ip")()
+        self.assertEqual(list(incoming.fields["ip_type"].choices),
+                         [("B", "Number dialled"), ("A", "Caller's number")])
+        for form, names in ((incoming, ("ip_type", "strip_prefix", "number_format", "country")),
+                            (outgoing, ("tech_prefix", "number_format", "caller_id_format", "transport"))):
+            for name in names:
+                self.assertTrue(form.fields[name].help_text, name)
+
     def test_number_actions(self):
         self.client.force_login(make_login("owner2", self.tenant))
         ids = list(self.Number.objects.values_list("pk", flat=True)[:3])
