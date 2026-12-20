@@ -27,3 +27,10 @@ test('dialog provides a scroll area and a visible action row', () => {
   assert.match(css, /\.dr-pop \.pp-actions\{position:sticky/);
   assert.match(css, /\.dr-pop \.pp-fields\{display:grid/);
 });
+
+test('scrolling the anchor below the viewport keeps the dialog usable', () => {
+  const p = bounds({left: 50, top: 1300, bottom: 1334}, 560, 400, 1440, 900, 0);
+  assert.ok(p.top >= 12);
+  assert.ok(p.top + 400 <= 888);
+  assert.ok(p.maxHeight >= 400);
+});
