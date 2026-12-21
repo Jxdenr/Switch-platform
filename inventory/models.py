@@ -123,6 +123,7 @@ class Allocation(TenantOwned):
     payment_terms = models.ForeignKey("core.PaymentTerms", null=True, blank=True, on_delete=models.PROTECT)
     all_terms = models.BooleanField(default=False)
     service = models.CharField(max_length=30, blank=True, help_text="Voice service (Route, Playback...). Blank for SMS.")
+    trunk = models.CharField(max_length=48, blank=True, default="")
     min_duration = models.PositiveIntegerField(null=True, blank=True)
     max_duration = models.PositiveIntegerField(null=True, blank=True)
     starts_at = models.DateTimeField(default=timezone.now)

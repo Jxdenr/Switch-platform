@@ -19,7 +19,7 @@
 </form>
 <div class="card"><h2>Selected</h2><p class="mono" style="margin:0;white-space:normal">{% for n in numbers %}{{ n.number|e164 }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if count > 20 %} … and {{ count|add:-20|intcomma }} more{% endif %}</p></div>
 {% endblock %}
-{% block scripts %}{{ client_rules|json_script:"client-rules-data" }}<script>
+{% block scripts %}{% include "partials/trunks.html" %}{{ client_rules|json_script:"client-rules-data" }}<script>
 (function(){const data=JSON.parse(document.getElementById('client-rules-data').textContent),sel=document.getElementById('id_client'),out=document.getElementById('client-rules');
  function show(){const r=data[sel.value]||[];out.textContent=sel.value?(r.length?'Already on this client: '+r.join(' · '):'This client has no blocking rules yet.'):'';}
  if(sel){sel.addEventListener('change',show);show();}})();

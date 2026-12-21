@@ -25,7 +25,7 @@
 <span class="muted small">Afterwards you'll see just these numbers, ready to export.</span></div>
 </form>
 {% endblock %}
-{% block scripts %}{{ client_rules|json_script:"client-rules-data" }}{{ free_by_group|json_script:"free-data" }}<script>
+{% block scripts %}{% include "partials/trunks.html" %}{{ client_rules|json_script:"client-rules-data" }}{{ free_by_group|json_script:"free-data" }}<script>
 (function(){
   const rules=JSON.parse(document.getElementById('client-rules-data').textContent),sel=document.getElementById('id_client'),out=document.getElementById('client-rules');
   function show(){const r=rules[sel.value]||[];out.textContent=sel.value?(r.length?'Already on this client: '+r.join(' · '):'This client has no blocking rules yet.'):'';}

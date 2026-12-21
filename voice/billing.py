@@ -296,4 +296,5 @@ def from_freeswitch_json(cdr: dict):
         voicemail=v.get("switch_voicemail", ""),
         onward_supplier=i(v.get("switch_onward_supplier")),
         onward_client=i(v.get("switch_onward_client")),
+        trunk=str(v.get("switch_trunk") or "")[:48],
     )

@@ -545,6 +545,7 @@ class TerminationIp(TenantOwned):
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="termination_ips")
     title = models.CharField(max_length=80)
     ip = models.CharField(max_length=120, validators=[validate_sip_target])
+    trunk = models.CharField(max_length=48, blank=True, default="")
     priority = models.PositiveSmallIntegerField(default=1)
     tech_prefix = models.CharField(max_length=32, blank=True, default="", validators=[validate_tech_prefix],
         help_text="Optional digits, #, * or + placed before the formatted number, for example 1234#.")
@@ -559,6 +560,13 @@ class TerminationIp(TenantOwned):
     transport = models.CharField(max_length=3, blank=True, default="",
         choices=[("", "UDP (default)"), ("tcp", "TCP")],
         help_text="How to send SIP signalling to this address. Choose the transport agreed with the Client.")
+
+    def clean(self):
+        super().clean()
+        from django.core.exceptions import ValidationError
+        from core.trunks import valid_trunk
+        if not valid_trunk(self.trunk):
+            raise ValidationError({"trunk": "Use a simple trunk name or leave blank for Main."})
 
     class Meta:
         ordering = ["priority"]

@@ -135,7 +135,7 @@ def add_numbers(group: BillingGroup, numbers: list[str], user=None, via="ui") ->
 
 @transaction.atomic
 def allocate(numbers, client, payment_terms=None, all_terms=False, rates=None, service="",
-             min_duration=None, max_duration=None, channels=None, user=None, via="ui"):
+             min_duration=None, max_duration=None, channels=None, user=None, via="ui", trunk=""):
     """Allocate numbers to a client for one or more channels ("sms", "voice").
 
     channels: which channels to allocate; default = every channel the number's billing group
@@ -168,7 +168,7 @@ def allocate(numbers, client, payment_terms=None, all_terms=False, rates=None, s
             if ids:
                 moved += Allocation.objects.filter(number_id__in=ids, channel=ch, ends_at__isnull=True).update(ends_at=now)
         new = [Allocation(number=num, client=client, channel=ch, payment_terms=payment_terms, all_terms=all_terms,
-                          service=service if ch == VOICE else "", starts_at=now, min_duration=min_duration,
+                          trunk=trunk if ch == VOICE else "", service=service if ch == VOICE else "", starts_at=now, min_duration=min_duration,
                           max_duration=max_duration)
                for num, chans in chunk for ch in chans]
         Allocation.objects.bulk_create(new)
