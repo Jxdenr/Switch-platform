@@ -61,18 +61,30 @@ def post(host, path, data, content_type):
 
 def setup_call(key, number):
     start = time.monotonic()
-    status, xml = post("voiceapi", "/api/voice/dialplan/", urlencode({
+    fields = {
         "section": "dialplan", "Unique-ID": key, "Hunt-Context": "public",
         "Hunt-Destination-Number": number, "Hunt-Caller-ID-Number": "447700900123",
         "Hunt-Network-Addr": "127.0.0.1",
-    }), "application/x-www-form-urlencoded")
-    elapsed = time.monotonic() - start
+    }
     actions = []
-    if status == 200:
+    # The pretend dead Client fails. Follow its internal retry before checking both bridges.
+    for _ in range(2):
+        status, xml = post("voiceapi", "/api/voice/dialplan/", urlencode(fields), "application/x-www-form-urlencoded")
+        if status != 200:
+            break
         try:
-            actions = [(a.get("application"), a.get("data", "")) for a in ET.fromstring(xml).iter("action")]
+            step = [(a.get("application"), a.get("data", "")) for a in ET.fromstring(xml).iter("action")]
         except ET.ParseError:
-            pass
+            break
+        if actions and any(app == "respond" for app, _ in step):
+            # The dead leg failed and the retry was refused. There was no answer.
+            actions = step
+            break
+        actions.extend(step)
+        if not step or step[-1] != ("transfer", f"{number} XML onward"):
+            break
+        fields.update({"Hunt-Context": "onward", "variable_switch_next": dict(step)["set"].partition("=")[2]})
+    elapsed = time.monotonic() - start
     variables = dict(data.split("=", 1) for app, data in actions if app == "set" and "=" in data)
     bridges = sum(app == "bridge" for app, _ in actions)
     outcome = setup_outcome(number, actions, variables) if status == 200 else f"http-{status}"

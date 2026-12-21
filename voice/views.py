@@ -221,7 +221,7 @@ def freeswitch_dialplan(request):
         return HttpResponseForbidden("bad token")
     post = request.POST
     context = call_details(post)["context"]
-    if post.get("section", "dialplan") == "dialplan" and context in ("public", "ivr"):
+    if post.get("section", "dialplan") == "dialplan" and context in ("public", "ivr", "onward"):
         raw_id = post.get("Unique-ID") or post.get("Channel-Call-UUID") or post.get("variable_uuid")
         if not _valid_call_id(raw_id):
             refusal = _actions(("set", "switch_sip_code=503"),

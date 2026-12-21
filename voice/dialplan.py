@@ -14,6 +14,7 @@ import logging
 from xml.sax.saxutils import quoteattr
 
 from django.conf import settings
+from django.core import signing
 from django.db import InterfaceError, OperationalError
 
 from core.codes import SIP
@@ -86,10 +87,13 @@ def answer(post):
         from . import ivr
         acts = ivr.step(q["to"], caller=q["caller"])
         return document("ivr", _actions(*acts)) if acts is not None else NOT_FOUND
-    if q["context"] != "public" or not q["uuid"] or not q["to"]:
+    if q["context"] not in ("public", "onward") or not q["uuid"] or not q["to"]:
         return NOT_FOUND
     try:
-        d = authorise(uuid=q["uuid"], to=q["to"], caller=q["caller"], from_ip=q["from_ip"])
+        if q["context"] == "onward":
+            d = _resume(q, post.get("variable_switch_next", ""))
+        else:
+            d = authorise(uuid=q["uuid"], to=q["to"], caller=q["caller"], from_ip=q["from_ip"])
     except (OperationalError, InterfaceError):
         # A restart can interrupt a query or leave a closed connection. Never retry
         # admission here: a reservation may already have committed.
@@ -101,7 +105,7 @@ def answer(post):
                   ("set", f"sip_rh_Reason=Q.850;cause={cause}")] if cause else []
         logger.info("Call %s to %s from %s refused: %s %s (%s)", q["uuid"], q["to"], q["from_ip"], d.sip_code,
                     phrase, d.reason)
-        return document("public", _actions(
+        return document(q["context"], _actions(
             ("log", _safe(f"NOTICE Refused {q['to']} from {q['from_ip']}: {d.sip_code} {phrase}: {d.reason}")),
             # Kept in the call record, so Call records shows the code even though no SIP answer came back.
             ("set", f"switch_sip_code={d.sip_code}"),
@@ -117,7 +121,7 @@ def answer(post):
             ("set", "media_timeout=300000"),
             *ivr.entry_actions(d.ivr, d.number_pk, _call_limit(d))))
     if d.legs:
-        return document("public", _actions(*carry_on_actions(d)))
+        return document(q["context"], _actions(*carry_on_actions(d, q["uuid"], q["context"] == "onward")))
     return document("public", _actions(
         ("set", f"switch_route_number={d.number}"),
         ("set", "continue_on_fail=false"),
@@ -135,13 +139,32 @@ def answer(post):
     ))
 
 
-def carry_on_actions(d):
-    """A call we carry on to Clients (voice/onward.py): one bridge per Client, cheapest first. When a
-    Client fails in a way that means "try elsewhere" (onward.RETRY_CAUSES), the switch goes on to the next
-    bridge; otherwise the call ends there with that Client's answer. switch_onward_client always names the
-    Client being tried, so the call record shows the one that took the call (or the last one tried)."""
+def _resume(q, token):
+    from core.tenancy import use_tenant
+    from crm.models import Account
+    from .onward import Leg
+    from .routing import reserve_leg
+
+    invalid = Decision(False, "Invalid onward attempt", 503)
+    try:
+        uuid, supplier_id, number, previous, remaining = signing.loads(token, salt="voice.next", max_age=3600)
+    except signing.BadSignature:
+        return invalid
+    if uuid != q["uuid"] or number != q["to"]:
+        return invalid
+    supplier = Account.unscoped.filter(pk=supplier_id).first()
+    if not supplier:
+        return invalid
+    legs = [Leg(pk, "", None, trunk_bridge=bridge, trunk=trunk) for pk, bridge, trunk in remaining]
+    with use_tenant(supplier.tenant_id):
+        return reserve_leg(supplier, uuid, number, legs, previous)
+
+
+def carry_on_actions(d, uuid, resumed=False):
+    """Only emit the reserved bridge. A retryable failure transfers the same A-leg
+    to a private XML context with its original destination and signed remaining plan."""
     from .onward import RETRY_CAUSES
-    acts = [
+    acts = [] if resumed else [
         _answer_timer(d),
         ("set", f"switch_route_number={d.number}"),
         ("set", f"switch_onward_supplier={int(d.supplier_id)}"),
@@ -154,13 +177,15 @@ def carry_on_actions(d):
         ("set", "media_timeout=300000"),
         ("set", "media_hold_timeout=1800000"),
     ]
-    for index, leg in enumerate(d.legs):
-        trunk = getattr(leg, "trunk", "")
-        acts.append(("set", f"switch_trunk={trunk or 'Main'}"))
-        # Let the final bridge end the call with its own protocol cause, as
-        # on a direct call. Only earlier Clients can fail over to another.
-        if index == len(d.legs) - 1:
-            acts.append(("set", "continue_on_fail=false"))
-        acts.append(("set", f"switch_onward_client={int(leg.client_id)}"))
-        acts.append(("bridge", leg.trunk_bridge or trunk_route(d.number, leg.targets, trunk=trunk)[1]))
+    leg, *rest = d.legs
+    trunk = getattr(leg, "trunk", "")
+    acts.append(("set", f"switch_trunk={trunk or 'Main'}"))
+    if not rest:
+        acts.append(("set", "continue_on_fail=false"))
+    acts.append(("set", f"switch_onward_client={int(leg.client_id)}"))
+    acts.append(("bridge", leg.trunk_bridge or trunk_route(d.number, leg.targets, trunk=trunk)[1]))
+    if rest:
+        remaining = [(item.client_id, item.trunk_bridge, getattr(item, "trunk", "")) for item in rest]
+        token = signing.dumps([uuid, d.supplier_id, d.number, leg.client_id, remaining], salt="voice.next")
+        acts.extend([("set", f"switch_next={token}"), ("transfer", f"{d.number} XML onward")])
     return acts
