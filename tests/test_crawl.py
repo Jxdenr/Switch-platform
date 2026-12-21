@@ -5,6 +5,7 @@ to open, an odd filter value that crashes a page, a bad IP/port/rate that a form
 one portal that opens for another portal's login.
 """
 import logging
+import os
 from django.conf import settings
 import re
 
@@ -51,6 +52,11 @@ class CrawlTests(TestCase):
         return Crawler(self.client, per_shape=1, **kw).run()
 
     def assertClean(self, crawler, min_pages):
+        summary = crawler.timing_summary()
+        print(summary)
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+                output.write("\n### Crawl timing\n\n```text\n" + summary + "\n```\n")
         self.assertGreaterEqual(len(crawler.seen), min_pages, "the crawl stopped early:\n" + crawler.report())
         self.assertEqual(crawler.problems, [], "\n" + crawler.report())
 
