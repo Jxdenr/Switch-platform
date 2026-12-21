@@ -57,6 +57,16 @@ KNOWN_ISSUES = {
 }
 
 
+def outside_restart(refusals, windows):
+    """Classify submit_sm_resp by arrival, even for submits already in flight at restart."""
+    db = windows.get("db-restart")
+    if not db:
+        return list(refusals)
+    # Phase transitions can run late. Use the actual recovery start when recorded.
+    end = windows["recovery"][0] if "recovery" in windows else db[1]
+    return [(sent, status, answered) for sent, status, answered in refusals if not db[0] <= answered < end]
+
+
 def refusal_detail(name, sent, status, answered, db):
     detail = f"{name} submit_sm_resp {status:#04x} after {answered - sent:.3f}s"
     if db:
@@ -570,7 +580,7 @@ class Command(BaseCommand):
     def report(self, o, windows, stream, neighbour, spiker, bad, routes):
         w = self.stdout.write
         db = windows.get("db-restart")
-        # Database phase plus 15 s after it: services take a moment to reconnect.
+        # Bind drops alone get 15 seconds for services to reconnect.
         in_db = (lambda t: db[0] <= t < db[1] + 15) if db else (lambda t: False)
 
         rc = stream.planned_reconnect_done
@@ -622,9 +632,7 @@ class Command(BaseCommand):
                 n = missing.get(name, 0)
                 check(f"drops:{p.name}:{name}", n == 0,
                       f"{p.name}: {n} messages accepted during {name} never got a receipt")
-            # Keep the send-time gate. A submit may straddle the restart: show both ends
-            # so an outage response is not mistaken for a rejection by a slow route.
-            bad_refusals = [(at, s, end) for at, s, end in p.refused if not in_db(at)]
+            bad_refusals = outside_restart(p.refused, windows)
             for at, status, end in bad_refusals[:10]:
                 w(refusal_detail(p.name, at, status, end, db))
             check(f"refusals:{p.name}", not bad_refusals,
