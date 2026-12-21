@@ -19,7 +19,7 @@ from sms.views import _date_range
 from .billing import from_freeswitch_json, record_call
 from .models import Call
 
-CDR_COLUMNS = ["start_stamp", "end_stamp", "duration", "billsec", "billable_seconds", "pdd_ms", "number_called",
+CDR_COLUMNS = ["start_stamp", "end_stamp", "duration", "billsec", "billable_seconds", "billable_seconds_out", "pdd_ms", "number_called",
                "caller_id", "cnam", "billing_group", "supplier", "client", "service", "hangup_cause",
                "hangup_cause_q850", "proto_specific_cause", "sip_hangup_disposition", "sip_code", "mos_in", "from_ip",
                "remote_media_ip", "rate_in", "rate_out", "due_in", "due_out"]
@@ -88,7 +88,8 @@ def cdrs(request):
         money = is_client or can(request.user, "money")
         cols = [c for c in CDR_COLUMNS if not (is_client and c in ("rate_in", "due_in", "supplier", "from_ip"))
                 and (money or c not in ("rate_in", "rate_out", "due_in", "due_out"))]
-        return csv_download(f"cdrs-{start:%Y%m%d}-{end:%Y%m%d}.csv", cols,
+        headers = ["Client billed seconds" if c == "billable_seconds_out" else c for c in cols]
+        return csv_download(f"cdrs-{start:%Y%m%d}-{end:%Y%m%d}.csv", headers,
                             ([getattr(c, k) if getattr(c, k) is not None else "" for k in cols]
                              for c in qs.iterator(chunk_size=5000)))
     totals = qs.aggregate(calls=Count("pk"), connected=Count("pk", filter=Q(billsec__gt=0)),
