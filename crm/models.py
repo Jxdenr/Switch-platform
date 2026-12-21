@@ -125,6 +125,20 @@ class Account(TenantOwned):
                   "we carry it to a Client that takes calls to any number, cheapest first, and try the next "
                   "Client if one fails. Needs a Calls rate card (Money in) for this Supplier with the country "
                   "on it; countries not on it are still sent back.")
+    voice_invalid_ivr = models.BooleanField(
+        "Play a message on calls to invalid numbers", default=False,
+        help_text="Suppliers only. Off: a call to an invalid number (country code that doesn't exist, wrong length "
+                  "for its country, or a range nobody uses) is sent back like any number that isn't ours. On: the "
+                  "caller hears the phone menu set for that number's country (Calls > Phone menus, 'Use for "
+                  "invalid numbers'), or the menu for all countries, as early media: the call is never answered, "
+                  "so nobody is charged for it. Then it ends with SIP 404 (Q.850 1, unallocated number). Each one "
+                  "is kept in Call records marked Invalid, with no money. Valid numbers that aren't ours are "
+                  "still sent back.")
+    voice_invalid_max_minutes = models.PositiveIntegerField(
+        "Longest message on invalid numbers (minutes)", null=True, blank=True, validators=[MinValueValidator(1)],
+        help_text="Suppliers only, with the setting above on. Empty: the message plays 'Times to play it' times, "
+                  "then the call ends. Set: the message repeats until the caller hangs up or this many minutes "
+                  "pass, then the call ends with SIP 404. Only these calls; every other call is unchanged.")
     voice_allow_loss = models.BooleanField(
         "Also use Clients that cost more than they pay", default=False,
         help_text="Suppliers only, for calls we carry on. Off: a Client is used only if their price per minute is "

@@ -58,6 +58,7 @@ def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, e
     voicemail = extra.pop("voicemail", "")
     ivr_id = extra.pop("ivr_id", None)
     onward = (extra.pop("onward_supplier", None), extra.pop("onward_client", None))
+    invalid = (extra.pop("invalid", "") or "", extra.pop("invalid_supplier", None))
     call = Call(uuid=uuid, number_called=dest, caller_id=caller_id[:64], start_stamp=start, answer_stamp=answer,
                 end_stamp=end, duration=duration, billsec=billsec,
                 **{k: v for k, v in extra.items() if v not in (None, "")})
@@ -65,6 +66,8 @@ def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, e
     call._voicemail = voicemail
     from .models import ActiveCall
     ActiveCall.unscoped.filter(uuid=uuid).delete()  # the call has ended
+    if invalid[0] and invalid[1]:
+        return _invalid(call, invalid[1], invalid[0], ivr_id)
     if onward[0]:
         return _carried_on(call, *onward)
     number = match_origin(dialled, caller_id, origin)
@@ -74,6 +77,31 @@ def record_call(*, uuid, number_called, caller_id="", start=None, answer=None, e
         call = _bill(call, number, billsec)
         _voicemail(call, number)
         return call
+
+
+def _invalid(call, supplier_id, reason_key, ivr_id):
+    """A Supplier's call to an invalid number that a phone menu answered (voice/routing.py). Kept in their
+    portal's Call records, marked Invalid, with no Money in or out, so it can be taken off their invoice."""
+    from core.models import Country
+    from crm.models import Account
+    from . import validity
+    from .models import Ivr
+    sup = Account.unscoped.filter(pk=supplier_id).first()
+    if not sup:
+        logger.warning("CDR %s names Supplier %s, which no longer exists", call.uuid, supplier_id)
+        return call
+    with use_tenant(sup.tenant_id):
+        call.supplier = sup
+        call.invalid_reason = validity.KEYS.get(reason_key, validity.NOT_A_NUMBER)
+        call.service = "Invalid number"
+        _reason, iso2 = validity.check(call.number_called)
+        call.country = Country.objects.filter(iso2__iexact=iso2).first() if iso2 else None
+        if ivr_id:
+            call.ivr = Ivr.objects.filter(pk=ivr_id).first()
+        call.client_seconds = 0
+        call.billable_seconds = 0
+        call.save()
+    return call
 
 
 def _carried_on(call, supplier_id, client_id):
@@ -290,5 +318,7 @@ def from_freeswitch_json(cdr: dict):
         voicemail=v.get("switch_voicemail", ""),
         onward_supplier=i(v.get("switch_onward_supplier")),
         onward_client=i(v.get("switch_onward_client")),
+        invalid=str(v.get("switch_invalid") or "")[:20],
+        invalid_supplier=i(v.get("switch_invalid_supplier")),
         trunk=str(v.get("switch_trunk") or "")[:48],
     )

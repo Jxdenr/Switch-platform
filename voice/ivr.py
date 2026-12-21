@@ -146,6 +146,37 @@ def entry_actions(menu_id, number_pk, max_seconds=None):
             ("transfer", f"menu_{int(menu_id)}_{int(number_pk)} XML ivr")]
 
 
+def invalid_actions(menu_id, number, supplier_id, reason_key, max_seconds=0):
+    """A Supplier's call to an invalid number: the menu's greeting plays as early media (183 Session
+    Progress). The call is NEVER answered, so no answered minutes are billed anywhere along the route; it
+    ends with SIP 404 / Q.850 1 (unallocated number). With the Supplier's "Longest message" set, the greeting
+    repeats until the caller hangs up or that limit; otherwise it plays "Times to play it" times. The
+    switch_invalid* variables come back in the call record, which lists it as Invalid (voice/billing.py)."""
+    from .models import Ivr
+    menu = Ivr.unscoped.filter(pk=menu_id).first()
+    acts = [("set", "switch_sip_code=404"), ("set", "disable_q850_reason=true"),
+            ("set", "sip_rh_Reason=Q.850;cause=1")]
+    if not menu:
+        return acts + [("respond", "404 Not Found")]
+    acts += [("set", f"switch_ivr={int(menu.pk)}"),
+             ("set", f"switch_route_number={_q(number)}"),
+             ("set", f"switch_invalid={_q(reason_key)}"),
+             ("set", f"switch_invalid_supplier={int(supplier_id)}"),
+             ("pre_answer", ""),
+             ("sleep", "300")]
+    if max_seconds:
+        limit = min(int(max_seconds), MAX_IVR_SECONDS)
+        return acts + [("sched_hangup", f"+{limit} UNALLOCATED_NUMBER"),
+                       ("endless_playback", _play(menu.greeting_file))]
+    tries = max(1, min(menu.tries or 3, 10))
+    wait_ms = max(1, min(menu.wait_seconds or 5, 30)) * 1000
+    for n in range(tries):
+        acts.append(("playback", _play(menu.greeting_file)))
+        if n < tries - 1:
+            acts.append(("sleep", str(wait_ms)))
+    return acts + [("respond", "404 Not Found")]
+
+
 def _find(menu_id, number_pk):
     """The menu and number, only if they belong to the same portal."""
     from inventory.models import Number

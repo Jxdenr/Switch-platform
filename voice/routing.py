@@ -58,7 +58,8 @@ class Decision:
     number_pk: int = 0
     max_seconds: int = 0  # hang up after this long (the range's Max duration), 0 = no limit
     legs: list = field(default_factory=list)  # calls carried on: one onward.Leg per Client, in order
-    supplier_id: int = 0  # calls carried on: the Supplier who sent it
+    supplier_id: int = 0  # calls carried on, or to invalid numbers: the Supplier who sent it
+    invalid: str = ""     # the number isn't a real number (voice/validity.py); a menu answers it
 
     trunk_bridge: str = ""
     trunk: str = ""
@@ -73,6 +74,8 @@ class Decision:
         if self.allow and self.legs:
             d.update(number=self.number, carried_on=True, clients=[
                 {"client": leg.client, "rate_out": str(leg.rate), "targets": leg.targets} for leg in self.legs])
+        elif self.allow and self.invalid:
+            d.update(number=self.number, invalid=self.invalid, ivr=self.ivr)
         elif self.allow:
             d.update(number=self.number, client=self.client, targets=self.targets, bridge=self.bridge)
             if self.ivr:
@@ -254,6 +257,10 @@ def authorise(*, uuid, to, caller="", from_ip=""):
     to = trunk_number(to, origin)
     number = match_origin(to, caller, origin)
     if not number:
+        if origin and origin.account.voice_invalid_ivr and origin.account.active:
+            d = _invalid_number(origin.account, to)
+            if d:
+                return d
         if origin and origin.account.voice_onward and origin.account.active:
             return _carry_on(origin.account, to, uuid, from_ip, caller)
         return _send_back("Not one of our numbers", 404, to=to, from_ip=from_ip)
@@ -294,6 +301,38 @@ def authorise(*, uuid, to, caller="", from_ip=""):
                                  "(not a valid address, or a TEST copy can't reach it)", 480)
         return _admit_number(g, number, uuid, alloc.client, targets=targets, trunk_bridge=bridge, trunk=alloc.trunk,
                              max_seconds=max_seconds)
+
+
+def invalid_menu(tenant_id, country_iso2):
+    """The phone menu that answers invalid numbers for this country in this portal: one picked for the
+    country, else one with no countries picked (the menu for all others). None if neither exists."""
+    from .models import Ivr
+    menus = Ivr.unscoped.filter(tenant_id=tenant_id, for_invalid_numbers=True).order_by("pk")
+    if country_iso2:
+        menu = menus.filter(invalid_countries__iso2__iexact=country_iso2).first()
+        if menu:
+            return menu
+    return menus.filter(invalid_countries__isnull=True).first()
+
+
+def _invalid_number(supplier, to):
+    """A Supplier's call to a number that isn't a real number, when they have "Play a message on calls to invalid
+    numbers" on: that country's menu plays as early media (never answered), then SIP 404. None (go on as before) if the number is
+    valid or the portal has no menu for it."""
+    from . import validity
+    dest = normalise(to)
+    reason, country = validity.check(dest)
+    if not reason:
+        return None
+    menu = invalid_menu(supplier.tenant_id, country)
+    if not menu:
+        return None
+    with use_tenant(supplier.tenant_id):
+        if over_cps(supplier):
+            return _reject(f"{supplier} sent more than {supplier.voice_cps} new calls in one second", 503)
+    return Decision(True, reason=f"Invalid number ({reason}): message from menu {menu} as early media, then 404", number=dest, ivr=menu.pk,
+                    supplier_id=supplier.pk, invalid=validity.KEY_FOR[reason],
+                    max_seconds=(supplier.voice_invalid_max_minutes or 0) * 60)
 
 
 def _carry_on(supplier, to, uuid, from_ip, caller=""):

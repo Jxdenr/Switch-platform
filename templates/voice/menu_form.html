@@ -54,6 +54,12 @@
 {% else %}<p class="muted" style="margin:0">No numbers for calls yet. <a href="/numbers/add/">Add numbers</a> to a billing group used for Voice or Both.</p>{% endif %}
 </fieldset>
 
+<fieldset class="fs card"><legend>5. Invalid numbers {% tip "Optional. For Suppliers with 'Play a message on calls to invalid numbers' on: their calls to numbers that aren't real numbers (unknown country code, wrong length, unused range) hear this menu's greeting before the call is answered (so nobody is charged), then get SIP 404. Each one is listed in Call records as Invalid, with no money." %}</legend>
+{% for field in form %}{% if field.name == "for_invalid_numbers" %}
+<div class="field"><label class="check">{{ field }} {{ field.label }}</label><span class="help">{{ field.help_text }}</span></div>{% elif field.name == "invalid_countries" %}
+<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}<span class="help">{{ field.help_text }} Hold Cmd (Mac) or Ctrl to pick more than one.</span>{% for e in field.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>{% endif %}{% endfor %}
+</fieldset>
+
 <div><button class="btn primary">Save menu</button> <a class="btn" href="/voice/menus/">Cancel</a>
 {% if obj %}<button class="btn" name="action" value="delete" formnovalidate title="Delete this menu. Its numbers go straight to their Client again.">Delete menu</button>{% endif %}</div>
 </form>
