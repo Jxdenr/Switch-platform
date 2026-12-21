@@ -98,6 +98,26 @@ class OneBindTests(PortalMixin, TestCase):
         msg = Message.objects.get()
         self.assertEqual((msg.rate_in, msg.rate_out), (Decimal("3"), Decimal("0")))
 
+    def test_voice_only_client_dashboard_ignores_other_clients_calls(self):
+        """A Client with only voice numbers opens on Voice, whatever other Clients' traffic does."""
+        from core.models import Profile
+        from inventory.models import Allocation
+        voice = Account.objects.create(title="Voice only", is_client=True)
+        Allocation.objects.create(number=Number.objects.get(number="201000000002"), channel="voice", client=voice)
+        self.client.force_login(make_login("vo", self.tenant, role=Profile.ROLE_CLIENT, account=voice))
+        page = self.client.get("/")
+        self.assertEqual(page.context["channel"], "voice")
+        self.assertTrue(page.context["has_voice"])
+        # The SMS-only Client's dashboard shows no Voice switch, before and after someone else's call.
+        self.client.force_login(make_login("dr", self.tenant, role=Profile.ROLE_CLIENT, account=self.dream))
+        before = self.client.get("/").context
+        self.assertEqual((before["channel"], before["has_voice"]), ("sms", False))
+        now = timezone.now()
+        record_call(uuid="other", number_called="201000000002", start=now, end=now + timedelta(seconds=30),
+                    billsec=30, duration=30)
+        after = self.client.get("/").context
+        self.assertEqual((after["channel"], after["has_voice"]), ("sms", False))
+
     def test_supplier_traffic_page_filters_each_stream(self):
         self.onward()
         self.send("201000000001")

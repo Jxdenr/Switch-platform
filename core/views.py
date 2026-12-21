@@ -20,12 +20,13 @@ def dashboard(request):
         return redirect("my_setup")  # only sends SMS out: nothing inbound to show here
     per = d.get_period(request.GET)
     start, end, (pstart, pend) = per.start, per.end, per.prev
-    has_voice = Call.objects.exists()
-    if acc:  # a client with only voice numbers opens on Voice
+    if acc:  # a client's choice comes from its own numbers and calls only, never another client's traffic
         live_alloc = Allocation.objects.filter(client=acc, ends_at__isnull=True)
-        has_sms = live_alloc.filter(channel="sms").exists() or not live_alloc.filter(channel="voice").exists()
+        has_voice = live_alloc.filter(channel="voice").exists() or Call.objects.filter(client=acc).exists()
+        has_sms = live_alloc.filter(channel="sms").exists() or Message.objects.filter(client=acc).exists()
     else:
-        has_sms = Message.objects.exists() or not has_voice
+        has_voice = Call.objects.exists()
+        has_sms = Message.objects.exists()
     channel = d.pick_channel(request.GET.get("channel"), has_sms, has_voice)
     # Money in different currencies is never added up: headline the biggest one, list the others.
     cur_rows = d.currencies(start, end, channel, acc)
