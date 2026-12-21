@@ -200,6 +200,17 @@ def stats(request):
 @require_POST
 def resend(request, pk):
     m = get_object_or_404(Message, pk=pk)
+    # Claim the resend in one UPDATE, so a double click or a second tab sends it to the client once.
+    # A resend still running (up to FORWARD_TIMEOUT) blocks another; after that a failed SMS can be resent again.
+    now = timezone.now()
+    recent = now - timedelta(seconds=settings.FORWARD_TIMEOUT + 5)
+    claimed = (Message.objects.filter(pk=m.pk, status=Message.FAILED, http_endpoint__isnull=False)
+               .filter(Q(last_attempt_at__isnull=True) | Q(last_attempt_at__lt=recent))
+               .update(last_attempt_at=now))
+    if not claimed:
+        messages.info(request, "That SMS is already being resent or isn't failed any more, so it wasn't sent again.")
+        return redirect(safe_back(request, "sms_records"))
+    m.refresh_from_db()
     ok = routing.forward(m)
     log(request.user, "sms.resend", m.uuid, ok=ok)
     (messages.success if ok else messages.error)(request, "Forwarded." if ok else f"Still failing: {m.last_error}")

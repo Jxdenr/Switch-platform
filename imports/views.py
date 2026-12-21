@@ -1,6 +1,7 @@
 """Batch import pages: upload, check, import. Portal owners only: one file can change everything."""
 from django import forms
 from django.contrib import messages
+from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -113,7 +114,14 @@ def check(request, pk):
             return redirect("import_check", batch.pk)
         _apply_post(batch, request.POST)
         if request.POST.get("action") == "import":
-            report = engine.import_now(batch, request.user)
+            with transaction.atomic():
+                # A second click or tab waits here, then finds the batch already imported.
+                batch = ImportBatch.objects.select_for_update().get(pk=batch.pk)
+                if batch.status == ImportBatch.IMPORTED:
+                    messages.info(request, "That file was already imported, so nothing was imported twice.")
+                    return redirect("import_check", batch.pk)
+                _apply_post(batch, request.POST)
+                report = engine.import_now(batch, request.user)
             messages.success(request, f"Imported {report['good']:,} rows from {batch.filename}."
                              + (f" {report['problem_total']:,} rows with problems were left out."
                                 if report["problem_total"] else ""))

@@ -1,5 +1,6 @@
 import csv
 import io
+import uuid
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -7,7 +8,7 @@ from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -376,6 +377,12 @@ class TopUpForm(forms.Form):
                                 help_text="Money to add, in the supplier's currency. A minus amount takes credit off.")
     note = forms.CharField(max_length=200, required=False,
                            help_text="Optional, e.g. \"Bank transfer 2 Dec\". Kept with the balance history.")
+    once = forms.CharField(max_length=36, required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        if not self.is_bound:
+            self.initial["once"] = str(uuid.uuid4())
 
 
 @require("wholesale")
@@ -414,12 +421,18 @@ def account(request, pk):
         elif action == "topup" and cust:
             form = TopUpForm(request.POST)
             if form.is_valid():
-                with transaction.atomic():
-                    LedgerEntry.objects.create(customer=cust, amount=form.cleaned_data["amount"],
-                                               note=form.cleaned_data["note"], user=request.user)
-                    Customer.objects.filter(pk=cust.pk).update(balance=F("balance") + form.cleaned_data["amount"])
-                log(request.user, "wholesale.topup", acc, amount=str(form.cleaned_data["amount"]))
-                messages.success(request, f"Balance changed by {form.cleaned_data['amount']}.")
+                try:
+                    with transaction.atomic():
+                        LedgerEntry.objects.create(customer=cust, amount=form.cleaned_data["amount"],
+                                                   note=form.cleaned_data["note"], user=request.user,
+                                                   request_token=form.cleaned_data["once"] or None)
+                        Customer.objects.filter(pk=cust.pk).update(balance=F("balance") + form.cleaned_data["amount"])
+                except IntegrityError:
+                    # The same form was sent again (double click, refresh, second tab): it was added once already.
+                    messages.info(request, "That change was already added to the balance, so it wasn't added again.")
+                else:
+                    log(request.user, "wholesale.topup", acc, amount=str(form.cleaned_data["amount"]))
+                    messages.success(request, f"Balance changed by {form.cleaned_data['amount']}.")
         elif action in ("sell", "buy") and request.FILES.get("csv"):
             n, errors = import_rates(SellRate if action == "sell" else BuyRate, acc,
                                      request.FILES["csv"].read().decode("utf-8-sig", "replace"))
