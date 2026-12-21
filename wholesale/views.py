@@ -428,8 +428,16 @@ def account(request, pk):
                                                    request_token=form.cleaned_data["once"] or None)
                         Customer.objects.filter(pk=cust.pk).update(balance=F("balance") + form.cleaned_data["amount"])
                 except IntegrityError:
-                    # The same form was sent again (double click, refresh, second tab): it was added once already.
-                    messages.info(request, "That change was already added to the balance, so it wasn't added again.")
+                    # Only a replay of the same form (double click, refresh, second tab) is harmless.
+                    token, cd = form.cleaned_data["once"], form.cleaned_data
+                    first = LedgerEntry.objects.filter(request_token=token).first() if token else None
+                    if not first:
+                        raise
+                    if (first.customer_id, first.amount, first.note) != (cust.pk, cd["amount"], cd["note"]):
+                        messages.error(request, "Not saved. This form was already used for a different change. "
+                                                "Reload the page and try again.")
+                    else:
+                        messages.info(request, "That change was already added to the balance, so it wasn't added again.")
                 else:
                     log(request.user, "wholesale.topup", acc, amount=str(form.cleaned_data["amount"]))
                     messages.success(request, f"Balance changed by {form.cleaned_data['amount']}.")
