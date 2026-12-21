@@ -68,6 +68,13 @@ class RefusalVisibilityTests(PortalMixin, TestCase):
         items = attention._voice_errors(start, self.now, start - timedelta(days=7), start, login)
         self.assertEqual(len(items), 1)
         self.assertIn("12 calls", items[0]["title"])
+        # Exercise the full attention dispatcher with a voice-visible Client.
+        visible = {"voice": True, "sms": False, "wholesale": False, "customers": False, "money": False}
+        alerts = [i for i in attention.items(login, visible, now=self.now)
+                  if i["kind"] == "error" and "calls we refused" in i["title"]]
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("12 calls", alerts[0]["title"])
+        self.assertEqual(alerts[0]["href"], items[0]["href"])
         self.client.force_login(login)
         response = self.client.get(items[0]["href"])
         self.assertEqual(response.status_code, 200)
