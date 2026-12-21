@@ -42,6 +42,11 @@ def _filtered(request):
         qs = qs.filter(number_called__contains=f["number"].lstrip("+"))
     if f.get("caller"):
         qs = qs.filter(caller_id__contains=f["caller"])
+    if f.get("refused") == "1":
+        from .attention import refused_calls
+        qs = refused_calls(qs)
+        if f.get("range_end"):
+            qs = qs.filter(start_stamp__lt=end)  # dashboard windows exclude their end
     if f.get("connected") == "1":
         qs = qs.filter(billsec__gt=0)
     elif f.get("connected") == "0":
