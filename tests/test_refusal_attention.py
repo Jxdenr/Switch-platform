@@ -62,6 +62,17 @@ class RefusalAttentionTests(PortalMixin, TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["totals"]["calls"], 20)
 
+    def test_drill_down_uses_half_open_window(self):
+        start = self.now - timedelta(days=1)
+        self.calls("start", n=1, start_stamp=start)
+        self.calls("end", n=1, start_stamp=self.now)
+        self.calls("inside", n=19)
+        item = self.errors()[0]
+        self.assertIn("20 calls", item["title"])
+        self.client.force_login(self.owner)
+        response = self.client.get(item["href"])
+        self.assertEqual(response.context["totals"]["calls"], 20)
+
     def test_send_backs_busy_and_client_responses_do_not_alert(self):
         self.calls("sent-back", billing_group=None)
         self.calls("busy", sip_code=486)
