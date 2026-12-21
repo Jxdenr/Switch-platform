@@ -1,5 +1,6 @@
 """Synthetic, independent failover lists on the two voice paths."""
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from core.tenancy import use_tenant
 from crm.models import Account, TerminationIp
@@ -37,6 +38,14 @@ class PlanTrunks(PortalMixin, TestCase):
         self.assertEqual([leg.client_id for leg in result.legs], [self.mid.pk])
         self.assertTrue(any(c == self.cheap and "Missing" in why for c, why in result.skipped))
 
+    def test_missing_main_requires_a_choice_but_does_not_prevent_blocking(self):
+        from voice.plans import EntryForm
+        TerminationIp.objects.filter(account=self.cheap, trunk="").delete()
+        data = dict(client=self.cheap.pk, priority=1, share=20)
+        self.assertIn("trunk", EntryForm(data).errors)
+        self.assertTrue(EntryForm(dict(data, blocked="on")).is_valid())
+        self.assertTrue(EntryForm(dict(data, trunk="B")).is_valid())
+
     def test_choices_and_post_are_scoped(self):
         with use_tenant(make_portal("Other")):
             other = Account.objects.create(title="Elsewhere", is_client=True, client_kind="route",
@@ -72,7 +81,7 @@ class NumberTrunks(PortalMixin, TestCase):
         self.assertEqual([v for k, v in acts if k == "bridge"], [f"sofia/external/{did}@192.0.2.80"])
         call = record_call(**from_freeswitch_json({"variables": {
             "uuid": "trunk-test", "destination_number": did, "switch_trunk": "UK",
-            "sip_network_ip": "203.0.113.1", "billsec": "12",
+            "sip_network_ip": "203.0.113.1", "billsec": "12", "start_epoch": int(timezone.now().timestamp()),
         }}))
         call.refresh_from_db()
         self.assertEqual(call.trunk, "UK")

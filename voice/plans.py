@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from core.access import require
 from core.models import log
 from core.params import as_id
-from core.trunks import configure_trunks, trunk_field
+from core.trunks import configure_trunks, trunk_field, trunk_names
 from crm.models import Account
 from .models import VoiceEntry, VoicePlan
 from .onward import plan
@@ -40,11 +40,14 @@ class EntryForm(forms.ModelForm):
         model = VoiceEntry
         fields = ["client", "trunk", "priority", "share", "blocked"]
 
-    def __init__(self, *args, **kwargs):
+    @staticmethod
+    def clients():
+        return Account.objects.filter(is_client=True, client_kind__in=Account.ROUTE_KINDS, voice_termination=True)
+
+    def __init__(self, *args, names=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["client"].queryset = Account.objects.filter(
-            is_client=True, client_kind__in=Account.ROUTE_KINDS, voice_termination=True)
-        configure_trunks(self)
+        self.fields["client"].queryset = self.clients()
+        configure_trunks(self, names)
 
     def clean_share(self):
         share = self.cleaned_data["share"]
@@ -79,9 +82,10 @@ def voice_routes(request):
         log(request.user, "voice.plan." + action, row, removed=str(row))
         row.delete()
         return redirect(reverse("ws_routes") + "?voice=1")
+    names = trunk_names(EntryForm.clients()) if plans else {}
     for row in plans:
         editing = action == "entry" and request.POST.get("id") == str(row.pk)
-        row.form = EntryForm(request.POST if editing else None, auto_id=f"entry_{row.pk}_%s")
+        row.form = EntryForm(request.POST if editing else None, names=names, auto_id=f"entry_{row.pk}_%s")
         if editing and row.form.is_valid():
             values = row.form.cleaned_data.copy()
             client = values.pop("client")
@@ -109,5 +113,5 @@ def voice_routes(request):
             reason = "This Supplier has carry-on switched off."
         else:
             result = plan(supplier, number)
-    return render(request, "voice/plans.html", dict(plans=plans, plan_form=form, preview=preview,
+    return render(request, "voice/plans.html", dict(plans=plans, trunk_names=names, plan_form=form, preview=preview,
                                                    result=result, reason=reason))

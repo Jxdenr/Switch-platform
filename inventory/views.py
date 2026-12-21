@@ -448,12 +448,11 @@ def _channels(value):
 
 
 class AllocateForm(forms.Form):
-    trunk = trunk_field()
-
     client = forms.ModelChoiceField(Account.objects.filter(is_client=True).exclude(client_kind=Account.ROUTE),
                                     help_text="Who gets the numbers. Their traffic is passed on to this client. "
                                               "Only numbers Clients are listed: a wholesale route takes traffic to "
                                               "any number, not numbers of its own.")
+    trunk = trunk_field()
     use_for = forms.ChoiceField(choices=CHANNEL_CHOICES, initial="both", label="Use for",
                                 help_text="Which traffic the client gets on these numbers.")
     payment_terms = forms.ModelChoiceField(PaymentTerms.objects.all(), required=False,
@@ -513,8 +512,8 @@ def bulk_action(request):
                               rate_out=d["rate_out"])]
             started = timezone.now()
             created, moved = services.allocate(numbers, d["client"], d["payment_terms"], d["all_terms"], rates,
-                                               d["service"], channels=_channels(d["use_for"]), user=request.user,
-                                               trunk=d["trunk"])
+                                               d["service"], channels=_channels(d["use_for"]),
+                                           user=request.user, trunk=d["trunk"])
             msg = f"Allocated {created:,} numbers to {d['client']}."
             if moved:
                 msg += f" {moved:,} were moved from another client."
@@ -617,8 +616,8 @@ def allocate_quantity(request):
                               rate_out=d["rate_out"])]
             started = timezone.now()
             created, _ = services.allocate(list(free[:qty]), d["client"], d["payment_terms"], d["all_terms"], rates,
-                                           d["service"], channels=_channels(d["use_for"]), user=request.user,
-                                               trunk=d["trunk"])
+                                           d["service"], channels=_channels(d["use_for"]),
+                                           user=request.user, trunk=d["trunk"])
             if any(rules_form.cleaned_data.get(k) for k in ("limit", "senders", "prefixes")):
                 if not rules_form.cleaned_data.get("limit"):
                     rules_form.cleaned_data["limit"] = R.initial_limit(BlockRule.CLIENT, account=d["client"])

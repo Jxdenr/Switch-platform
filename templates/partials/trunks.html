@@ -1,8 +1,9 @@
+{{ trunk_names|json_script:"client-trunks" }}
 <script>
 document.querySelectorAll('select[data-trunks]').forEach(select => {
     const client = select.form.elements.namedItem('client');
     const channel = select.form.elements.namedItem('use_for');
-    const names = JSON.parse(select.dataset.trunks);
+    const names = JSON.parse(document.getElementById('client-trunks').textContent);
     function refresh() {
         const current = select.value;
         const allowed = names[client.value] || [''];
