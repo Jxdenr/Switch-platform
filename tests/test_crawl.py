@@ -17,7 +17,7 @@ from core import tenancy
 from core.models import Profile, Tenant
 from crm.models import Account
 from tests.base import make_login
-from tests.crawl import Crawler
+from tests.crawl import Crawler, summarize_crawl_timings
 
 A_ONLY = "Example Wholesale"   # a name that only exists in portal A's demo data
 B_ONLY = "Bravo Only Telecom"  # and one that only exists in portal B
@@ -43,20 +43,36 @@ class CrawlTests(TestCase):
         cls.admin = User.objects.create_superuser("crawl-admin", "admin@example.com", "a-long-platform-pass")
         Profile.objects.filter(user=cls.admin).update(tenant=None, totp_enabled=True, totp_secret="JBSWY3DPEHPK3PXP")
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.crawl_timings = []
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            summary = summarize_crawl_timings(cls.crawl_timings)
+            print(summary)
+            if os.environ.get("GITHUB_STEP_SUMMARY"):
+                with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+                    output.write("\n### Crawl timing\n\n```text\n" + summary + "\n```\n")
+        finally:
+            super().tearDownClass()
+
     def setUp(self):
         logging.disable(logging.CRITICAL)  # 403/404 pages are expected along the way; keep the output short
         self.addCleanup(logging.disable, logging.NOTSET)
 
     def crawl(self, user, **kw):
         self.client.force_login(user)
-        return Crawler(self.client, per_shape=1, **kw).run()
+        crawler = Crawler(self.client, per_shape=1, **kw).run()
+        roles = {self.owner.pk: "owner", self.member.pk: "member", self.editor.pk: "editor",
+                 self.client_login.pk: "client", self.owner_b.pk: "other owner", self.admin.pk: "admin"}
+        role = roles[user.pk]
+        self.__class__.crawl_timings.extend((role, seconds, url) for seconds, url in crawler.timings)
+        return crawler
 
     def assertClean(self, crawler, min_pages):
-        summary = crawler.timing_summary()
-        print(summary)
-        if os.environ.get("GITHUB_STEP_SUMMARY"):
-            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
-                output.write("\n### Crawl timing\n\n```text\n" + summary + "\n```\n")
         self.assertGreaterEqual(len(crawler.seen), min_pages, "the crawl stopped early:\n" + crawler.report())
         self.assertEqual(crawler.problems, [], "\n" + crawler.report())
 
