@@ -17,9 +17,6 @@ class Call(TenantOwned):
     duration = models.PositiveIntegerField(default=0, help_text="Seconds from start to end")
     billsec = models.PositiveIntegerField(default=0, help_text="Answered seconds (from the switch)")
     billable_seconds = models.PositiveIntegerField(default=0, help_text="After increments and minimum duration")
-    billable_seconds_out = models.PositiveIntegerField(
-        null=True, blank=True, help_text="Seconds the Client bills us for, when their increment differs (carried-on "
-                                         "calls). Empty = the same as billable_seconds.")
     pdd_ms = models.PositiveIntegerField(null=True, blank=True, help_text="Post-dial delay")
     raw_number_called = models.TextField(blank=True, default="", help_text="Original dialled number before Supplier trunk formatting.")
     number_called = models.CharField(max_length=32, db_index=True)

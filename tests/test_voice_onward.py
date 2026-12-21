@@ -182,53 +182,14 @@ class CarryOnTests(PortalMixin, TestCase):
         self.assertEqual(c.due_out, Decimal("0.00813"))
         self.assertEqual(c.service, "Carried on")
 
-    def test_sixty_sixty_increment(self):
-        Account.objects.filter(pk=self.sup.pk).update(voice_increment="60/60")
-        self.sup.refresh_from_db()
-        self.assertEqual(onward.increments(self.sup), (60, 60))
+    def test_carried_calls_bill_per_second(self):
+        """Jaden, 21 Dec 2026: wholesale is billed 1/1; increments are only chosen on billing groups."""
         us = int(timezone.now().timestamp() * 1_000_000)
         record_call(**from_freeswitch_json({"variables": {
             "uuid": "carried-2", "destination_number": UK_MOBILE, "start_uepoch": str(us),
             "answer_uepoch": str(us), "end_uepoch": str(us + 61_000_000), "billsec": "61",
             "switch_onward_supplier": str(self.sup.pk), "switch_onward_client": str(self.cheap.pk)}}))
-        self.assertEqual(Call.objects.get(uuid="carried-2").billable_seconds, 120)
-
-    def _carried(self, uuid, billsec):
-        us = int(timezone.now().timestamp() * 1_000_000)
-        record_call(**from_freeswitch_json({"variables": {
-            "uuid": uuid, "destination_number": UK_MOBILE, "start_uepoch": str(us),
-            "answer_uepoch": str(us), "end_uepoch": str(us + billsec * 1_000_000), "billsec": str(billsec),
-            "switch_onward_supplier": str(self.sup.pk), "switch_onward_client": str(self.cheap.pk)}}))
-        return Call.objects.get(uuid=uuid)
-
-    def test_client_increment_sets_money_out_only(self):
-        """#258: Supplier pays per second, the Client bills us per started minute."""
-        Account.objects.filter(pk=self.cheap.pk).update(voice_increment_out="60/60")
-        c = self._carried("carried-inc-1", 61)
-        self.assertEqual((c.billable_seconds, c.billable_seconds_out), (61, 120))
-        self.assertEqual(c.due_in, Decimal("0.01017"))  # 61 s at 0.01/min
-        self.assertEqual(c.due_out, Decimal("0.00500") * 2)
-
-    def test_client_increment_left_on_same_as_supplier(self):
-        Account.objects.filter(pk=self.sup.pk).update(voice_increment="60/60")
-        c = self._carried("carried-inc-2", 61)
-        self.assertEqual((c.billable_seconds, c.billable_seconds_out), (120, None))
-        self.assertEqual(c.due_out, Decimal("0.00500") * 2)
-
-    def test_client_statement_and_bill_check_use_client_seconds(self):
-        from crm import statements
-        Account.objects.filter(pk=self.cheap.pk).update(voice_increment_out="60/60")
-        self._carried("carried-inc-3", 61)
-        start, end = timezone.now() - timedelta(days=1), timezone.now() + timedelta(days=1)
-        rows = statements.volumes(self.cheap, statements.CLIENT, start, end, channel="voice")
-        self.assertEqual(sum(r["secs"] for r in rows), 120)
-        rows = statements.volumes(self.sup, statements.SUPPLIER, start, end, channel="voice")
-        self.assertEqual(sum(r["secs"] for r in rows), 61)
-
-    def test_client_form_offers_their_increment(self):
-        self.client.force_login(make_login("own2", self.tenant))
-        self.assertIn('name="voice_increment_out"', self.client.get(f"/accounts/{self.cheap.pk}/edit/").content.decode())
-        self.assertNotIn('name="voice_increment_out"', self.client.get(f"/accounts/{self.sup.pk}/edit/").content.decode())
+        self.assertEqual(Call.objects.get(uuid="carried-2").billable_seconds, 61)
 
     def test_unanswered_carried_call_costs_nothing(self):
         us = int(timezone.now().timestamp() * 1_000_000)
