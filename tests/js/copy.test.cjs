@@ -7,6 +7,7 @@ const source=fs.readFileSync(path.join(__dirname,'../../static/js/copy.js'),'utf
 
 function setup(writeText,previous=false){
   let click,reset;
+  const resets=[];
   const classes=new Set();
   const label={textContent:'Copy'};
   const button={
@@ -20,8 +21,8 @@ function setup(writeText,previous=false){
     querySelector:sel=>sel==='#address'?{textContent:'address'}:null
   };
   vm.runInNewContext(source,{document,navigator:{clipboard:{writeText}},
-    setTimeout:fn=>{reset=fn;return 1},clearTimeout:()=>{}});
-  return {button,label,classes,press:()=>click({target:{closest:()=>button}}),reset:()=>reset()};
+    setTimeout:fn=>{reset=fn;resets.push(fn);return resets.length},clearTimeout:()=>{}});
+  return {button,label,classes,resets,press:()=>click({target:{closest:()=>button}}),reset:()=>reset()};
 }
 
 test('copies the selected text and resets the confirmation',async()=>{
@@ -70,4 +71,15 @@ test('only the latest copy request controls feedback in either completion order'
       assert.equal(ui.classes.has('is-copied'),latestSucceeds);
     }
   }
+});
+
+test('an old reset cannot clear newer feedback',async()=>{
+  let count=0;
+  const ui=setup(async()=>{if(++count===2)throw Error('denied')});
+  await ui.press();
+  await ui.press();
+  ui.resets[0]();
+  assert.equal(ui.label.textContent,"Couldn't copy, select the text");
+  ui.resets[1]();
+  assert.equal(ui.label.textContent,'Copy');
 });
