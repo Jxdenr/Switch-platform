@@ -22,7 +22,7 @@
     const btnText=s=>norm(s).replace(/^[+ ]+/,'').replace(/[ →›]+$/,'').replace(/^[‹ ]+/,'').replace(/\d[\d,.]*/g,'N');
     const base=n=>(n||'').split('-').pop();
     const opts=(name)=>{for(const p of [page,'*']){const d=(H.options[p]||{})[name];if(d)return d}return null};
-    const text=el=>{const c=el.cloneNode(true);c.querySelectorAll('.tip,svg,script,input,select').forEach(x=>x.remove());return c.textContent};
+    const text=el=>{const c=el.cloneNode(true);c.querySelectorAll('.tip,svg,script,input,select,.thf-pop').forEach(x=>x.remove());return c.textContent};
     const tipEl=t=>{const s=document.createElement('span');s.className='tip';s.tabIndex=0;s.setAttribute('role','img');
       s.setAttribute('aria-label',t);s.dataset.tip=t;s.textContent='i';return s};
     const addTip=(el,t)=>{if(!el||!t||el.dataset.tipped)return;el.dataset.tipped='1';
@@ -34,7 +34,7 @@
       }else if(sel&&sel.parentNode===el)el.insertBefore(tipEl(t),sel);else el.appendChild(tipEl(t))};
     // Column headers and figures.
     document.querySelectorAll('th,.kpi>b').forEach(el=>{
-      if(el.querySelector('.tip,input'))return;const t=term(text(el));if(t)addTip(el,t)});
+      if(el.querySelector('.tip')||[...el.querySelectorAll('input')].some(i=>!i.closest('.thf-pop')))return;const t=term(text(el));if(t)addTip(el,t)});
     // Fields, filters and their options.
     const seen=new Set();
     document.querySelectorAll('input,select,textarea').forEach(el=>{

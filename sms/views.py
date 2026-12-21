@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Case, Count, F, Q, Sum, When
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -22,16 +22,17 @@ from crm.models import Account, HttpEndpoint, SmppUser, Smsc
 from . import routing
 from .models import BlockRule, Message
 
-COLUMNS = [  # key, label, default on
-    ("received_at", "Date", True), ("supplier", "Supplier", True), ("client", "Client", True),
-    ("source", "Source", True), ("destination", "Destination", True),
-    ("registered_delivery", "Receipt asked for", False), ("status", "Status", True),
-    ("status_code", "Status code", True),
+COLUMNS = [  # key, label, default on. Ordered by what people look for first (Jaden, 2026-12-21): when it
+    # came, to which number, from which sender, what happened, then who it came from and went to.
+    ("received_at", "Date", True), ("destination", "Destination", True), ("source", "Source", True),
+    ("status", "Status", True), ("status_code", "Status code", True),
+    ("supplier", "Supplier", True), ("client", "Client", True), ("body", "Message", True),
+    ("registered_delivery", "Receipt asked for", False),
     ("supplier_code", "Our answer to supplier", False), ("client_code", "Client's answer", False),
     ("dest_ton", "Recipient number type", False), ("source_ton", "Sender number type", False),
     ("dest_npi", "Recipient number plan", False), ("source_npi", "Sender number plan", False),
     ("billing_group", "Billing group", False),
-    ("rate_in", "Rate in", False), ("rate_out", "Rate out", False), ("body", "Message", True),
+    ("rate_in", "Rate in", False), ("rate_out", "Rate out", False),
 ]
 
 
@@ -85,6 +86,9 @@ def _filtered(request):
                        ("code", "client_code"), ("supplier_code", "supplier_code")]:
         if f.get(key):
             qs = filter_id(qs, field, f[key]) if field.endswith("_id") else qs.filter(**{field: f[key]})
+    if f.get("status_code"):
+        # Same rule as Message.status_code: the Client's answer once we tried to pass it on, else ours.
+        qs = qs.annotate(shown_code=_effective_code()).filter(shown_code=f["status_code"])
     if f.get("outcome") and Message.outcome_q(f["outcome"]) is not None:
         qs = qs.filter(Message.outcome_q(f["outcome"]))
     if f.get("source"):
@@ -108,6 +112,19 @@ def _csv_value(m, k):
     return getattr(m, k)
 
 
+def _effective_code():
+    """Message.status_code as a database expression: the Client's answer once we tried to pass it on, else ours."""
+    return Case(When(Q(status__in=[Message.FORWARDED, Message.FAILED]) & ~Q(client_code=""), then=F("client_code")),
+                default=F("supplier_code"))
+
+
+def status_codes_seen(qs):
+    """[(key, label, tip)] of the codes the Status code column shows for these rows."""
+    keys = (qs.annotate(shown_code=_effective_code()).exclude(shown_code="").order_by("shown_code")
+            .values_list("shown_code", flat=True).distinct()[:200])
+    return [(k, explain(k).label, explain(k).tip) for k in keys]
+
+
 def codes_seen(qs, field):
     """[(key, label)] of the codes in these rows, for a filter dropdown: only codes that happened."""
     keys = qs.exclude(**{field: ""}).values_list(field, flat=True).distinct().order_by(field)[:200]
@@ -129,17 +146,65 @@ def records(request):
                           failed=Count("pk", filter=Q(status=Message.FAILED)))
     page = Paginator(qs, as_int(request.GET.get("per"), 50, 10, 1000)).get_page(request.GET.get("page"))
     is_client = bool(client_account(request.user))
+    head_filters, active, clear_all = _header_filters(request, is_client)
+    # Filters whose column is hidden (or that came in on a link, e.g. from the dashboard) ride along as hidden
+    # fields, so changing the dates or another filter keeps them. Their chips above the table can remove them.
+    shown = {x["param"] for k, h in head_filters.items() if k in cols for x in h["filters"]}
+    keep = [(k, v) for k in request.GET if k not in shown and k not in
+            ("page", "export", "date_range", "col", "range_start", "range_end") for v in request.GET.getlist(k) if v]
     return render(request, "sms/records.html", {
         "page": page, "f": request.GET, "nav": "records", "totals": totals, "columns": columns, "cols": cols,
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
-        "is_client": is_client,
-        "suppliers": Account.objects.filter(is_supplier=True) if not is_client else [],
-        "clients": Account.objects.filter(is_client=True) if not is_client else [],
-        "smpp_users": SmppUser.objects.all() if not is_client else [],
-        "endpoints": HttpEndpoint.objects.all() if not is_client else [],
-        "statuses": Message.STATUSES, "outcomes": [(v, l, Message.OUTCOME_TIPS[v]) for v, l in Message.OUTCOMES],
-        "codes": codes_seen(_filtered_without(request, "code"), "client_code"),
+        "is_client": is_client, "head_filters": head_filters, "active_filters": active, "clear_all": clear_all, "keep": keep,
+        "codes": head_filters["client_code"]["filters"][0]["options"],
     })
+
+
+def _header_filters(request, is_client):
+    """The filters that open from the table's column headers, keyed by column, and the ones in use (shown as
+    removable chips above the table, so a filter on a hidden column is never invisible).
+    Each filter: (param, label, "select" or "text", options [(value, label, tip)] or None)."""
+    def pick(objs, label=str):
+        return [(str(o.pk), label(o), "") for o in objs]
+    outcomes = [(v, l, Message.OUTCOME_TIPS[v]) for v, l in Message.OUTCOMES]
+    status_codes = status_codes_seen(_filtered_without(request, "status_code"))
+    by_col = {
+        "destination": [("destination", "Number contains", "text", None)],
+        "source": [("source", "Sender contains", "text", None)],
+        "status": [("outcome", "Status", "select", outcomes)],
+        "status_code": [("status_code", "Status code", "select", status_codes)],
+        "client_code": [("code", "Client's answer", "select", codes_seen(_filtered_without(request, "code"), "client_code"))],
+        "body": [("text", "Text contains", "text", None)],
+    }
+    if not is_client:
+        by_col["supplier"] = [("supplier", "Supplier", "select", pick(Account.objects.filter(is_supplier=True))),
+                              ("smpp_bind", "SMPP bind", "select", pick(SmppUser.objects.all(), lambda u: u.title))]
+        by_col["client"] = [("client", "Client", "select", pick(Account.objects.filter(is_client=True))),
+                            ("http_bind", "HTTP bind", "select",
+                             pick(HttpEndpoint.objects.select_related("account"), lambda e: f"{e.account} · {e.title}"))]
+        by_col["supplier_code"] = [("supplier_code", "Our answer to supplier", "select",
+                                    codes_seen(_filtered_without(request, "supplier_code"), "supplier_code"))]
+    head, active = {}, []
+    for col, filters in by_col.items():
+        rows, used = [], []
+        for param, label, kind, options in filters:
+            v = request.GET.get(param, "")
+            rows.append({"param": param, "label": label, "kind": kind, "options": options or [], "value": v})
+            if v:
+                used.append(param)
+                q = request.GET.copy()
+                for k in (param, "page"):
+                    q.pop(k, None)
+                active.append({"label": label, "value": next((l for k, l, _ in options or [] if k == v), v),
+                               "clear": q.urlencode()})
+        q = request.GET.copy()
+        for k in used + ["page"]:
+            q.pop(k, None)
+        head[col] = {"filters": rows, "on": bool(used), "clear": q.urlencode()}
+    q = request.GET.copy()
+    for k in [x["param"] for h in head.values() for x in h["filters"]] + ["code", "page"]:
+        q.pop(k, None)
+    return head, active, q.urlencode()
 
 
 def _filtered_without(request, key):
