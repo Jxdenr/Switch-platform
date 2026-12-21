@@ -2,7 +2,7 @@
 Shared by the account page and its Outbound SMS page so both look and switch the same way. `tab` = the open tab.{% endcomment %}
 <div class="pagehead acchead{% if acc.tone %} tone-{{ acc.tone }}{% endif %}">
 <span class="ph-mono" aria-hidden="true">{{ acc.initials }}</span>
-<div class="ph-text"><div class="ph-title"><h1>{{ acc }}</h1><span class="dchip {{ acc.tone|default:'in' }}">{{ acc.kind }}</span>{% if not acc.active %}<span class="pill">Paused</span>{% endif %}</div>
+<div class="ph-text"><div class="ph-title"><h1 class="picked-title">{{ acc }}</h1><span class="dchip {{ acc.tone|default:'in' }}">{{ acc.kind }}</span>{% if not acc.active %}<span class="pill">Paused</span>{% endif %}</div>
 <dl class="ph-facts">{% if acc.currency %}<div><dt>Currency</dt><dd>{{ acc.currency }}</dd></div>{% endif %}{% if acc.payment_terms %}<div><dt>Payment terms</dt><dd>{{ acc.payment_terms }}</dd></div>{% endif %}{% if show_manager %}<div><dt>Managed by</dt><dd>{{ acc.account_manager }}</dd></div>{% endif %}</dl></div>
 <div class="actions">{% if acc.is_supplier and see.numbers and can_change %}<a class="btn" href="/billing-groups/new/?supplier={{ acc.pk }}">+ Billing group</a>{% endif %}
 {% if acc.is_client and see.numbers %}<a class="btn" href="/numbers/?client={{ acc.pk }}">Allocated numbers</a>{% endif %}
