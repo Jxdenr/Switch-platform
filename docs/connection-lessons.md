@@ -259,3 +259,22 @@ to the Client. Use the portal that owns the numbers and accounts.
   Client, SIP response and Q.850 cause. SIP 404 means Not Found, 403 means Forbidden and 503
   means Service Unavailable. Q.850 describes the telephony cause. Confirm Money in and Money out
   on the record for a connected call.
+
+### All calls refused: what to check
+
+1. Under Customers → Supplier → Origination IPs, check the address the Supplier sends calls from. An
+   unknown address and a number that isn't ours can get the configured send-back code.
+2. Check the dialled number against Numbers. On the Supplier trunk, check Strip prefix and number
+   format (International or National with the correct country). For numbers we don't hold, check
+   whether the Supplier is approved to carry calls on.
+3. For our numbers, check that the number is allocated to a Client for Voice. Check the Client's
+   termination IPs and the trunk used. A blank trunk means Main.
+4. Check the Supplier's new calls per second and maximum calls at once, the Client's channel limit,
+   and the billing group's concurrent call limit.
+5. In Call records, look at the Status code column. The web log can show
+   `Call ... refused: <code> <phrase> (<reason>)` for a refusal by our switch. The Q.850 telephone
+   cause can also help: 403 → 21 (forbidden), 404 → 1 (number not found), 480 → 18 (no response),
+   486 → 17 (busy), and 503 → 34 (service unavailable). A Client can also return a SIP code, so
+   check the reason before treating it as our refusal.
+6. If the code is 503 with cause 34 and the reason mentions the database, check the app/database
+   outage path described in #248. A 503 alone does not establish a database outage.
