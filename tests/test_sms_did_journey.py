@@ -20,7 +20,7 @@ class SmsDidJourney(PortalMixin, TestCase):
         self.client.force_login(make_login("sms-owner", self.tenant))
         # Held but unallocated numbers are sent back only when the Supplier opts in.
         supplier = Account.objects.create(title="Synthetic Supplier", is_supplier=True,
-                                          send_back_undeliverable=True)
+                                          send_receipts=True, send_back_undeliverable=True)
         client = Account.objects.create(title="Synthetic Client", is_client=True)
         terms = PaymentTerms.objects.get(title="30/45")
         did, spare = "442079460100", "442079460101"
