@@ -132,14 +132,9 @@ class Account(TenantOwned):
                   "after the cheaper ones, e.g. to keep a route open on purpose.")
     voice_increment = models.CharField(
         "Billing increment for calls we carry on", max_length=5, choices=INCREMENTS, default="1/1",
-        help_text="Suppliers only. How call time is rounded up for calls we carry on to Clients (Money in, "
-                  "and Money out unless the Client bills differently). 1/1 = charged per second, 60/60 = every started minute counts as a full "
+        help_text="Suppliers only. How call time is rounded up for calls we carry on to Clients, for Money in "
+                  "and Money out alike. 1/1 = charged per second, 60/60 = every started minute counts as a full "
                   "one. Calls to our own numbers use their billing group's increment instead.")
-    voice_increment_out = models.CharField(
-        "Billing increment they charge us", max_length=5, blank=True, default="",
-        choices=[("", "Same as the Supplier's")] + INCREMENTS,
-        help_text="Clients only, for calls we carry on to them. How they round call time up when they bill us "
-                  "(Money out). Leave it on Same as the Supplier's when both sides bill the same way.")
     voice_channels_in = models.PositiveIntegerField(
         "Max calls at once from this Supplier", null=True, blank=True,
         validators=[MinValueValidator(1)],

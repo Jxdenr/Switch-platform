@@ -1488,10 +1488,6 @@ OPTIONS["*"]["voice_increment"] = {
     "30/30": "Rounded up to the next half minute: 61 seconds counts as 90.",
     "60/60": "Every started minute counts in full: 61 seconds counts as 2 minutes.",
 }
-OPTIONS["*"]["voice_increment_out"] = {
-    "": "They round call time the same way as the Supplier whose call it is. Leave this unless their invoice differs.",
-    **OPTIONS["*"]["voice_increment"],
-}
 OPTIONS["*"]["drop_percent"] = {
     "25": "Flag a supplier or client whose last 24 hours fell by a quarter or more. Catches more, including normal dips.",
     "40": "Flag a fall of 40% or more against the day before or the same day last week (suggested).",
