@@ -157,10 +157,11 @@ def live_calls(client_ids):
                 .values_list("client_id").annotate(n=Count("pk")).values_list("client_id", "n"))
 
 
-def increments(supplier):
-    """(first, next) seconds from the Supplier's "Billing increment for calls we carry on"."""
+def increments(account, field="voice_increment"):
+    """(first, next) seconds from the Supplier's "Billing increment for calls we carry on", or with
+    field="voice_increment_out" the Client's "Billing increment they charge us"."""
     try:
-        first, nxt = (int(x) for x in (supplier.voice_increment or "1/1").split("/"))
+        first, nxt = (int(x) for x in (getattr(account, field, "") or "1/1").split("/"))
         return first, nxt
     except ValueError:
         return 1, 1

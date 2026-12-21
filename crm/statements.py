@@ -181,8 +181,10 @@ def volumes(account, side, start, end, channel="all", by="month"):
                 x["out_amount"] += r["amt"] or ZERO
     if channel in ("all", "voice"):
         qs, amount = _calls(account, side, start, end)
+        # A Client billing with its own increment is billed on its own seconds (#258).
+        secs = "billable_seconds" if side == SUPPLIER else Coalesce("billable_seconds_out", "billable_seconds")
         for r in qs.annotate(k=CALL_KEYS[by]).values("k", "currency").annotate(
-                n=Count("pk"), c=Count("pk", filter=Q(billsec__gt=0)), s=Sum("billable_seconds"), amt=Sum(amount)):
+                n=Count("pk"), c=Count("pk", filter=Q(billsec__gt=0)), s=Sum(secs), amt=Sum(amount)):
             x = row(r["k"], r["currency"])
             x["calls"] += r["n"]
             x["connected"] += r["c"]
