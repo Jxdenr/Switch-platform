@@ -61,3 +61,9 @@ class MotionRules(TestCase):
     def test_checked_segment_keeps_its_selected_colours_on_hover(self):
         self.assertNotIn(".seg-radio label:hover span", CSS)
         self.assertIn(".seg-radio label:hover input:not(:checked)+span", CSS)
+
+    def test_frequent_page_transition_is_short(self):
+        enter = re.search(r"::view-transition-new\(page\)\{animation:vt-in (\d+)ms", CSS)
+        self.assertIsNotNone(enter)
+        self.assertLessEqual(int(enter.group(1)), 200)
+        self.assertIn("@keyframes vt-in{from{opacity:0;transform:translateY(4px)}}", CSS)
