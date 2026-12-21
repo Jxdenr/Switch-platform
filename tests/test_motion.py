@@ -67,3 +67,10 @@ class MotionRules(TestCase):
         self.assertIsNotNone(enter)
         self.assertLessEqual(int(enter.group(1)), 200)
         self.assertIn("@keyframes vt-in{from{opacity:0;transform:translateY(4px)}}", CSS)
+
+    def test_shared_row_titles_are_unique(self):
+        for name in ("crm/_account_head.html", "crm/panel_view.html"):
+            template = (ROOT / "templates" / name).read_text()
+            self.assertEqual(template.count('class="picked-title"'), 1, name)
+        self.assertIn("::view-transition-group(picked)", CSS)
+        self.assertIn("html.picked-arrival .picked-title", CSS)
