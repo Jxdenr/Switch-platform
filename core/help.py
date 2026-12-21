@@ -1483,8 +1483,13 @@ OPTIONS["*"]["transport"] = {
     "tcp": "Use a TCP connection for call setup when the Client requires it.",
 }
 OPTIONS["*"]["drop_percent"] = {
+    "5": "Flag even a small fall of 5% against both the day before and the same day last week. For close watching.",
+    "10": "Flag a fall of 10% or more against both comparisons.",
+    "15": "Flag a fall of 15% or more against both comparisons.",
+    "20": "Flag a fall of a fifth or more against both comparisons.",
     "25": "Flag a supplier or client whose last 24 hours fell by a quarter or more. Catches more, including normal dips.",
-    "40": "Flag a fall of 40% or more against the day before or the same day last week (suggested).",
+    "30": "Flag a fall of 30% or more against both the day before and the same day last week (suggested).",
+    "40": "Flag a fall of 40% or more against both comparisons.",
     "50": "Flag when traffic has halved or worse.", "60": "Flag a fall of 60% or more.",
     "75": "Flag only big falls: three quarters or more gone.", "90": "Flag only when traffic has nearly stopped."}
 

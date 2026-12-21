@@ -3,6 +3,8 @@
 What counts (Jaden, 2026-12-16): connections down, errors, routes losing money, and traffic that has
 dropped. Numbers allocated and other "how full is it" figures are not problems and don't go here.
 
+A drop must show against both comparisons that were busy enough to judge (see _drop_items).
+
 Every check looks at a rolling 24 hours (not "today so far"), so the box reads the same at 1 AM as
 at 6 PM:
   now        = the last 24 hours
@@ -228,7 +230,9 @@ def _drop(now, before, pct, floor):
     return d if d >= pct else None
 
 
-def _drop_items(w, cfg):
+def _drop_items(w, cfg, user=None):
+    from monitor.watches import for_user, percent_for
+    rules = for_user(user)
     pct, floors = cfg.drop_percent, {"sms": cfg.drop_min_sms, "min": cfg.drop_min_minutes}
     out = []
     for side, word in (("supplier", "Supplier"), ("client", "Client")):
@@ -237,8 +241,13 @@ def _drop_items(w, cfg):
         for key in set(day) | set(week):
             acc, unit = key
             n, d, wk = now.get(key, 0), day.get(key, 0), week.get(key, 0)
-            dd, dw = _drop(n, d, pct, floors[unit]), _drop(n, wk, pct, floors[unit])
-            if dd is None and dw is None:
+            p = percent_for(rules, pct, accounts=(acc,))  # this login's own "tell me if it drops X%"
+            dd, dw = _drop(n, d, p, floors[unit]), _drop(n, wk, p, floors[unit])
+            # Both comparisons must agree (Jaden, 2026-12-21): when the day before AND the same day last
+            # week were busy enough to judge, it's only a drop if it's down on both, so a normal quiet
+            # weekend that matches last weekend isn't flagged. One that was too quiet doesn't count.
+            fl = floors[unit]
+            if (d >= fl and dd is None) or (wk >= fl and dw is None) or (dd is None and dw is None):
                 continue
             found.append((acc, unit, n, d, wk, dd, dw))
         if not found:
@@ -283,7 +292,7 @@ def items(user, see, now=None):
     if can(user, "customers"):
         out += _bind_items()
     if see.get("customers") or see.get("sms") or see.get("wholesale") or see.get("voice"):
-        drops = _drop_items(w, cfg)
+        drops = _drop_items(w, cfg, user)
         if not (see.get("customers") or see.get("money")):
             # The company page is closed to this login: point at a traffic page it can open instead.
             other = next((u for k, u in (("sms", "/sms/records/"), ("voice", "/voice/cdrs/"),
