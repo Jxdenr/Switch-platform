@@ -42,6 +42,14 @@ server behaves exactly as before) and must run with `DEBUG=0`.
 Open http://127.0.0.1:8000 and sign in as `demo@example.test` / `local-demo-pass`. It uses its own
 database file (`db.sqlite3`) and ignores any `DATABASE_URL` in your shell.
 
+## Upload limits
+
+Set a 20 MB request body limit at the TLS reverse proxy for the portal upload routes.
+Allow room for multipart form data around a 15 MB file. Check oversized requests return
+HTTP 413 before they reach Django. Django spools larger uploads to disk. The application
+also rejects imports and number CSVs over 15 MB, and compressed documents that expand
+past 200 MB or have a member compressed by more than 500 to 1.
+
 ## Automatic checks on every change
 
 `.github/workflows/tests.yml` runs on every pull request and on main:

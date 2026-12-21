@@ -22,6 +22,30 @@ MARKER = "SOAK: restart the voice database now"
 TARGETS = (ANSWERED, CARRIED, NOT_OURS)
 
 
+def route_ok(expected, outcome, state, crossed_restart=False):
+    """A DB poll can lag recovery. Require the exact normal route or a clean outage refusal."""
+    return outcome == expected or (outcome == "refused" and (
+        state == "outage" or (state == "steady" and crossed_restart)))
+
+
+def setup_outcome(number, actions, variables):
+    """Check the actual destinations and failover order seeded by voice_test_setup."""
+    bridges = [data for app, data in actions if app == "bridge"]
+    responses = [data.partition(" ")[0] for app, data in actions if app == "respond"]
+    if not bridges:
+        if responses == ["503"] and variables.get("sip_rh_Reason") == "Q.850;cause=34":
+            return "refused"
+        return "http-200"
+    client = f"sofia/external/{number}@127.0.0.1:5092"
+    dead = f"sofia/external/{number}@127.0.0.1:5999"
+    if not responses:
+        if bridges == [client] and "switch_onward_supplier" not in variables:
+            return "direct"
+        if bridges == [dead, client] and "switch_onward_supplier" in variables:
+            return "carried"
+    return "wrong-bridge"
+
+
 def post(host, path, data, content_type):
     client = http.client.HTTPConnection(host, 8000, timeout=4)
     try:
@@ -51,10 +75,7 @@ def setup_call(key, number):
             pass
     variables = dict(data.split("=", 1) for app, data in actions if app == "set" and "=" in data)
     bridges = sum(app == "bridge" for app, _ in actions)
-    refused = (not bridges and any(app == "respond" and data.split(" ")[0] == "503" for app, data in actions)
-               and variables.get("sip_rh_Reason") == "Q.850;cause=34")
-    outcome = ("refused" if refused else "carried" if bridges and "switch_onward_supplier" in variables
-               else "direct" if bridges else f"http-{status}")
+    outcome = setup_outcome(number, actions, variables) if status == 200 else f"http-{status}"
     now = int(time.time())
     cdr = dict(uuid=key, destination_number=number, caller_id_number="447700900123",
                sip_network_ip="127.0.0.1", start_epoch=now, end_epoch=now + 1,
@@ -144,10 +165,8 @@ def run(seconds, stdout):
                 db_errors += 1
             elif outcome.startswith("http-"):
                 bad_setup[outcome] += 1
-            elif state == "outage" and back and finished < back:
-                if outcome != "refused":
-                    wrong[state, outcome] += 1
-            elif state != "outage" and outcome != expected[number] and not (down and finished >= restart and state == "steady"):
+            elif not route_ok(expected[number], outcome, state,
+                              crossed_restart=bool(down and restart <= finished and (not back or finished - elapsed < back))):
                 wrong[state, outcome] += 1
             if back and state == "recovery" and finished <= back + 10 and outcome == expected[number]:
                 recovered.add(number)

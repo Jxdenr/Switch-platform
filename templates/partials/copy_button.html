@@ -1,0 +1,7 @@
+<button class="btn sm copybtn" type="button" {% if previous %}data-copy-previous{% else %}data-copy="{{ target }}"{% endif %} title="Copy this text">
+  <span class="copybtn-icons" aria-hidden="true">
+    <svg class="copybtn-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 3V2.5A1.5 1.5 0 0 0 9.5 1h-7A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11H3"/></svg>
+    <svg class="copybtn-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 8 3 3 7-7"/></svg>
+  </span>
+  <span class="copybtn-label" aria-live="polite">Copy</span>
+</button>

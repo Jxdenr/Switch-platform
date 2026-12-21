@@ -6,7 +6,7 @@
 <nav class="card runbook-toc" aria-label="Runbook sections"><h2>Sections</h2><ol>{% for sec in sections %}<li><a href="#{{ sec.id }}">{{ sec.title }}</a></li>{% endfor %}</ol></nav>
 {% for sec in sections %}<section class="card runbook" id="{{ sec.id }}"><h2>{{ sec.title }}</h2>
 <p class="when"><b>When:</b> {{ sec.when }}</p>
-<ol>{% for st in sec.steps %}<li><p>{{ st.text }}</p>{% if st.cmd %}<div class="cmd"><code>{{ st.cmd }}</code><button type="button" class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.previousElementSibling.textContent).then(()=>{this.textContent='Copied';setTimeout(()=>this.textContent='Copy',1500)})">Copy</button></div>{% endif %}</li>{% endfor %}</ol>
+<ol>{% for st in sec.steps %}<li><p>{{ st.text }}</p>{% if st.cmd %}<div class="cmd"><code>{{ st.cmd }}</code>{% include "partials/copy_button.html" with previous=True %}</div>{% endif %}</li>{% endfor %}</ol>
 {% if sec.note %}<p class="note">{{ sec.note }}</p>{% endif %}
 <p class="muted small"><a href="#">Back to top</a></p></section>{% endfor %}
 {% endblock %}

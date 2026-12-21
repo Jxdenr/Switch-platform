@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "reconcile",
     "connector",
     "womble",
+    "workplace",
 ]
 
 MIDDLEWARE = [
@@ -131,6 +132,11 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Keep Django's field count and in-memory upload thresholds explicit.
+# Larger files spool to disk. Import and number CSV readers enforce the 15 MB limit.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 1000
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2621440
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
@@ -294,8 +300,8 @@ ASSISTANT_MAX_MESSAGES = int(os.environ.get("ASSISTANT_MAX_MESSAGES", "30"))  # 
 # The name the chat box shows for the AI everywhere (box title, answers, launcher). One place to change it
 # once the business has a name; set ASSISTANT_NAME in .env to override without a code change.
 ASSISTANT_NAME = os.environ.get("ASSISTANT_NAME", "").strip() or "Ruta"  # Jaden, 2026-12-19
-# The little emoji shown after the name in the chat box header and launcher.
-ASSISTANT_EMOJI = os.environ.get("ASSISTANT_EMOJI", "\U0001F916").strip()
+# Optional emoji after the name. Off by default: Ruta's 3D avatar already shows it's a bot (Jaden, 2026-12-21).
+ASSISTANT_EMOJI = os.environ.get("ASSISTANT_EMOJI", "").strip()
 # AI plans a portal can be on (Platform > Portals > portal). Each portal's chat uses its plan's model;
 # imports always use the Basic model. Prices: US dollars per million tokens, Anthropic list prices
 # (Nov 2026), used for the monthly AI cost per portal. Cache writes cost 1.25x input, reads 0.1x.

@@ -46,6 +46,7 @@ class Leg:
     targets: list = field(default_factory=list)
     dearer: bool = False
     trunk_bridge: str = ""
+    trunk: str = ""
 
 
 @dataclass
@@ -111,6 +112,7 @@ def plan(supplier, dialled, at=None, *, live_counts=True, caller=""):
     blocked = {entry.client_id for row in matches for entry in row.entries.all() if entry.blocked}
     if rule:
         p.mode = rule.get_mode_display()
+    trunks = {e.client_id: e.trunk for e in rule.entries.all()} if rule else {}
     ips = {}
     for t in TerminationIp.objects.filter(account__in=clients).order_by("priority", "pk"):
         ips.setdefault(t.account_id, []).append(t)
@@ -127,14 +129,16 @@ def plan(supplier, dialled, at=None, *, live_counts=True, caller=""):
         if out[1] != p.currency:
             p.skipped.append((c, f"their price is in {out[1]}, the Supplier pays in {p.currency}"))
             continue
-        targets, bridge = trunk_route(dialled, ips.get(c.pk, []), MAX_TARGETS_PER_CLIENT, caller=caller)
+        trunk = trunks.get(c.pk, "")
+        targets, bridge = trunk_route(dialled, ips.get(c.pk, []), MAX_TARGETS_PER_CLIENT,
+                                      caller=caller, trunk=trunk)
         if not targets:
-            p.skipped.append((c, "no termination IP we can send calls to"))
+            p.skipped.append((c, f"no termination IP we can send calls to on trunk {trunk or 'Main'}"))
             continue
         if c.voice_channels and busy.get(c.pk, 0) >= c.voice_channels:
             p.skipped.append((c, f"at their limit of {c.voice_channels} calls at once"))
             continue
-        leg = Leg(c.pk, str(c), out[0], targets, dearer=out[0] > p.rate_in, trunk_bridge=bridge)
+        leg = Leg(c.pk, str(c), out[0], targets, dearer=out[0] > p.rate_in, trunk_bridge=bridge, trunk=trunk)
         if leg.dearer and not supplier.voice_allow_loss:
             p.skipped.append((c, f"costs {out[0]} a minute, more than the {p.rate_in} the Supplier pays"))
             continue

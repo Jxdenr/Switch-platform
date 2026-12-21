@@ -60,6 +60,30 @@ def _pct(now, before):
     return round((now - before) / before * 100, 1)
 
 
+def _rules():
+    """The portal's own "what counts as a drop" settings (Alerts page), shared with Needs attention."""
+    from core.models import Tenant
+    from core.tenancy import current_id
+    from monitor.models import AlertSettings
+    tenant = Tenant.objects.filter(pk=current_id()).first()
+    cfg = AlertSettings.for_tenant(tenant) if tenant else AlertSettings()
+    return cfg.drop_percent, cfg.drop_min_sms, cfg.drop_min_minutes
+
+
+def _verdict(n, d, w, pct, floor):
+    """Is this a real drop? Same-hours comparisons only. A comparison counts when its volume is at least
+    `floor`; every comparison that counts must show a drop of `pct`% or more (so a quiet Sunday vs a busy
+    Saturday isn't a drop if it matches last Sunday). Small routes are 'too small to judge'."""
+    usable = [b for b in (d, w) if b >= floor and b > 0]
+    if not usable:
+        return "too small to judge"
+    if all((b - n) / b * 100 >= pct for b in usable):
+        return "stopped" if n == 0 else "real drop"
+    if all((n - b) / b * 100 >= pct for b in usable):
+        return "real rise"
+    return "normal variation"
+
+
 def _names(keys):
     from core.models import Country
     from crm.models import Account
@@ -68,7 +92,7 @@ def _names(keys):
     return acc, cty
 
 
-def _section(kind, start, end):
+def _section(kind, start, end, user=None):
     span = end - start
     now = _counts(kind, start, end)
     day = _counts(kind, start - timedelta(days=1), end - timedelta(days=1))
@@ -76,6 +100,11 @@ def _section(kind, start, end):
     keys = set(now) | set(day) | set(week)
     acc, cty = _names(keys)
     unit = "minutes" if kind == "calls" else "SMS"
+    pct, min_sms, min_minutes = _rules()
+    from monitor.watches import for_user, percent_for
+    mine = for_user(user)
+    # The floors are per day; a 3-hour window needs a proportionally smaller baseline (never under 10).
+    floor = max(10, round((min_minutes if kind == "calls" else min_sms) * span.total_seconds() / 86400))
     rows = []
     for k in keys:
         s, c, cl = k
@@ -86,13 +115,20 @@ def _section(kind, start, end):
                                                        else "no Client"),
                      "client_id": cl, "now": n, "day_before": d, "week_ago": w,
                      "change_vs_day_before": n - d, "pct_vs_day_before": _pct(n, d),
-                     "pct_vs_week_ago": _pct(n, w), "stopped": n == 0 and d > 0})
+                     "pct_vs_week_ago": _pct(n, w), "stopped": n == 0 and d > 0,
+                     "verdict": _verdict(n, d, w, percent_for(mine, pct, accounts=(s, cl), country=c), floor)})
+    real = sorted((r for r in rows if r["verdict"] in ("real drop", "stopped")),
+                  key=lambda r: min(r["now"] - r["day_before"], r["now"] - r["week_ago"]))
     drops = sorted((r for r in rows if r["change_vs_day_before"] < 0), key=lambda r: r["change_vs_day_before"])
     rises = sorted((r for r in rows if r["change_vs_day_before"] > 0), key=lambda r: -r["change_vs_day_before"])
     tot = lambda m: round(sum(m.values()), 1)  # noqa: E731
     return {"unit": unit, "total_now": tot(now), "total_day_before": tot(day), "total_week_ago": tot(week),
             "pct_vs_day_before": _pct(tot(now), tot(day)), "routes_compared": len(rows),
-            "biggest_drops": drops[:TOP], "biggest_rises": rises[:5],
+            "real_drops": real[:TOP], "biggest_drops": drops[:TOP], "biggest_rises": rises[:5],
+            "rule": ("This login's own thresholds apply where set (my_drop_alerts). " if mine else "")
+                    + f"A real drop = down {pct}% or more against BOTH the same hours the day before and the same "
+                    f"hours a week earlier (whichever had at least {floor:,} {unit}); smaller routes are too small "
+                    f"to judge. Set on Alerts (Flag a drop of / Only when it usually sends at least).",
             "span_hours": round(span.total_seconds() / 3600, 1)}
 
 
@@ -106,7 +142,8 @@ def traffic_changes(ctx, period="today", hours=None, what=None):
     start, end, label = _window(ctx, period, hours)
     out = {"period": label, "compared_with": "the same hours the day before, and the same hours a week earlier",
            "note": "Volumes only (SMS counts, call minutes). For money per route use profit_summary or "
-                   "voice_profit_summary. A drop vs the day before on a weekend can be normal: check week_ago too."}
+                   "voice_profit_summary. Only call something a drop when its verdict is 'real drop' or 'stopped' "
+                   "(real_drops); 'normal variation' and 'too small to judge' are not problems, say so if asked."}
     picked = [what] if what else [k for k, _, _ in SECTIONS]
     for kind, section, page in SECTIONS:
         if kind not in picked:
@@ -115,7 +152,7 @@ def traffic_changes(ctx, period="today", hours=None, what=None):
             if what:
                 raise ToolError(f"That needs the {section.title()} section.")
             continue
-        out[kind] = {**_section(kind, start, end), "page": page}
+        out[kind] = {**_section(kind, start, end, ctx.user), "page": page}
     if len(out) == 3:
         raise ToolError("This login can't see SMS, outbound SMS or calls.")
     return out

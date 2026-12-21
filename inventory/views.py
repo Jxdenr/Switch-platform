@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 from core.access import client_account, portal_view, require
 from core.models import Country, PaymentTerms
 from core.params import as_id, filter_id, safe_back, valid_ids
+from core.trunks import configure_trunks, trunk_field
 from crm.models import Account
 from . import services
 from .models import Allocation, BillingGroup, BillingGroupRate, Number
@@ -269,7 +270,8 @@ def add_numbers(request):
                 else:
                     if not d["file"]:
                         raise ValueError("Choose a CSV file.")
-                    raw = d["file"].read()
+                    from imports.reader import read_limited
+                    raw = read_limited(d["file"])
                     try:
                         text = raw.decode("utf-8-sig")
                     except UnicodeDecodeError:
@@ -451,6 +453,7 @@ class AllocateForm(forms.Form):
                                     help_text="Who gets the numbers. Their traffic is passed on to this client. "
                                               "Only numbers Clients are listed: a wholesale route takes traffic to "
                                               "any number, not numbers of its own.")
+    trunk = trunk_field()
     use_for = forms.ChoiceField(choices=CHANNEL_CHOICES, initial="both", label="Use for",
                                 help_text="Which traffic the client gets on these numbers.")
     payment_terms = forms.ModelChoiceField(PaymentTerms.objects.all(), required=False,
@@ -462,6 +465,11 @@ class AllocateForm(forms.Form):
                                   help_text="Client payout per SMS (or per minute for voice). Leave blank to use the billing group's default for each channel.")
     service = forms.CharField(required=False, help_text="Voice only. A label for the call service, "
                                                         "shown on call records, e.g. \"Premium\".")
+
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        configure_trunks(self)
 
 
 def _carry(request):
@@ -505,7 +513,8 @@ def bulk_action(request):
                               rate_out=d["rate_out"])]
             started = timezone.now()
             created, moved = services.allocate(numbers, d["client"], d["payment_terms"], d["all_terms"], rates,
-                                               d["service"], channels=_channels(d["use_for"]), user=request.user)
+                                               d["service"], channels=_channels(d["use_for"]),
+                                           user=request.user, trunk=d["trunk"])
             msg = f"Allocated {created:,} numbers to {d['client']}."
             if moved:
                 msg += f" {moved:,} were moved from another client."
@@ -608,7 +617,8 @@ def allocate_quantity(request):
                               rate_out=d["rate_out"])]
             started = timezone.now()
             created, _ = services.allocate(list(free[:qty]), d["client"], d["payment_terms"], d["all_terms"], rates,
-                                           d["service"], channels=_channels(d["use_for"]), user=request.user)
+                                           d["service"], channels=_channels(d["use_for"]),
+                                           user=request.user, trunk=d["trunk"])
             if any(rules_form.cleaned_data.get(k) for k in ("limit", "senders", "prefixes")):
                 if not rules_form.cleaned_data.get("limit"):
                     rules_form.cleaned_data["limit"] = R.initial_limit(BlockRule.CLIENT, account=d["client"])

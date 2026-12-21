@@ -61,11 +61,12 @@ class Decision:
     supplier_id: int = 0  # calls carried on: the Supplier who sent it
 
     trunk_bridge: str = ""
+    trunk: str = ""
 
     @property
     def bridge(self):
         """FreeSWITCH bridge string: each target in order, `|` = try the next if one fails."""
-        return self.trunk_bridge or trunk_route(self.number, self.targets)[1]
+        return self.trunk_bridge or trunk_route(self.number, self.targets, trunk=self.trunk)[1]
 
     def as_dict(self):
         d = {"action": "allow" if self.allow else "reject", "reason": self.reason, "sip_code": self.sip_code}
@@ -118,12 +119,17 @@ def _caller_leg(caller, fmt):
     return f"[origination_caller_id_number={value}]"
 
 
-def trunk_route(number, addresses, limit=None, *, caller=""):
+def trunk_route(number, addresses, limit=None, *, caller="", trunk=""):
     """Keep raw targets for the API and the original number for CDRs. Format only the SIP legs."""
+    from core.trunks import valid_trunk
+    if not valid_trunk(trunk):
+        return [], ""
     targets, legs = [], []
     if not re.fullmatch(r"[0-9]+", number):
         return [], ""
     for address in addresses:
+        if not isinstance(address, str) and getattr(address, "trunk", "") != trunk:
+            continue
         if isinstance(address, str):  # direct IVR destination
             host, prefix, fmt, transport = address.strip(), "", "", ""
         else:
@@ -279,14 +285,14 @@ def authorise(*, uuid, to, caller="", from_ip=""):
 
         if not alloc:
             return undeliverable("Number isn't allocated to a client for calls", 404)
-        configured = list(TerminationIp.objects.filter(account_id=alloc.client_id).order_by("priority", "pk"))
+        configured = list(TerminationIp.objects.filter(account_id=alloc.client_id, trunk=alloc.trunk).order_by("priority", "pk"))
         if not configured:
-            return undeliverable(f"{alloc.client} has no termination IP to send calls to", 480)
-        targets, bridge = trunk_route(number.number, configured, caller=caller)
+            return undeliverable(f"{alloc.client} has no termination IP to send calls to on trunk {alloc.trunk or 'Main'}", 480)
+        targets, bridge = trunk_route(number.number, configured, caller=caller, trunk=alloc.trunk)
         if not targets:
             return undeliverable(f"None of {alloc.client}'s termination IPs can be used here "
                                  "(not a valid address, or a TEST copy can't reach it)", 480)
-        return _admit_number(g, number, uuid, alloc.client, targets=targets, trunk_bridge=bridge,
+        return _admit_number(g, number, uuid, alloc.client, targets=targets, trunk_bridge=bridge, trunk=alloc.trunk,
                              max_seconds=max_seconds)
 
 

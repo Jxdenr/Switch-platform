@@ -1,4 +1,5 @@
-"""The assistant's look-up tools. Every one of them only reads.
+"""The assistant's look-up tools. Every one of them only reads, except set_my_drop_alert, which saves only the
+asker's own "tell me if it drops X%" preference (monitor/watches.py), never portal data.
 
 Each tool runs inside the asking person's portal (core.tenancy is set before the model is called,
 and the model can't change it) and is further narrowed to what that login may see:
@@ -604,6 +605,8 @@ BIND_TYPE = {"type": "string", "enum": ["smpp_user", "smsc", "client_smsc", "ven
 
 from .traffic import traffic_changes  # noqa: E402  (it imports ToolError from here)
 from . import lookups as lk  # noqa: E402
+from workplace import lookups as wl  # noqa: E402
+from monitor import watches as wt  # noqa: E402
 
 # name: (function, who may use it, description, input schema).
 # who: a section key, "team" (any team member), "all" (team and clients), or (section, "client").
@@ -756,6 +759,36 @@ TOOLS = {
                               "asked_for": {"type": "string", "description": "Their words, as sent."},
                               "days": {"type": "integer", "description": "How far back to count (default 30, max 90)."}},
                              ["supplier_id"])),
+    "list_staff": (wl.list_staff, "team",
+                   "The company's staff: name, job title, department, who they report to, which Suppliers and "
+                   "Clients they manage (account manager) and how many messages they've sent lately. 'Who looks "
+                   "after Kestrel?', 'who's our NOC lead?'", _obj({})),
+    "search_correspondence": (wl.search_correspondence, "owner",
+                              "Owner only. Search what staff, Suppliers, Clients and prospects said by email "
+                              "(shared mailboxes like rates@, billing@, noc@), Microsoft Teams channels and WhatsApp "
+                              "Business: rate notices, overdue payment chases, disputes, outage reports, deals "
+                              "being negotiated, internal discussions. Use it for the 'why' behind the numbers and "
+                              "'what's going on with X?'. Read-only. Combine with the money look-ups for the full "
+                              "picture.",
+                              _obj({"query": {"type": "string", "description": "Words to find, e.g. Nigeria rate."},
+                                    "account_id": {"type": "integer", "description": "Only about this account."},
+                                    "staff_id": {"type": "integer", "description": "Only messages from or to this "
+                                                                                   "staff member (list_staff)."},
+                                    "channel": {"type": "string", "enum": ["email", "teams", "whatsapp"]},
+                                    "days": {"type": "integer", "description": "How far back, 1 to 366, default 30."},
+                                    "limit": {"type": "integer", "description": "Up to 50, default 20."}})),
+    "my_drop_alerts": (wt.my_drop_alerts, "team",
+                       "This login's own 'tell me if it drops X%' thresholds, and the portal's default.", _obj({})),
+    "set_my_drop_alert": (wt.set_my_drop_alert, "team",
+                          "Save (or remove) THIS login's own drop threshold when they ask, e.g. 'tell me if it drops "
+                          "5%', 'watch Kestrel at 10%', 'Nigeria at 15%'. Optionally for one account and/or one "
+                          "country. Only changes what this login is told: traffic answers use all of them; Needs "
+                          "attention and the briefing use only the all-traffic and one-account ones. Never "
+                          "routing or anyone else's settings, so no Confirm is needed. Say what you saved.",
+                          _obj({"percent": {"type": "integer", "description": "1 to 90."},
+                                "account_id": {"type": "integer", "description": "Only this Supplier/Client."},
+                                "country": {"type": "string", "description": "Only this country (name, ISO or dial code)."},
+                                "remove": {"type": "boolean", "description": "Remove the threshold for this scope."}})),
     "find_accounts": (find_accounts, "all", "Find customers, suppliers, clients and vendors by name to get their ids.",
                       _obj({"query": {"type": "string"}})),
 }

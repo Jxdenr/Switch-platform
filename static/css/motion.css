@@ -9,15 +9,15 @@
    (UI UX Pro Max "easing": decelerate when arriving, accelerate when leaving). */
 :root{--ease:cubic-bezier(.22,1,.36,1);--ease-out-leave:cubic-bezier(.4,0,1,1)}
 
-/* UI UX Pro Max "exit faster than enter" and Unslop "entrances 300 to 500ms": the old page leaves quickly
-   with an ease-in, the new one rises in over 320ms. */
-::view-transition-old(page){animation:vt-out 120ms var(--ease-out-leave) both}
-::view-transition-new(page){animation:vt-in 320ms var(--ease) both}
+/* Jaden's frequent-navigation rule: keep page changes short. */
+::view-transition-old(page){animation:vt-out 100ms var(--ease-out-leave) both}
+::view-transition-new(page){animation:vt-in 180ms var(--ease) both}
+@keyframes vt-in{from{opacity:0;transform:translateY(4px)}}
 
 /* UI UX Pro Max "navigation direction": going Back, the page comes in from above instead of below
    (motion.js marks Back navigations). */
 html:active-view-transition-type(back)::view-transition-new(page){animation-name:vt-in-back}
-@keyframes vt-in-back{from{opacity:0;transform:translateY(-6px)}}
+@keyframes vt-in-back{from{opacity:0;transform:translateY(-4px)}}
 
 /* Both skills: stagger list items 30 to 60ms, at most six. Dashboard cards rise 45ms apart. */
 .statrow>*:nth-child(2){animation-delay:45ms}.statrow>*:nth-child(3){animation-delay:90ms}
@@ -95,3 +95,16 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 .pagehelp>summary:hover .ph-toggle{text-decoration:underline}
 @media (prefers-reduced-motion:reduce){.seg a,.seg button,.seg-radio span{transition:none}
   .seg a:active,.seg button:active,.seg-radio label:active span{transform:none}}
+
+/* Pulse to confirm a copy and crossfade the two icons. */
+.copybtn{display:inline-flex;align-items:center;gap:5px}
+.copybtn-icons{display:inline-grid;width:16px;height:16px;place-items:center}
+.copybtn-icons svg{grid-area:1/1;width:16px;height:16px;transition:opacity 180ms var(--ease),transform 180ms var(--ease),filter 180ms var(--ease)}
+.copybtn-check,.copybtn.is-copied .copybtn-copy{opacity:0;transform:scale(.6);filter:blur(4px)}
+.copybtn.is-copied .copybtn-check{opacity:1;transform:scale(1);filter:blur(0)}
+.copybtn.is-copied{animation:copy-confirm 250ms var(--ease)}
+@keyframes copy-confirm{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){
+  .copybtn.is-copied{animation:none}
+  .copybtn-icons svg{transition:none;transform:none;filter:none}
+}

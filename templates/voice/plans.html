@@ -13,7 +13,7 @@
 {% if result %}
 <h3>{{ result.mode }}</h3>
 {% if result.reason %}<p>{{ result.reason }}</p>{% endif %}
-<ol>{% for leg in result.legs %}<li>{% if forloop.first %}First choice{% else %}Failover{% endif %} · {{ leg.client }} · {{ leg.rate }} {{ result.currency }} per minute</li>{% endfor %}</ol>
+<ol>{% for leg in result.legs %}<li>{% if forloop.first %}First choice{% else %}Failover{% endif %} · {{ leg.client }} · Trunk {{ leg.trunk|default:"Main" }} · {{ leg.rate }} {{ result.currency }} per minute</li>{% endfor %}</ol>
 {% for client, why in result.skipped %}<p>Skipped {{ client }} · {{ why }}</p>{% endfor %}
 {% endif %}
 </section>
@@ -24,7 +24,7 @@
 {% for entry in row.entries.all %}
 <form method="post" action="?voice=1">{% csrf_token %}
 <input type="hidden" name="id" value="{{ entry.pk }}">
-{{ entry.client }} · {% if entry.blocked %}Blocked{% else %}Priority {{ entry.priority }} · Weight {{ entry.share }}{% endif %}
+{{ entry.client }} · Trunk {{ entry.trunk|default:"Main" }} · {% if entry.blocked %}Blocked{% else %}Priority {{ entry.priority }} · Weight {{ entry.share }}{% endif %}
 <button class="btn" name="action" value="clear" title="Remove this Client preference, including any block.">Clear preference</button>
 </form>
 {% endfor %}
@@ -46,3 +46,5 @@
 <button class="btn primary" name="action" value="plan" title="Use this order for matching carried calls.">Add plan</button>
 </form></section>
 {% endblock %}
+
+{% block scripts %}{% include "partials/trunks.html" %}{% endblock %}

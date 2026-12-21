@@ -224,7 +224,7 @@ PANELS = {
     "prefix": (m.Prefix, ["prefix"], "Supplier prefix", "sms"),
     "notification": (m.Notification, ["url"], "Notification URL", "sms"),
     "origination-ip": (m.OriginationIp, ["title", "ip", "ip_type", "strip_prefix", "number_format", "country"], "Origination IP", "voice"),
-    "termination-ip": (m.TerminationIp, ["title", "ip", "priority", "tech_prefix", "number_format", "caller_id_format", "transport"], "Termination IP", "voice"),
+    "termination-ip": (m.TerminationIp, ["title", "ip", "trunk", "priority", "tech_prefix", "number_format", "caller_id_format", "transport"], "Termination IP", "voice"),
     "contact": (m.Contact, ["title", "first_name", "surname", "email", "telephone", "skype", "telegram", "whatsapp"],
                 "Contact", "details"),
     "address": (m.Address, ["title", "address1", "address2", "address3", "postcode", "country"], "Address", "details"),
@@ -424,7 +424,8 @@ PANEL_TEXT.update({
         "help": {"title": "Your own label, e.g. \"Acme SBC 1\".",
                  "ip": "Where we send their calls, e.g. 203.0.113.20 or sip.example.com. Add :port if it isn't "
                        "5060, e.g. 203.0.113.20:5080. They must accept calls from our server's IP.",
-                 "priority": "1 is tried first, then 2 if it fails, and so on.",
+                 "trunk": "Leave blank for Main. Give backup addresses the same name. Use letters, digits, spaces, dots, hyphens or underscores.",
+                 "priority": "Within this trunk, 1 is tried first, then 2 if it fails.",
                  "tech_prefix": "Optional prefix sent before the formatted number, e.g. 1234#.",
                  "number_format": "How this Client expects the dialled number, with or without a country code.",
                  "caller_id_format": "How to present the caller ID to this Client. Withheld IDs stay unchanged.",
@@ -676,9 +677,16 @@ def statement_context(request, acc, sides=None):
     else:  # default: this month so far
         first = timezone.localdate().replace(day=1)
         start, end = st.aware_range(first, timezone.localdate())
-    channel = f.get("channel") if f.get("channel") in ("sms", "voice") else "all"
     by = f.get("by") if f.get("by") in dict(st.BREAKDOWNS) else "day"
-    rows = st.volumes(acc, side, start, end, channel, by)
+    # SMS and voice are never shown together (Jaden, 2026-12-21). Default SMS, or Voice if that's all there is.
+    channel = f.get("channel") if f.get("channel") in ("sms", "voice") else None
+    rows = st.volumes(acc, side, start, end, channel or "sms", by)
+    if channel is None:
+        channel = "sms"
+        if not rows:
+            voice_rows = st.volumes(acc, side, start, end, "voice", by)
+            if voice_rows:
+                channel, rows = "voice", voice_rows
     docs = {}
     for x in acc.documents.filter(kind=st.kind_for(side)).order_by("number"):
         docs.setdefault(x.period_start, []).append(x)

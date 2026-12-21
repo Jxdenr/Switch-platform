@@ -330,8 +330,8 @@ PAGES = {
         [("New", "Not marked as heard yet."), ("From", "The caller ID their carrier sent. Withheld if none.")]),
     "supplier_traffic": _p(
         "Supplier traffic",
-        "Everything a Supplier sends us on their bind, SMS and calls, in one place. Use Stream to see only our "
-        "numbers or only wholesale. Read-only.",
+        "Everything a Supplier sends us on their bind, in one place. SMS and calls are shown separately (pick one "
+        "under Traffic), never added together. Use Stream to see only our numbers or only wholesale. Read-only.",
         [("Our numbers", "Traffic to numbers we hold. The Supplier pays us their revenue share for each one "
                          "(the billing group's rate, else their Money in rate card)."),
          ("Own use", "Number blocks we keep for our own services. Money in from the Supplier, no Money out."),
@@ -1483,8 +1483,13 @@ OPTIONS["*"]["transport"] = {
     "tcp": "Use a TCP connection for call setup when the Client requires it.",
 }
 OPTIONS["*"]["drop_percent"] = {
+    "5": "Flag even a small fall of 5% against both the day before and the same day last week. For close watching.",
+    "10": "Flag a fall of 10% or more against both comparisons.",
+    "15": "Flag a fall of 15% or more against both comparisons.",
+    "20": "Flag a fall of a fifth or more against both comparisons.",
     "25": "Flag a supplier or client whose last 24 hours fell by a quarter or more. Catches more, including normal dips.",
-    "40": "Flag a fall of 40% or more against the day before or the same day last week (suggested).",
+    "30": "Flag a fall of 30% or more against both the day before and the same day last week (suggested).",
+    "40": "Flag a fall of 40% or more against both comparisons.",
     "50": "Flag when traffic has halved or worse.", "60": "Flag a fall of 60% or more.",
     "75": "Flag only big falls: three quarters or more gone.", "90": "Flag only when traffic has nearly stopped."}
 
