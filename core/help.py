@@ -304,7 +304,9 @@ PAGES = {
          ("Limit", "At most this many SMS to one number per hour. Stops floods."),
          ("Hits", "How many SMS the rule has stopped. Click to see them.")]),
     "cdrs": _p("Call records", "Every call to our numbers, with duration and money.",
-               [("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]),
+               [("Client billed seconds", "When the Client bills us for a different number of seconds than the Supplier, "
+                                           "the Client value appears beside Billable and in the CSV export."),
+                ("ASR", GLOSSARY["asr"]), ("ACD", GLOSSARY["acd"]),
                 ("Hangup cause", "Why the call ended, as a Q.850 cause (e.g. 17 USER_BUSY), then the final SIP answer "
                                  "(e.g. SIP 486 Busy Here, SIP 503 Service Unavailable). Hover either for what it means.")],
                [("Status codes", "/codes/")]),
