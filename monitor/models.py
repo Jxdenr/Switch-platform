@@ -17,7 +17,8 @@ DELAYS = [(1, "1 minute"), (2, "2 minutes"), (3, "3 minutes"), (5, "5 minutes"),
           (15, "15 minutes"), (30, "30 minutes")]
 
 
-DROP_PERCENTS = [(25, "25% or more"), (40, "40% or more"), (50, "50% or more"), (60, "60% or more"),
+DROP_PERCENTS = [(5, "5% or more"), (10, "10% or more"), (15, "15% or more"), (20, "20% or more"),
+                 (25, "25% or more"), (30, "30% or more"), (40, "40% or more"), (50, "50% or more"), (60, "60% or more"),
                  (75, "75% or more"), (90, "90% or more")]
 
 
@@ -70,9 +71,10 @@ class AlertSettings(models.Model):
 
     # What the dashboard's "Needs attention" box counts as a traffic drop (core.attention).
     drop_percent = models.PositiveSmallIntegerField(
-        "Flag a drop of", default=40, choices=DROP_PERCENTS,
+        "Flag a drop of", default=30, choices=DROP_PERCENTS,
         help_text="A supplier or client is flagged when its traffic in the last 24 hours is this much lower than "
-                  "the 24 hours before, or than the same 24 hours a week ago.")
+                  "both the 24 hours before and the same 24 hours a week ago (a quiet weekend that matches "
+                  "last weekend isn't a drop). A day too quiet to judge is left out of the comparison.")
     drop_min_sms = models.PositiveIntegerField(
         "Only when it usually sends at least (SMS)", default=100,
         help_text="Ignore companies that sent fewer SMS than this in the day we compare against, so a quiet "
@@ -186,3 +188,25 @@ class IntentionalLoss(TenantOwned):
 
     def __str__(self):
         return f"{self.supplier} to {self.client or '?'} ({self.get_channel_display()})"
+
+
+class DropWatch(TenantOwned):
+    """One login's own "tell me if it drops X%" (Jaden, 2026-12-21): a boss tells the AI "let me know if
+    Kestrel drops 5%" and it's kept here. Only changes what that login is told (Needs attention and the
+    AI's traffic answers for them); the portal's own setting stays for everyone else.
+    No account and no country = all of their traffic."""
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="drop_watches")
+    account = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.CASCADE,
+                                related_name="+", help_text="Only this Supplier or Client.")
+    country = models.ForeignKey("core.Country", null=True, blank=True, on_delete=models.CASCADE,
+                                related_name="+", help_text="Only traffic to this country.")
+    percent = models.PositiveSmallIntegerField(help_text="Tell me when it drops this much (1 to 90%).")
+    created_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "account", "country"], nulls_distinct=False,
+                                               name="monitor_dropwatch_one_per_scope")]
+
+    def scope(self):
+        parts = [self.account.title if self.account_id else None, self.country.name if self.country_id else None]
+        return " to ".join(p for p in parts if p) or "all traffic"
