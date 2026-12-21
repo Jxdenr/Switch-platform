@@ -95,3 +95,16 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 .pagehelp>summary:hover .ph-toggle{text-decoration:underline}
 @media (prefers-reduced-motion:reduce){.seg a,.seg button,.seg-radio span{transition:none}
   .seg a:active,.seg button:active,.seg-radio label:active span{transform:none}}
+
+/* Pulse to confirm a copy and crossfade the two icons. */
+.copybtn{display:inline-flex;align-items:center;gap:5px}
+.copybtn-icons{display:inline-grid;width:16px;height:16px;place-items:center}
+.copybtn-icons svg{grid-area:1/1;width:16px;height:16px;transition:opacity 180ms var(--ease),transform 180ms var(--ease),filter 180ms var(--ease)}
+.copybtn-check,.copybtn.is-copied .copybtn-copy{opacity:0;transform:scale(.6);filter:blur(4px)}
+.copybtn.is-copied .copybtn-check{opacity:1;transform:scale(1);filter:blur(0)}
+.copybtn.is-copied{animation:copy-confirm 250ms var(--ease)}
+@keyframes copy-confirm{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){
+  .copybtn.is-copied{animation:none}
+  .copybtn-icons svg{transition:none;transform:none;filter:none}
+}
