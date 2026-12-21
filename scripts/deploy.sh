@@ -103,7 +103,9 @@ fi
 # Recreating the containers throws away their logs, so after an incident we couldn't see what happened
 # before the deploy (Dec 2026, Febo). Keep the last 3 days of every service's log, compressed, for 30 days.
 mkdir -p ~/logs
-if docker compose logs --no-color --timestamps --since 72h 2>/dev/null | gzip > ~/logs/${APP_ENV}-predeploy-${stamp}.log.gz; then
+# Older containers can log ingest URLs. Drop everything from the credential onward before archiving.
+if docker compose logs --no-color --timestamps --since 72h 2>/dev/null |
+    LC_ALL=C awk '{sub(/[Tt][Oo][Kk][Ee][Nn]=.*/, "[credential redacted]"); print; fflush()}' | gzip > ~/logs/${APP_ENV}-predeploy-${stamp}.log.gz; then
   echo "Logs saved to ~/logs/${APP_ENV}-predeploy-${stamp}.log.gz"
 fi
 find ~/logs -name '*.log.gz' -mtime +30 -delete 2>/dev/null || true

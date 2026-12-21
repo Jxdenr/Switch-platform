@@ -95,7 +95,7 @@ def _rate(bad, total):
     return bad / total if total else 0.0
 
 
-def _error_items(w, sms=True, outbound=True):
+def _error_items(w, sms=True, outbound=True, voice=False, user=None):
     out = []
     s, e = w["now"]
     ws, we = w["seven"]
@@ -103,7 +103,30 @@ def _error_items(w, sms=True, outbound=True):
         out += _sms_errors(s, e, ws, we)
     if outbound:
         out += _outbound_errors(s, e, ws, we)
+    if voice:
+        out += _voice_errors(s, e, ws, we, user)
     return out
+
+
+def _voice_errors(s, e, ws, we, user=None):
+    from urllib.parse import urlencode
+    from core.access import client_account
+    from voice.attention import eligible_calls, refused_calls
+
+    calls = Call.objects.all()
+    if user is not None:
+        account = client_account(user)
+        if account:
+            calls = calls.filter(client=account)
+
+    def counts(start, end):
+        window = eligible_calls(calls.filter(start_stamp__gte=start, start_stamp__lt=end))
+        return {"n": window.count(), "bad": refused_calls(window).count()}
+
+    query = urlencode({"refused": "1", "range_start": s.isoformat(), "range_end": e.isoformat()})
+    return _error_item(counts(s, e), counts(ws, we), "calls we refused or couldn't connect",
+                       "Calls reached us but we sent them back or could not connect them. "
+                       "The reason is on each call record.", f"/voice/cdrs/?{query}", fix="See calls")
 
 
 def _sms_errors(s, e, ws, we):
@@ -300,8 +323,9 @@ def items(user, see, now=None):
             for d in drops:
                 d["href"], d["fix"] = other, "See traffic"
         out += drops
-    if see.get("sms") or see.get("wholesale"):
-        out += _error_items(w, sms=bool(see.get("sms")), outbound=bool(see.get("wholesale")))
+    if see.get("sms") or see.get("wholesale") or see.get("voice"):
+        out += _error_items(w, sms=bool(see.get("sms")), outbound=bool(see.get("wholesale")),
+                            voice=bool(see.get("voice")), user=user)
     if see.get("money"):
         out += _loss_items(w)
     out.sort(key=lambda x: (x["level"] != "bad", ORDER[x["kind"]]))
