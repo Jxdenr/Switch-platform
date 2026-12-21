@@ -325,6 +325,13 @@ def _full(client, uuid):
 @transaction.atomic
 def reserve_leg(supplier, uuid, dest, legs, previous=None):
     """Lock in the same order as number admission. Only book the next actual attempt."""
+    decision = Decision(True, number=dest, legs=legs, supplier_id=supplier.pk)
+    refused = _reserve(supplier, uuid, None, onward=decision, previous=previous)
+    return refused if refused else decision
+
+
+def _reserve_onward(supplier, uuid, decision, previous):
+    legs = decision.legs
     accounts = _locked_accounts({supplier.pk, *(leg.client_id for leg in legs)})
     supplier = accounts.get(supplier.pk)
     if not supplier or not supplier.voice_onward:
@@ -347,8 +354,9 @@ def reserve_leg(supplier, uuid, dest, legs, previous=None):
         else:
             ActiveCall.objects.update_or_create(uuid=uuid, defaults=dict(
                 number=None, billing_group=None, supplier=supplier, client=client, started_at=timezone.now()))
-        return Decision(True, reason=f"Carried on to {client}", number=dest,
-                        legs=legs[index:], supplier_id=supplier.pk)
+        decision.reason = f"Carried on to {client}"
+        decision.legs = legs[index:]
+        return None
     if current:
         current.delete()
     return _reject("No Client has a free channel", 503)
@@ -389,8 +397,10 @@ def _admit_number(g, number, uuid, client, **details):
         return refused if refused else allowed()
 
 
-def _reserve(supplier, uuid, client_id, g=None, number=None, client=None):
+def _reserve(supplier, uuid, client_id, g=None, number=None, client=None, *, onward=None, previous=None):
     """Caller holds the transaction through the final decision, so failed admission rolls back."""
+    if onward is not None:
+        return _reserve_onward(supplier, uuid, onward, previous)
     if g and (g.restrict_overlapping or g.concurrent_limit):
         g = BillingGroup.objects.select_for_update().get(pk=g.pk)
     channels = client.voice_channels if client else None
