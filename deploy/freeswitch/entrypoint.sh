@@ -70,7 +70,8 @@ mkdir -p /var/log/freeswitch/json_cdr && chown -R freeswitch:freeswitch /var/log
 (
   while true; do
     sleep 120
-    for f in /var/log/freeswitch/json_cdr/*.json; do
+    # Until Dec 2026 they landed one folder up, where nothing re-sent them, so look there too.
+    for f in /var/log/freeswitch/json_cdr/*.json /var/log/freeswitch/*.cdr.json; do
       [ -e "$f" ] || continue
       if curl -fsS -o /dev/null --max-time 10 -H "Content-Type: application/json" --data-binary "@$f" \
            "$SWITCH_WEB/ingest/freeswitch/?token=$INGEST_TOKEN"; then rm -f "$f"; echo "Re-sent call record $f"; fi

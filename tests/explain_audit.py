@@ -84,11 +84,12 @@ def missing(html, page_key, is_client=False):
     # Column headers, figures (KPI labels) and status pills.
     for n in nodes:
         if n.tag == "th" or (n.tag == "b" and n.parent and "kpi" in n.parent.classes) or "pill" in n.classes:
-            if n.tag == "th" and any(c.tag == "input" for c in n.walk()):
+            if n.tag == "th" and any(c.tag == "input" and not c.closest(lambda a: "thf-pop" in a.classes)
+                                     for c in n.walk()):
                 continue  # the select-all tick box: explained by its own control entry
             if n.closest(lambda a: a.attrs.get("data-tip") is not None or "tip" in a.classes) and n.tag != "th":
                 continue
-            label = h.norm(n.content(_is_tip))
+            label = h.norm(n.content(lambda c: _is_tip(c) or "thf-pop" in c.classes))
             if not any(ch.isalpha() for ch in label):
                 continue  # a figure such as "240" or "78%": its column or card says what it is
             if label and not h.term(label, page_key, is_client):
