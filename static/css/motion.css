@@ -103,3 +103,17 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
   .rowlink-main.is-picked,html.picked-arrival .picked-title{view-transition-name:none}
   ::view-transition-group(picked){animation:none}
 }
+
+/* Pulse to confirm a copy and crossfade the two icons. */
+.copybtn{display:inline-flex;align-items:center;gap:5px}
+.copybtn-icons{display:inline-grid;width:16px;height:16px;place-items:center}
+.copybtn-icons svg{grid-area:1/1;width:16px;height:16px;transition:opacity 180ms var(--ease),transform 180ms var(--ease),filter 180ms var(--ease)}
+.copybtn-check,.copybtn.is-copied .copybtn-copy{opacity:0;transform:scale(.6);filter:blur(4px)}
+.copybtn.is-copied .copybtn-check{opacity:1;transform:scale(1);filter:blur(0)}
+.copybtn.is-copied{animation:copy-confirm 250ms var(--ease)}
+@keyframes copy-confirm{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){
+  .copybtn.is-copied{animation:none}
+  .copybtn-icons svg{transition:none;transform:none;filter:none}
+}
+
