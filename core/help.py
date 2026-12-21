@@ -330,8 +330,8 @@ PAGES = {
         [("New", "Not marked as heard yet."), ("From", "The caller ID their carrier sent. Withheld if none.")]),
     "supplier_traffic": _p(
         "Supplier traffic",
-        "Everything a Supplier sends us on their bind, SMS and calls, in one place. Use Stream to see only our "
-        "numbers or only wholesale. Read-only.",
+        "Everything a Supplier sends us on their bind, in one place. SMS and calls are shown separately (pick one "
+        "under Traffic), never added together. Use Stream to see only our numbers or only wholesale. Read-only.",
         [("Our numbers", "Traffic to numbers we hold. The Supplier pays us their revenue share for each one "
                          "(the billing group's rate, else their Money in rate card)."),
          ("Own use", "Number blocks we keep for our own services. Money in from the Supplier, no Money out."),

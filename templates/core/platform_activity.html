@@ -12,7 +12,8 @@
   <div class="stat accent"><b>Money in <i class="cur">{{ d.head.cur }}</i></b><span class="v">{{ d.head.sym }}{{ d.head.revenue|money }}</span>{% include "core/_delta.html" with v=d.delta.revenue %}<small>What its customers were charged</small></div>
   <div class="stat"><b>Margin <i class="cur">{{ d.head.cur }}</i></b><span class="v{% if d.head.margin < 0 %} warn{% endif %}">{{ d.head.sym }}{{ d.head.margin|money }}</span>{% include "core/_delta.html" with v=d.delta.margin %}<small>Cost {{ d.head.sym }}{{ d.head.cost|money }}{% if d.head.margin_pct is not None %} · keeps {{ d.head.margin_pct|floatformat:0 }}%{% endif %}</small></div>
   <div class="stat"><b>SMS in</b><span class="v">{{ d.traffic.sms_in|intcomma }}</span>{% include "core/_delta.html" with v=d.delta.sms_in neutral=1 %}<small>To its numbers, passed to clients</small></div>
-  <div class="stat"><b>SMS out</b><span class="v">{{ d.traffic.sms_out|intcomma }}</span>{% include "core/_delta.html" with v=d.delta.sms_out neutral=1 %}<small>{% if d.traffic.calls %}{{ d.traffic.minutes|floatformat:0|intcomma }} voice min · {{ d.traffic.calls|intcomma }} calls{% else %}Outbound for its customers{% endif %}</small></div>
+  <div class="stat"><b>SMS out</b><span class="v">{{ d.traffic.sms_out|intcomma }}</span>{% include "core/_delta.html" with v=d.delta.sms_out neutral=1 %}<small>Outbound for its customers</small></div>
+  {% if d.traffic.calls %}<div class="stat"><b>Voice</b><span class="v">{{ d.traffic.minutes|floatformat:0|intcomma }} <em>min</em></span><small>{{ d.traffic.calls|intcomma }} calls, kept apart from SMS</small></div>{% endif %}
 </div>
 {% if d.others %}<div class="infostrip" role="note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.8v.1"/></svg>
   <span>Also this period, kept separate because currencies are not added together:

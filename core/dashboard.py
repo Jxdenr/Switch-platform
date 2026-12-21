@@ -13,7 +13,9 @@ from voice.models import Call
 
 PERIODS = [("today", "Today"), ("7d", "Last 7 days"), ("30d", "Last 30 days"), ("month", "This month"),
            ("lastmonth", "Last month")]
-CHANNELS = [("all", "SMS & voice"), ("sms", "SMS"), ("voice", "Voice")]
+# SMS and voice are never added together on screen (Jaden, 2026-12-21): 49,000 SMS next to 500 calls reads as
+# nonsense. Pages pick one or the other; "all" stays in the functions below only for the AI assistant's lookups.
+CHANNELS = [("sms", "SMS"), ("voice", "Voice")]
 ZERO = Decimal(0)
 
 
@@ -88,6 +90,13 @@ def currencies(start, end, channel, client=None):
             x[1] += r["o"] or ZERO
     key = (lambda kv: kv[1][1]) if amount == "rate_out" else (lambda kv: kv[1][0])
     return [(k, i, o) for k, (i, o) in sorted(acc.items(), key=key, reverse=True)]
+
+
+def pick_channel(asked, has_sms, has_voice):
+    """The channel a page shows: the one asked for, else SMS, else Voice when there is only voice."""
+    if asked in ("sms", "voice"):
+        return asked
+    return "voice" if has_voice and not has_sms else "sms"
 
 
 def main_currency(start, end, channel, client=None):
