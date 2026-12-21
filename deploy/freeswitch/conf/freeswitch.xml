@@ -106,7 +106,7 @@
         <param name="delay" value="5"/>
         <param name="disable-100-continue" value="true"/>
         <param name="log-dir" value=""/>
-        <param name="err-log-dir" value="/var/log/freeswitch"/>
+        <param name="err-log-dir" value="/var/log/freeswitch/json_cdr"/>
       </settings>
     </configuration>
 
