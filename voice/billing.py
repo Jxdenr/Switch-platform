@@ -220,6 +220,19 @@ def _bill(call, number, billsec):
     return call
 
 
+def refused_by_us(v):
+    """Our own call setup refused the call. The dialplan marks its refusals with switch_refused; the bad
+    call id and "app didn't answer" fallbacks only set switch_sip_code. A carried-on call that hands the
+    Supplier its last Client's code (switch_onward_client set) is the Client's answer, not ours."""
+    if v.get("switch_refused"):
+        return True
+    try:
+        code = int(v.get("switch_sip_code"))
+    except (TypeError, ValueError):
+        return False
+    return 100 <= code <= 699 and not v.get("switch_onward_client")
+
+
 def from_freeswitch_json(cdr: dict):
     """Map a FreeSWITCH mod_json_cdr document to record_call() arguments."""
     from .routing import origin_ip
@@ -282,6 +295,7 @@ def from_freeswitch_json(cdr: dict):
         proto_specific_cause=v.get("proto_specific_hangup_cause", ""),
         sip_hangup_disposition=v.get("sip_hangup_disposition", ""),
         sip_code=sip if sip is not None and 100 <= sip <= 699 else None,
+        refused_by_us=refused_by_us(v),
         mos_in=Decimal(mos) if mos else None,
         ivr_id=i(v.get("switch_ivr")),
         ivr_key=(v.get("switch_ivr_key") or "")[:4],
