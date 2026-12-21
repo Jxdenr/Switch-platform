@@ -15,6 +15,27 @@
     if(sel&&!sel.isCollapsed&&tr.contains(sel.anchorNode))return null;
     return tr;
   };
+  let picked=null;
+  // Expand the clicked row into the destination title when cross-document transitions are available.
+  document.addEventListener('click',e=>{
+    if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+    const a=e.target.closest('a.rowlink-main');
+    if(!a||a.hasAttribute('download')||(a.target&&a.target!=='_self'))return;
+    const url=new URL(a.href,location.href);
+    if(url.origin===location.origin)picked={a,url:url.href};
+  },true);
+  addEventListener('pageswap',e=>{
+    try{
+      if(!e.viewTransition||!picked||e.activation.entry.url!==picked.url)return;
+      sessionStorage.setItem('switch-picked',picked.url);
+      document.documentElement.classList.remove('picked-arrival');
+      picked.a.classList.add('is-picked');
+    }catch(_){}
+  });
+  addEventListener('pageshow',()=>{
+    if(picked)picked.a.classList.remove('is-picked');
+    picked=null;
+  });
   document.addEventListener('click',e=>{
     if(e.defaultPrevented||e.button!==0)return;
     const tr=target(e);if(!tr)return;
