@@ -69,3 +69,22 @@ class TrafficChanges(PortalMixin, TestCase):
         got = tools.traffic_changes(self.ctx)
         self.assertIn("outbound_sms", got)
         self.assertTrue(got["period"].startswith(("today so far", "the last 24 hours")))
+
+    def test_only_real_drops_are_called_drops(self):
+        # Egypt via Aldwych: busy and down 80% on both yesterday and last week = a real drop.
+        self.sms(40, self.a, self.eg, 25)
+        self.sms(40, self.a, self.eg, 24 * 7 + 1)
+        self.sms(8, self.a, self.eg, 1)
+        # Nigeria via Corvus: down on yesterday, but the same as last week (a quiet weekday) = normal.
+        self.sms(40, self.b, self.ng, 25)
+        self.sms(15, self.b, self.ng, 24 * 7 + 1)
+        self.sms(15, self.b, self.ng, 1)
+        # Egypt via Corvus: 4 -> 1 is too small to say anything about.
+        self.sms(4, self.b, self.eg, 25)
+        self.sms(1, self.b, self.eg, 1)
+        got = tools.traffic_changes(self.ctx, period="hours", hours=3, what="outbound_sms")["outbound_sms"]
+        verdicts = {(r["country"], r["client"]): r["verdict"] for r in got["biggest_drops"]}
+        self.assertEqual(verdicts, {("Egypt", "Aldwych"): "real drop", ("Nigeria", "Corvus"): "normal variation",
+                                    ("Egypt", "Corvus"): "too small to judge"})
+        self.assertEqual([(r["country"], r["client"]) for r in got["real_drops"]], [("Egypt", "Aldwych")])
+        self.assertIn("BOTH", got["rule"])
