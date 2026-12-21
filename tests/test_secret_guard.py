@@ -1,7 +1,8 @@
 """Synthetic examples for the secret guard. No real credentials are used."""
 import unittest
+from unittest.mock import patch
 
-from tests.check_secrets import findings
+from tests.check_secrets import findings, scan
 
 
 class SecretGuardTests(unittest.TestCase):
@@ -25,3 +26,17 @@ class SecretGuardTests(unittest.TestCase):
         self.assertFalse(list(findings(".env.example", b"SECRET_KEY=placeholder")))
         self.assertFalse(list(findings("deploy/staging.env.example", b"SECRET_KEY=placeholder")))
         self.assertTrue(list(findings(".env.example", b"sk-" + b"ant-" + b"x" * 24)))
+
+    def test_pr_diff_checks_added_lines_without_printing_keys(self):
+        fake_key = b"sk-" + b"ant-" + b"x" * 24
+        diff = b"--- a/file\n+++ b/file\n@@ -1 +1 @@\n-" + fake_key + b"\n+" + fake_key + b"\n"
+        with patch("tests.check_secrets.git", side_effect=[b"", diff]):
+            hits = list(scan("a" * 40))
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0][0], "PR diff")
+        self.assertNotIn(fake_key.decode(), str(hits))
+
+    def test_rejects_invalid_base(self):
+        with patch("tests.check_secrets.git", return_value=b""):
+            with self.assertRaises(ValueError):
+                list(scan("--help"))
