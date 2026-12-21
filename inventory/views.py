@@ -270,7 +270,8 @@ def add_numbers(request):
                 else:
                     if not d["file"]:
                         raise ValueError("Choose a CSV file.")
-                    raw = d["file"].read()
+                    from imports.reader import read_limited
+                    raw = read_limited(d["file"])
                     try:
                         text = raw.decode("utf-8-sig")
                     except UnicodeDecodeError:

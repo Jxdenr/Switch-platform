@@ -12,6 +12,8 @@ from decimal import Decimal
 from . import kinds as K
 
 MAX_BYTES = 15 * 1024 * 1024
+MAX_UNPACKED = 200 * 1024 * 1024
+MAX_RATIO = 500
 MAX_ROWS = 250_000
 SKIP_SHEETS = {K.norm("Start here"), K.norm("How to fill it in"), K.norm("Read me"), K.norm("Instructions")}
 
@@ -94,13 +96,52 @@ def _sheet(name, rows):
     return out
 
 
-def read(upload):
-    name = getattr(upload, "name", "file") or "file"
+def read_limited(upload):
     raw = upload.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise FileProblem("That file is bigger than 15 MB. Split it into a few smaller files and upload each one.")
+    return raw
+
+
+def _member(archive, name, limit):
+    with archive.open(name) as source:
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise FileProblem("That file expands too far. Split it into smaller files.")
+    return data
+
+
+def _check_archive(raw, *, numbers=False, budget=None):
+    """Check all entries before handing the file to a document parser."""
+    remaining = MAX_UNPACKED if budget is None else budget
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            for item in archive.infolist():
+                remaining -= item.file_size
+                if remaining < 0:
+                    raise FileProblem("That file expands to more than 200 MB. Split it into smaller files.")
+                if item.file_size > MAX_RATIO * item.compress_size:
+                    raise FileProblem("That file is too heavily compressed. Save the table as CSV and try again.")
+            # Older Numbers files contain a second archive of table data.
+            if numbers and "Index.zip" in archive.namelist():
+                index = _member(archive, "Index.zip", MAX_BYTES)
+                _check_archive(index, budget=remaining)
+    except (zipfile.BadZipFile, RuntimeError, OSError, EOFError) as exc:
+        raise FileProblem("We couldn't open that file. Save it again as a spreadsheet or CSV.") from exc
+
+
+def _xml_root(raw, name):
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        return ET.fromstring(_member(archive, name, MAX_UNPACKED))
+
+
+def read(upload):
+    name = getattr(upload, "name", "file") or "file"
+    raw = read_limited(upload)
     low = name.lower()
     kind = _kind(low, raw)
+    if kind in ("xlsx", "docx", "ods", "numbers"):
+        _check_archive(raw, numbers=kind == "numbers")
     if kind == "xlsx":
         sheets = _xlsx(raw)
     elif kind == "xls":
@@ -225,7 +266,7 @@ W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 def _docx(raw, name):
     """Word document: every table becomes a sheet. Text outside tables (letters, notes) is ignored."""
     try:
-        root = ET.fromstring(zipfile.ZipFile(io.BytesIO(raw)).read("word/document.xml"))
+        root = _xml_root(raw, "word/document.xml")
     except Exception:
         raise FileProblem("We couldn't open that Word document. Save it again as .docx and upload it.")
     stem = name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
@@ -274,7 +315,7 @@ TX = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
 def _ods(raw):
     """OpenDocument spreadsheet (LibreOffice, and what Google Sheets / Numbers can export)."""
     try:
-        root = ET.fromstring(zipfile.ZipFile(io.BytesIO(raw)).read("content.xml"))
+        root = _xml_root(raw, "content.xml")
     except Exception:
         raise FileProblem("We couldn't open that spreadsheet (.ods). Save it again as .xlsx or .csv and upload it.")
     out = []
