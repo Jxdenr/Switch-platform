@@ -546,9 +546,14 @@ EXTRA = {
 }
 
 
+# AI-help tools that save only the asker's own preference (not portal data). Not offered on read-only connections.
+PREFERENCE = {"set_my_drop_alert": "preference"}
+
+
 def catalogue():
     """{name: (function, who, description, schema, kind)} for every tool, before any login check."""
-    out = {name: (fn, who, desc, schema, "read") for name, (fn, who, desc, schema) in at.TOOLS.items()}
+    out = {name: (fn, who, desc, schema, PREFERENCE.get(name, "read"))
+           for name, (fn, who, desc, schema) in at.TOOLS.items()}
     out.update(EXTRA)
     return out
 
@@ -568,11 +573,12 @@ def available(ctx):
 
 
 ANNOTATIONS = {
+    "preference": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "read": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "prepare": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
     "confirm": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False},
 }
-TITLES = {"read": "", "prepare": " (draft only)", "confirm": " (makes the change)"}
+TITLES = {"preference": " (your own setting)", "read": "", "prepare": " (draft only)", "confirm": " (makes the change)"}
 
 
 def definitions(ctx):

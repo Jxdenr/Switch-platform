@@ -1,4 +1,5 @@
-"""The assistant's look-up tools. Every one of them only reads.
+"""The assistant's look-up tools. Every one of them only reads, except set_my_drop_alert, which saves only the
+asker's own "tell me if it drops X%" preference (monitor/watches.py), never portal data.
 
 Each tool runs inside the asking person's portal (core.tenancy is set before the model is called,
 and the model can't change it) and is further narrowed to what that login may see:
@@ -605,6 +606,7 @@ BIND_TYPE = {"type": "string", "enum": ["smpp_user", "smsc", "client_smsc", "ven
 from .traffic import traffic_changes  # noqa: E402  (it imports ToolError from here)
 from . import lookups as lk  # noqa: E402
 from workplace import lookups as wl  # noqa: E402
+from monitor import watches as wt  # noqa: E402
 
 # name: (function, who may use it, description, input schema).
 # who: a section key, "team" (any team member), "all" (team and clients), or (section, "client").
@@ -775,6 +777,18 @@ TOOLS = {
                                     "channel": {"type": "string", "enum": ["email", "teams", "whatsapp"]},
                                     "days": {"type": "integer", "description": "How far back, 1 to 366, default 30."},
                                     "limit": {"type": "integer", "description": "Up to 50, default 20."}})),
+    "my_drop_alerts": (wt.my_drop_alerts, "team",
+                       "This login's own 'tell me if it drops X%' thresholds, and the portal's default.", _obj({})),
+    "set_my_drop_alert": (wt.set_my_drop_alert, "team",
+                          "Save (or remove) THIS login's own drop threshold when they ask, e.g. 'tell me if it drops "
+                          "5%', 'watch Kestrel at 10%', 'Nigeria at 15%'. Optionally for one account and/or one "
+                          "country. Only changes what this login is told: traffic answers use all of them; Needs "
+                          "attention and the briefing use only the all-traffic and one-account ones. Never "
+                          "routing or anyone else's settings, so no Confirm is needed. Say what you saved.",
+                          _obj({"percent": {"type": "integer", "description": "1 to 90."},
+                                "account_id": {"type": "integer", "description": "Only this Supplier/Client."},
+                                "country": {"type": "string", "description": "Only this country (name, ISO or dial code)."},
+                                "remove": {"type": "boolean", "description": "Remove the threshold for this scope."}})),
     "find_accounts": (find_accounts, "all", "Find customers, suppliers, clients and vendors by name to get their ids.",
                       _obj({"query": {"type": "string"}})),
 }

@@ -88,3 +88,42 @@ class TrafficChanges(PortalMixin, TestCase):
                                     ("Egypt", "Corvus"): "too small to judge"})
         self.assertEqual([(r["country"], r["client"]) for r in got["real_drops"]], [("Egypt", "Aldwych")])
         self.assertIn("BOTH", got["rule"])
+
+    def test_my_own_threshold_via_the_ai(self):
+        from monitor.models import DropWatch
+        # Down 25% on both days: under the portal's 30%, so normal...
+        self.sms(40, self.a, self.eg, 25)
+        self.sms(40, self.a, self.eg, 24 * 7 + 1)
+        self.sms(30, self.a, self.eg, 1)
+        row = lambda: tools.traffic_changes(self.ctx, period="hours", hours=3, what="outbound_sms")["outbound_sms"]["biggest_drops"][0]  # noqa: E731
+        self.assertEqual(row()["verdict"], "normal variation")
+        # ...until the boss says "tell me if Aldwych drops 10% to Egypt".
+        out, err = tools.run(self.ctx, "set_my_drop_alert", {"percent": 10, "account_id": self.a.pk, "country": "EG"})
+        self.assertFalse(err, out)
+        self.assertEqual(out["now"]["mine"][0]["scope"], "Aldwych to Egypt")
+        self.assertEqual(row()["verdict"], "real drop")
+        # Another login still gets the portal's rule.
+        other = tools.Ctx(make_login("other", self.tenant))
+        other.now = self.ctx.now
+        got = tools.traffic_changes(other, period="hours", hours=3, what="outbound_sms")["outbound_sms"]
+        self.assertEqual(got["biggest_drops"][0]["verdict"], "normal variation")
+        # Same scope again updates, remove deletes.
+        tools.run(self.ctx, "set_my_drop_alert", {"percent": 20, "account_id": self.a.pk, "country": "Egypt"})
+        self.assertEqual(DropWatch.objects.get().percent, 20)
+        tools.run(self.ctx, "set_my_drop_alert", {"remove": True, "account_id": self.a.pk, "country": "Egypt"})
+        self.assertFalse(DropWatch.objects.exists())
+        self.assertTrue(tools.run(self.ctx, "set_my_drop_alert", {"percent": 0})[1])
+
+    def test_country_threshold_finds_one_destination_drop_inside_a_flat_account(self):
+        from core import attention
+        from tests.test_attention import SEE_ALL
+        # Aldwych: Egypt down 20%, Nigeria up the same amount, so the account total is flat.
+        for c, before, now in ((self.eg, 50, 40), (self.ng, 50, 60)):
+            self.sms(before, self.a, c, 25)
+            self.sms(before, self.a, c, 24 * 7 + 1)
+            self.sms(now, self.a, c, 1)
+        tools.run(self.ctx, "set_my_drop_alert", {"percent": 10, "country": "Egypt"})
+        got = tools.traffic_changes(self.ctx, period="hours", hours=3, what="outbound_sms")["outbound_sms"]
+        self.assertEqual([(r["country"], r["verdict"]) for r in got["real_drops"]], [("Egypt", "real drop")])
+        # Needs attention compares whole companies: the flat total isn't a drop there (documented limit).
+        self.assertEqual([i for i in attention.items(self.owner, SEE_ALL, now=self.ctx.now) if i["kind"] == "drop"], [])

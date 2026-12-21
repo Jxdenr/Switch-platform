@@ -65,6 +65,31 @@ class NeedsAttention(PortalMixin, TestCase):
         self.assertIn("same day last week (200)", d["detail"])
         self.assertNotIn("day before", d["detail"])
 
+    def test_both_comparisons_must_agree(self):
+        # Quiet weekend: well down on the busy day before, but the same as the same day last week.
+        self.sms(300, 30)
+        self.sms(110, 24 * 7 + 3)
+        self.sms(100, 2)
+        self.assertEqual(self.items("drop"), [])
+        # Down on both: flagged, and the detail names both.
+        Message.objects.all().delete()
+        self.sms(300, 30)
+        self.sms(280, 24 * 7 + 3)
+        self.sms(100, 2)
+        d = self.items("drop")[0]
+        self.assertIn("day before (300)", d["detail"])
+        self.assertIn("same day last week (280)", d["detail"])
+
+    def test_default_is_30_and_a_login_can_watch_closer(self):
+        from monitor.models import DropWatch
+        self.sms(300, 30)
+        self.sms(300, 24 * 7 + 3)
+        self.sms(225, 2)   # down 25% on both
+        self.assertEqual(self.items("drop"), [])
+        self.sms(15, 2)    # 240: down 20%... still nothing at 30%
+        DropWatch.objects.create(user=self.owner, percent=10)  # "tell me if it drops 10%"
+        self.assertTrue(self.items("drop"))
+
     def test_small_dips_and_tiny_volumes_are_ignored(self):
         self.sms(300, 30)
         self.sms(250, 2)   # down 17%: under the 40% default
