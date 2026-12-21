@@ -1,6 +1,8 @@
 """Batch import: template, upload, check (saves nothing), import, re-run, problems, AI matching."""
 import io
 import json
+import zipfile
+from unittest.mock import patch
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -67,6 +69,42 @@ class ImportTests(PortalMixin, TestCase):
         r = self.client.post("/import/", {"file": f, "existing": "skip", "connections": "off", **opts})
         self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["form"].errors)
         return ImportBatch.objects.latest("pk")
+
+    def test_compressed_workbook_rejected_before_parsing_or_saving(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("xl/worksheets/sheet1.xml", b" " * (256 * 1024))
+        with patch("imports.reader._xlsx") as parse:
+            response = self.client.post("/import/", {
+                "file": SimpleUploadedFile("small.xlsx", data.getvalue()),
+                "existing": "skip", "connections": "off",
+            })
+        self.assertContains(response, "too heavily compressed")
+        parse.assert_not_called()
+        self.assertFalse(ImportBatch.objects.exists())
+
+    def test_unpacked_budget_is_shared_across_members(self):
+        from imports import reader
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("content.xml", b"12345")
+            archive.writestr("other.xml", b"67890")
+        with patch.object(reader, "MAX_UNPACKED", 9):
+            for ext in ("xlsx", "docx", "ods", "numbers"):
+                with self.subTest(ext=ext), self.assertRaisesRegex(reader.FileProblem, "expands"):
+                    reader.read(SimpleUploadedFile("table." + ext, data.getvalue()))
+
+    def test_oversized_number_csv_rejected_before_adding_numbers(self):
+        supplier = Account.objects.create(title="Synthetic Supplier", is_supplier=True)
+        group = BillingGroup.objects.create(title="Synthetic", supplier=supplier, routing_type="sms",
+                                            country=Country.objects.get(name="United Kingdom"),
+                                            currency=Currency.objects.get(code="GBP"))
+        data = b"442079460100\n".ljust(16 * 1024 * 1024)
+        response = self.client.post("/numbers/add/", {
+            "billing_group": group.pk, "mode": "csv", "file": SimpleUploadedFile("numbers.csv", data),
+        })
+        self.assertContains(response, "bigger than 15 MB")
+        self.assertFalse(Number.objects.filter(billing_group=group).exists())
 
     def test_messy_export_checks_without_saving_then_imports(self):
         batch = self.upload(xlsx(MESSY))
