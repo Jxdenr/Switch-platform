@@ -19,8 +19,14 @@ def dashboard(request):
     if acc and not acc.is_client and hasattr(acc, "wholesale_customer"):
         return redirect("my_setup")  # only sends SMS out: nothing inbound to show here
     per = d.get_period(request.GET)
-    channel = request.GET.get("channel") if request.GET.get("channel") in dict(d.CHANNELS) else "all"
     start, end, (pstart, pend) = per.start, per.end, per.prev
+    has_voice = Call.objects.exists()
+    if acc:  # a client with only voice numbers opens on Voice
+        live_alloc = Allocation.objects.filter(client=acc, ends_at__isnull=True)
+        has_sms = live_alloc.filter(channel="sms").exists() or not live_alloc.filter(channel="voice").exists()
+    else:
+        has_sms = Message.objects.exists() or not has_voice
+    channel = d.pick_channel(request.GET.get("channel"), has_sms, has_voice)
     # Money in different currencies is never added up: headline the biggest one, list the others.
     cur_rows = d.currencies(start, end, channel, acc)
     cur = cur_rows[0][0] if cur_rows else d.main_currency(pstart, pend, channel, acc)
@@ -39,7 +45,7 @@ def dashboard(request):
                                  "minutes": d.change(sms_all["minutes"], sms_prev["minutes"])},
            "dl": d.delivery(start, end, channel, acc),
            "chart": d.chart(d.series(start, end, channel, per.hourly, acc, cur)),
-           "has_voice": Call.objects.exists()}
+           "has_voice": has_voice}
     if acc:
         from crm.models import HttpEndpoint
         live = Allocation.objects.filter(client=acc, ends_at__isnull=True)

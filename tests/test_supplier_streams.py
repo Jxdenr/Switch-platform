@@ -114,10 +114,31 @@ class OneBindTests(PortalMixin, TestCase):
             self.assertIn(words, page)
         ours = self.client.get(url + "&stream=ours").context["d"]
         self.assertEqual({r["kind"] for r in ours["rows"]}, {"ours"})
-        self.assertEqual({r["channel"] for r in ours["rows"]}, {"sms", "voice"})
+        # SMS and calls are never shown together: SMS by default, calls on their own.
+        self.assertEqual({r["channel"] for r in ours["rows"]}, {"sms"})
+        calls = self.client.get(url + "&stream=ours&channel=voice").context["d"]
+        self.assertEqual({r["channel"] for r in calls["rows"]}, {"voice"})
+        self.assertEqual(self.client.get(url + "&channel=all").context["channel"], "sms")
         ws = self.client.get(url + "&stream=wholesale&channel=sms").context["d"]
         self.assertEqual({r["kind"] for r in ws["rows"]}, {"carried", "sent_back"})
         back = self.client.get(url + "&stream=sent_back").context["d"]
         self.assertEqual([(r["country"], r["count"]) for r in back["rows"]], [("France", 1)])
         self.assertEqual(self.client.get(url + "&stream=nonsense").context["stream"], "all")
         self.assertIn("/suppliers/traffic/?supplier=", self.client.get(f"/accounts/{self.sup.pk}/").content.decode())
+
+
+class SmsAndVoiceNeverMixedTests(TestCase):
+    """Jaden, 2026-12-21: SMS and voice stats are never shown added together, on any page."""
+
+    def test_pages_offer_sms_or_voice_only(self):
+        from core import dashboard
+        from sms import traffic
+        self.assertEqual([k for k, _ in dashboard.CHANNELS], ["sms", "voice"])
+        self.assertEqual([k for k, _ in traffic.CHANNELS], ["sms", "voice"])
+
+    def test_pick_channel(self):
+        from core.dashboard import pick_channel
+        self.assertEqual(pick_channel("all", True, True), "sms")
+        self.assertEqual(pick_channel(None, False, True), "voice")
+        self.assertEqual(pick_channel("voice", True, True), "voice")
+        self.assertEqual(pick_channel(None, False, False), "sms")

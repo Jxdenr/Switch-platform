@@ -28,7 +28,8 @@ STREAMS = [
     (CARRIED, "Wholesale: carried on", "Only wholesale traffic we passed to a Client."),
     (SENT_BACK, "Wholesale: sent back", "Only wholesale traffic we refused with the Supplier's send-back code."),
 ]
-CHANNELS = [("all", "SMS and calls"), ("sms", "SMS"), ("voice", "Calls")]
+# SMS and calls are never shown together: one or the other (Jaden, 2026-12-21).
+CHANNELS = [("sms", "SMS"), ("voice", "Calls")]
 # Which row kinds each Stream choice shows.
 SHOWS = {ALL: {OURS, OWN, CARRIED, SENT_BACK}, OURS: {OURS, OWN}, OWN: {OWN},
          WHOLESALE: {CARRIED, SENT_BACK}, CARRIED: {CARRIED}, SENT_BACK: {SENT_BACK}}

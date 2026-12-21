@@ -677,9 +677,16 @@ def statement_context(request, acc, sides=None):
     else:  # default: this month so far
         first = timezone.localdate().replace(day=1)
         start, end = st.aware_range(first, timezone.localdate())
-    channel = f.get("channel") if f.get("channel") in ("sms", "voice") else "all"
     by = f.get("by") if f.get("by") in dict(st.BREAKDOWNS) else "day"
-    rows = st.volumes(acc, side, start, end, channel, by)
+    # SMS and voice are never shown together (Jaden, 2026-12-21). Default SMS, or Voice if that's all there is.
+    channel = f.get("channel") if f.get("channel") in ("sms", "voice") else None
+    rows = st.volumes(acc, side, start, end, channel or "sms", by)
+    if channel is None:
+        channel = "sms"
+        if not rows:
+            voice_rows = st.volumes(acc, side, start, end, "voice", by)
+            if voice_rows:
+                channel, rows = "voice", voice_rows
     docs = {}
     for x in acc.documents.filter(kind=st.kind_for(side)).order_by("number"):
         docs.setdefault(x.period_start, []).append(x)
