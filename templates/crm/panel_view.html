@@ -2,7 +2,7 @@
 {% block title %}{{ obj }} · {{ acc }}{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ acc.list_url }}">{{ acc.list_label }}</a> / <a href="/accounts/{{ acc.pk }}/?tab={{ group }}">{{ acc }}</a> / {{ title }}</div>
-<div class="pagehead"><div><h1>{{ obj.title|default:obj }}</h1>
+<div class="pagehead"><div><h1 class="picked-title">{{ obj.title|default:obj }}</h1>
 <div class="sub">{% if dir == "in" %}<span class="dchip in">&darr; Into us</span>{% elif dir == "out" %}<span class="dchip out">&uarr; We connect</span>{% endif %} {{ title }}{% if sub %} · {{ sub }}{% endif %}
 {% if is_bind %} · {% if not obj.enabled %}<span class="pill free" title="Switched off: we won't use it until it's turned back on">Disabled</span>{% elif obj.bound %}<span class="pill ok" title="Connected right now">Up</span>{% else %}<span class="pill bad" title="Not connected right now">Down</span>{% endif %}{% if obj.last_status_at %} <span class="muted">since {{ obj.last_status_at|date:"d M H:i" }}</span>{% endif %}{% endif %}</div></div>
 <div class="actions">{% if can_change and can_test %}<a class="btn" href="/tests/new/{{ kind }}/{{ obj.pk }}/" title="Send one real test SMS on this connection only and see their exact answer, timing and receipt.">Test</a>{% elif can_change and kind == "termination-ip" %}<a class="btn" href="/tests/new/{{ kind }}/{{ obj.pk }}/" title="Place one real test call to this IP and see the SIP answer, ring time and call record.">Test call</a>{% endif %}
