@@ -73,3 +73,19 @@ class MotionRules(TestCase):
         self.assertIsNotNone(days)
         self.assertGreaterEqual(int(days.group(1)), 32)
         self.assertIn(".askbox-icon{min-width:32px;min-height:32px}", chat)
+
+    def test_frequent_page_transition_is_short(self):
+        enter = re.search(r"::view-transition-new\(page\)\{animation:vt-in (\d+)ms", CSS)
+        self.assertIsNotNone(enter)
+        self.assertLessEqual(int(enter.group(1)), 200)
+        self.assertIn("@keyframes vt-in{from{opacity:0;transform:translateY(4px)}}", CSS)
+
+    def test_copy_buttons_use_shared_handler(self):
+        for template in (ROOT / "templates").rglob("*.html"):
+            for handler in re.findall(r"""onclick\s*=\s*(["'])(.*?)\1""", template.read_text(), re.I | re.S):
+                self.assertNotIn("navigator.clipboard", handler[1], template)
+        for name in ("connector/page.html", "core/platform_runbook.html"):
+            self.assertIn("partials/copy_button.html", (ROOT / "templates" / name).read_text())
+        self.assertIn('class="btn sm copybtn"', (ROOT / "templates/partials/copy_button.html").read_text())
+        self.assertIn('aria-live="polite"', (ROOT / "templates/partials/copy_button.html").read_text())
+
