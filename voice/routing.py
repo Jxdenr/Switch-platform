@@ -62,6 +62,7 @@ class Decision:
 
     trunk_bridge: str = ""
     trunk: str = ""
+    return_last_bridge: bool = False
 
     @property
     def bridge(self):
@@ -359,6 +360,7 @@ def _reserve_onward(supplier, uuid, decision, previous):
         return None
     if current:
         current.delete()
+        return Decision(False, return_last_bridge=True)
     return _reject("No Client has a free channel", 503)
 
 

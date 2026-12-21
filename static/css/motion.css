@@ -96,6 +96,14 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 @media (prefers-reduced-motion:reduce){.seg a,.seg button,.seg-radio span{transition:none}
   .seg a:active,.seg button:active,.seg-radio label:active span{transform:none}}
 
+/* Expand the selected row name into the account or connection title. */
+.rowlink-main.is-picked,html.picked-arrival .picked-title{view-transition-name:picked}
+::view-transition-group(picked){animation-duration:240ms;animation-timing-function:var(--ease)}
+@media (prefers-reduced-motion:reduce){
+  .rowlink-main.is-picked,html.picked-arrival .picked-title{view-transition-name:none}
+  ::view-transition-group(picked){animation:none}
+}
+
 /* Pulse to confirm a copy and crossfade the two icons. */
 .copybtn{display:inline-flex;align-items:center;gap:5px}
 .copybtn-icons{display:inline-grid;width:16px;height:16px;place-items:center}
@@ -108,3 +116,4 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
   .copybtn.is-copied{animation:none}
   .copybtn-icons svg{transition:none;transform:none;filter:none}
 }
+

@@ -17,7 +17,7 @@ from django.conf import settings
 from django.core import signing
 from django.db import InterfaceError, OperationalError
 
-from core.codes import SIP
+from core.codes import Q850_BY_NAME, SIP, sip_from_cause
 
 from .routing import Decision, authorise, trunk_route
 
@@ -98,6 +98,8 @@ def answer(post):
         # A restart can interrupt a query or leave a closed connection. Never retry
         # admission here: a reservation may already have committed.
         d = Decision(False, "Routing database unavailable", 503)
+    if d.return_last_bridge:
+        return document("onward", _last_bridge_reply(post))
     if not d.allow:
         phrase = SIP.get(d.sip_code, ("",))[0]
         cause = REFUSAL_CAUSES.get(d.sip_code)
@@ -137,6 +139,21 @@ def answer(post):
         ("set", f"switch_trunk={d.trunk or 'Main'}"),
         ("bridge", d.bridge),
     ))
+
+
+def _last_bridge_reply(post):
+    """A signed retry ran out of slots. No new bridge superseded the last Client's answer."""
+    code = sip_from_cause(post.get("variable_last_bridge_proto_specific_hangup_cause"))
+    name = post.get("variable_last_bridge_hangup_cause", "").upper()
+    cause = Q850_BY_NAME.get(name)
+    if not code or not 300 <= code <= 699:
+        # No remote SIP response (e.g. a timeout). Let FreeSWITCH map its bridge cause.
+        return _actions(("hangup", name if cause else "NORMAL_TEMPORARY_FAILURE"))
+    actions = [("set", f"switch_sip_code={code}")]
+    if cause:
+        actions.extend([("set", "disable_q850_reason=true"), ("set", f"sip_rh_Reason=Q.850;cause={cause}")])
+    phrase = SIP.get(code, ("",))[0]
+    return _actions(*actions, ("respond", f"{code} {phrase}".strip()))
 
 
 def _resume(q, token):

@@ -7,7 +7,16 @@
 <title>{% if not app_env_live %}[{{ app_env_label }}] {% endif %}{% block title %}{{ brand }}{% endblock %} · {{ brand }}</title>
 {% load static guide %}<link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/motion.css' %}"><link rel="stylesheet" href="{% static 'css/theme.css' %}"><link rel="stylesheet" href="{% static 'css/nav.css' %}"><link rel="stylesheet" href="{% static 'css/structure.css' %}">{% if ai_help %}<link rel="stylesheet" href="{% static 'css/askbox.css' %}">{% endif %}
 <script>/* UI UX Pro Max "navigation direction": a Back/Forward page change slides the other way (see motion.css). */
-addEventListener('pagereveal',e=>{try{if(e.viewTransition&&navigation.activation.navigationType==='traverse')e.viewTransition.types.add('back')}catch(_){}});</script>
+addEventListener('pagereveal',e=>{try{
+  if(e.viewTransition&&navigation.activation.navigationType==='traverse')e.viewTransition.types.add('back');
+}catch(_){} try{
+  const picked=sessionStorage.getItem('switch-picked');sessionStorage.removeItem('switch-picked');
+  if(e.viewTransition&&picked===location.href){
+    document.documentElement.classList.add('picked-arrival');
+    const clear=()=>document.documentElement.classList.remove('picked-arrival');
+    e.viewTransition.finished.then(clear,clear);
+  }
+}catch(_){}});</script>
 {% block extrahead %}{% endblock %}
 </head>
 <body data-page="{{ request.resolver_match.url_name }}"{% if is_client_user %} data-client="1"{% endif %}>
@@ -106,3 +115,4 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 {% block scripts %}{% endblock %}
 </body>
 </html>
+

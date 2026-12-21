@@ -62,11 +62,30 @@ class MotionRules(TestCase):
         self.assertNotIn(".seg-radio label:hover span", CSS)
         self.assertIn(".seg-radio label:hover input:not(:checked)+span", CSS)
 
+    def test_small_controls_have_room_to_hit(self):
+        app = (ROOT / "static/css/app.css").read_text()
+        chat = (ROOT / "static/css/askbox.css").read_text()
+        self.assertRegex(app, r"\.tip::before\{[^}]*inset:-[1-9]\d*px")
+        small = re.search(r"\.btn\.sm\{[^}]*min-height:(\d+)px", app)
+        self.assertIsNotNone(small)
+        self.assertGreaterEqual(int(small.group(1)), 28)
+        days = re.search(r"\.pp-grid button\{[^}]*min-height:(\d+)px", app)
+        self.assertIsNotNone(days)
+        self.assertGreaterEqual(int(days.group(1)), 32)
+        self.assertIn(".askbox-icon{min-width:32px;min-height:32px}", chat)
+
     def test_frequent_page_transition_is_short(self):
         enter = re.search(r"::view-transition-new\(page\)\{animation:vt-in (\d+)ms", CSS)
         self.assertIsNotNone(enter)
         self.assertLessEqual(int(enter.group(1)), 200)
         self.assertIn("@keyframes vt-in{from{opacity:0;transform:translateY(4px)}}", CSS)
+
+    def test_shared_row_titles_are_unique(self):
+        for name in ("crm/_account_head.html", "crm/panel_view.html"):
+            template = (ROOT / "templates" / name).read_text()
+            self.assertEqual(template.count('class="picked-title"'), 1, name)
+        self.assertIn("::view-transition-group(picked)", CSS)
+        self.assertIn("html.picked-arrival .picked-title", CSS)
 
     def test_copy_buttons_use_shared_handler(self):
         for template in (ROOT / "templates").rglob("*.html"):
@@ -76,3 +95,4 @@ class MotionRules(TestCase):
             self.assertIn("partials/copy_button.html", (ROOT / "templates" / name).read_text())
         self.assertIn('class="btn sm copybtn"', (ROOT / "templates/partials/copy_button.html").read_text())
         self.assertIn('aria-live="polite"', (ROOT / "templates/partials/copy_button.html").read_text())
+
