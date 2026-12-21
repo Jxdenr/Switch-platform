@@ -758,7 +758,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "daily_supplier", "seconds", "time_zone", "billing_time_zone", "code", "cause", "sip", "connection"}  # code lists: each option carries its meaning as a title
+           "portal", "daily_supplier", "seconds", "time_zone", "billing_time_zone", "code", "status_code", "supplier_code", "cause", "sip", "connection"}  # code lists: each option carries its meaning as a title
 
 _G = GLOSSARY
 _SMS_STATUS = ("Accepted: we took it from the Supplier but it isn't passed on to a Client (yet). Rejected: we "
@@ -1306,6 +1306,9 @@ CONTROLS = {
         "DELETE": "Tick to delete this rate when you save.", "remove_rule": "Tick to remove this rule when you save.",
         "globalsearch": "Find a number, billing group, supplier or client. Matches show as you type; Enter shows them all. Shortcut: Ctrl+K.",
         "code": "Only show rows with this status code. Only codes that happened in this period are listed.",
+        "status_code": "Only show SMS with this status code: the Client's answer once we passed it on, otherwise what we answered the Supplier. Only codes that happened in this period are listed.",
+        "supplier_code": "Only show SMS where we gave the Supplier this answer when it arrived. Only codes that happened in this period are listed.",
+        "text": "Only show SMS whose text contains this.",
         "cause": "Only calls that ended with this hang-up cause.", "sip": "Only calls with this final SIP answer.",
         "family": "Only show one kind of code.",
     },

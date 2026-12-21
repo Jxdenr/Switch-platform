@@ -8,22 +8,24 @@
 {% if can_money %}{% if not is_client %}<div class="kpi"><b>Money in</b><span>{{ totals.due_in|money }}</span></div>{% endif %}
 <div class="kpi"><b>{% if is_client %}Earned{% else %}Money out{% endif %}</b><span>{{ totals.due_out|money }}</span></div>{% endif %}
 <div class="kpi"><b>Forward failures</b><span{% if totals.failed %} style="color:var(--bad)"{% endif %}>{{ totals.failed|intcomma }}</span></div></div>
-<form class="filters" method="get">
-  <label>Date range<input type="text" name="date_range" id="r-date" value="{{ date_range }}" size="34" class="mono"></label>
-  {% if not is_client %}<label>Supplier<select name="supplier" id="r-supplier"><option value="">Any</option>{% for s in suppliers %}<option value="{{ s.pk }}" {% if f.supplier == s.pk|stringformat:"s" %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
-  <label>SMPP bind<select name="smpp_bind" id="r-smpp"><option value="">Any</option>{% for u in smpp_users %}<option value="{{ u.pk }}" {% if f.smpp_bind == u.pk|stringformat:"s" %}selected{% endif %}>{{ u.title }}</option>{% endfor %}</select></label>
-  <label>HTTP bind<select name="http_bind" id="r-http"><option value="">Any</option>{% for e in endpoints %}<option value="{{ e.pk }}" {% if f.http_bind == e.pk|stringformat:"s" %}selected{% endif %}>{{ e.account }} · {{ e.title }}</option>{% endfor %}</select></label>
-  <label>Client<select name="client" id="r-client"><option value="">Any</option>{% for c in clients %}<option value="{{ c.pk }}" {% if f.client == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
-  {% endif %}
-  <label title="Accepted: we took it from the Supplier, not passed on (yet). Rejected: we refused it or a block rule stopped it. Routed: passed on to a Client.">Status<select name="outcome" id="r-outcome"><option value="">Any</option>{% for v, l, tip in outcomes %}<option value="{{ v }}" title="{{ tip }}" {% if f.outcome == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
-  <label>Client's answer<select name="code" id="r-code"><option value="">Any</option>{% for k, l, tip in codes %}<option value="{{ k }}" title="{{ tip }}" {% if f.code == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
-  <label>Source<input type="text" name="source" id="r-source" value="{{ f.source|default:'' }}"></label>
-  <label>Destination<input type="text" name="destination" id="r-dest" value="{{ f.destination|default:'' }}"></label>
-  <details style="align-self:center"><summary class="btn sm">Columns</summary><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
-    {% for k, l, on in columns %}<label style="flex-direction:row;gap:4px;text-transform:none;letter-spacing:0;font-weight:400"><input type="checkbox" name="col" value="{{ k }}" id="c-{{ k }}" {% if k in cols %}checked{% endif %}>{{ l }}</label>{% endfor %}</div></details>
-  <button class="btn primary">Search</button>
+{% comment %}Filters live in the column headers (click a header to filter that column); the date range and column picker sit
+   at the right of the bar above the table. Every control belongs to this one form through form="recf".{% endcomment %}
+<form id="recf" method="get" class="tablebar">{% for k, v in keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <div class="tablebar-chips" aria-label="Filters in use">{% for a in active_filters %}<a class="fchip" href="?{{ a.clear }}" title="Remove this filter"><span>{{ a.label }}:</span> {{ a.value }} <b aria-hidden="true">×</b></a>{% empty %}<span class="muted tablebar-hint">Click a column header to filter it.</span>{% endfor %}{% if active_filters|length > 1 %}<a class="textlink" href="?{{ clear_all }}">Clear all</a>{% endif %}</div>
+  <div class="tablebar-end">
+    <label class="tablebar-date">Date range<input type="text" name="date_range" id="r-date" value="{{ date_range }}" size="34" class="mono"></label>
+    <details class="colpick"><summary class="btn sm">Columns</summary><div class="pop colpick-pop">
+      {% for k, l, on in columns %}<label><input type="checkbox" name="col" value="{{ k }}" id="c-{{ k }}" {% if k in cols %}checked{% endif %}>{{ l }}</label>{% endfor %}
+      <button class="btn primary sm">Show</button></div></details>
+  </div>
 </form>
-<div class="tablewrap"><table><thead><tr>{% for k, l, on in columns %}{% if k in cols %}<th>{{ l }}</th>{% endif %}{% endfor %}{% if not is_client %}<th></th>{% endif %}</tr></thead><tbody>
+<div class="tablewrap"><table><thead><tr>{% for k, l, on in columns %}{% if k in cols %}{% with hf=head_filters|get_item:k %}
+  <th>{% if hf %}<details class="thf"><summary{% if hf.on %} class="on"{% endif %}>{{ l }}<svg class="thf-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></summary>
+    <div class="thf-pop" role="dialog" aria-label="Filter {{ l }}">
+      {% for x in hf.filters %}<label>{{ x.label }}{% if x.kind == "select" %}<select name="{{ x.param }}" form="recf" id="r-{{ x.param }}" data-autosubmit><option value="">Any</option>{% for v, ol, tip in x.options %}<option value="{{ v }}"{% if tip %} title="{{ tip }}"{% endif %}{% if x.value == v %} selected{% endif %}>{{ ol }}</option>{% endfor %}</select>{% else %}<input type="text" name="{{ x.param }}" form="recf" id="r-{{ x.param }}" value="{{ x.value }}" placeholder="Type, then press Enter">{% endif %}</label>
+      {% endfor %}<div class="thf-acts"><button class="btn primary sm" form="recf">Filter</button>{% if hf.on %}<a class="btn sm" href="?{{ hf.clear }}">Clear</a>{% endif %}</div>
+    </div></details>{% else %}{{ l }}{% endif %}</th>
+{% endwith %}{% endif %}{% endfor %}{% if not is_client %}<th></th>{% endif %}</tr></thead><tbody>
 {% for m in page %}<tr>{% for k, l, on in columns %}{% if k in cols %}
   {% if k == "received_at" %}<td class="mono">{{ m.received_at|date:"Y-m-d H:i:s" }}</td>
   {% elif k == "status" %}<td>{% sms_status m %}</td>
@@ -42,3 +44,4 @@
 </tbody></table></div>
 {% include "partials/pager.html" %}
 {% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/thfilter.js' %}" defer></script>{% endblock %}

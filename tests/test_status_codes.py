@@ -125,6 +125,31 @@ class InboundSmsCodeTests(PortalMixin, TestCase):
         csv = self.client.get("/sms/records/?export=csv&col=client_code").getvalue().decode()
         self.assertIn("503 Service Unavailable", csv)
 
+    def test_records_filters_open_from_the_column_headers(self):
+        """Jaden (2026-12-21): no filter toolbar above the table. Each column header opens its own filter,
+        the date range sits on the right, and a filter on a hidden column still shows (as a chip) and is kept."""
+        from sms import routing
+        m = self._sms()
+        with mock.patch("sms.routing.requests.post") as post:
+            post.return_value.status_code, post.return_value.text = 503, "busy"
+            routing.forward(m)
+        self._sms()  # a second SMS, never passed on
+        r = self.client.get("/sms/records/")
+        html = r.content.decode()
+        self.assertNotIn('class="filters"', html)
+        self.assertIn('class="thf"', html)
+        self.assertEqual([k for k, _, _ in r.context["columns"]][:8],
+                         ["received_at", "destination", "source", "status", "status_code", "supplier", "client", "body"])
+        # Status code filters on what the column shows: the Client's answer once tried, otherwise ours.
+        opts = [o[0] for o in r.context["head_filters"]["status_code"]["filters"][0]["options"]]
+        self.assertIn("http:503", opts)
+        self.assertEqual(self.client.get("/sms/records/?status_code=http:503").context["page"].paginator.count, 1)
+        # A filter whose column is hidden: shown as a chip, carried as a hidden field so it isn't lost.
+        r = self.client.get("/sms/records/?status_code=http:503&col=received_at&col=destination")
+        self.assertEqual([a["label"] for a in r.context["active_filters"]], ["Status code"])
+        self.assertIn(("status_code", "http:503"), r.context["keep"])
+        self.assertNotIn("status_code", r.context["active_filters"][0]["clear"])
+
     def test_wrong_password_login_records_the_smpp_code(self):
         from crm.models import SmppUser
         from monitor.models import BindEvent
