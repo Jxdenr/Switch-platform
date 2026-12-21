@@ -10,7 +10,7 @@
 <li>In Claude, open <b>Settings</b>, then <b>Connectors</b>, then <b>Add custom connector</b>.</li>
 <li>Give it a name (for example "Switch") and paste this address:
 <div style="display:flex;gap:8px;align-items:center;margin:6px 0"><code id="mcp-url" style="padding:6px 10px;border-radius:6px;background:var(--panel-2,#f2f4f7);user-select:all">{{ url }}</code>
-<button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('mcp-url').textContent)" title="Copy the address so you can paste it into Claude.">Copy</button></div></li>
+{% include "partials/copy_button.html" with target="#mcp-url" %}</div></li>
 <li>Press <b>Connect</b>. Claude opens this portal's sign-in. Sign in as usual, then press <b>Allow</b>.</li>
 <li>Ask Claude, for example: "Set up Dream SMS as a client with SMPP login Konekta720, IP 192.3.195.126", or "MMD say their System ID should be X, fix it".</li>
 </ol>
