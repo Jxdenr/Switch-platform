@@ -1,6 +1,6 @@
 # Interconnect forms
 
-One-page fillable PDFs to email to a new supplier or client: company name, billing and technical
+One-page Word forms (make_docx.py; PDF version: make_forms.py) to email to a new supplier or client: company name, billing and technical
 contacts, and the SMPP bind details. They fill them in with Adobe Reader, Mac Preview, Chrome or
 Edge (no account needed) and email them back.
 
@@ -11,7 +11,7 @@ Edge (no account needed) and email them back.
 
 Make them:
 
-    python3 scripts/interconnect/make_forms.py OUT_DIR --company "Our Company Ltd"
+    python3 scripts/interconnect/make_forms.py OUT_DIR --company Konektatel --billing "Name|email|phone" --noc "Name|email|phone"
 
 Load a returned form:
 
