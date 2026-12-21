@@ -308,9 +308,12 @@ class Insights(Base):
 
     def setUp(self):
         super().setUp()
+        # Keep each day's batch on one calendar date: just after midnight UTC, "1-3 hours ago" would straddle it
+        # and the pair would spread over 4 dates instead of 3.
+        base = 1 if self.now.hour >= 4 else self.now.hour + 1
         for day in range(3):  # PayPal to 258861 every day: a steady, strong pair
             for i in range(5):
-                self.sms(f"25886100{i:04d}", ago=day * 24 + 1 + i % 3)
+                self.sms(f"25886100{i:04d}", ago=day * 24 + base + i % 3)
         self.sms("258862100000", sender="kakao", body="[Kakao] 4321 code", ago=2)
         self.sms("258862100000", sender="KAKAO", body="[Kakao] 4321 code", ago=3)
         self.sms("258861000000", sender="PayPal", ago=200)  # the window before
