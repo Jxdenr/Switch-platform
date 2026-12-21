@@ -135,15 +135,15 @@ class ConcurrentOnce(PortalMixin, TransactionTestCase):
     def race(self, url, data, n=2):
         from django.db import connection
         from django.test import Client
-        gate, errors = threading.Barrier(n), []
+        gate, errors, statuses = threading.Barrier(n), [], []
 
         def go():
             try:
                 c = Client()
                 c.force_login(self.user)
-                gate.wait()
-                c.post(url, data)
-            except Exception as e:  # pragma: no cover - surfaced by the assertion below
+                gate.wait(timeout=10)
+                statuses.append(c.post(url, data).status_code)
+            except Exception as e:  # surfaced by the assertion below
                 errors.append(e)
             finally:
                 connection.close()
@@ -153,7 +153,10 @@ class ConcurrentOnce(PortalMixin, TransactionTestCase):
             t.start()
         for t in threads:
             t.join(30)
+        self.assertFalse(any(t.is_alive() for t in threads), "a request was still running")
         self.assertEqual(errors, [])
+        # Both requests reached the view and finished normally (a redirect back), not a silent 403/404.
+        self.assertEqual(statuses, [302] * n)
 
     def test_two_tabs_same_top_up_add_once(self):
         self.user = make_login("boss", self.tenant)
