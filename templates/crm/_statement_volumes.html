@@ -4,7 +4,7 @@
     <option value="client" {% if side == "client" %}selected{% endif %}>As client (traffic to them)</option></select></label>
   {% else %}<input type="hidden" name="side" value="{{ side }}">{% endif %}
   <label>Date range<input type="text" name="date_range" value="{{ date_range }}" style="min-width:250px"></label>
-  <label>Channel<select name="channel"><option value="all">SMS &amp; voice</option>
+  <label>Channel<select name="channel" title="SMS and voice are always shown separately.">
     <option value="sms" {% if channel == "sms" %}selected{% endif %}>SMS</option>
     <option value="voice" {% if channel == "voice" %}selected{% endif %}>Voice</option></select></label>
   <label>Break down by<select name="by">{% for k, l in breakdowns %}<option value="{{ k }}" {% if by == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>

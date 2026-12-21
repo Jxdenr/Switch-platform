@@ -98,6 +98,26 @@ class OneBindTests(PortalMixin, TestCase):
         msg = Message.objects.get()
         self.assertEqual((msg.rate_in, msg.rate_out), (Decimal("3"), Decimal("0")))
 
+    def test_voice_only_client_dashboard_ignores_other_clients_calls(self):
+        """A Client with only voice numbers opens on Voice, whatever other Clients' traffic does."""
+        from core.models import Profile
+        from inventory.models import Allocation
+        voice = Account.objects.create(title="Voice only", is_client=True)
+        Allocation.objects.create(number=Number.objects.get(number="201000000002"), channel="voice", client=voice)
+        self.client.force_login(make_login("vo", self.tenant, role=Profile.ROLE_CLIENT, account=voice))
+        page = self.client.get("/")
+        self.assertEqual(page.context["channel"], "voice")
+        self.assertTrue(page.context["has_voice"])
+        # The SMS-only Client's dashboard shows no Voice switch, before and after someone else's call.
+        self.client.force_login(make_login("dr", self.tenant, role=Profile.ROLE_CLIENT, account=self.dream))
+        before = self.client.get("/").context
+        self.assertEqual((before["channel"], before["has_voice"]), ("sms", False))
+        now = timezone.now()
+        record_call(uuid="other", number_called="201000000002", start=now, end=now + timedelta(seconds=30),
+                    billsec=30, duration=30)
+        after = self.client.get("/").context
+        self.assertEqual((after["channel"], after["has_voice"]), ("sms", False))
+
     def test_supplier_traffic_page_filters_each_stream(self):
         self.onward()
         self.send("201000000001")
@@ -114,10 +134,31 @@ class OneBindTests(PortalMixin, TestCase):
             self.assertIn(words, page)
         ours = self.client.get(url + "&stream=ours").context["d"]
         self.assertEqual({r["kind"] for r in ours["rows"]}, {"ours"})
-        self.assertEqual({r["channel"] for r in ours["rows"]}, {"sms", "voice"})
+        # SMS and calls are never shown together: SMS by default, calls on their own.
+        self.assertEqual({r["channel"] for r in ours["rows"]}, {"sms"})
+        calls = self.client.get(url + "&stream=ours&channel=voice").context["d"]
+        self.assertEqual({r["channel"] for r in calls["rows"]}, {"voice"})
+        self.assertEqual(self.client.get(url + "&channel=all").context["channel"], "sms")
         ws = self.client.get(url + "&stream=wholesale&channel=sms").context["d"]
         self.assertEqual({r["kind"] for r in ws["rows"]}, {"carried", "sent_back"})
         back = self.client.get(url + "&stream=sent_back").context["d"]
         self.assertEqual([(r["country"], r["count"]) for r in back["rows"]], [("France", 1)])
         self.assertEqual(self.client.get(url + "&stream=nonsense").context["stream"], "all")
         self.assertIn("/suppliers/traffic/?supplier=", self.client.get(f"/accounts/{self.sup.pk}/").content.decode())
+
+
+class SmsAndVoiceNeverMixedTests(TestCase):
+    """Jaden, 2026-12-21: SMS and voice stats are never shown added together, on any page."""
+
+    def test_pages_offer_sms_or_voice_only(self):
+        from core import dashboard
+        from sms import traffic
+        self.assertEqual([k for k, _ in dashboard.CHANNELS], ["sms", "voice"])
+        self.assertEqual([k for k, _ in traffic.CHANNELS], ["sms", "voice"])
+
+    def test_pick_channel(self):
+        from core.dashboard import pick_channel
+        self.assertEqual(pick_channel("all", True, True), "sms")
+        self.assertEqual(pick_channel(None, False, True), "voice")
+        self.assertEqual(pick_channel("voice", True, True), "voice")
+        self.assertEqual(pick_channel(None, False, False), "sms")
