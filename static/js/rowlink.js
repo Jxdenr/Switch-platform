@@ -37,7 +37,7 @@
     picked=null;
   });
   document.addEventListener('click',e=>{
-    if(e.defaultPrevented||e.button!==0)return;
+    if(e.defaultPrevented||e.button!==0||e.altKey)return;
     const tr=target(e);if(!tr)return;
     if(e.metaKey||e.ctrlKey||e.shiftKey){window.open(tr.dataset.href,'_blank','noopener');return}
     // Click the row's own link so the loading bar and page transition behave like any other link.
