@@ -234,8 +234,6 @@ to the Client. Use the portal that owns the numbers and accounts.
 1. Add Termination IPs in the order they should be tried, with lower priority numbers first.
    Enter the agreed address and port if needed. Set the tech prefix, number format and caller ID
    format for each address. Choose UDP (default) or TCP. TLS is not available here.
-   If the Client bills us with a different increment (e.g. 60/60 while the Supplier pays 1/1), set
-   "Billing increment they charge us" so Money out matches their invoice.
 2. Set Max calls at once if agreed. A Numbers client receives calls only for numbers allocated to
    it. A wholesale route is a separate product for calls carried on to other numbers.
 
