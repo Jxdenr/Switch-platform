@@ -40,3 +40,17 @@ class SecretGuardTests(unittest.TestCase):
         with patch("tests.check_secrets.git", return_value=b""):
             with self.assertRaises(ValueError):
                 list(scan("--help"))
+
+    def test_telegram_suffix_may_end_in_hyphen(self):
+        token = b"1" * 9 + b":" + b"A" * 34 + b"-"
+        self.assertTrue(list(findings("sample.txt", token)))
+        self.assertTrue(list(findings("sample.txt", token + b" ")))
+        self.assertFalse(list(findings("sample.txt", token + b"A")))
+
+    def test_filenames_are_escaped_for_ci_output(self):
+        from tests.check_secrets import format_finding
+
+        message = format_finding(("bad\nname\x1b", 2, "private key"))
+        self.assertNotIn("\n", message)
+        self.assertNotIn("\x1b", message)
+        self.assertIn("\\n", message)
