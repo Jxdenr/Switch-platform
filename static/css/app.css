@@ -568,3 +568,9 @@ dl.conn-details dd{margin:0;word-break:break-word}
 .dr-pop .pp-actions{position:sticky;bottom:-14px;background:var(--surface);padding:8px 0 14px;z-index:1}
 .dr-pop .pp-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.7fr);gap:8px 10px}
 .dr-pop .pp-fields input{box-sizing:border-box;width:100%;min-width:0}
+
+/* Fitts's law: enlarge the help target without changing the circle. Keep dense headers clear. */
+.tip{position:relative}
+.tip::before{content:"";position:absolute;inset:-4px}
+.btn.sm{min-height:28px}
+.pp-grid button{min-height:32px}
