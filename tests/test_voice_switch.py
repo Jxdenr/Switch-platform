@@ -247,18 +247,27 @@ class VoiceTestSetupTests(TestCase):
                     "switch_ivr": str(menu.pk), "switch_ivr_key": "9", "switch_voicemail": str(folder / "e.wav"),
                     "sip_network_ip": "127.0.0.1"}}))
             # calls to any number: France goes to the dead Client first, then the pretend client
-            d = authorise(uuid="f", to="33639980000", from_ip="127.0.0.1")
+            d = authorise(uuid="f", to="33699980000", from_ip="127.0.0.1")
             self.assertEqual([leg.client for leg in d.legs], ["Pretend dead client", "Pretend client"])
             sup = Account.unscoped.get(title="Pretend carrier")
             record_call(**from_freeswitch_json({"variables": {
-                "uuid": "f", "destination_number": "33639980000", "start_uepoch": str(now),
+                "uuid": "f", "destination_number": "33699980000", "start_uepoch": str(now),
                 "answer_uepoch": str(now), "end_uepoch": str(now + 3_000_000), "billsec": "3",
                 "switch_onward_supplier": str(sup.pk), "switch_onward_client": str(cli.pk),
                 "sip_network_ip": "127.0.0.1"}}))
+            # an invalid number: its message plays unanswered, then 404
+            d = authorise(uuid="g", to="68615567666082", from_ip="127.0.0.1")
+            self.assertEqual(d.invalid, "too_long")
+            record_call(**from_freeswitch_json({"variables": {
+                "uuid": "g", "destination_number": "68615567666082", "start_uepoch": str(now),
+                "answer_uepoch": "0", "end_uepoch": str(now + 6_000_000), "billsec": "0", "duration": "6",
+                "switch_sip_code": "404", "switch_ivr": str(d.ivr), "switch_route_number": "68615567666082",
+                "switch_invalid": "too_long", "switch_invalid_supplier": str(sup.pk),
+                "hangup_cause": "UNALLOCATED_NUMBER", "sip_network_ip": "127.0.0.1"}}))
         out = StringIO()
         call_command("voice_test_setup", "--check", since, stdout=out)
         self.assertIn("Test call passed", out.getvalue())
-        self.assertEqual(Call.unscoped.count(), 6)
+        self.assertEqual(Call.unscoped.count(), 7)
 
     @override_settings(APP_ENV="production")
     def test_refused_on_live(self):

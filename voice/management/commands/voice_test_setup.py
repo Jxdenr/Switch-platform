@@ -8,7 +8,7 @@ Ofcom's drama range (+44 20 7946 0xxx, never given to real phones):
   442079460991  not allocated, so the switch must refuse it with SIP 404
   442079460992  has a phone menu (IVR): key 1 sends the call to the pretend client, key 9 takes a voicemail
   442079469999  not ours at all: the pretend carrier (origination IP 127.0.0.1, send-back code 503) gets 503
-  33639980000   not ours, in France: the pretend carrier's calls to France are carried on (calls to any
+  33699980000   not ours, in France: the pretend carrier's calls to France are carried on (calls to any
                 number). The cheapest Client is dead (127.0.0.1:5999), so the switch must fail over to
                 the pretend client, which answers; billed from the France Calls rate cards.
 """
@@ -21,7 +21,8 @@ from django.utils import timezone, dateparse
 
 PORTAL = "Voice switch test"
 ANSWERED, REFUSED, MENU, NOT_OURS = "442079460990", "442079460991", "442079460992", "442079469999"
-CARRIED = "33639980000"
+CARRIED = "33699980000"
+INVALID = "68615567666082"  # Kiribati, 14 digits where 11 are right: hears the invalid-number message, then 404
 
 
 class Command(BaseCommand):
@@ -74,6 +75,23 @@ class Command(BaseCommand):
         TerminationIp.objects.filter(account=cli).delete()
         TerminationIp.objects.create(account=cli, title="Pretend client on this server", ip=f"127.0.0.1:{port}")
         self.carry_on(sup, cli)
+        self.invalid_numbers(sup)
+
+    def invalid_numbers(self, sup):
+        """Calls to invalid numbers: the message plays as early media (never answered), then SIP 404."""
+        from crm.models import Account
+        from voice.models import Ivr
+        Account.objects.filter(pk=sup.pk).update(voice_invalid_ivr=True, voice_invalid_max_minutes=None)
+        m = Ivr.objects.filter(title="Invalid numbers test").first()
+        if not m:
+            m = Ivr(title="Invalid numbers test", greeting_text="The number you have dialled is not valid.",
+                    tries=1, wait_seconds=1, for_invalid_numbers=True)
+            from voice import ivr
+            try:
+                m.greeting_file = ivr.speak(m.greeting_text, m.voice, self.tenant_id())
+            except ivr.AudioProblem:
+                pass  # silence plays instead
+            m.save()
 
     def carry_on(self, sup, cli):
         """Calls to France from the pretend carrier are carried on: a dead Client first (cheapest), then
@@ -188,8 +206,18 @@ class Command(BaseCommand):
                                 f"answered (got client {cc.client}, {cc.billsec}s, cause {cc.hangup_cause}).")
             if cc.due_in <= 0 or cc.due_out <= 0 or cc.due_out >= cc.due_in:
                 problems.append(f"{CARRIED} wasn't billed from the France Calls rate cards.")
+        inv = Call.objects.filter(number_called=INVALID, start_stamp__gte=start).order_by("-start_stamp").first()
+        if not inv:
+            problems.append(f"No call record for {INVALID} (invalid number: message, then 404, kept as Invalid).")
+        else:
+            self.stdout.write(f"{INVALID}: invalid ({inv.invalid_reason}), SIP {inv.sip_code}, {inv.billsec}s answered, "
+                              f"{inv.duration}s long, cause {inv.hangup_cause}")
+            if inv.sip_code != 404 or inv.billsec or inv.answer_stamp or not inv.invalid_reason or inv.due_in:
+                problems.append(f"{INVALID} should play the message unanswered, then SIP 404, with no money "
+                                f"(got SIP {inv.sip_code}, {inv.billsec}s answered, reason '{inv.invalid_reason}').")
         if problems:
             raise CommandError("Test call failed:\n  " + "\n  ".join(problems))
         self.stdout.write("Test call passed: answered, routed, billed; unknown number refused with 404; number "
                           "that isn't ours sent back with 503; phone menu keys and voicemail work; a call to any number "
-                          "failed over from a dead Client to the next and was billed.")
+                          "failed over from a dead Client to the next and was billed; an invalid number heard its message unanswered, "
+                          "then got 404.")
