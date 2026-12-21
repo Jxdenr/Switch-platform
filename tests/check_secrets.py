@@ -11,7 +11,7 @@ PATTERNS = (
     ("Anthropic key", re.compile(rb"sk-ant-[A-Za-z0-9_-]{20,}")),
     ("live API key", re.compile(rb"sk_live_[A-Za-z0-9]{20,}|sk-live-[A-Za-z0-9_-]{20,}")),
     ("AWS access key", re.compile(rb"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")),
-    ("Telegram bot token", re.compile(rb"\b[0-9]{8,10}:[A-Za-z0-9_-]{35}\b")),
+    ("Telegram bot token", re.compile(rb"(?<![0-9])[0-9]{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])")),
 )
 
 
@@ -52,13 +52,18 @@ def scan(base=None):
                         yield ("PR diff", number, kind)
 
 
+def format_finding(finding):
+    name, number, kind = finding
+    return f"{ascii(name)}:{number}: {kind}"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default=None, help="PR base commit SHA")
     args = parser.parse_args()
     hits = list(scan(args.base))
-    for name, number, kind in hits:
-        print(f"{name}:{number}: {kind}")
+    for finding in hits:
+        print(format_finding(finding))
     if hits:
         raise SystemExit(1)
     print("Secret guard passed")
