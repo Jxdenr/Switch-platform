@@ -67,5 +67,8 @@ def set_my_drop_alert(ctx, percent=None, account_id=None, country=None, remove=F
         raise ToolError("Give a percent from 1 to 90.")
     DropWatch.objects.update_or_create(**scope, defaults={"percent": percent})
     return {"saved": True, "now": my_drop_alerts(ctx),
-            "note": "Applies to this login only: Needs attention, the morning briefing's Needs attention lines "
-                    "and traffic answers. Small routes are still 'too small to judge'."}
+            "note": "Applies to this login only. Traffic answers (traffic_changes) use every kind of threshold. "
+                    "Needs attention and the morning briefing compare whole Suppliers and Clients, so there only "
+                    "'all traffic' and one-account thresholds count; a country threshold is used when they ask "
+                    "about traffic. Say this if you saved a country one. Small routes are still 'too small to "
+                    "judge'."}

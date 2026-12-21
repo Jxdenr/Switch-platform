@@ -194,7 +194,8 @@ class DropWatch(TenantOwned):
     """One login's own "tell me if it drops X%" (Jaden, 2026-12-21): a boss tells the AI "let me know if
     Kestrel drops 5%" and it's kept here. Only changes what that login is told (Needs attention and the
     AI's traffic answers for them); the portal's own setting stays for everyone else.
-    No account and no country = all of their traffic."""
+    No account and no country = all of their traffic. Needs attention compares whole Suppliers/Clients, so
+    it only uses rules without a country; traffic_changes uses all of them."""
     user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="drop_watches")
     account = models.ForeignKey("crm.Account", null=True, blank=True, on_delete=models.CASCADE,
                                 related_name="+", help_text="Only this Supplier or Client.")

@@ -113,3 +113,17 @@ class TrafficChanges(PortalMixin, TestCase):
         tools.run(self.ctx, "set_my_drop_alert", {"remove": True, "account_id": self.a.pk, "country": "Egypt"})
         self.assertFalse(DropWatch.objects.exists())
         self.assertTrue(tools.run(self.ctx, "set_my_drop_alert", {"percent": 0})[1])
+
+    def test_country_threshold_finds_one_destination_drop_inside_a_flat_account(self):
+        from core import attention
+        from tests.test_attention import SEE_ALL
+        # Aldwych: Egypt down 20%, Nigeria up the same amount, so the account total is flat.
+        for c, before, now in ((self.eg, 50, 40), (self.ng, 50, 60)):
+            self.sms(before, self.a, c, 25)
+            self.sms(before, self.a, c, 24 * 7 + 1)
+            self.sms(now, self.a, c, 1)
+        tools.run(self.ctx, "set_my_drop_alert", {"percent": 10, "country": "Egypt"})
+        got = tools.traffic_changes(self.ctx, period="hours", hours=3, what="outbound_sms")["outbound_sms"]
+        self.assertEqual([(r["country"], r["verdict"]) for r in got["real_drops"]], [("Egypt", "real drop")])
+        # Needs attention compares whole companies: the flat total isn't a drop there (documented limit).
+        self.assertEqual([i for i in attention.items(self.owner, SEE_ALL, now=self.ctx.now) if i["kind"] == "drop"], [])

@@ -782,7 +782,8 @@ TOOLS = {
     "set_my_drop_alert": (wt.set_my_drop_alert, "team",
                           "Save (or remove) THIS login's own drop threshold when they ask, e.g. 'tell me if it drops "
                           "5%', 'watch Kestrel at 10%', 'Nigeria at 15%'. Optionally for one account and/or one "
-                          "country. Only changes what this login is told (Needs attention, traffic answers); never "
+                          "country. Only changes what this login is told: traffic answers use all of them; Needs "
+                          "attention and the briefing use only the all-traffic and one-account ones. Never "
                           "routing or anyone else's settings, so no Confirm is needed. Say what you saved.",
                           _obj({"percent": {"type": "integer", "description": "1 to 90."},
                                 "account_id": {"type": "integer", "description": "Only this Supplier/Client."},

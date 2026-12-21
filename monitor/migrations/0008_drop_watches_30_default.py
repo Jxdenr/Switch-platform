@@ -6,8 +6,10 @@ from django.db import migrations, models
 
 
 def default_30(apps, schema_editor):
-    # 40% was the old default nobody picked on purpose; Jaden set 30% as ours (2026-12-21).
-    apps.get_model("monitor", "AlertSettings").objects.filter(drop_percent=40).update(drop_percent=30)
+    # Jaden set 30% as our default (2026-12-21). Move only portals whose drop settings are all still the
+    # old defaults (40% / 100 SMS / 30 minutes), i.e. never touched; anyone who changed any of them keeps theirs.
+    apps.get_model("monitor", "AlertSettings").objects.filter(
+        drop_percent=40, drop_min_sms=100, drop_min_minutes=30).update(drop_percent=30)
 
 
 class Migration(migrations.Migration):
