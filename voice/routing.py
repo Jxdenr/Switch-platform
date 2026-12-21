@@ -258,7 +258,7 @@ def authorise(*, uuid, to, caller="", from_ip=""):
     number = match_origin(to, caller, origin)
     if not number:
         if origin and origin.account.voice_invalid_ivr and origin.account.active:
-            d = _invalid_number(origin.account, to)
+            d = _invalid_number(origin.account, to, uuid)
             if d:
                 return d
         if origin and origin.account.voice_onward and origin.account.active:
@@ -315,7 +315,7 @@ def invalid_menu(tenant_id, country_iso2):
     return menus.filter(invalid_countries__isnull=True).first()
 
 
-def _invalid_number(supplier, to):
+def _invalid_number(supplier, to, uuid):
     """A Supplier's call to a number that isn't a real number, when they have "Play a message on calls to invalid
     numbers" on: that country's menu plays as early media (never answered), then SIP 404. None (go on as before) if the number is
     valid or the portal has no menu for it."""
@@ -330,6 +330,12 @@ def _invalid_number(supplier, to):
     with use_tenant(supplier.tenant_id):
         if over_cps(supplier):
             return _reject(f"{supplier} sent more than {supplier.voice_cps} new calls in one second", 503)
+        if supplier.voice_channels_in:
+            # The message can run for minutes: it holds one of the Supplier's "Max calls at once".
+            with transaction.atomic():
+                refused = _reserve(supplier, uuid, None)
+            if refused:
+                return refused
     return Decision(True, reason=f"Invalid number ({reason}): message from menu {menu} as early media, then 404", number=dest, ivr=menu.pk,
                     supplier_id=supplier.pk, invalid=validity.KEY_FOR[reason],
                     max_seconds=(supplier.voice_invalid_max_minutes or 0) * 60)

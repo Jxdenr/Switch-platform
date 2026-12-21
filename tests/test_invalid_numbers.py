@@ -80,6 +80,13 @@ class InvalidNumberMenuTests(PortalMixin, TestCase):
         self.assertEqual(acts[-1], ("endless_playback", "/media/en.wav"))
         self.assertNotIn(("answer", ""), acts)
 
+    def test_message_holds_one_of_the_suppliers_channels(self):
+        Account.objects.filter(pk=self.sup.pk).update(voice_channels_in=1)
+        self.assertIn(("pre_answer", ""), self.ask(KIRIBATI_TOO_LONG, uuid="c1"))
+        acts = self.ask(HAITI_TOO_SHORT, uuid="c2")
+        self.assertIn(("respond", "503 Service Unavailable"), acts)
+        self.assertNotIn(("pre_answer", ""), acts)
+
     def test_valid_number_not_ours_is_still_sent_back(self):
         acts = self.ask(EGYPT_VALID)
         self.assertIn(("respond", "503 Service Unavailable"), acts)
