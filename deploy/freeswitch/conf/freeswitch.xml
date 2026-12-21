@@ -98,9 +98,10 @@
         <param name="prefix-a-leg" value="false"/>
         <param name="encode-values" value="false"/>
         <param name="encode" value="false"/>
-        <!-- mod_json_cdr adds "?uuid=<call id>" to the end of this address itself, so the address
-             ends in "&fs=": the token stays a clean value and the call id lands in "fs". -->
-        <param name="url" value="$${switch_web}/ingest/freeswitch/?token=$${ingest_token}&amp;fs="/>
+        <!-- Failure logs include the destination URL. Keep credentials in HTTP Basic auth. -->
+        <param name="url" value="$${switch_web}/ingest/freeswitch/"/>
+        <param name="auth-scheme" value="basic"/>
+        <param name="cred" value="cdr:$${ingest_token}"/>
         <param name="timeout" value="10"/>
         <param name="retries" value="3"/>
         <param name="delay" value="5"/>

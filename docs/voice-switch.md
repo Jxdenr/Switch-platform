@@ -158,3 +158,14 @@ breaking ties by price and keeping unlisted Clients as least-cost fallback. Spli
 first Client in proportion to available weights, then tries the others cheapest first.
 No available weight means least cost. The call attempt limit applies after ordering.
 Deleting a plan removes its blocks too. A preview samples the split once without placing a call.
+
+## CDR credentials and logs
+
+FreeSWITCH and its retry loop send the ingest token as the password for HTTP Basic user
+`cdr`. Keep this traffic on the private service network. The receiver still accepts the old
+query parameter during rollout. Avoid printing URLs, Authorization headers or expanded configuration.
+The dialplan lookup is unchanged. The console log forwarder and pre-deploy archive filter remove
+the remainder of lines from a token parameter onward, including output from older containers.
+
+**After this ships, Claude and Jaden should rotate INGEST_TOKEN** across the senders and receivers
+together. Treat earlier logs and compressed archives as sensitive. The filter cannot clean old copies.

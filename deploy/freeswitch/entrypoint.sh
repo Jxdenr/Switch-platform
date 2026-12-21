@@ -73,8 +73,13 @@ mkdir -p /var/log/freeswitch/json_cdr && chown -R freeswitch:freeswitch /var/log
     # Until Dec 2026 they landed one folder up, where nothing re-sent them, so look there too.
     for f in /var/log/freeswitch/json_cdr/*.json /var/log/freeswitch/*.cdr.json; do
       [ -e "$f" ] || continue
-      if curl -fsS -o /dev/null --max-time 10 -H "Content-Type: application/json" --data-binary "@$f" \
-           "$SWITCH_WEB/ingest/freeswitch/?token=$INGEST_TOKEN"; then rm -f "$f"; echo "Re-sent call record $f"; fi
+      if curl -q -fs --user "cdr:$INGEST_TOKEN" -o /dev/null --max-time 10 -H "Content-Type: application/json" --data-binary "@$f" \
+           "$SWITCH_WEB/ingest/freeswitch/" 2>/dev/null; then
+        rm -f "$f"
+        echo "Re-sent call record $f"
+      else
+        echo "CDR retry failed, keeping record for the next attempt" >&2
+      fi
     done
   done
 ) &
@@ -83,7 +88,7 @@ echo "Voice switch: SIP on $SIP_IP:$SIP_PORT (tells others $PUBLIC_IP), audio po
 # Print the switch's log, so `docker compose logs freeswitch` shows it (FreeSWITCH writes it as its
 # own user, which can't write to Docker's output directly).
 touch /var/log/freeswitch/freeswitch.log && chown freeswitch:freeswitch /var/log/freeswitch/freeswitch.log
-tail -n 0 -F /var/log/freeswitch/freeswitch.log 2>/dev/null &
+tail -n 0 -F /var/log/freeswitch/freeswitch.log 2>/dev/null | LC_ALL=C awk '{sub(/[Tt][Oo][Kk][Ee][Nn]=.*/, "[credential redacted]"); print; fflush()}' &
 
 # Phone menu greetings (written by the web app) and voicemails (recorded here) live in a shared folder.
 mkdir -p /voicemedia/voicemail /voicemedia/ivr
