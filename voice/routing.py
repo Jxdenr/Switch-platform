@@ -267,11 +267,8 @@ def authorise(*, uuid, to, caller="", from_ip=""):
         max_seconds = (alloc.max_duration if alloc and alloc.max_duration else None) or g.max_duration or 0
         if number.ivr_id:
             # Our own phone menu answers it; the menu's choices decide where it goes next.
-            refused = _limits(g, number, uuid, client=alloc.client if alloc else None)
-            if refused:
-                return refused
-            return Decision(True, number=number.number, client=str(alloc.client) if alloc else "",
-                            ivr=number.ivr_id, number_pk=number.pk, max_seconds=max_seconds)
+            return _admit_number(g, number, uuid, alloc.client if alloc else None,
+                                 ivr=number.ivr_id, max_seconds=max_seconds)
 
         def undeliverable(reason, code):
             # Ours, but nowhere to send it. Sent back with the supplier's code if they asked for that.
@@ -289,11 +286,8 @@ def authorise(*, uuid, to, caller="", from_ip=""):
         if not targets:
             return undeliverable(f"None of {alloc.client}'s termination IPs can be used here "
                                  "(not a valid address, or a TEST copy can't reach it)", 480)
-        refused = _limits(g, number, uuid, client=alloc.client)
-        if refused:
-            return refused
-        return Decision(True, number=number.number, client=str(alloc.client), targets=targets, trunk_bridge=bridge,
-                        number_pk=number.pk, max_seconds=max_seconds)
+        return _admit_number(g, number, uuid, alloc.client, targets=targets, trunk_bridge=bridge,
+                             max_seconds=max_seconds)
 
 
 def _carry_on(supplier, to, uuid, from_ip, caller=""):
@@ -308,11 +302,12 @@ def _carry_on(supplier, to, uuid, from_ip, caller=""):
         if not p.legs:
             return _send_back(f"Not one of our numbers, and not carried on: {p.reason}", 404, to=to,
                               from_ip=from_ip, supplier=supplier, tenant_id=supplier.tenant_id)
-        refused = _reserve(supplier, uuid, p.legs[0].client_id)
-        if refused:
-            return refused
-        return Decision(True, reason=f"Carried on to {', '.join(leg.client for leg in p.legs)}", number=dest,
-                        legs=p.legs, supplier_id=supplier.pk)
+        with transaction.atomic():
+            refused = _reserve(supplier, uuid, p.legs[0].client_id)
+            if refused:
+                return refused
+            return Decision(True, reason=f"Carried on to {', '.join(leg.client for leg in p.legs)}", number=dest,
+                            legs=p.legs, supplier_id=supplier.pk)
 
 
 def over_cps(supplier):
@@ -336,17 +331,22 @@ def supplier_calls(supplier_id):
     return ActiveCall.objects.filter(supplier_id=supplier_id, started_at__gte=stale_before())
 
 
-def _limits(g, number, uuid, client=None):
-    # Preserve the no-write path for allocated calls when every limit is off.
+def _admit_number(g, number, uuid, client, **details):
+    def allowed():
+        return Decision(True, number=number.number, client=str(client) if client else "",
+                        number_pk=number.pk, **details)
+
+    # Keep the unlimited path free of writes and additional transactions.
     if not (g.restrict_overlapping or g.concurrent_limit or (client and client.voice_channels)
             or (g.supplier and g.supplier.voice_channels_in)):
-        return None
-    return _reserve(g.supplier, uuid, client.pk if client else None, g, number, client)
+        return allowed()
+    with transaction.atomic():
+        refused = _reserve(g.supplier, uuid, client.pk if client else None, g, number, client)
+        return refused if refused else allowed()
 
 
-@transaction.atomic
 def _reserve(supplier, uuid, client_id, g=None, number=None, client=None):
-    """Count and reserve a channel together. Carry-on already selected its eligible Client."""
+    """Caller holds the transaction through the final decision, so failed admission rolls back."""
     from crm.models import Account
     if g and (g.restrict_overlapping or g.concurrent_limit):
         g = BillingGroup.objects.select_for_update().get(pk=g.pk)
