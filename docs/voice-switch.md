@@ -184,11 +184,13 @@ Claude and Jaden should schedule the rotation together. The current code has no 
 1. Arrange a maintenance window with Suppliers and pause new calls and inbound SMS. Let active calls
    finish. Keep the FreeSWITCH CDR volume and any pending SMS safe. Keep the old token active
    while the CDR retry loop drains its files. Confirm both the `json_cdr` folder and the older
-   top-level `*.cdr.json` location are empty before proceeding. Reconcile any failures first.
+   top-level `*.cdr.json` location are empty before proceeding. Check that Jasmin has also drained
+   queued deliveries to the old callback. Reconcile any failures first.
 2. Stop the senders and `bindstatus` after the drain. Set the same new random token for the web,
-   voice API, FreeSWITCH and the app services using the shared environment. Restart the receivers
-   first, then FreeSWITCH and the other app services with the new environment. Do not print the
-   token or expanded configuration.
+   voice API, FreeSWITCH and the app services using the shared environment. Recreate the Compose
+   containers with the new environment, starting the receivers first, then FreeSWITCH and the
+   other app services. Restarting existing containers retains their old environment. Do not print
+   the token or expanded configuration.
 3. Refresh the Jasmin `switchapp` HTTP connector with `sync_jasmin` using the new environment.
    The command replaces the callback when its token changes and can also push SMSC settings.
    Check the connector and default route before resuming inbound SMS.
