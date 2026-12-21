@@ -213,3 +213,6 @@
   .askbox.busy .askbox-panel header::after{animation:none;width:100%;opacity:.5;background:var(--accent)}
 }
 @media print{.askbox{display:none}}
+
+/* Keep chat controls at least 32px tall and wide. */
+.askbox-icon{min-width:32px;min-height:32px}
