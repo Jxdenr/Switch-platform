@@ -212,6 +212,8 @@ class LedgerEntry(TenantOwned):
     amount = models.DecimalField(max_digits=14, decimal_places=5, help_text="Positive adds credit")
     note = models.CharField(max_length=200, blank=True)
     user = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL)
+    # One per top-up form shown: a double click, re-post or second tab can't add the same money twice.
+    request_token = models.CharField(max_length=36, null=True, blank=True, unique=True, editable=False)
 
     class Meta:
         ordering = ["-at"]
