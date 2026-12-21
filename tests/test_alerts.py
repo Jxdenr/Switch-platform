@@ -355,7 +355,7 @@ class SmppHistoryTests(PortalMixin, TransactionTestCase):
         self.assertIn("unbind", rows[2][1])
 
 
-TOKEN = "123456789:AAEabcdefghijklmnopqrstuvwxyz012345"
+TOKEN = "123456789:" + "A" * 35  # synthetic token for tests
 
 
 class TelegramTests(PortalMixin, TestCase):
