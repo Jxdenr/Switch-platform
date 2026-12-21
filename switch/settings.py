@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "reconcile",
     "connector",
     "womble",
+    "workplace",
 ]
 
 MIDDLEWARE = [
