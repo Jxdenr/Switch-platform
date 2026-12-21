@@ -1,0 +1,22 @@
+{{ trunk_names|json_script:"client-trunks" }}
+<script>
+document.querySelectorAll('select[data-trunks]').forEach(select => {
+    const client = select.form.elements.namedItem('client');
+    const channel = select.form.elements.namedItem('use_for');
+    const names = JSON.parse(document.getElementById('client-trunks').textContent);
+    function refresh() {
+        const current = select.value;
+        const allowed = names[client.value] || [''];
+        select.replaceChildren(...allowed.map(name => new Option(name || 'Main', name)));
+        if (allowed.includes(current)) select.value = current;
+        else select.selectedIndex = -1;
+        select.disabled = Boolean(channel && channel.value === 'sms');
+    }
+    client.addEventListener('change', () => {
+        select.value = '';
+        refresh();
+    });
+    if (channel) channel.addEventListener('change', refresh);
+    refresh();
+});
+</script>

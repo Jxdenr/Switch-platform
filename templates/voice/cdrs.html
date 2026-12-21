@@ -22,7 +22,7 @@
 </form>
 <div class="tablewrap"><table><thead><tr><th>Start</th><th class="num">Duration</th><th class="num">Billable</th><th>Number called</th><th>Caller ID</th>{% if not is_client %}<th>Supplier</th>{% endif %}<th>Client</th><th>Hangup cause</th><th class="num">PDD</th><th class="num">MOS</th>{% if can_money %}{% if not is_client %}<th class="num">Money in</th>{% endif %}<th class="num">Money out {% if is_client %}{% tip "What the switch pays you for these calls." %}{% else %}{% tip "What the switch pays Clients for these calls." %}{% endif %}</th>{% endif %}</tr></thead><tbody>
 {% for c in page %}<tr><td>{{ c.start_stamp|date:"Y-m-d H:i:s" }}</td><td class="num">{{ c.duration }}s</td><td class="num">{{ c.billable_seconds }}s</td><td>{{ c.number_called|e164 }}</td><td>{{ c.caller_id }}</td>
-{% if not is_client %}<td>{{ c.supplier|default:"—" }}</td>{% endif %}<td>{{ c.client|default:"—" }}</td>
+{% if not is_client %}<td>{{ c.supplier|default:"—" }}</td>{% endif %}<td>{{ c.client|default:"—" }}{% if c.trunk and not is_client %}<br>Trunk {{ c.trunk }} {% tip "The Client trunk tried last for this call." %}{% endif %}</td>
 <td>{% call_cause c %}</td>
 <td class="num">{% if c.pdd_ms %}{{ c.pdd_ms }}ms{% endif %}</td><td class="num">{{ c.mos_in|default:"" }}</td>
 {% if can_money %}{% if not is_client %}<td class="num">{{ c.due_in|money }}</td>{% endif %}<td class="num">{{ c.due_out|money }}</td>{% endif %}</tr>

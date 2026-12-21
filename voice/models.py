@@ -10,6 +10,7 @@ from wholesale.models import RoutePlan
 
 
 class Call(TenantOwned):
+    trunk = models.CharField(max_length=48, blank=True, default="")
     uuid = models.CharField(max_length=64, unique=True)
     start_stamp = models.DateTimeField(db_index=True)
     answer_stamp = models.DateTimeField(null=True, blank=True)
@@ -219,6 +220,7 @@ class VoicePlan(TenantOwned):
 
 
 class VoiceEntry(TenantOwned):
+    trunk = models.CharField(max_length=48, blank=True, default="")
     plan = models.ForeignKey("voice.VoicePlan", on_delete=models.CASCADE, related_name="entries")
     client = models.ForeignKey("crm.Account", on_delete=models.CASCADE, help_text="Wholesale Client for this destination.")
     priority = models.PositiveSmallIntegerField(default=1, help_text="Smaller numbers go first in priority order. Equal priorities use least cost.")

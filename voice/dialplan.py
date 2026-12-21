@@ -130,6 +130,7 @@ def answer(post):
         # Hang up a call whose audio has stopped for 5 minutes (30 if on hold): no billing a dead line.
         ("set", "media_timeout=300000"),
         ("set", "media_hold_timeout=1800000"),
+        ("set", f"switch_trunk={d.trunk or 'Main'}"),
         ("bridge", d.bridge),
     ))
 
@@ -154,10 +155,12 @@ def carry_on_actions(d):
         ("set", "media_hold_timeout=1800000"),
     ]
     for index, leg in enumerate(d.legs):
+        trunk = getattr(leg, "trunk", "")
+        acts.append(("set", f"switch_trunk={trunk or 'Main'}"))
         # Let the final bridge end the call with its own protocol cause, as
         # on a direct call. Only earlier Clients can fail over to another.
         if index == len(d.legs) - 1:
             acts.append(("set", "continue_on_fail=false"))
         acts.append(("set", f"switch_onward_client={int(leg.client_id)}"))
-        acts.append(("bridge", leg.trunk_bridge or trunk_route(d.number, leg.targets)[1]))
+        acts.append(("bridge", leg.trunk_bridge or trunk_route(d.number, leg.targets, trunk=trunk)[1]))
     return acts

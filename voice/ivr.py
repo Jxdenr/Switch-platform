@@ -171,14 +171,15 @@ def menu_actions(menu, number):
     ]
 
 
-def _send(number_str, targets, client=None, *, caller=""):
+def _send(number_str, targets, client=None, *, caller="", trunk=""):
     from .routing import trunk_route
-    usable, bridge = trunk_route(number_str, targets, caller=caller)
+    usable, bridge = trunk_route(number_str, targets, caller=caller, trunk=trunk)
     if not usable:
         return [("hangup", "NO_ROUTE_DESTINATION")]
     acts = []
     if client is not None:
         acts.append(("set", f"switch_ivr_client={client.pk}"))
+        acts.append(("set", f"switch_trunk={trunk or 'Main'}"))
     return acts + [("set", "hangup_after_bridge=true"), ("set", "call_timeout=60"), ("bridge", bridge)]
 
 
@@ -200,7 +201,7 @@ def choice_actions(menu, number, key, caller=""):
                  .filter(number=number, channel="voice", ends_at__isnull=True).first())
         if not alloc:
             return acts + [("hangup", "NO_ROUTE_DESTINATION")]
-        return acts + _send(number.number, _client_targets(alloc.client_id), alloc.client, caller=caller)
+        return acts + _send(number.number, _client_targets(alloc.client_id), alloc.client, caller=caller, trunk=alloc.trunk)
     if opt.action == IvrOption.OTHER_CLIENT:
         acc = Account.unscoped.filter(pk=opt.target_client_id, tenant_id=menu.tenant_id).first()
         if not acc:
