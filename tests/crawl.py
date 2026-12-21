@@ -290,6 +290,18 @@ class Crawler:
                         break
         return self
 
+    def slow_for_people(self, threshold=0.4, top=15):
+        """Report pages over the interaction target without marking them as failures."""
+        return sorted(((seconds, url) for seconds, url in self.timings if seconds > threshold),
+                      reverse=True)[:top]
+
+    def timing_summary(self):
+        lines = ["Slow for people (over 400 ms):"]
+        lines += [f"  {seconds * 1000:.0f}ms {url}" for seconds, url in self.slow_for_people()]
+        if len(lines) == 1:
+            lines.append("  None")
+        return "\n".join(lines)
+
     def report(self, top=15):
         lines = [f"{len(self.seen)} pages, {len(self.shapes)} kinds, {len(self.problems)} problems"]
         lines += [repr(p) for p in self.problems]
