@@ -27,7 +27,14 @@
   // Leave empty filters out of the link, so it stays short and readable.
   const form=document.getElementById('recf');
   if(form){form.addEventListener('submit',()=>{[...form.elements].forEach(el=>{if(el.name&&!el.disabled&&el.value===''&&el.type!=='checkbox'){el.disabled=true;el.dataset.reenable='1'}})});
-    addEventListener('pageshow',()=>form.querySelectorAll('[data-reenable]').forEach(el=>{el.disabled=false;delete el.dataset.reenable}))}
+    // form.elements, not querySelectorAll: the header controls sit outside the form (form="recf"), and a Back
+    // restore from the page cache would otherwise leave them switched off.
+    addEventListener('pageshow',()=>[...form.elements].forEach(el=>{
+      if(el.dataset.reenable){el.disabled=false;delete el.dataset.reenable}
+      // The browser can bring back what was picked before leaving; show the filters this page really used.
+      if(el.tagName==='SELECT')[...el.options].forEach(o=>{o.selected=o.defaultSelected});
+      else if(el.type==='checkbox'||el.type==='radio')el.checked=el.defaultChecked;
+      else if('defaultValue' in el&&el.type!=='hidden')el.value=el.defaultValue}))}
   const re=()=>all().forEach(d=>{if(d.open)place(d)});
   addEventListener('resize',re);addEventListener('scroll',e=>{if(!(e.target.closest&&e.target.closest('.thf-pop')))re()},true);
 })();

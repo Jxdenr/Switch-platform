@@ -141,8 +141,14 @@ class InboundSmsCodeTests(PortalMixin, TestCase):
         self.assertEqual([k for k, _, _ in r.context["columns"]][:8],
                          ["received_at", "destination", "source", "status", "status_code", "supplier", "client", "body"])
         # Status code filters on what the column shows: the Client's answer once tried, otherwise ours.
+        from sms.models import Message
+        Message.objects.filter(pk=m.pk).update(supplier_code="smpp:0x00")  # we accepted it; the Client then said 503
+        r = self.client.get("/sms/records/")
         opts = [o[0] for o in r.context["head_filters"]["status_code"]["filters"][0]["options"]]
         self.assertIn("http:503", opts)
+        # Only codes the column actually shows: the passed-on SMS shows 503, not our 0x00 acceptance.
+        shown = {Message.objects.get(pk=x.pk).status_code for x in Message.objects.all()}
+        self.assertEqual(set(opts), shown - {""})
         self.assertEqual(self.client.get("/sms/records/?status_code=http:503").context["page"].paginator.count, 1)
         # A filter whose column is hidden: shown as a chip, carried as a hidden field so it isn't lost.
         r = self.client.get("/sms/records/?status_code=http:503&col=received_at&col=destination")

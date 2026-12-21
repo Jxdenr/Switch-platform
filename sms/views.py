@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Case, Count, F, Q, Sum, When
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -88,8 +88,7 @@ def _filtered(request):
             qs = filter_id(qs, field, f[key]) if field.endswith("_id") else qs.filter(**{field: f[key]})
     if f.get("status_code"):
         # Same rule as Message.status_code: the Client's answer once we tried to pass it on, else ours.
-        tried = Q(status__in=[Message.FORWARDED, Message.FAILED]) & ~Q(client_code="")
-        qs = qs.filter((tried & Q(client_code=f["status_code"])) | (~tried & Q(supplier_code=f["status_code"])))
+        qs = qs.annotate(shown_code=_effective_code()).filter(shown_code=f["status_code"])
     if f.get("outcome") and Message.outcome_q(f["outcome"]) is not None:
         qs = qs.filter(Message.outcome_q(f["outcome"]))
     if f.get("source"):
@@ -111,6 +110,19 @@ def _csv_value(m, k):
     if k == "status_code":
         return explain(m.status_code).label if m.status_code else ""
     return getattr(m, k)
+
+
+def _effective_code():
+    """Message.status_code as a database expression: the Client's answer once we tried to pass it on, else ours."""
+    return Case(When(Q(status__in=[Message.FORWARDED, Message.FAILED]) & ~Q(client_code=""), then=F("client_code")),
+                default=F("supplier_code"))
+
+
+def status_codes_seen(qs):
+    """[(key, label, tip)] of the codes the Status code column shows for these rows."""
+    keys = (qs.annotate(shown_code=_effective_code()).exclude(shown_code="").order_by("shown_code")
+            .values_list("shown_code", flat=True).distinct()[:200])
+    return [(k, explain(k).label, explain(k).tip) for k in keys]
 
 
 def codes_seen(qs, field):
@@ -155,9 +167,7 @@ def _header_filters(request, is_client):
     def pick(objs, label=str):
         return [(str(o.pk), label(o), "") for o in objs]
     outcomes = [(v, l, Message.OUTCOME_TIPS[v]) for v, l in Message.OUTCOMES]
-    status_codes = sorted({k: (k, l, t) for field in ("client_code", "supplier_code")
-                           for k, l, t in codes_seen(_filtered_without(request, "status_code"), field)}.values(),
-                          key=lambda c: c[1])
+    status_codes = status_codes_seen(_filtered_without(request, "status_code"))
     by_col = {
         "destination": [("destination", "Number contains", "text", None)],
         "source": [("source", "Sender contains", "text", None)],
