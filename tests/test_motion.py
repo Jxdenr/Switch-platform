@@ -61,3 +61,15 @@ class MotionRules(TestCase):
     def test_checked_segment_keeps_its_selected_colours_on_hover(self):
         self.assertNotIn(".seg-radio label:hover span", CSS)
         self.assertIn(".seg-radio label:hover input:not(:checked)+span", CSS)
+
+    def test_small_controls_have_room_to_hit(self):
+        app = (ROOT / "static/css/app.css").read_text()
+        chat = (ROOT / "static/css/askbox.css").read_text()
+        self.assertRegex(app, r"\.tip::before\{[^}]*inset:-[1-9]\d*px")
+        small = re.search(r"\.btn\.sm\{[^}]*min-height:(\d+)px", app)
+        self.assertIsNotNone(small)
+        self.assertGreaterEqual(int(small.group(1)), 28)
+        days = re.search(r"\.pp-grid button\{[^}]*min-height:(\d+)px", app)
+        self.assertIsNotNone(days)
+        self.assertGreaterEqual(int(days.group(1)), 32)
+        self.assertIn(".askbox-icon{min-width:32px;min-height:32px}", chat)
