@@ -282,6 +282,7 @@ def from_freeswitch_json(cdr: dict):
         proto_specific_cause=v.get("proto_specific_hangup_cause", ""),
         sip_hangup_disposition=v.get("sip_hangup_disposition", ""),
         sip_code=sip if sip is not None and 100 <= sip <= 699 else None,
+        refused_by_us=i(v.get("switch_sip_code")) is not None and 100 <= i(v.get("switch_sip_code")) <= 699,
         mos_in=Decimal(mos) if mos else None,
         ivr_id=i(v.get("switch_ivr")),
         ivr_key=(v.get("switch_ivr_key") or "")[:4],
