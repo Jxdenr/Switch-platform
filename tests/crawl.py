@@ -111,6 +111,21 @@ class Problem:
         return f"{self.kind}: {self.url} {self.detail} (from {self.via})"
 
 
+def summarize_crawl_timings(timings, threshold=0.4, top=15):
+    """One slow-page list across logins, retaining the slowest visit per role and URL."""
+    slow = {}
+    for role, seconds, url in timings:
+        if seconds > threshold:
+            key = (role, url)
+            slow[key] = max(slow.get(key, 0), seconds)
+    rows = sorted(((seconds, role, url) for (role, url), seconds in slow.items()), reverse=True)[:top]
+    lines = ["Slow for people (over 400 ms):"]
+    lines += [f"  {seconds * 1000:.0f}ms {role}: {url}" for seconds, role, url in rows]
+    if not rows:
+        lines.append("  None")
+    return "\n".join(lines)
+
+
 class Crawler:
     def __init__(self, client, start=("/",), per_shape=2, slow_seconds=2.0, max_pages=1500, post_forms=True,
                  skip=()):
@@ -289,6 +304,18 @@ class Crawler:
                         self.client.post(action, {k: [v for kk, v in fields if kk == k] for k in names})
                         break
         return self
+
+    def slow_for_people(self, threshold=0.4, top=15):
+        """Report pages over the interaction target without marking them as failures."""
+        return sorted(((seconds, url) for seconds, url in self.timings if seconds > threshold),
+                      reverse=True)[:top]
+
+    def timing_summary(self):
+        lines = ["Slow for people (over 400 ms):"]
+        lines += [f"  {seconds * 1000:.0f}ms {url}" for seconds, url in self.slow_for_people()]
+        if len(lines) == 1:
+            lines.append("  None")
+        return "\n".join(lines)
 
     def report(self, top=15):
         lines = [f"{len(self.seen)} pages, {len(self.shapes)} kinds, {len(self.problems)} problems"]
