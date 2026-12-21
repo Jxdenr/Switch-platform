@@ -182,16 +182,14 @@ class CarryOnTests(PortalMixin, TestCase):
         self.assertEqual(c.due_out, Decimal("0.00813"))
         self.assertEqual(c.service, "Carried on")
 
-    def test_sixty_sixty_increment(self):
-        Account.objects.filter(pk=self.sup.pk).update(voice_increment="60/60")
-        self.sup.refresh_from_db()
-        self.assertEqual(onward.increments(self.sup), (60, 60))
+    def test_carried_calls_bill_per_second(self):
+        """Jaden, 21 Dec 2026: wholesale is billed 1/1; increments are only chosen on billing groups."""
         us = int(timezone.now().timestamp() * 1_000_000)
         record_call(**from_freeswitch_json({"variables": {
             "uuid": "carried-2", "destination_number": UK_MOBILE, "start_uepoch": str(us),
             "answer_uepoch": str(us), "end_uepoch": str(us + 61_000_000), "billsec": "61",
             "switch_onward_supplier": str(self.sup.pk), "switch_onward_client": str(self.cheap.pk)}}))
-        self.assertEqual(Call.objects.get(uuid="carried-2").billable_seconds, 120)
+        self.assertEqual(Call.objects.get(uuid="carried-2").billable_seconds, 61)
 
     def test_unanswered_carried_call_costs_nothing(self):
         us = int(timezone.now().timestamp() * 1_000_000)

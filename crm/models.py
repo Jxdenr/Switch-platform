@@ -130,11 +130,6 @@ class Account(TenantOwned):
         help_text="Suppliers only, for calls we carry on. Off: a Client is used only if their price per minute is "
                   "at or below what this Supplier pays us for that country. On: dearer Clients are used too, "
                   "after the cheaper ones, e.g. to keep a route open on purpose.")
-    voice_increment = models.CharField(
-        "Billing increment for calls we carry on", max_length=5, choices=INCREMENTS, default="1/1",
-        help_text="Suppliers only. How call time is rounded up for calls we carry on to Clients, for Money in "
-                  "and Money out alike. 1/1 = charged per second, 60/60 = every started minute counts as a full "
-                  "one. Calls to our own numbers use their billing group's increment instead.")
     voice_channels_in = models.PositiveIntegerField(
         "Max calls at once from this Supplier", null=True, blank=True,
         validators=[MinValueValidator(1)],

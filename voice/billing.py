@@ -83,7 +83,6 @@ def _carried_on(call, supplier_id, client_id):
     from crm.models import Account
     from inventory import ratecards
     from wholesale.engine import lookup
-    from . import onward
     sup = Account.unscoped.filter(pk=supplier_id).first()
     if not sup:
         logger.warning("CDR %s names Supplier %s, which no longer exists", call.uuid, supplier_id)
@@ -104,8 +103,9 @@ def _carried_on(call, supplier_id, client_id):
                                       channel=ratecards.VOICE)
                 if out and (not got or out[1] == call.currency):
                     call.rate_out = out[0]
-        first, nxt = onward.increments(sup)
-        call.billable_seconds = billable_seconds(call.billsec, first, nxt)
+        # Wholesale calls we carry on are billed per second on both sides. Increments are only ever chosen
+        # on a billing group, for our own numbers (Jaden, 21 Dec 2026).
+        call.billable_seconds = billable_seconds(call.billsec, 1, 1)
         call.due_in = (call.rate_in * Decimal(call.billable_seconds) / 60).quantize(Decimal("0.00001"))
         call.due_out = (call.rate_out * Decimal(call.billable_seconds) / 60).quantize(Decimal("0.00001"))
         call.save()

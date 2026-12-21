@@ -1482,12 +1482,6 @@ OPTIONS["*"]["transport"] = {
     "": "Send call setup messages over UDP, the usual setting for this switch.",
     "tcp": "Use a TCP connection for call setup when the Client requires it.",
 }
-OPTIONS["*"]["voice_increment"] = {
-    "1/1": "Charged per second: a 61-second call counts as 61 seconds. The usual way calls to any number are billed.",
-    "6/6": "Rounded up to the next 6 seconds: 61 seconds counts as 66.",
-    "30/30": "Rounded up to the next half minute: 61 seconds counts as 90.",
-    "60/60": "Every started minute counts in full: 61 seconds counts as 2 minutes.",
-}
 OPTIONS["*"]["drop_percent"] = {
     "25": "Flag a supplier or client whose last 24 hours fell by a quarter or more. Catches more, including normal dips.",
     "40": "Flag a fall of 40% or more against the day before or the same day last week (suggested).",
