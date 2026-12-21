@@ -1,11 +1,12 @@
 """Money and change actions run once on a double click, a re-post or a second tab (issue #288)."""
 import re
+import threading
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from crm.models import Account, HttpEndpoint
@@ -103,3 +104,82 @@ class ImportOnce(PortalMixin, TestCase):
                 patch("imports.views.engine.import_now") as run:
             self.client.post(f"/import/{batch.pk}/", {"action": "import"})
         run.assert_not_called()
+
+
+class TopUpReplayChecks(PortalMixin, TestCase):
+    def setUp(self):
+        self.client.force_login(make_login("boss", self.tenant))
+        self.acc = Account.objects.create(title="Buyer")
+        self.url = f"/wholesale/accounts/{self.acc.pk}/"
+        self.client.post(self.url, {"action": "enable_customer"})
+
+    def test_same_token_different_amount_is_refused_not_reported_as_added(self):
+        once = "11111111-1111-1111-1111-111111111111"
+        self.client.post(self.url, {"action": "topup", "amount": "25", "once": once})
+        r = self.client.post(self.url, {"action": "topup", "amount": "99", "once": once}, follow=True)
+        self.assertContains(r, "already used for a different change")
+        self.assertEqual(Customer.objects.get(account=self.acc).balance, Decimal("25"))
+
+    def test_unrelated_database_error_is_not_hidden(self):
+        from django.db import IntegrityError
+        with patch("wholesale.views.LedgerEntry.objects.create", side_effect=IntegrityError("other")):
+            with self.assertRaises(IntegrityError):
+                self.client.post(self.url, {"action": "topup", "amount": "5",
+                                            "once": "22222222-2222-2222-2222-222222222222"})
+        self.assertEqual(Customer.objects.get(account=self.acc).balance, Decimal("0"))
+
+
+class ConcurrentOnce(PortalMixin, TransactionTestCase):
+    """Two tabs submitting at the same moment, each on its own PostgreSQL connection."""
+
+    def race(self, url, data, n=2):
+        from django.db import connection
+        from django.test import Client
+        gate, errors = threading.Barrier(n), []
+
+        def go():
+            try:
+                c = Client()
+                c.force_login(self.user)
+                gate.wait()
+                c.post(url, data)
+            except Exception as e:  # pragma: no cover - surfaced by the assertion below
+                errors.append(e)
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=go) for _ in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30)
+        self.assertEqual(errors, [])
+
+    def test_two_tabs_same_top_up_add_once(self):
+        self.user = make_login("boss", self.tenant)
+        acc = Account.objects.create(title="Buyer")
+        Customer.objects.create(account=acc)
+        self.race(f"/wholesale/accounts/{acc.pk}/", {"action": "topup", "amount": "25",
+                                                     "once": "33333333-3333-3333-3333-333333333333"})
+        self.assertEqual(Customer.objects.get(account=acc).balance, Decimal("25"))
+        self.assertEqual(LedgerEntry.objects.count(), 1)
+
+    def test_two_tabs_confirm_the_same_ai_change_once(self):
+        from datetime import timedelta
+
+        from assistant.models import ChangeRequest
+        from core.models import ActivityLog
+        from crm.models import SmppUser
+        self.tenant.assistant_enabled = True
+        self.tenant.save()
+        self.user = make_login("owner", self.tenant)
+        sup = Account.objects.create(title="Acme Supplier", is_supplier=True)
+        bind = SmppUser.objects.create(account=sup, title="Acme main", username="acme01", password="pw", enabled=False)
+        c = ChangeRequest.objects.create(requested_by=self.user, kind="set_bind_enabled",
+                                         params={"bind_type": "smpp_user", "id": bind.pk, "after": {"enabled": True}},
+                                         before={"enabled": False}, summary="x",
+                                         expires_at=timezone.now() + timedelta(minutes=10))
+        self.race(f"/help/changes/{c.pk}/", {"action": "approve"})
+        c.refresh_from_db()
+        self.assertEqual(c.status, ChangeRequest.APPLIED)
+        self.assertEqual(ActivityLog.objects.filter(action="assistant.set_bind_enabled").count(), 1)
