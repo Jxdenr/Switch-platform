@@ -11,7 +11,7 @@
     {% for s in suppliers %}<option value="{{ s.pk }}" {% if supplier and supplier.pk == s.pk %}selected{% endif %}>{{ s.title }}</option>{% endfor %}</select></label>
   <label>Stream<select name="stream" data-help="Which part of their traffic: our numbers (revenue share) or wholesale (numbers that aren't ours). All traffic shows both." title="Our numbers, wholesale, or both.">
     {% for k, l, h in streams %}<option value="{{ k }}" title="{{ h }}" {% if k == stream %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
-  <label>Traffic<select name="channel" data-help="SMS, calls, or both." title="SMS, calls, or both.">
+  <label>Traffic<select name="channel" data-help="SMS or calls. They are always shown separately, never added together." title="SMS or calls, shown separately.">
     {% for k, l in channels %}<option value="{{ k }}" {% if k == channel %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
   <button class="btn primary" title="Show the figures for these choices.">Show</button>
 </form>
@@ -19,7 +19,7 @@
 
 <div class="statrow" style="margin-top:12px">
 {% for kind, t in d.totals.items %}<div class="stat{% if forloop.first %} accent{% endif %}"><b>{{ t.label }}</b>
-<span class="v">{{ t.sms|intcomma }} SMS · {{ t.calls|intcomma }} calls</span>
+<span class="v">{% if channel == "voice" %}{{ t.calls|intcomma }} calls{% else %}{{ t.sms|intcomma }} SMS{% endif %}</span>
 <small>{% for cur, m in t.money.items %}{{ cur }}: Money in {{ m.money_in|money }} · Money out {{ m.money_out|money }} · Margin {{ m.margin|money }}{% if not forloop.last %}<br>{% endif %}{% empty %}{% if kind == "sent_back" %}Refused with the Supplier's send-back code: no money{% else %}Nothing billed{% endif %}{% endfor %}</small></div>{% endfor %}
 </div>
 

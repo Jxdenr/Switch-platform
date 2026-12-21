@@ -401,8 +401,8 @@ def supplier_traffic(request):
         supplier = None
     stream = request.GET.get("stream", traffic.ALL)
     stream = stream if stream in traffic.SHOWS else traffic.ALL
-    channel = request.GET.get("channel", "all")
-    channel = channel if channel in ("all", "sms", "voice") else "all"
+    channel = request.GET.get("channel", "sms")
+    channel = channel if channel in ("sms", "voice") else "sms"
     d = traffic.summary(per.start, per.end, supplier.pk if supplier else None, stream, channel)
     return render(request, "sms/supplier_traffic.html", {
         "nav": "supplier_traffic", "per": per, "d": d, "suppliers": suppliers, "supplier": supplier,
