@@ -44,3 +44,30 @@ test('copies the preceding command and reports clipboard failure without a pulse
   assert.equal(ui.label.textContent,"Couldn't copy, select the text");
   assert.ok(!ui.classes.has('is-copied'));
 });
+
+function deferred(){
+  let resolve,reject;
+  const promise=new Promise((yes,no)=>{resolve=yes;reject=no});
+  return {promise,resolve,reject};
+}
+
+test('only the latest copy request controls feedback in either completion order',async()=>{
+  for(const latestFirst of [false,true]){
+    for(const latestSucceeds of [false,true]){
+      const writes=[deferred(),deferred()];
+      let index=0;
+      const ui=setup(()=>writes[index++].promise);
+      const first=ui.press(),latest=ui.press();
+      const settle=(i,success)=>success?writes[i].resolve():writes[i].reject(Error('denied'));
+      if(latestFirst){
+        settle(1,latestSucceeds);await latest;
+        settle(0,!latestSucceeds);await first;
+      }else{
+        settle(0,!latestSucceeds);await first;
+        settle(1,latestSucceeds);await latest;
+      }
+      assert.equal(ui.label.textContent,latestSucceeds?'Copied':"Couldn't copy, select the text");
+      assert.equal(ui.classes.has('is-copied'),latestSucceeds);
+    }
+  }
+});
