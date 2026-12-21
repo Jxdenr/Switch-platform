@@ -74,3 +74,13 @@ class MotionRules(TestCase):
             self.assertEqual(template.count('class="picked-title"'), 1, name)
         self.assertIn("::view-transition-group(picked)", CSS)
         self.assertIn("html.picked-arrival .picked-title", CSS)
+
+    def test_copy_buttons_use_shared_handler(self):
+        for template in (ROOT / "templates").rglob("*.html"):
+            for handler in re.findall(r"""onclick\s*=\s*(["'])(.*?)\1""", template.read_text(), re.I | re.S):
+                self.assertNotIn("navigator.clipboard", handler[1], template)
+        for name in ("connector/page.html", "core/platform_runbook.html"):
+            self.assertIn("partials/copy_button.html", (ROOT / "templates" / name).read_text())
+        self.assertIn('class="btn sm copybtn"', (ROOT / "templates/partials/copy_button.html").read_text())
+        self.assertIn('aria-live="polite"', (ROOT / "templates/partials/copy_button.html").read_text())
+
