@@ -57,6 +57,13 @@ KNOWN_ISSUES = {
 }
 
 
+def refusal_detail(name, sent, status, answered, db):
+    detail = f"{name} submit_sm_resp {status:#04x} after {answered - sent:.3f}s"
+    if db:
+        detail += f" (sent {sent - db[0]:+.3f}s, answered {answered - db[0]:+.3f}s relative to restart)"
+    return detail
+
+
 class Route(PretendRoute):
     """A pretend Client SMSC that can be made slow or taken down and brought back. Like a real SMSC, a receipt
     it couldn't send because the bind was down is kept and sent once we bind again."""
@@ -171,7 +178,8 @@ class Partner(PretendCustomer):
         super().__init__(*a, **kw)
         self.trip_ids = []  # synthetic SMPP message IDs aligned with trips
         self.trips = []            # (sent at, trip seconds)
-        self.refused = []          # (at, status)
+        self.refused = []          # (sent at, status, answered at)
+        self.submit_times = []     # (sent at, seconds to submit_sm_resp)
         self.drops = []            # times the connection closed under it
         self.host = self.port = None
         self.connected = asyncio.Event()
@@ -190,16 +198,18 @@ class Partner(PretendCustomer):
                     self.free.release()
                     if at is None:
                         continue
-                    self.resp_times.append(time.monotonic() - at)
+                    answered = time.monotonic()
+                    self.resp_times.append(answered - at)
+                    self.submit_times.append((at, answered - at))
                     if status == 0:
                         self.ok += 1
                         self.ids[body.split(b"\0")[0].decode()] = at
                     elif status == RTHROTTLED:
                         self.throttled += 1
-                        self.refused.append((at, status))
+                        self.refused.append((at, status, answered))
                     else:
                         self.errors += 1
-                        self.refused.append((at, status))
+                        self.refused.append((at, status, answered))
                 elif cmd == DELIVER_SM:
                     asyncio.get_running_loop().create_task(self.on_receipt(seq, body))
                 elif cmd == ENQUIRE_LINK:
@@ -566,20 +576,25 @@ class Command(BaseCommand):
         rc = stream.planned_reconnect_done
         near_rc = (lambda t: rc - 3 <= t < rc + 3) if rc else (lambda t: False)
 
-        def p95(partner, name):
+        def p95(partner, name, *, submit=False):
             # Messages sent around Stream's planned reconnect have their own check (reconnect-receipts).
             s, e = windows[name]
             if name == "slow-client" and "down-client" in windows:
                 # The last ones are taken by the route just before it goes down; like a real SMSC it keeps
                 # their receipts until we bind again, which is the Client's outage, not ours.
                 e -= o["slow_delay"] + 3
-            return pct([trip for at, trip in partner.trips if s <= at < e and not near_rc(at)], 95)
+            samples = partner.submit_times if submit else partner.trips
+            return pct([duration for at, duration in samples if s <= at < e and not near_rc(at)], 95)
 
         w("")
         w(f"{'phase':14} {'Stream p95':>11} {'Neighbour p95':>14}")
         for name in windows:
             w(f"{name:14} {fmt(p95(stream, name)):>11} {fmt(p95(neighbour, name)):>14}")
         w("")
+        w("Time to submit_sm_resp (same send windows as receipt trips):")
+        for name in windows:
+            w(f"{name:14} Stream {fmt(p95(stream, name, submit=True))}, "
+              f"Neighbour {fmt(p95(neighbour, name, submit=True))}")
         for p in (stream, neighbour, spiker):
             w(f"{p.name:10} sent {p.sent}, taken {p.ok}, refused {p.errors}, throttled {p.throttled}, "
               f"receipts {p.receipts}, binds lost {len(p.drops)}, unanswered when lost {p.lost_unanswered}")
@@ -607,10 +622,14 @@ class Command(BaseCommand):
                 n = missing.get(name, 0)
                 check(f"drops:{p.name}:{name}", n == 0,
                       f"{p.name}: {n} messages accepted during {name} never got a receipt")
-            bad_refusals = [(at, s) for at, s in p.refused if not in_db(at)]
+            # Keep the send-time gate. A submit may straddle the restart: show both ends
+            # so an outage response is not mistaken for a rejection by a slow route.
+            bad_refusals = [(at, s, end) for at, s, end in p.refused if not in_db(at)]
+            for at, status, end in bad_refusals[:10]:
+                w(refusal_detail(p.name, at, status, end, db))
             check(f"refusals:{p.name}", not bad_refusals,
                   f"{p.name}: {len(bad_refusals)} refused outside the database restart "
-                  f"(codes {sorted({hex(s) for _, s in bad_refusals})})")
+                  f"(codes {sorted({hex(s) for _, s, _ in bad_refusals})})")
             bad_drops = [t for t in p.drops if not in_db(t)]
             check(f"binds:{p.name}", not bad_drops, f"{p.name}: bind lost {len(bad_drops)} time(s) outside the "
                                                     "database restart")
@@ -635,6 +654,9 @@ class Command(BaseCommand):
             check("db-restart:ran", self.db_restart in (0, "script"),
                   f"database restart command failed (exit {self.db_restart})")
         base_s, base_n = p95(stream, "baseline"), p95(neighbour, "baseline")
+        for partner, baseline in ((stream, base_s), (neighbour, base_n)):
+            check(f"baseline:{partner.name}", baseline is not None,
+                  f"{partner.name}: missing receipt baseline for cross-account checks")
         slack = o["slack"]
         for name in windows:
             if name == "baseline":
