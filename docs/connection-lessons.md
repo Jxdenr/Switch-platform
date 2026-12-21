@@ -263,7 +263,9 @@ to the Client. Use the portal that owns the numbers and accounts.
 ### All calls refused: what to check
 
 1. Under Customers → Supplier → Origination IPs, check the address the Supplier sends calls from. An
-   unknown address and a number that isn't ours can get the configured send-back code.
+   address and a number that isn't ours use the default send-back code 404 if we cannot identify
+   the Supplier. An identified Supplier can have a different send-back code. For a number we own,
+   an address outside its Supplier's configured origination IPs is refused with 403.
 2. Check the dialled number against Numbers. On the Supplier trunk, check Strip prefix and number
    format (International or National with the correct country). For numbers we don't hold, check
    whether the Supplier is approved to carry calls on.
