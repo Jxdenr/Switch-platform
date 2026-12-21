@@ -265,7 +265,8 @@ def our_queryset(rec, start, end):
         qs = qs.filter(SUPPLIER_CALLS, **({"supplier": acc} if acc else {}))
         return qs, "start_stamp", "number_called", country, "supplier_id", "due_in", "billable_seconds"
     qs = qs.filter(**({"client": acc} if acc else {"client__isnull": False}))
-    return qs, "start_stamp", "number_called", country, "client_id", "due_out", "billable_seconds"
+    return qs, "start_stamp", "number_called", country, "client_id", "due_out", \
+        Coalesce("billable_seconds_out", "billable_seconds")  # the Client's own increment (#258)
 
 
 def ours(rec, zone, start, end):

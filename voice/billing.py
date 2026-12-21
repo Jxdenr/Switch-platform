@@ -106,8 +106,14 @@ def _carried_on(call, supplier_id, client_id):
                     call.rate_out = out[0]
         first, nxt = onward.increments(sup)
         call.billable_seconds = billable_seconds(call.billsec, first, nxt)
+        # Money out follows the Client's own increment when they bill differently (#258).
+        out_secs = call.billable_seconds
+        if call.client and call.client.voice_increment_out:
+            f_out, n_out = onward.increments(call.client, field="voice_increment_out")
+            out_secs = billable_seconds(call.billsec, f_out, n_out)
+        call.billable_seconds_out = out_secs if out_secs != call.billable_seconds else None
         call.due_in = (call.rate_in * Decimal(call.billable_seconds) / 60).quantize(Decimal("0.00001"))
-        call.due_out = (call.rate_out * Decimal(call.billable_seconds) / 60).quantize(Decimal("0.00001"))
+        call.due_out = (call.rate_out * Decimal(out_secs) / 60).quantize(Decimal("0.00001"))
         call.save()
     return call
 
