@@ -187,9 +187,9 @@ calls drained first.
 
 1. In the shared environment set `INGEST_TOKEN_PREVIOUS` to the current token and `INGEST_TOKEN`
    to a new long random value. Don't print either.
-2. Recreate the receivers first (web, voice API) so they accept both; this doesn't touch calls.
-   Then drain calls before FreeSWITCH: stop taking new calls (Suppliers told, or their origination
-   IPs paused) and wait until `fs_cli -x "show calls count"` is 0. Only then recreate FreeSWITCH,
+2. Pause new calls first (Suppliers told, or their origination IPs paused): new calls need the voice
+   API to answer while it restarts. Recreate the receivers (web, voice API) so they accept both.
+   Wait until `fs_cli -x "show calls count"` is 0. Only then recreate FreeSWITCH,
    then `bindstatus` and the other app services, so they send the new token. Restarting existing
    containers keeps their old environment: recreate them.
 3. Refresh the Jasmin `switchapp` HTTP connector with `sync_jasmin` (it replaces the callback when
@@ -199,7 +199,9 @@ calls drained first.
    accepted in the meantime.
 5. With Jaden's approval, place a synthetic test call and confirm its record appears once in Call
    records, with no 403 responses on `/ingest/freeswitch/`. Verify a synthetic inbound SMS too.
-6. Clear `INGEST_TOKEN_PREVIOUS` and recreate the receivers. From then on only the new token works.
+6. Resume calls (un-pause the Suppliers' origination IPs) only after step 5 passes.
+7. Clear `INGEST_TOKEN_PREVIOUS` and recreate the receivers (pause calls again for the voice API
+   restart). From then on only the new token works.
 
 Old logs and pre-rotation archives may contain the old token. Keep them restricted and handle
 them as sensitive. Avoid copying token-bearing URLs, headers or expanded configuration into tickets.
