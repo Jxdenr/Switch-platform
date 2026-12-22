@@ -82,7 +82,7 @@ class AccountForm(FoldMixin, forms.ModelForm):
                   "billing_email", "auto_statements", "billing_time_zone", "vat_rate", "tags", "active", "notes",
                   "send_back_smpp", "send_back_smpp_custom", "send_back_http", "send_back_sip",
                   "send_back_undeliverable", "record_sent_back", "send_receipts", "sms_onward", "voice_onward", "voice_allow_loss",
-                  "voice_invalid_ivr", "voice_invalid_max_minutes", "voice_cps", "voice_channels_in", "voice_termination", "voice_channels"]
+                  "voice_invalid_ivr", "voice_invalid_max_seconds", "voice_cps", "voice_channels_in", "voice_termination", "voice_channels"]
         labels = {"is_supplier": "Supplier", "is_client": "Client", "account_manager": "Account manager",
                   "auto_statements": "Email statements / invoices automatically"}
         help_texts = {
@@ -118,10 +118,10 @@ class AccountForm(FoldMixin, forms.ModelForm):
         ("Calls to any number", "Optional, all off unless set. Suppliers: carry their calls for numbers that "
          "aren't ours on to Clients (cheapest first, the next one if a Client fails) instead of sending them "
          "back, and cap how fast they send. Clients: take those calls, and cap how many at once.",
-         ["voice_onward", "voice_allow_loss", "voice_invalid_ivr", "voice_invalid_max_minutes", "voice_cps", "voice_channels_in", "voice_termination",
+         ["voice_onward", "voice_allow_loss", "voice_invalid_ivr", "voice_invalid_max_seconds", "voice_cps", "voice_channels_in", "voice_termination",
           "voice_channels"]),
     ]
-    supplier_voice_fields = ["voice_onward", "voice_allow_loss", "voice_invalid_ivr", "voice_invalid_max_minutes", "voice_cps", "voice_channels_in"]
+    supplier_voice_fields = ["voice_onward", "voice_allow_loss", "voice_invalid_ivr", "voice_invalid_max_seconds", "voice_cps", "voice_channels_in"]
     client_voice_fields = ["voice_termination", "voice_channels"]
 
     def clean_billing_time_zone(self):

@@ -82,9 +82,9 @@ class InvalidNumberMenuTests(PortalMixin, TestCase):
         self.assertEqual(acts[-1], ("endless_playback", "/media/en.wav"))
 
     def test_longest_call_is_the_suppliers_limit(self):
-        Account.objects.filter(pk=self.sup.pk).update(voice_invalid_max_minutes=12)
+        Account.objects.filter(pk=self.sup.pk).update(voice_invalid_max_seconds=748)
         acts = self.ask(KIRIBATI_TOO_LONG)
-        self.assertIn(("sched_hangup", "+720 ALLOTTED_TIMEOUT"), acts)
+        self.assertIn(("sched_hangup", "+748 ALLOTTED_TIMEOUT"), acts)
         self.assertEqual(acts[-1], ("endless_playback", "/media/en.wav"))
 
     def test_message_holds_one_of_the_suppliers_channels(self):

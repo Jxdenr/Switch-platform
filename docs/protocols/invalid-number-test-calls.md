@@ -30,7 +30,7 @@ Keep the library current: an old copy calls good numbers invalid.
 5. **The caller decides how long the call lasts.** The message repeats until the Supplier's side hangs up.
    Varied durations and ACD come from the Supplier's test system, which is what makes reconciliation work.
 6. **Never pick call lengths on our side.** No random or varied hang-up timers. The only timer is the
-   fixed safety cap "Longest call to an invalid number" (`voice_invalid_max_minutes`, Core: 12 minutes),
+   fixed safety cap "Longest call to an invalid number" (`voice_invalid_max_seconds`, Core: 748 seconds = 12 min 28 s),
    else the platform ceiling. A terminating switch that chooses varied lengths on answered calls looks like
    faked traffic to carriers' fraud systems.
 7. **Billed to the Supplier only:** Money in per second (1/1) from their Calls rate card for the

@@ -356,7 +356,7 @@ def _invalid_number(supplier, to, uuid):
                 return refused
     return Decision(True, reason=f"Invalid number ({reason}): answered by menu {menu}", number=dest, ivr=menu.pk,
                     supplier_id=supplier.pk, invalid=validity.KEY_FOR[reason],
-                    max_seconds=(supplier.voice_invalid_max_minutes or 0) * 60)
+                    max_seconds=supplier.voice_invalid_max_seconds or 0)
 
 
 def _carry_on(supplier, to, uuid, from_ip, caller=""):

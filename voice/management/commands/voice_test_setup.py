@@ -81,7 +81,7 @@ class Command(BaseCommand):
         """Calls to invalid numbers: the Supplier's own test calls, answered with the message and billed."""
         from crm.models import Account
         from voice.models import Ivr
-        Account.objects.filter(pk=sup.pk).update(voice_invalid_ivr=True, voice_invalid_max_minutes=None)
+        Account.objects.filter(pk=sup.pk).update(voice_invalid_ivr=True, voice_invalid_max_seconds=None)
         from django.utils import timezone
         from core.models import Country
         from inventory import ratecards as rc

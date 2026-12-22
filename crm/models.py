@@ -134,11 +134,11 @@ class Account(TenantOwned):
                   "you set for that country under Voice > IVRs, 'Use for invalid numbers'). It is billed to this "
                   "Supplier per second from their Calls rate card and listed in Call records marked Invalid. Valid "
                   "numbers that aren't ours are still sent back.")
-    voice_invalid_max_minutes = models.PositiveIntegerField(
-        "Longest call to an invalid number (minutes)", null=True, blank=True, validators=[MinValueValidator(1)],
-        help_text="Suppliers only, with the setting above on. The call is hung up after this many minutes if the "
-                  "caller hasn't hung up first. Empty: it runs until the caller hangs up. Only these calls; every other "
-                  "call is unchanged.")
+    voice_invalid_max_seconds = models.PositiveIntegerField(
+        "Longest call to an invalid number (seconds)", null=True, blank=True, validators=[MinValueValidator(1)],
+        help_text="Suppliers only, with the setting above on. A fixed limit in seconds, e.g. 748 for 12 minutes 28 "
+                  "seconds: the call is hung up then if the caller hasn't hung up first. Empty: it runs until the "
+                  "caller hangs up. Only these calls; every other call is unchanged.")
     voice_allow_loss = models.BooleanField(
         "Also use Clients that cost more than they pay", default=False,
         help_text="Suppliers only, for calls we carry on. Off: a Client is used only if their price per minute is "
