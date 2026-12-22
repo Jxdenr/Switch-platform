@@ -94,6 +94,16 @@ Never skip, disable or loosen a test to get green. Never force-push `main` or re
 - Don't add compliance, KYC, legal or fraud features or warnings. Fraud controls exist as optional
   settings, off by default; leave them that way.
 
+- **Billing increments (Jaden, 21 Dec 2026):** Increments are only chosen on billing groups when numbers
+  are uploaded. Wholesale and carried-on calls are always billed per second (1/1) on both sides.
+  No Supplier or Client setting changes that.
+- **Invalid numbers on voice (Jaden, 21 Dec 2026):** Calls to numbers that aren't ours keep getting
+  the Supplier's send-back code (503 for Core). The country message then 404 idea (draft PR 301)
+  is on hold. Don't build it, answer or play audio, or change durations for invalid numbers.
+- **Refusal codes:** Our own call-setup refusals carry the Q.850 Reason (403→21, 404→1, 480→18,
+  486→17, 503→34). On carried-on calls the Supplier gets the last Client's own final SIP code,
+  never one we make up.
+
 ## Checks you can run locally
 
 ```
