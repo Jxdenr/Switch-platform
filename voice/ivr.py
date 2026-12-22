@@ -35,7 +35,6 @@ logger = logging.getLogger(__name__)
 KEY_RE = re.compile(r"^[0-9*#]$")
 MENU_RE = re.compile(r"^menu_(\d+)_(\d+)$")
 CHOICE_RE = re.compile(r"^ivr_(\d+)_(\d+)_([0-9*#]?)$")
-MAX_IVR_SECONDS = 3600  # a call in a menu that loops back to itself still ends after an hour
 
 
 class AudioProblem(ValueError):
@@ -166,9 +165,14 @@ def _play(path):
     return _q(path) if path else "silence_stream://250"
 
 
-def entry_actions(menu_id, number_pk, max_seconds=None):
-    """Step 1, in the public context: pick up, then go to the menu."""
-    limit = min(int(max_seconds or MAX_IVR_SECONDS), MAX_IVR_SECONDS)
+def entry_actions(menu_id, number_pk, max_seconds):
+    """Step 1, in the public context: pick up, then go to the menu.
+
+    A menu call lasts until the caller hangs up (Jaden, 22 Dec 2026), even one that loops like "Please wait".
+    The only timer is the one every call has: the range's Max duration if set, else the platform ceiling
+    (VOICE_MAX_CALL_HOURS), which only catches calls whose hang-up never reached us. A line that has gone
+    dead (no audio for media_timeout) is also ended, see voice/dialplan.py."""
+    limit = int(max_seconds)
     return [("set", f"switch_ivr={int(menu_id)}"),
             # Transfer replaces destination_number with the menu step.
             ("set", "switch_raw_number=${destination_number}"),

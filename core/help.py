@@ -314,7 +314,7 @@ PAGES = {
         "many languages (the default for new numbers) and two example menus with keys. Put any IVR on a "
         "number here, or pick one when you add numbers or allocate them to a Client.",
         [("Please wait", "Says \"Please wait and you will be connected in a moment\" in the caller's language, "
-                         "again and again until they hang up (calls in an IVR always end after an hour)."),
+                         "again and again until the caller hangs up."),
          ("Greeting", "Typed words read by a natural voice, or a recording you upload (WAV or MP3)."),
          ("Keys", "What each key does: send the call to a Client or a SIP address, another menu, a message, "
                   "a voicemail, or hang up."),

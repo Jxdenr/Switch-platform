@@ -8,8 +8,8 @@ itself, so a portal gets its menus even with no internet.
 Each portal is given its own copy of every menu (voice.library_setup.ensure_library), so it can rename,
 edit or delete them like any menu it made. Deleting one keeps it deleted (Ivr.library_key remembers it).
 
-"Please wait" menus answer the call, say the words, then say them again until the caller hangs up
-(the switch still ends any menu call after an hour). DEFAULT is the one picked for new numbers.
+"Please wait" menus answer the call, say the words, then say them again until the caller hangs up.
+DEFAULT is the one picked for new numbers.
 """
 
 WAIT_EN = "Please wait and you will be connected in a moment."

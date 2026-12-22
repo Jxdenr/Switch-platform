@@ -347,6 +347,21 @@ class IvrPageTests(Base):
         self.assertFalse(Voicemail.objects.exists() or f.exists())
 
 
+class IvrLastsUntilHangUpTests(Base):
+    """Jaden (22 Dec 2026): an IVR lasts until the caller disconnects. No one-hour menu cap any more; only
+    the timer every call has (range Max duration, else the platform ceiling for lost hang-ups)."""
+
+    @override_settings(VOICE_MAX_CALL_HOURS=4)
+    def test_no_one_hour_menu_cap(self):
+        m = self.menu()
+        IvrOption.objects.create(ivr=m, key="none", action=IvrOption.REPEAT)
+        self.num.ivr = m
+        self.num.save()
+        acts = actions(self.ask(fs_post("442079460000")).content)
+        self.assertIn(("sched_hangup", "+14400 ALLOTTED_TIMEOUT"), acts)
+        self.assertNotIn(("sched_hangup", "+3600 ALLOTTED_TIMEOUT"), acts)
+
+
 class LibraryTests(Base):
     """Every portal gets the ready-made IVRs (voice/library.py), and numbers get "Please wait" by default."""
 
