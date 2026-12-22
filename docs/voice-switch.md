@@ -169,3 +169,36 @@ the remainder of lines from a token parameter onward, including output from olde
 
 **After this ships, Claude and Jaden should rotate INGEST_TOKEN** across the senders and receivers
 together. Treat earlier logs and compressed archives as sensitive. The filter cannot clean old copies.
+
+## Rotate INGEST_TOKEN
+
+The web receiver reads `INGEST_TOKEN` for call records and inbound Jasmin SMS. The voice API also
+reads it for switch requests. FreeSWITCH receives it through `deploy/freeswitch/entrypoint.sh`
+for the dialplan, hangup notifications, CDR HTTP Basic credentials and the CDR retry loop.
+The `bindstatus` service runs `sync_jasmin`, which puts it in the Jasmin HTTP callback URL.
+The receiver accepts one token at a time. The old query-token compatibility is not a second
+valid token.
+
+Claude and Jaden should schedule the rotation together. The current code has no dual-token window.
+
+1. Arrange a maintenance window with Suppliers and pause new calls and inbound SMS. Let active calls
+   finish. Keep the FreeSWITCH CDR volume and any pending SMS safe. Keep the old token active
+   while the CDR retry loop drains its files. Confirm both the `json_cdr` folder and the older
+   top-level `*.cdr.json` location are empty before proceeding. Check that Jasmin has also drained
+   queued deliveries to the old callback. Reconcile any failures first.
+2. Stop the senders and `bindstatus` after the drain. Set the same new random token for the web,
+   voice API, FreeSWITCH and the app services using the shared environment. Recreate the Compose
+   containers with the new environment, starting the receivers first, then FreeSWITCH and the
+   other app services. Restarting existing containers retains their old environment. Do not print
+   the token or expanded configuration.
+3. Refresh the Jasmin `switchapp` HTTP connector with `sync_jasmin` using the new environment.
+   The command replaces the callback when its token changes and can also push SMSC settings.
+   Check the connector and default route before resuming inbound SMS.
+4. With Jaden's approval, place a synthetic test call and confirm its record appears once in Call
+   records. Check that the retry folders stay empty and there are no 403 responses on
+   `/ingest/freeswitch/`. Verify an approved synthetic inbound SMS arrives too. Resume traffic
+   only after the checks pass. If they fail, keep traffic paused and reconcile the queued records
+   with Claude before reverting the senders and receivers together.
+
+Old logs and pre-rotation archives may contain the old token. Keep them restricted and handle
+them as sensitive. Avoid copying token-bearing URLs, headers or expanded configuration into tickets.
