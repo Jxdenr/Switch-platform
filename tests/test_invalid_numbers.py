@@ -65,11 +65,25 @@ class InvalidNumberMenuTests(PortalMixin, TestCase):
         self.rate_card()
 
     def rate_card(self):
-        """Core's Calls rate card (Money in): Haiti at 0.015 a minute."""
+        """Core's Calls rate card (Money in): Haiti at 0.015 a minute; Kiribati and Azerbaijan priced too,
+        because invalid numbers are only answered where there is Money in (#343)."""
         from inventory import ratecards as rc
         d = rc.draft_for(self.sup, rc.IN, channel=rc.VOICE)
         rc.set_line(d, Country.objects.get(iso2__iexact="HT"), None, Decimal("0.0150"))
+        rc.set_line(d, Country.objects.get(iso2__iexact="KI"), None, Decimal("0.0200"))
+        rc.set_line(d, Country.objects.get(iso2__iexact="AZ"), None, Decimal("0.0200"))
         rc.publish(d, timezone.now() - timedelta(days=1))
+
+    def test_unknown_country_code_is_sent_back_not_answered_free(self):
+        acts = self.ask("999123456")
+        self.assertIn(("respond", "503 Service Unavailable"), acts)
+        self.assertNotIn(("answer", ""), acts)
+
+    def test_country_not_on_the_rate_card_is_sent_back(self):
+        acts = self.ask("6919111", uuid="fm")   # Micronesia, too short: invalid but not on Core's card
+        self.assertEqual(validity.check("6919111")[1], "FM")
+        self.assertIn(("respond", "503 Service Unavailable"), acts)
+        self.assertNotIn(("answer", ""), acts)
 
     def ask(self, to, uuid="u1", ip="203.0.113.1"):
         r = self.client.post("/api/voice/dialplan/?token=t0k", fs_post(to, uuid=uuid, ip=ip))

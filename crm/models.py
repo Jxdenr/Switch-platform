@@ -133,7 +133,8 @@ class Account(TenantOwned):
                   "ours. On: we answer it and play 'Please wait' in the language of the country dialled (or the IVR "
                   "you set for that country under Voice > IVRs, 'Use for invalid numbers'). It is billed to this "
                   "Supplier per second from their Calls rate card and listed in Call records marked Invalid. Valid "
-                  "numbers that aren't ours are still sent back.")
+                  "numbers that aren't ours, and invalid numbers with no price on their Calls rate card (including "
+                  "country codes that don't exist), are still sent back.")
     voice_invalid_max_seconds = models.PositiveIntegerField(
         "Longest call to an invalid number (seconds)", null=True, blank=True, validators=[MinValueValidator(1)],
         help_text="Suppliers only, with the setting above on. A fixed limit in seconds, e.g. 748 for 12 minutes 28 "

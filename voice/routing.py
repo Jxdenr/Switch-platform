@@ -330,6 +330,17 @@ def language_menu(tenant_id, dest, country_iso2=""):
     return found.get(key) or found.get(country_language.DEFAULT_KEY)
 
 
+def _invalid_priced(supplier, dest, country_iso2):
+    """True when the Supplier's Calls rate card has a Money in rate for this invalid number's country."""
+    if not country_iso2:
+        return False
+    from core.models import Country
+    from inventory import ratecards
+    country_id = Country.objects.filter(iso2__iexact=country_iso2).values_list("pk", flat=True).first()
+    with use_tenant(supplier.tenant_id):
+        return ratecards.price(supplier.pk, ratecards.IN, country_id, dest, channel=ratecards.VOICE) is not None
+
+
 def _invalid_number(supplier, to, uuid):
     """A Supplier's call to a number that isn't a real number, when they have "Connect calls to invalid
     numbers" on: the call is answered and hears the menu picked for that country, else the ready-made
@@ -341,6 +352,10 @@ def _invalid_number(supplier, to, uuid):
     dest = normalise(to)
     reason, country = validity.check(dest)
     if not reason:
+        return None
+    if not _invalid_priced(supplier, dest, country):
+        # No Money in for it (country code that doesn't exist, or a country not on the Supplier's Calls rate
+        # card): sent back like any number that isn't ours, never answered for free (#343).
         return None
     menu = invalid_menu(supplier.tenant_id, country) or language_menu(supplier.tenant_id, dest, country)
     if not menu:

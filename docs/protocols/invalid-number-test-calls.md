@@ -39,7 +39,9 @@ Bahamas, +1 758 St Lucia, +7 7 Kazakhstan). When none match, the code's main cou
    else the platform ceiling. A terminating switch that chooses varied lengths on answered calls looks like
    faked traffic to carriers' fraud systems.
 7. **Billed to the Supplier only:** Money in per second (1/1) from their Calls rate card for the
-   destination country. No Client, no Money out.
+   destination country. No Client, no Money out. **No rate, no answer** (#343, 22 Dec 2026): a country code
+   that doesn't exist, or a country not on the Supplier's Calls rate card, is sent back like any number
+   that isn't ours (their send-back code, e.g. 503 + Q.850 34), never answered for free.
 8. **Every call is tagged Invalid** with the reason (`Call.invalid_reason`, service "Invalid number"):
    Call records filter "Invalid numbers" and CSV export, so they can be listed separately.
 9. **Holds one of the Supplier's channels** ("Max calls at once") and counts toward their CPS limit.
