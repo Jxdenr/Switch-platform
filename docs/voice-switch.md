@@ -178,15 +178,20 @@ for the dialplan, hangup notifications, CDR HTTP Basic credentials and the CDR r
 The `bindstatus` service runs `sync_jasmin`, which puts it in the Jasmin HTTP callback URL.
 The receivers (call records, dialplan and hangup requests, inbound Jasmin SMS) accept
 `INGEST_TOKEN` and, while it is set, `INGEST_TOKEN_PREVIOUS` (`core/ingest_token.py`). Senders always
-use `INGEST_TOKEN`. So the token can be rotated without pausing traffic or losing records.
+use `INGEST_TOKEN`. The overlap means no record or callback is **refused** during a rotation. It does
+not keep the services up: there is one FreeSWITCH (host network), so recreating it ends the calls
+on it, like any FreeSWITCH restart.
 
-Claude and Jaden schedule the rotation together.
+Claude and Jaden schedule the rotation together, outside any live freeze, at a quiet time, with
+calls drained first.
 
 1. In the shared environment set `INGEST_TOKEN_PREVIOUS` to the current token and `INGEST_TOKEN`
    to a new long random value. Don't print either.
-2. Recreate the receivers first (web, voice API) so they accept both, then FreeSWITCH, `bindstatus`
-   and the other app services so they send the new one. Restarting existing containers keeps their
-   old environment: recreate them.
+2. Recreate the receivers first (web, voice API) so they accept both; this doesn't touch calls.
+   Then drain calls before FreeSWITCH: stop taking new calls (Suppliers told, or their origination
+   IPs paused) and wait until `fs_cli -x "show calls count"` is 0. Only then recreate FreeSWITCH,
+   then `bindstatus` and the other app services, so they send the new token. Restarting existing
+   containers keeps their old environment: recreate them.
 3. Refresh the Jasmin `switchapp` HTTP connector with `sync_jasmin` (it replaces the callback when
    the token changes). Check the connector and default route.
 4. Wait until the CDR retry folders (`json_cdr/` and any top-level `*.cdr.json`) are empty and

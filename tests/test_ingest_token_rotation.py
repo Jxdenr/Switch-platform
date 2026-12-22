@@ -1,7 +1,7 @@
 """Receivers accept the previous ingest token while a rotation is under way (issue #313)."""
 import base64
 
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from core import ingest_token
 
@@ -42,7 +42,7 @@ class Tokens(SimpleTestCase):
 
 
 @override_settings(INGEST_TOKEN=NEW, INGEST_TOKEN_PREVIOUS=OLD)
-class Endpoints(SimpleTestCase):
+class Endpoints(TestCase):
     def test_cdr_ingest_takes_old_and_new_and_refuses_wrong(self):
         for header, code in ((basic("cdr", OLD), 400), (basic("cdr", NEW), 400), (basic("cdr", "bad"), 403)):
             with self.subTest(code=code):
@@ -58,3 +58,16 @@ class Endpoints(SimpleTestCase):
 
     def test_jasmin_ingest_refuses_wrong_token(self):
         self.assertEqual(self.client.post("/ingest/jasmin/?token=bad", {}).status_code, 403)
+
+    def test_jasmin_and_voice_requests_accept_old_token(self):
+        from unittest.mock import patch
+        with patch("sms.views.ingest_token.accepted", wraps=ingest_token.accepted) as seen:
+            r = self.client.post(f"/ingest/jasmin/?token={OLD}", {})
+        self.assertNotEqual(r.status_code, 403)
+        self.assertTrue(seen.called)
+        from voice.views import _token_ok
+        from django.test import RequestFactory
+        rf = RequestFactory()
+        self.assertTrue(_token_ok(rf.post(f"/api/voice/dialplan/?token={OLD}")))
+        self.assertTrue(_token_ok(rf.post("/api/voice/dialplan/", {"token": NEW})))
+        self.assertFalse(_token_ok(rf.post("/api/voice/dialplan/?token=bad")))
