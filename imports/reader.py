@@ -255,8 +255,7 @@ def _csv(raw, name):
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
     except csv.Error:
         dialect = csv.excel
-    from core.csvsafe import restore_cell
-    rows = [[restore_cell(cell) for cell in row] for row in csv.reader(io.StringIO(text), dialect)]
+    rows = list(csv.reader(io.StringIO(text), dialect))
     stem = name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     return [_sheet(stem, rows)]
 
