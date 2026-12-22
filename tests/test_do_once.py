@@ -249,3 +249,54 @@ class ExternalSendsOnce(PortalMixin, TestCase):
         self.assertEqual(post.call_count, 2)
         self.assertNotEqual(first.pk, second.pk)
         self.assertFalse(second.duplicate)
+
+
+class TestCallOnce(PortalMixin, TestCase):
+    """Test calls: one form = one call, however late the replay; a changed hold time is a new call (#325)."""
+
+    def setUp(self):
+        import tempfile, shutil
+        from crm.models import TerminationIp
+        self.client.force_login(make_login("boss", self.tenant))
+        cli = Account.objects.create(title="Client", is_client=True)
+        self.tip = TerminationIp.objects.create(account=cli, title="SBC", ip="203.0.113.20:5080")
+        self.url = f"/tests/new/termination-ip/{self.tip.pk}/"
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def form(self, **extra):
+        page = self.client.get(self.url).content.decode()
+        once = re.search(r'name="once" value="([0-9a-f-]{36})"', page).group(1)
+        return {"destination": "447378195842", "source": "447700900123", "hold_seconds": "10", "once": once, **extra}
+
+    def jobs(self):
+        from pathlib import Path
+        return len(list(Path(self.dir, "jobs").glob("*.job")))
+
+    def test_delayed_replay_of_the_same_form_places_no_second_call(self):
+        from datetime import timedelta
+        from routetests.models import RouteTest
+        with self.settings(APP_ENV="production", CALLTEST_DIR=self.dir):
+            form = self.form()
+            self.client.post(self.url, form)
+            RouteTest.objects.update(created_at=timezone.now() - timedelta(hours=1))
+            r = self.client.post(self.url, form)
+        self.assertEqual(RouteTest.objects.count(), 1)
+        self.assertEqual(self.jobs(), 1)
+        self.assertEqual(r.status_code, 302)
+
+    def test_new_form_with_a_different_hold_time_is_its_own_call(self):
+        from routetests.models import RouteTest
+        with self.settings(APP_ENV="production", CALLTEST_DIR=self.dir):
+            self.client.post(self.url, self.form(hold_seconds="10"))
+            self.client.post(self.url, self.form(hold_seconds="30"))
+        self.assertEqual(sorted(RouteTest.objects.values_list("hold_seconds", flat=True)), [10, 30])
+        self.assertEqual(self.jobs(), 2)
+
+    def test_without_a_token_a_different_hold_time_is_not_a_duplicate(self):
+        from routetests import service
+        with self.settings(APP_ENV="production", CALLTEST_DIR=self.dir):
+            a = service.start(None, "termination-ip", self.tip, "447378195842", "447700900123", hold_seconds=10)
+            b = service.start(None, "termination-ip", self.tip, "447378195842", "447700900123", hold_seconds=30)
+        self.assertNotEqual(a.pk, b.pk)
+        self.assertFalse(b.duplicate)

@@ -5,6 +5,7 @@ Who can use it: the portal owner, and team members who can *change* the area the
 sends a real message or call, so read-only team members and client logins can't.
 """
 import re
+import uuid
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -77,7 +78,7 @@ def new(request, kind, pk):
         if running >= MAX_RUNNING:
             errors["form"] = f"{running} tests are still running on this connection. Wait for one to finish."
         if not errors:
-            t = service.start(request.user, kind, target, **values)
+            t = service.start(request.user, kind, target, once=request.POST.get("once"), **values)
             if not t.duplicate:
                 log(request.user, "route_test.send", t.target_label, to=t.destination, kind=kind)
             else:
@@ -91,7 +92,7 @@ def new(request, kind, pk):
         "target": target, "kind": kind, "kind_label": KINDS[kind][0], "channel": channel, "acc": target.account,
         "values": values, "errors": errors, "why_not": why_not, "recent": recent, "rate": rate, "country": country,
         "holds": service.HOLD_CHOICES, "ring": service.RING_SECONDS, "bound": getattr(target, "bound", None),
-        "nav": "route_tests"})
+        "nav": "route_tests", "once": uuid.uuid4()})
 
 
 def detail(request, pk):

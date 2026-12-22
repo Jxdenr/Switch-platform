@@ -35,6 +35,8 @@ class RouteTest(TenantOwned):
     ACTIVE = {QUEUED, SENT, ANSWERED}
 
     token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    request_token = models.CharField(max_length=36, null=True, blank=True, unique=True, editable=False,
+                                     help_text="The one-time token of the form that sent this test (#325)")
     account = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="route_tests")
     kind = models.CharField(max_length=14, choices=[(k, v[0]) for k, v in KINDS.items()])
     target_id = models.PositiveIntegerField(help_text="The connection tested (its id in its own table)")

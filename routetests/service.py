@@ -77,24 +77,29 @@ def label(kind, target):
 DUPLICATE_SECONDS = 10
 
 
-def start(user, kind, target, destination, source="", text="", hold_seconds=10):
-    """Record and send one test. A second identical request within DUPLICATE_SECONDS (a double click, a
-    re-post, a second tab) returns the first test, marked .duplicate = True, instead of sending again."""
+def start(user, kind, target, destination, source="", text="", hold_seconds=10, once=None):
+    """Record and send one test, once (#325). A form posts a one-time token (`once`): posting the same form
+    again, even much later, returns the first test, marked .duplicate = True, instead of sending again.
+    Without a token, an identical test within DUPLICATE_SECONDS (a double click) is returned instead."""
     from django.db import transaction
+    once = (once or "").strip()[:36] or None
     with transaction.atomic():
-        # Requests for the same connection queue here, so the duplicate check below sees the first one.
+        # Requests for the same connection queue here, so the checks below see the first one.
         type(target).objects.select_for_update().filter(pk=target.pk).first()
-        # target_label carries the address (IP / URL), so a test to a changed address is never a duplicate.
-        same = T.objects.filter(kind=kind, target_id=target.pk, target_label=label(kind, target),
-                                destination=destination, source=source, text=text,
-                                requested_by=user,
-                                created_at__gte=timezone.now() - timedelta(seconds=DUPLICATE_SECONDS)).first()
+        if once:
+            same = T.objects.filter(request_token=once).first()
+        else:
+            # target_label carries the address (IP / URL), so a test to a changed address is never a duplicate.
+            same = T.objects.filter(kind=kind, target_id=target.pk, target_label=label(kind, target),
+                                    destination=destination, source=source, text=text, hold_seconds=hold_seconds,
+                                    requested_by=user, request_token__isnull=True,
+                                    created_at__gte=timezone.now() - timedelta(seconds=DUPLICATE_SECONDS)).first()
         if same:
             same.duplicate = True
             return same
         t = T.objects.create(account=target.account, kind=kind, target_id=target.pk, target_label=label(kind, target),
                              destination=destination, source=source, text=text, hold_seconds=hold_seconds,
-                             requested_by=user)
+                             requested_by=user, request_token=once)
     if kind == "http-endpoint":
         send_http(t, target)
     elif kind == "termination-ip":
