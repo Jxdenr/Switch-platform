@@ -16,6 +16,11 @@ right but no operator range starts that way (Google's numbering-plan data, `phon
 newer than that library are listed in `NEWER_PLANS` and count as valid (Gambia's 9-digit mobiles, Sept 2026).
 Keep the library current: an old copy calls good numbers invalid.
 
+**Which country an invalid number belongs to** (`validity.shared_code_region`): its country code, and
+where countries share a code (+1, +7, +44, +262, +358 ...) the country whose leading digits match (+1 242
+Bahamas, +1 758 St Lucia, +7 7 Kazakhstan). When none match, the code's main country (US for +1, RU for
++7, GB for +44). That country picks both the menu and the rate.
+
 ## The rules
 
 1. **Per Supplier, off by default.** Account setting "Connect calls to invalid numbers (test calls)"

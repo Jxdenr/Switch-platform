@@ -59,25 +59,16 @@ def key_for_region(region):
 
 def region_for_number(number):
     """ISO region of a dialled number (digits, with or without +), or "" when no country code matches.
-    Works on invalid numbers too: only the country code is needed."""
+    Works on invalid numbers too (voice/validity.shared_code_region)."""
     import phonenumbers
+    from .validity import shared_code_region
     digits = "".join(ch for ch in str(number or "") if ch.isdigit())
     if digits.startswith("00"):
         digits = digits[2:]
-    for size in (1, 2, 3):
-        code = digits[:size]
-        if not code:
-            break
-        regions = phonenumbers.region_codes_for_country_code(int(code))
-        if regions and regions != ("001",) and "001" not in regions:
-            if len(regions) == 1:
-                return regions[0]
-            try:
-                n = phonenumbers.parse("+" + digits, None)
-                return phonenumbers.region_code_for_number(n) or regions[0]
-            except phonenumbers.NumberParseException:
-                return regions[0]
-    return ""
+    try:
+        return shared_code_region(phonenumbers.parse("+" + digits, None))
+    except phonenumbers.NumberParseException:
+        return ""
 
 
 def key_for_number(number):
