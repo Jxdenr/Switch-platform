@@ -1651,6 +1651,11 @@ BUTTONS.setdefault("*", {}).update({
     "Add plan": "Add a plan for matching carried calls.",
     "Delete plan and blocks": "Remove the plan and all its Client preferences and blocks.",
     "Clear preference": "Remove this Client's preference or block.",
+    # Quick date choices in a records table's Date column (core/headfilters.py).
+    "Last hour": "Show only the last hour. Your other filters stay.",
+    "Today": "Show only today, from midnight. Your other filters stay.",
+    "Last N hours": "Show only the last 24 hours. Your other filters stay.",
+    "Last N days": "Show only these last days. Your other filters stay.",
 })
 
 _build()

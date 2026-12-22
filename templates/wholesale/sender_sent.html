@@ -4,17 +4,8 @@
 <div class="pagehead"><div><h1>Sent SMS</h1><div class="sub">{{ t.n|intcomma }} message{{ t.n|pluralize }} in this range · {% if t.delivered_pct is not None %}{{ t.delivered_pct }}% delivered of those with a final status{% else %}no final statuses yet{% endif %} · charged {{ t.revenue|money }} {{ currency }}</div></div>
 <div class="actions"><a class="btn" href="/codes/" title="Every status code with what it means">Status codes</a><a class="btn" href="?{% qs_without 'page' %}&export=csv">Export CSV</a></div></div>
 {% page_help "my_sent" %}
-<form class="filters" method="get">
-  <label title="From - to, as YYYY-MM-DD HH:MM - YYYY-MM-DD HH:MM. Blank = the last 7 days.">Date range<input type="text" name="date_range" value="{{ date_range }}" size="34" class="mono"></label>
-  <label title="Where each message is now">Status<select name="status"><option value="">All</option>{% for k, l in statuses %}<option value="{{ k }}" {% if f.status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
-  <label title="Only messages with this code in our answer or the delivery receipt">Status code<select name="code"><option value="">Any</option>{% for g, opts in codes %}<optgroup label="{{ g }}">{% for k, l, tip in opts %}<option value="{{ k }}" title="{{ tip }}" {% if f.code == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
-  <label title="Live traffic, or messages sent with a test key or login (never sent to a phone)">Traffic<select name="test"><option value="">Live and test</option><option value="0" {% if f.test == "0" %}selected{% endif %}>Live only</option><option value="1" {% if f.test == "1" %}selected{% endif %}>Test only</option></select></label>
-  <label title="Part of the sender ID or number you sent from">From<input type="text" name="source" value="{{ f.source|default:'' }}" size="12"></label>
-  <label title="Part of the phone number you sent to">To<input type="text" name="destination" value="{{ f.destination|default:'' }}" size="14"></label>
-  <label title="The message ID we gave you when you sent it">Message ID<input type="text" name="id" value="{{ f.id|default:'' }}" size="18"></label>
-  <button class="btn primary">Show</button>
-</form>
-<div class="tablewrap"><table><thead><tr><th>Date</th><th>Message ID</th><th>From</th><th>To</th><th>Country / network</th><th>Status</th><th class="num">Money out</th><th>Text</th></tr></thead><tbody>
+{% include "partials/tablebar.html" with hb=hb date_range=date_range %}
+<div class="tablewrap"><table class="thf-table"><thead><tr><th>{% include "partials/thf.html" with hf=hb.head.date label="Date" %}</th><th>{% include "partials/thf.html" with hf=hb.head.message_id label="Message ID" %}</th><th>{% include "partials/thf.html" with hf=hb.head.source label="From" %}</th><th>{% include "partials/thf.html" with hf=hb.head.destination label="To" %}</th><th>Country / network</th><th>{% include "partials/thf.html" with hf=hb.head.status label="Status" %}</th><th class="num">Money out</th><th>Text</th></tr></thead><tbody>
 {% for m in page %}<tr><td class="mono muted">{{ m.created_at|date:"d M H:i:s" }}</td>
 <td class="mono small" title="{{ m.message_id }}">{{ m.message_id|truncatechars:13 }}</td>
 <td>{{ m.source }}</td><td class="mono">{{ m.destination|e164 }}</td><td>{{ m.network|default:m.country|default:"—" }}</td>
@@ -24,3 +15,4 @@
 {% empty %}{% empty_row 8 "my_sent" %}{% endfor %}</tbody></table></div>
 {% include "partials/pager.html" %}
 {% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/thfilter.js' %}" defer></script>{% endblock %}
