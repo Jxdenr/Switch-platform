@@ -144,7 +144,7 @@ class InboundSmsCodeTests(PortalMixin, TestCase):
         from sms.models import Message
         Message.objects.filter(pk=m.pk).update(supplier_code="smpp:0x00")  # we accepted it; the Client then said 503
         r = self.client.get("/sms/records/")
-        opts = [o[0] for o in r.context["head_filters"]["status_code"]["filters"][0]["options"]]
+        opts = [o[0] for o in r.context["hb"]["head"]["status_code"]["filters"][0]["options"]]
         self.assertIn("http:503", opts)
         # Only codes the column actually shows: the passed-on SMS shows 503, not our 0x00 acceptance.
         shown = {Message.objects.get(pk=x.pk).status_code for x in Message.objects.all()}
@@ -152,9 +152,9 @@ class InboundSmsCodeTests(PortalMixin, TestCase):
         self.assertEqual(self.client.get("/sms/records/?status_code=http:503").context["page"].paginator.count, 1)
         # A filter whose column is hidden: shown as a chip, carried as a hidden field so it isn't lost.
         r = self.client.get("/sms/records/?status_code=http:503&col=received_at&col=destination")
-        self.assertEqual([a["label"] for a in r.context["active_filters"]], ["Status code"])
-        self.assertIn(("status_code", "http:503"), r.context["keep"])
-        self.assertNotIn("status_code", r.context["active_filters"][0]["clear"])
+        self.assertEqual([a["label"] for a in r.context["hb"]["active"]], ["Status code"])
+        self.assertIn(("status_code", "http:503"), r.context["hb"]["keep"])
+        self.assertNotIn("status_code", r.context["hb"]["active"][0]["clear"])
 
     def test_wrong_password_login_records_the_smpp_code(self):
         from crm.models import SmppUser

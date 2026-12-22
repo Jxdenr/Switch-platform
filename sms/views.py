@@ -19,6 +19,8 @@ from core.csvstream import csv_download
 from core.params import MAX_ID, as_id, as_int, filter_id, safe_back
 from core.models import log
 from crm.models import Account, HttpEndpoint, SmppUser, Smsc
+from core import headfilters
+
 from . import routing
 from .models import BlockRule, Message
 
@@ -146,23 +148,17 @@ def records(request):
                           failed=Count("pk", filter=Q(status=Message.FAILED)))
     page = Paginator(qs, as_int(request.GET.get("per"), 50, 10, 1000)).get_page(request.GET.get("page"))
     is_client = bool(client_account(request.user))
-    head_filters, active, clear_all = _header_filters(request, is_client)
-    # Filters whose column is hidden (or that came in on a link, e.g. from the dashboard) ride along as hidden
-    # fields, so changing the dates or another filter keeps them. Their chips above the table can remove them.
-    shown = {x["param"] for k, h in head_filters.items() if k in cols for x in h["filters"]}
-    keep = [(k, v) for k in request.GET if k not in shown and k not in
-            ("page", "export", "date_range", "col", "range_start", "range_end") for v in request.GET.getlist(k) if v]
+    hb = headfilters.build(request, _header_filters(request, is_client), cols, date_col="received_at")
     return render(request, "sms/records.html", {
         "page": page, "f": request.GET, "nav": "records", "totals": totals, "columns": columns, "cols": cols,
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
-        "is_client": is_client, "head_filters": head_filters, "active_filters": active, "clear_all": clear_all, "keep": keep,
-        "codes": head_filters["client_code"]["filters"][0]["options"],
+        "is_client": is_client, "hb": hb,
+        "codes": hb["head"]["client_code"]["filters"][0]["options"],
     })
 
 
 def _header_filters(request, is_client):
-    """The filters that open from the table's column headers, keyed by column, and the ones in use (shown as
-    removable chips above the table, so a filter on a hidden column is never invisible).
+    """The filters that open from the table's column headers, keyed by column (core/headfilters.py).
     Each filter: (param, label, "select" or "text", options [(value, label, tip)] or None)."""
     def pick(objs, label=str):
         return [(str(o.pk), label(o), "") for o in objs]
@@ -184,27 +180,7 @@ def _header_filters(request, is_client):
                              pick(HttpEndpoint.objects.select_related("account"), lambda e: f"{e.account} · {e.title}"))]
         by_col["supplier_code"] = [("supplier_code", "Our answer to supplier", "select",
                                     codes_seen(_filtered_without(request, "supplier_code"), "supplier_code"))]
-    head, active = {}, []
-    for col, filters in by_col.items():
-        rows, used = [], []
-        for param, label, kind, options in filters:
-            v = request.GET.get(param, "")
-            rows.append({"param": param, "label": label, "kind": kind, "options": options or [], "value": v})
-            if v:
-                used.append(param)
-                q = request.GET.copy()
-                for k in (param, "page"):
-                    q.pop(k, None)
-                active.append({"label": label, "value": next((l for k, l, _ in options or [] if k == v), v),
-                               "clear": q.urlencode()})
-        q = request.GET.copy()
-        for k in used + ["page"]:
-            q.pop(k, None)
-        head[col] = {"filters": rows, "on": bool(used), "clear": q.urlencode()}
-    q = request.GET.copy()
-    for k in [x["param"] for h in head.values() for x in h["filters"]] + ["code", "page"]:
-        q.pop(k, None)
-    return head, active, q.urlencode()
+    return by_col
 
 
 def _filtered_without(request, key):
