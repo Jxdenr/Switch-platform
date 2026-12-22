@@ -6,6 +6,7 @@ Both cover SMS and voice. A wholesale (Outbound SMS) customer is also on the sup
 for the messages they sent through us, at the price held on each message (`charged`). Amounts come from the rates copied onto each SMS and call when it
 arrived, so a document for a past month never changes when rates are edited later.
 """
+from core.csvsafe import csv_writer
 import calendar
 import csv
 import io
@@ -263,7 +264,7 @@ def _in_currency(rows, code, own):
 
 def rows_csv(rows, by_label):
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = csv_writer(buf)
     out = any(r["out_sms"] for r in rows)
     w.writerow([by_label, "Currency", "SMS", "SMS amount"] + (["Outbound SMS", "Outbound SMS amount"] if out else [])
                + ["Calls", "Connected", "Billable minutes", "Voice amount", "Total"])

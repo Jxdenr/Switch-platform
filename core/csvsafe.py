@@ -1,0 +1,45 @@
+"""Protect spreadsheet exports while preserving numeric and phone values on re-import."""
+import csv
+import re
+from numbers import Number
+
+# Plain signed integers and decimals include phone numbers and negative amounts.
+_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\Z")
+
+
+def _formula_like(text):
+    return text.startswith(("=", "@", "\t", "\r")) or (
+        text.startswith(("+", "-")) and not _NUMBER.fullmatch(text))
+
+
+def safe_cell(value):
+    """One apostrophe in front of a formula-like value, also when the value already starts with
+    apostrophes before it ("'=x" -> "''=x"), so restore_cell can always undo exactly one."""
+    if value is None:
+        return value
+    if isinstance(value, Number):
+        return str(value)
+    text = str(value)
+    return "'" + text if _formula_like(text.lstrip("'")) else text
+
+
+def restore_cell(value):
+    """Undo safe_cell: remove exactly one leading apostrophe, only in front of a formula-like value."""
+    if isinstance(value, str) and value.startswith("'") and _formula_like(value.lstrip("'")):
+        return value[1:]
+    return value
+
+
+class _SafeWriter:
+    def __init__(self, stream, **kwargs):
+        self.writer = csv.writer(stream, **kwargs)
+
+    def writerow(self, row):
+        return self.writer.writerow([safe_cell(cell) for cell in row])
+
+    def writerows(self, rows):
+        return self.writer.writerows([safe_cell(cell) for cell in row] for row in rows)
+
+
+def csv_writer(stream, **kwargs):
+    return _SafeWriter(stream, **kwargs)
