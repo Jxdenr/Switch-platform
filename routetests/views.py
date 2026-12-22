@@ -6,6 +6,7 @@ sends a real message or call, so read-only team members and client logins can't.
 """
 import re
 
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -77,7 +78,10 @@ def new(request, kind, pk):
             errors["form"] = f"{running} tests are still running on this connection. Wait for one to finish."
         if not errors:
             t = service.start(request.user, kind, target, **values)
-            log(request.user, "route_test.send", t.target_label, to=t.destination, kind=kind)
+            if not t.duplicate:
+                log(request.user, "route_test.send", t.target_label, to=t.destination, kind=kind)
+            else:
+                messages.info(request, "That test was already sent a moment ago, so it wasn't sent again.")
             return redirect("route_test_detail", t.pk)
     rate = country = None
     if kind == "vendor-bind" and values.get("destination"):

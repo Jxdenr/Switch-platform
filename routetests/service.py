@@ -74,14 +74,30 @@ def label(kind, target):
     return str(target)[:200]
 
 
+DUPLICATE_SECONDS = 10
+
+
 def start(user, kind, target, destination, source="", text="", hold_seconds=10):
-    t = T.objects.create(account=target.account, kind=kind, target_id=target.pk, target_label=label(kind, target),
-                         destination=destination, source=source, text=text, hold_seconds=hold_seconds,
-                         requested_by=user)
+    """Record and send one test. A second identical request within DUPLICATE_SECONDS (a double click, a
+    re-post, a second tab) returns the first test, marked .duplicate = True, instead of sending again."""
+    from django.db import transaction
+    with transaction.atomic():
+        # Requests for the same connection queue here, so the duplicate check below sees the first one.
+        type(target).objects.select_for_update().filter(pk=target.pk).first()
+        same = T.objects.filter(kind=kind, target_id=target.pk, destination=destination, source=source, text=text,
+                                requested_by=user,
+                                created_at__gte=timezone.now() - timedelta(seconds=DUPLICATE_SECONDS)).first()
+        if same:
+            same.duplicate = True
+            return same
+        t = T.objects.create(account=target.account, kind=kind, target_id=target.pk, target_label=label(kind, target),
+                             destination=destination, source=source, text=text, hold_seconds=hold_seconds,
+                             requested_by=user)
     if kind == "http-endpoint":
         send_http(t, target)
     elif kind == "termination-ip":
         queue_call(t, target)
+    t.duplicate = False
     return t
 
 
