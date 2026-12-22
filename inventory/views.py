@@ -553,9 +553,9 @@ def bulk_action(request):
             started = timezone.now()
             created, moved = services.allocate(numbers, d["client"], d["payment_terms"], d["all_terms"], rates,
                                                d["service"], channels=_channels(d["use_for"]),
-                                           user=request.user, trunk=d["trunk"])
+                                           user=request.user, trunk=d["trunk"], ivr=d["ivr"])
             msg = f"Allocated {created:,} numbers to {d['client']}."
-            if set_ivr(numbers, d["ivr"], d["use_for"]):
+            if created and d["use_for"] != "sms":
                 msg += f" Calls get the IVR “{d['ivr']}”." if d["ivr"] else " Calls go straight to the Client."
             if moved:
                 msg += f" {moved:,} were moved from another client."
@@ -669,11 +669,9 @@ def allocate_quantity(request):
                 rates = [dict(slot=1, payment_terms=d["payment_terms"], time_of_day=None,
                               rate_out=d["rate_out"])]
             started = timezone.now()
-            picked = list(free[:qty])
-            created, _ = services.allocate(picked, d["client"], d["payment_terms"], d["all_terms"], rates,
+            created, _ = services.allocate(list(free[:qty]), d["client"], d["payment_terms"], d["all_terms"], rates,
                                            d["service"], channels=_channels(d["use_for"]),
-                                           user=request.user, trunk=d["trunk"])
-            set_ivr(picked, d["ivr"], d["use_for"])
+                                           user=request.user, trunk=d["trunk"], ivr=d["ivr"])
             if any(rules_form.cleaned_data.get(k) for k in ("limit", "senders", "prefixes")):
                 if not rules_form.cleaned_data.get("limit"):
                     rules_form.cleaned_data["limit"] = R.initial_limit(BlockRule.CLIENT, account=d["client"])
