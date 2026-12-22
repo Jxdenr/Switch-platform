@@ -186,3 +186,117 @@ class ConcurrentOnce(PortalMixin, TransactionTestCase):
         c.refresh_from_db()
         self.assertEqual(c.status, ChangeRequest.APPLIED)
         self.assertEqual(ActivityLog.objects.filter(action="assistant.set_bind_enabled").count(), 1)
+
+
+class ExternalSendsOnce(PortalMixin, TestCase):
+    """Actions that send something outside run once on a double click or a second tab (#325)."""
+
+    def setUp(self):
+        from datetime import timedelta
+        from crm import statements as st
+        from sms.routing import receive
+        from tests.test_statements_binds import setup_world
+        setup_world(self)
+        self.client.force_login(make_login("boss", self.tenant))
+        first, last = st.month_bounds(None)
+        when = timezone.make_aware(timezone.datetime.combine(first + timedelta(days=3), timezone.datetime.min.time()))
+        receive(source="Bank", destination="447700900100", body="x", received_at=when)
+        self.send = {"kind": "invoice", "period": st.period_key(first, last)}
+
+    def invoice_emails(self):
+        from django.core import mail
+        return [m for m in mail.outbox if "INV" in m.subject]
+
+    def test_email_now_twice_sends_one_email(self):
+        url = f"/accounts/{self.sup.pk}/documents/send/"
+        self.client.post(url, {**self.send, "resend": "1"})
+        self.client.post(url, {**self.send, "resend": "1"})
+        self.assertEqual(len(self.invoice_emails()), 1)
+
+    def test_resend_later_still_sends_again(self):
+        from datetime import timedelta
+        from crm.models import Document
+        url = f"/accounts/{self.sup.pk}/documents/send/"
+        self.client.post(url, self.send)
+        Document.objects.update(sent_at=timezone.now() - timedelta(minutes=5))
+        self.client.post(url, {**self.send, "resend": "1"})
+        self.assertEqual(len(self.invoice_emails()), 2)
+
+    def test_test_sms_double_click_sends_once(self):
+        from unittest import mock
+        from routetests.models import RouteTest
+        ep = HttpEndpoint.objects.create(account=self.cli, title="hook", url="https://example.com/h")
+        url = f"/tests/new/http-endpoint/{ep.pk}/"
+        form = {"destination": "447378195842", "source": "Bank", "text": "Hi"}
+        with mock.patch("core.environment.outbound_allowed", return_value=True), \
+                mock.patch("routetests.service.requests.post", return_value=mock.Mock(status_code=200, text="ok")) as post:
+            r1 = self.client.post(url, form)
+            r2 = self.client.post(url, form)
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(RouteTest.objects.count(), 1)
+        self.assertEqual((r1.status_code, r2.status_code), (302, 302))
+        self.assertEqual(r1["Location"], r2["Location"])
+
+    def test_same_test_to_a_changed_address_is_sent(self):
+        from unittest import mock
+        from routetests import service
+        ep = HttpEndpoint.objects.create(account=self.cli, title="hook", url="https://example.com/h")
+        with mock.patch("core.environment.outbound_allowed", return_value=True), \
+                mock.patch("routetests.service.requests.post", return_value=mock.Mock(status_code=200, text="ok")) as post:
+            first = service.start(None, "http-endpoint", ep, "447378195842", "Bank", "Hi")
+            ep.url = "https://example.com/other"   # not saved, as route_test_call --target does
+            second = service.start(None, "http-endpoint", ep, "447378195842", "Bank", "Hi")
+        self.assertEqual(post.call_count, 2)
+        self.assertNotEqual(first.pk, second.pk)
+        self.assertFalse(second.duplicate)
+
+
+class TestCallOnce(PortalMixin, TestCase):
+    """Test calls: one form = one call, however late the replay; a changed hold time is a new call (#325)."""
+
+    def setUp(self):
+        import tempfile, shutil
+        from crm.models import TerminationIp
+        self.client.force_login(make_login("boss", self.tenant))
+        cli = Account.objects.create(title="Client", is_client=True)
+        self.tip = TerminationIp.objects.create(account=cli, title="SBC", ip="203.0.113.20:5080")
+        self.url = f"/tests/new/termination-ip/{self.tip.pk}/"
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def form(self, **extra):
+        page = self.client.get(self.url).content.decode()
+        once = re.search(r'name="once" value="([0-9a-f-]{36})"', page).group(1)
+        return {"destination": "447378195842", "source": "447700900123", "hold_seconds": "10", "once": once, **extra}
+
+    def jobs(self):
+        from pathlib import Path
+        return len(list(Path(self.dir, "jobs").glob("*.job")))
+
+    def test_delayed_replay_of_the_same_form_places_no_second_call(self):
+        from datetime import timedelta
+        from routetests.models import RouteTest
+        with self.settings(APP_ENV="production", CALLTEST_DIR=self.dir):
+            form = self.form()
+            self.client.post(self.url, form)
+            RouteTest.objects.update(created_at=timezone.now() - timedelta(hours=1))
+            r = self.client.post(self.url, form)
+        self.assertEqual(RouteTest.objects.count(), 1)
+        self.assertEqual(self.jobs(), 1)
+        self.assertEqual(r.status_code, 302)
+
+    def test_new_form_with_a_different_hold_time_is_its_own_call(self):
+        from routetests.models import RouteTest
+        with self.settings(APP_ENV="production", CALLTEST_DIR=self.dir):
+            self.client.post(self.url, self.form(hold_seconds="10"))
+            self.client.post(self.url, self.form(hold_seconds="30"))
+        self.assertEqual(sorted(RouteTest.objects.values_list("hold_seconds", flat=True)), [10, 30])
+        self.assertEqual(self.jobs(), 2)
+
+    def test_without_a_token_a_different_hold_time_is_not_a_duplicate(self):
+        from routetests import service
+        with self.settings(APP_ENV="production", CALLTEST_DIR=self.dir):
+            a = service.start(None, "termination-ip", self.tip, "447378195842", "447700900123", hold_seconds=10)
+            b = service.start(None, "termination-ip", self.tip, "447378195842", "447700900123", hold_seconds=30)
+        self.assertNotEqual(a.pk, b.pk)
+        self.assertFalse(b.duplicate)

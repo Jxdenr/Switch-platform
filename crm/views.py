@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -725,6 +726,9 @@ def document_view(request, pk, kind, period):
     return render(request, "crm/document.html", ctx)
 
 
+RESEND_GAP_SECONDS = 30
+
+
 @require("customers", "money")
 @require_POST
 def document_send(request, pk):
@@ -741,14 +745,20 @@ def document_send(request, pk):
         messages.error(request, f"{acc} has no charges in {code} for that period, so there's nothing to send.")
         return redirect(f"/accounts/{acc.pk}/?tab=statement&side={st.side_for(kind)}")
     docs = [st.create_document(acc, kind, first, last, code)] if code else st.create_documents(acc, kind, first, last)
+    resend = bool(request.POST.get("resend"))
     for doc in docs:  # one per currency (#118)
-        if doc.sent_at and not request.POST.get("resend"):
-            messages.info(request, f"{doc} was already sent on {doc.sent_at:%d %b %Y}.")
-        elif st.send_document(doc):
-            log(request.user, "document.send", acc, number=doc.number, to=doc.sent_to)
-            messages.success(request, f"Sent {doc} to {doc.sent_to}.")
-        else:
-            messages.error(request, f"Couldn't send {doc}: {doc.last_error}")
+        # One click = one email (#325): lock the document so a double click or a second tab waits here, then
+        # re-check. A resend is refused if this document was sent in the last RESEND_GAP_SECONDS.
+        with transaction.atomic():
+            doc = m.Document.objects.select_for_update().get(pk=doc.pk)
+            just_sent = doc.sent_at and doc.sent_at > timezone.now() - timedelta(seconds=RESEND_GAP_SECONDS)
+            if doc.sent_at and (not resend or just_sent):
+                messages.info(request, f"{doc} was already sent on {timezone.localtime(doc.sent_at):%d %b %Y %H:%M}.")
+            elif st.send_document(doc):
+                log(request.user, "document.send", acc, number=doc.number, to=doc.sent_to)
+                messages.success(request, f"Sent {doc} to {doc.sent_to}.")
+            else:
+                messages.error(request, f"Couldn't send {doc}: {doc.last_error}")
     return redirect(f"/accounts/{acc.pk}/?tab=statement&side={st.side_for(kind)}")
 
 
