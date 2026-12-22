@@ -68,6 +68,13 @@ Never skip, disable or loosen a test to get green. Never force-push `main` or re
   deployed only by Claude after Jaden's typed yes. No agent has server access from this repo.
 - Never commit secrets, `.env` files, carrier passwords or real customer data.
 
+- Live can be frozen with `~/switch-freeze`. While frozen, nothing goes live or restarts.
+  Only Claude, with Jaden's typed yes, sets or lifts the freeze.
+- Agents never run `freeze.sh`, `deploy.sh` or `--override-freeze`. Change scripts only through
+  PRs with tests.
+- Changes to voice call setup, including dialplan, routing decisions and FreeSWITCH config, wait
+  for Jaden to lift the freeze before merging, as with PR 293. Other work merges to main as usual.
+
 ## Product rules (Jaden's, not up for debate in code review)
 
 - Naming: only **Supplier** (sends traffic to us, above us) and **Client** (we send traffic to them,
