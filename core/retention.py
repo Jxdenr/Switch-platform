@@ -8,6 +8,7 @@ outbound messages are never touched.
 
     manage.py clear_old_records --dry-run     # say what would go, change nothing
 """
+from core.csvsafe import csv_writer
 import os
 import logging
 from datetime import date, datetime, time
@@ -169,7 +170,7 @@ def totals_csv(tenant):
     import io
     from crm.models import RecordTotal
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = csv_writer(buf)
     w.writerow(["Month", "Traffic", "Account type", "Account", "Currency", "Messages or calls",
                 "Delivered or connected", "Billable minutes", "Amount"])
     with use_tenant(tenant):
