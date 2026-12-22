@@ -170,8 +170,8 @@ def entry_actions(menu_id, number_pk, max_seconds):
 
     A menu call lasts until the caller hangs up (Jaden, 22 Dec 2026), even one that loops like "Please wait".
     The only timer is the one every call has: the range's Max duration if set, else the platform ceiling
-    (VOICE_MAX_CALL_HOURS), which only catches calls whose hang-up never reached us. A line that has gone
-    dead (no audio for media_timeout) is also ended, see voice/dialplan.py."""
+    (VOICE_MAX_CALL_HOURS), which only catches calls whose hang-up never reached us. A silent line is NOT
+    ended (Jaden, 22 Dec 2026), so no media_timeout is set for menu calls."""
     limit = int(max_seconds)
     return [("set", f"switch_ivr={int(menu_id)}"),
             # Transfer replaces destination_number with the menu step.

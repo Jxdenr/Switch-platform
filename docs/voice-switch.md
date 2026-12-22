@@ -86,7 +86,7 @@ hang up. Put it on numbers (billing groups for Voice or Both). How a call flows:
   freeswitch containers. Voicemails aren't in the database backup.
 * Money in (Supplier) counts the whole call from when the menu answers. Money out (Client) counts from
   when a key passed the call to them (FreeSWITCH's bridge time), so time in the menu is margin.
-* A menu call lasts until the caller hangs up (Jaden, 22 Dec 2026), even a looping "Please wait". Only the timer every call has applies: the range's Max duration, else the platform ceiling `VOICE_MAX_CALL_HOURS` for hang-ups that never reach us; a dead line (no audio for 5 minutes) is also ended.
+* A menu call lasts until the caller hangs up (Jaden, 22 Dec 2026), even a looping "Please wait". Only the timer every call has applies: the range's Max duration, else the platform ceiling `VOICE_MAX_CALL_HOURS` for hang-ups that never reach us. A silent line is not ended (no media timeout on IVR calls).
 
 ## Voice rate cards
 

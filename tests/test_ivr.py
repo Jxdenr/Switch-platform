@@ -360,6 +360,8 @@ class IvrLastsUntilHangUpTests(Base):
         acts = actions(self.ask(fs_post("442079460000")).content)
         self.assertIn(("sched_hangup", "+14400 ALLOTTED_TIMEOUT"), acts)
         self.assertNotIn(("sched_hangup", "+3600 ALLOTTED_TIMEOUT"), acts)
+        # a silent caller isn't cut off either
+        self.assertFalse(any(arg.startswith("media_timeout") for app, arg in acts if app == "set"))
 
 
 class LibraryTests(Base):

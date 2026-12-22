@@ -118,7 +118,7 @@ def answer(post):
         from . import ivr
         return document("public", _actions(
             ("set", f"switch_route_number={d.number}"),
-            ("set", "media_timeout=300000"),
+            # No silence timeout in an IVR (Jaden, 22 Dec 2026): a quiet caller stays on until they hang up.
             *ivr.entry_actions(d.ivr, d.number_pk, _call_limit(d))))
     if d.legs:
         return document("public", _actions(*carry_on_actions(d)))
