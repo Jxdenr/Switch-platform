@@ -379,6 +379,17 @@ class PageTests(PortalMixin, TestCase):
             r = self.client.get(url, follow=True)
             self.assertEqual(r.status_code, 200, url)
 
+    def test_messages_filter_from_the_column_headers(self):
+        engine.accept(self.cust_acc, fields())
+        r = self.client.get("/wholesale/messages/")
+        self.assertNotContains(r, 'class="filters"')
+        self.assertContains(r, 'class="thf"')
+        self.assertEqual(r.context["page"].paginator.count, 1)
+        self.assertEqual(self.client.get("/wholesale/messages/?source=nobody-sends-this").context["page"].paginator.count, 0)
+        r = self.client.get(f"/wholesale/messages/?customer={self.cust_acc.pk}&per=10")
+        self.assertEqual(r.context["hb"]["active"][0]["value"], str(self.cust_acc))
+        self.assertIn(("per", "10"), r.context["hb"]["keep"])  # link settings the toolbar doesn't show ride along
+
     def test_account_actions(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         acc = Account.objects.create(title="New Buyer")

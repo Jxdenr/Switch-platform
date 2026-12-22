@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from core import ingest_token
 from core.access import machine_endpoint, client_account, portal_view, require
+from core import headfilters
 from core.csvstream import csv_download
 from core.params import filter_id
 from crm.models import Account
@@ -105,12 +106,38 @@ def cdrs(request):
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
     causes, sips = cause_breakdown(_filtered(_without(request, "cause", "sip"))[0])
     return render(request, "voice/cdrs.html", {
-        "causes": causes, "sips": sips,
+        "causes": causes, "sips": sips, "hb": headfilters.build(request, _cdr_head_filters(is_client, causes, sips),
+                                                                 date_col="start"),
         "page": page, "f": request.GET, "totals": totals, "nav": "cdrs", "is_client": is_client,
         "minutes": (totals["secs"] or 0) / 60,
-        "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
-        "suppliers": [] if is_client else Account.objects.filter(is_supplier=True),
-        "clients": [] if is_client else Account.objects.filter(is_client=True)})
+        "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}"})
+
+
+def _cdr_head_filters(is_client, causes, sips):
+    """Call records: the filters that open from each column header (core/headfilters.py)."""
+    def coded(rows):
+        return [(c.key, f"{c.label} ({n:,})", c.tip) for c, n, _ in rows]
+    by_col = {
+        "number_called": [("number", "Number contains", "text", None)],
+        "caller_id": [("caller", "Caller ID contains", "text", None)],
+        "cause": [("connected", "Answered", "select", [("1", "Connected", "The call was answered."),
+                                                       ("0", "Not connected", "The call never got answered.")]),
+                  ("refused", "Refusals", "select", [("1", "Refused or could not connect",
+                                                      "Calls we refused, or carried on without a Client connecting.")]),
+                  ("cause", "Hang-up cause", "select", coded(causes)),
+                  ("sip", "SIP answer", "select", coded(sips))],
+    }
+    if not is_client:
+        by_col["number_called"].append((
+            "invalid", "Invalid numbers", "select",
+            [("1", "Only invalid numbers", "A Supplier's test calls to numbers that aren't real numbers, answered with "
+                                           "that country's message and billed to them."),
+             ("0", "Leave them out", "Every call except the ones to invalid numbers.")]))
+        by_col["supplier"] = [("supplier", "Supplier", "select",
+                               [(str(a.pk), str(a), "") for a in Account.objects.filter(is_supplier=True)])]
+        by_col["client"] = [("client", "Client", "select",
+                             [(str(a.pk), str(a), "") for a in Account.objects.filter(is_client=True)])]
+    return by_col
 
 
 @require("voice", "money")

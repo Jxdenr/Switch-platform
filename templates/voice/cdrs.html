@@ -9,20 +9,8 @@
 <div class="kpi"><b>Billable minutes</b><span>{{ minutes|floatformat:0|intcomma }}</span></div>
 {% if can_money %}{% if not is_client %}<div class="kpi"><b>Money in</b><span>{{ totals.due_in|money }}</span></div>{% endif %}
 <div class="kpi"><b>Money out {% if is_client %}{% tip "What the switch pays you for these calls." %}{% else %}{% tip "What the switch pays Clients for these calls." %}{% endif %}</b><span>{{ totals.due_out|money }}</span></div>{% endif %}</div>
-<form class="filters" method="get">
-  <label>Date range<input type="text" name="date_range" id="v-date" value="{{ date_range }}" size="34"></label>
-  {% if not is_client %}<label>Supplier<select name="supplier" id="v-supplier"><option value="">Any</option>{% for s in suppliers %}<option value="{{ s.pk }}" {% if f.supplier == s.pk|stringformat:"s" %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
-  <label>Client<select name="client" id="v-client"><option value="">Any</option>{% for c in clients %}<option value="{{ c.pk }}" {% if f.client == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>{% endif %}
-  <label>Number called<input type="text" name="number" id="v-number" value="{{ f.number|default:'' }}"></label>
-  <label>Caller ID<input type="text" name="caller" id="v-caller" value="{{ f.caller|default:'' }}"></label>
-  <label>Answered<select name="connected" id="v-conn"><option value="">Any</option><option value="1" {% if f.connected == "1" %}selected{% endif %}>Connected</option><option value="0" {% if f.connected == "0" %}selected{% endif %}>Not connected</option></select></label>
-  <label>Refusals<select name="refused" title="Show calls we refused or carried on without a successful Client connection."><option value="">All calls</option><option value="1" {% if f.refused == "1" %}selected{% endif %}>Refused or could not connect</option></select></label>
-  {% if not is_client %}<label>Invalid numbers {% tip "Calls to numbers that aren't real numbers (unknown country code, wrong length, unused range), a Supplier's test calls, answered with that country's message and billed to them." %}<select name="invalid" id="v-invalid"><option value="">Any</option><option value="1" {% if f.invalid == "1" %}selected{% endif %}>Only invalid numbers</option><option value="0" {% if f.invalid == "0" %}selected{% endif %}>Leave them out</option></select></label>{% endif %}
-  <label>Hang-up cause<select name="cause" id="v-cause"><option value="">Any</option>{% for c, n, p in causes %}<option value="{{ c.key }}" title="{{ c.tip }}" {% if f.cause == c.key %}selected{% endif %}>{{ c.label }} ({{ n|intcomma }})</option>{% endfor %}</select></label>
-  <label>SIP answer<select name="sip" id="v-sip"><option value="">Any</option>{% for c, n, p in sips %}<option value="{{ c.key }}" title="{{ c.tip }}" {% if f.sip == c.key %}selected{% endif %}>{{ c.label }} ({{ n|intcomma }})</option>{% endfor %}</select></label>
-  <button class="btn primary">Search</button>
-</form>
-<div class="tablewrap"><table><thead><tr><th>Start</th><th class="num">Duration</th><th class="num">Billable</th><th>Number called</th><th>Caller ID</th>{% if not is_client %}<th>Supplier</th>{% endif %}<th>Client</th><th>Hangup cause</th><th class="num">PDD</th><th class="num">MOS</th>{% if can_money %}{% if not is_client %}<th class="num">Money in</th>{% endif %}<th class="num">Money out {% if is_client %}{% tip "What the switch pays you for these calls." %}{% else %}{% tip "What the switch pays Clients for these calls." %}{% endif %}</th>{% endif %}</tr></thead><tbody>
+{% include "partials/tablebar.html" with hb=hb date_range=date_range %}
+<div class="tablewrap"><table class="thf-table"><thead><tr><th>{% include "partials/thf.html" with hf=hb.head.start label="Start" %}</th><th class="num">Duration</th><th class="num">Billable</th><th>{% include "partials/thf.html" with hf=hb.head.number_called label="Number called" %}</th><th>{% include "partials/thf.html" with hf=hb.head.caller_id label="Caller ID" %}</th>{% if not is_client %}<th>{% include "partials/thf.html" with hf=hb.head.supplier label="Supplier" %}</th>{% endif %}<th>{% include "partials/thf.html" with hf=hb.head.client label="Client" %}</th><th>{% include "partials/thf.html" with hf=hb.head.cause label="Hangup cause" %}</th><th class="num">PDD</th><th class="num">MOS</th>{% if can_money %}{% if not is_client %}<th class="num">Money in</th>{% endif %}<th class="num">Money out {% if is_client %}{% tip "What the switch pays you for these calls." %}{% else %}{% tip "What the switch pays Clients for these calls." %}{% endif %}</th>{% endif %}</tr></thead><tbody>
 {% for c in page %}<tr><td>{{ c.start_stamp|date:"Y-m-d H:i:s" }}</td><td class="num">{{ c.duration }}s</td><td class="num">{{ c.billable_seconds }}s</td><td>{{ c.number_called|e164 }}{% if c.invalid_reason %} <span class="tag" title="{{ c.invalid_reason }}">Invalid</span>{% endif %}</td><td>{{ c.caller_id }}</td>
 {% if not is_client %}<td>{{ c.supplier|default:"—" }}</td>{% endif %}<td>{{ c.client|default:"—" }}{% if c.trunk and not is_client %}<br>Trunk {{ c.trunk }} {% tip "The Client trunk tried last for this call." %}{% endif %}</td>
 <td>{% call_cause c %}</td>
@@ -32,3 +20,4 @@
 </tbody></table></div>
 {% include "partials/pager.html" %}
 {% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/thfilter.js' %}" defer></script>{% endblock %}
