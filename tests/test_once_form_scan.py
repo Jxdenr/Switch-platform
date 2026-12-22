@@ -11,11 +11,15 @@ TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 # across all templates, and self-posts by template and optional action field.
 ENDPOINTS = {
     "documents/send": {"action": r"/documents/send/?(?:\?.*)?$"},
-    "tests/new": {"template": "routetests/new.html"},
+    "tests/new": {
+        "action": r"/tests/new/[^/]+/[^/]+/?(?:\?.*)?$",
+        "template": "routetests/new.html",
+    },
     "wholesale top-up": {
+        "action": r"/wholesale/accounts/[^/]+/?(?:\?.*)?$",
         "template": "wholesale/account.html", "field": ("action", "topup"),
     },
-    "import check": {"template": "imports/check.html"},
+    "import check": {"action": r"/import/[^/]+/?(?:\?.*)?$", "template": "imports/check.html"},
     "sms resend": {"action": r"/sms/[^/]+/resend/?(?:\?.*)?$"},
 }
 
@@ -42,13 +46,11 @@ class FormScanner(HTMLParser):
 def matches_endpoint(spec, page, form):
     attrs = form["attrs"]
     action = attrs.get("action") or ""
-    if "action" in spec:
-        return bool(re.search(spec["action"], action))
-    return (
-        not action
-        and page == spec["template"]
-        and ("field" not in spec or spec["field"] in form["fields"])
-    )
+    if "field" in spec and spec["field"] not in form["fields"]:
+        return False
+    explicit = bool(action and "action" in spec and re.search(spec["action"], action))
+    self_post = not action and page == spec.get("template")
+    return explicit or self_post
 
 
 class OnceFormScan(SimpleTestCase):
@@ -74,3 +76,25 @@ class OnceFormScan(SimpleTestCase):
                             )
         self.assertFalse(missing, "Missing data-once:\n" + "\n".join(missing))
         self.assertEqual(set(ENDPOINTS) - seen, set(), "Side-effect forms no longer found")
+
+    def test_explicit_actions_are_scanned_on_other_pages(self):
+        cases = [
+            ("tests/new", "/tests/new/sms/1/", ""),
+            ("import check", "/import/1/", ""),
+            ("wholesale top-up", "/wholesale/accounts/1/", '<input name="action" value="topup">'),
+        ]
+        for endpoint, action, fields in cases:
+            with self.subTest(endpoint=endpoint):
+                parser = FormScanner()
+                parser.feed(f'<form method="post" action="{action}">{fields}</form>')
+                parser.close()
+                form = parser.forms[0]
+                self.assertTrue(matches_endpoint(ENDPOINTS[endpoint], "other.html", form))
+                self.assertNotIn("data-once", form["attrs"])
+
+    def test_wholesale_settings_are_not_topups(self):
+        parser = FormScanner()
+        parser.feed('<form method="post" action="/wholesale/accounts/1/">'
+                    '<input name="action" value="customer"></form>')
+        parser.close()
+        self.assertFalse(matches_endpoint(ENDPOINTS["wholesale top-up"], "other.html", parser.forms[0]))
