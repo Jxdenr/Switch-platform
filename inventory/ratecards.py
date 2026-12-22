@@ -540,10 +540,10 @@ def to_xlsx(card, blank=False):
 
 
 def to_csv(card):
-    import csv
+    from core.csvsafe import csv_writer
     import io
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = csv_writer(buf)
     w.writerow(HEADERS)
     for r in export_rows(card):
         w.writerow([r["country"], r["dial"], r["mccmnc"], r["currency"],
