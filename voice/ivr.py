@@ -197,7 +197,6 @@ def invalid_actions(menu_id, number, supplier_id, reason_key, max_seconds=0):
             ("set", f"switch_route_number={_q(number)}"),
             ("set", f"switch_invalid={_q(reason_key)}"),
             ("set", f"switch_invalid_supplier={int(supplier_id)}"),
-            ("set", "media_timeout=300000"),
             ("answer", ""),
             ("sched_hangup", f"+{limit} ALLOTTED_TIMEOUT"),
             ("sleep", "300"),
