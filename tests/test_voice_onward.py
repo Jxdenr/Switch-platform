@@ -100,6 +100,27 @@ class CarryOnTests(PortalMixin, TestCase):
         self.assertIn(("set", "sip_rh_Reason=Q.850;cause=34"), reply)
         self.assertNotIn("bridge", dict(reply))
 
+    def test_invalid_menu_and_onward_retry_keep_separate_reservations(self):
+        from unittest.mock import patch
+        from voice.models import Ivr
+
+        Account.objects.filter(pk=self.sup.pk).update(voice_invalid_ivr=True, voice_channels_in=2)
+        Ivr.objects.create(title="Synthetic", greeting_file="/media/test.wav", for_invalid_numbers=True)
+        menu = self.ask("44123", uuid="menu")
+        self.assertIn(("answer", ""), menu)
+        self.assertNotIn("bridge", dict(menu))
+        self.assertNotIn("transfer", dict(menu))
+        # The fictional UK fixture is reserved for drama, so simulate a valid classification.
+        with patch("voice.validity.check", return_value=("", "GB")) as check:
+            first = self.ask()
+            self.assertEqual(ActiveCall.objects.get(uuid="u1").client_id, self.cheap.pk)
+            second = self.retry(first)
+            check.assert_called_once_with(UK_MOBILE)
+        self.assertIn("bridge", dict(second))
+        self.assertNotIn("answer", dict(second))
+        self.assertEqual(ActiveCall.objects.get(uuid="u1").client_id, self.mid.pk)
+        self.assertIsNone(ActiveCall.objects.get(uuid="menu").client_id)
+
     def test_move_only_on_retry(self):
         Account.objects.filter(pk__in=[self.mid.pk, self.cheap.pk]).update(voice_channels=1)
         first = self.ask()

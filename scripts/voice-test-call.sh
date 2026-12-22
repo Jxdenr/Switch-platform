@@ -8,8 +8,10 @@
 #   2. A call to 442079460991: not allocated to anyone, so it must be refused with SIP 404.
 #   3. A call to 442079469999: not one of our numbers. The pretend carrier sends us full streams and its
 #      send-back code is 503, so it must get 503 (and the refusal is kept in Call records).
-#   3b. A call to 33639980000 (France, not ours): carried on to Clients that take calls to any number.
+#   3b. A call to 33699980000 (France, not ours): carried on to Clients that take calls to any number.
 #      The cheapest one is dead, so the switch must fail over to the pretend client, which answers.
+#   3c. A call to 68615567666082 (Kiribati, too long): a Supplier's test call to an invalid number. It is
+#      answered and hears the invalid-number message, billed to the pretend carrier, tagged Invalid.
 #   4. Two calls to 442079460992, which has a phone menu (IVR). The caller presses 1 (passed to the
 #      pretend client, who is paid only for their part) and then 9 (leaves a voicemail).
 #
@@ -46,7 +48,9 @@ fs "originate {origination_caller_id_number=447700900123,process_cdr=false,origi
 echo "Call 3: a number that isn't ours (expect the pretend carrier's send-back code, 503)"
 fs "originate {origination_caller_id_number=447700900123,process_cdr=false,originate_timeout=15}sofia/testclient/442079469999@$sip_ip:$sip_port &sleep(1000)" || true
 echo "Call 3b: a number in France that isn't ours, carried on: dead Client first, then the pretend client"
-fs "originate {origination_caller_id_number=447700900123,process_cdr=false,originate_timeout=40}sofia/testclient/33639980000@$sip_ip:$sip_port &sleep(10000)" || true
+fs "originate {origination_caller_id_number=447700900123,process_cdr=false,originate_timeout=40}sofia/testclient/33699980000@$sip_ip:$sip_port &sleep(10000)" || true
+echo "Call 3c: an invalid number (Kiribati, too long): answered with the message, billed, tagged Invalid"
+fs "originate {origination_caller_id_number=447700900123,process_cdr=false,originate_timeout=30}sofia/testclient/68615567666082@$sip_ip:$sip_port &sleep(4000)" || true
 echo "Call 4: phone menu, caller presses 1 (expect the pretend client)"
 fs "originate {origination_caller_id_number=447700900123,process_cdr=false,originate_timeout=15}sofia/testclient/442079460992@$sip_ip:$sip_port press_1 XML testclient"
 echo "Call 5: phone menu, caller presses 9 (expect a voicemail)"

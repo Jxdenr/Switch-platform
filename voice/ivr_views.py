@@ -22,8 +22,10 @@ class IvrForm(forms.ModelForm):
 
     class Meta:
         model = Ivr
-        fields = ["title", "greeting_source", "greeting_text", "voice", "wait_seconds", "tries", "invalid_text"]
-        widgets = {"greeting_source": forms.RadioSelect, "greeting_text": forms.Textarea(attrs={"rows": 3})}
+        fields = ["title", "greeting_source", "greeting_text", "voice", "wait_seconds", "tries", "invalid_text",
+                  "for_invalid_numbers", "invalid_countries"]
+        widgets = {"greeting_source": forms.RadioSelect, "greeting_text": forms.Textarea(attrs={"rows": 3}),
+                   "invalid_countries": forms.SelectMultiple(attrs={"size": 8})}
 
     def clean_wait_seconds(self):
         v = self.cleaned_data["wait_seconds"]
@@ -188,6 +190,7 @@ def menu_edit(request, pk=None):
                     obj = form.save(commit=False)
                     old += _save_audio(obj, form, current_id())
                     obj.save()
+                    form.save_m2m()  # the countries it answers invalid numbers for
                     keep = set()
                     for r in rows:
                         if not r["action"]:

@@ -41,6 +41,17 @@ PLEASE_WAIT = [
     ("wait-ur", "Urdu", "ur-PK-UzmaNeural", "براہ کرم انتظار کریں، آپ کو چند لمحوں میں ملا دیا جائے گا۔"),
     ("wait-uz", "Uzbek", "uz-UZ-MadinaNeural", "Iltimos, kuting, sizni hozir ulaymiz."),
     ("wait-vi", "Vietnamese", "vi-VN-HoaiMyNeural", "Vui lòng chờ, chúng tôi sẽ kết nối cho quý khách trong giây lát."),
+    ("wait-es419", "Spanish (Latin America)", "es-MX-DaliaNeural", "Por favor, espere. Lo conectaremos en un momento."),
+    ("wait-nl", "Dutch", "nl-NL-ColetteNeural", "Een ogenblik geduld alstublieft, u wordt zo meteen doorverbonden."),
+    ("wait-ja", "Japanese", "ja-JP-NanamiNeural", "少々お待ちください。まもなくおつなぎします。"),
+    ("wait-ko", "Korean", "ko-KR-SunHiNeural", "잠시만 기다려 주십시오. 곧 연결해 드리겠습니다."),
+    ("wait-pl", "Polish", "pl-PL-ZofiaNeural", "Proszę czekać, za chwilę nastąpi połączenie."),
+    ("wait-uk", "Ukrainian", "uk-UA-PolinaNeural", "Будь ласка, зачекайте. Вас з'єднають за мить."),
+    ("wait-ro", "Romanian", "ro-RO-AlinaNeural", "Vă rugăm să așteptați, veți fi conectat în câteva momente."),
+    ("wait-el", "Greek", "el-GR-AthinaNeural", "Παρακαλούμε περιμένετε, θα συνδεθείτε σε λίγα λεπτά."),
+    ("wait-he", "Hebrew", "he-IL-HilaNeural", "נא להמתין, השיחה תחובר בעוד רגע."),
+    ("wait-kk", "Kazakh", "kk-KZ-AigulNeural", "Күте тұрыңыз, сізді қазір қосамыз."),
+    ("wait-ne", "Nepali", "ne-NP-HemkalaNeural", "कृपया पर्खनुहोस्, तपाईंलाई केही क्षणमा जोडिनेछ।"),
 ]
 
 DEFAULT = "wait-en"

@@ -115,6 +115,10 @@ def answer(post):
             *reason,
             ("respond", f"{d.sip_code} {phrase}".strip()),
         ))
+    if d.invalid:
+        # Not a real number: that country's menu answers it, then the call ends (voice/validity.py).
+        from . import ivr
+        return document("public", _actions(*ivr.invalid_actions(d.ivr, d.number, d.supplier_id, d.invalid, _call_limit(d))))
     if d.ivr:
         # The menu answers first. Its existing, possibly shorter timer survives transfer.
         from . import ivr
