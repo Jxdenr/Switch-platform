@@ -762,7 +762,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "daily_supplier", "seconds", "time_zone", "billing_time_zone", "code", "status_code", "supplier_code", "cause", "sip", "connection"}  # code lists: each option carries its meaning as a title
+           "portal", "daily_supplier", "seconds", "time_zone", "billing_time_zone", "code", "status_code", "supplier_code", "cause", "sip", "connection", "ivr"}  # code lists: each option carries its meaning as a title
 
 _G = GLOSSARY
 _SMS_STATUS = ("Accepted: we took it from the Supplier but it isn't passed on to a Client (yet). Rejected: we "
@@ -1611,6 +1611,11 @@ TERMS.setdefault("ivr_list", {}).update({
     "Greeting": "What callers hear before choosing a key.",
     "Keys": "How many keys have an action.",
     "Changed": "When the menu was last saved.",
+    "IVR": "The IVR's name. Only you see it.",
+    "Language": "The language a ready-made IVR speaks. Blank for IVRs you made.",
+    "Listen": "Play the greeting exactly as callers hear it.",
+    "Default": "Picked for numbers unless you choose another IVR when adding or allocating them.",
+    "Ready-made": "Comes with every portal. Edit or delete it like your own.",
 })
 TERMS.setdefault("ivr_edit", {}).update({
     "Key": "The key the caller can press.",
@@ -1640,6 +1645,7 @@ TERMS.setdefault("voice_margins", {}).update({
 BUTTONS.setdefault("*", {}).update({
     "New menu": "Create a phone menu with a greeting and a choice for each key.",
     "Save menu": "Save the greeting and key actions.",
+    "Back to IVRs": "Go back to the list of IVRs.",
     "Explain route": "Preview the Client and retry order without placing a call.",
     "Save Client": "Save this Client's preference for the destination.",
     "Add plan": "Add a plan for matching carried calls.",
