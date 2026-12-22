@@ -226,6 +226,15 @@ class VoiceTests(PortalMixin, TestCase):
         staff = make_login("admin", self.tenant)
         self.client.force_login(staff)
         self.assertContains(self.client.get("/voice/cdrs/"), "447700900101")
+        # Filters open from the column headers, like SMS records (Jaden, 2026-12-22: one look everywhere).
+        r = self.client.get("/voice/cdrs/?number=101")
+        self.assertNotContains(r, 'class="filters"')
+        self.assertContains(r, 'class="thf"')
+        self.assertEqual(r.context["page"].paginator.count, 1)
+        self.assertEqual([a["label"] for a in r.context["hb"]["active"]], ["Number contains"])
+        self.assertIn("supplier", r.context["hb"]["head"])
+        self.assertEqual([l for l, _ in r.context["hb"]["head"]["start"]["dates"]][:2], ["Last hour", "Today"])
+        self.assertIn("number=101", r.context["hb"]["head"]["start"]["dates"][0][1])  # quick dates keep filters
         r = self.client.get("/voice/stats/?by=client")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(sum(row["calls"] for row in r.context["rows"]), 3)
@@ -239,4 +248,5 @@ class VoiceTests(PortalMixin, TestCase):
         r = self.client.get("/voice/cdrs/")
         self.assertEqual(r.context["page"].paginator.count, 2)
         self.assertNotContains(r, "Due in")
+        self.assertNotIn("supplier", r.context["hb"]["head"])  # a Client never filters by (or sees) Suppliers
         self.assertEqual(self.client.get("/voice/stats/").status_code, 403)

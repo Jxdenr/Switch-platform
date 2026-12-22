@@ -3,6 +3,7 @@
 receipt code, replies from handsets, its balance and its own connection details.
 
 Never shown here: which vendor carried a message, what the vendor charged, or anything of another account."""
+from core import headfilters
 from core.csvsafe import csv_writer
 import csv
 from datetime import timedelta
@@ -90,7 +91,15 @@ def sent(request, cust):
         m.sender_status = SENDER_STATUS.get(m.status, m.get_status_display())
     return render(request, "wholesale/sender_sent.html", {
         "nav": "my_sent", "page": page, "t": totals(qs), "currency": wholesale_currency(), "f": f,
-        "statuses": statuses, "codes": codes, "acc": cust.account,
+        "statuses": statuses, "codes": codes, "acc": cust.account, "hb": headfilters.build(request, {
+            "message_id": [("id", "Message ID", "text", None)],
+            "source": [("source", "Sender ID or number contains", "text", None)],
+            "destination": [("destination", "Number contains", "text", None)],
+            "status": [("status", "Status", "select", [(k, l, "") for k, l in statuses]),
+                       ("code", "Status code", "groups", codes),
+                       ("test", "Traffic", "select", [("0", "Live only", "Real messages sent to phones."),
+                                                      ("1", "Test only", "Sent with a test key or login, never sent to a phone.")])],
+        }, date_col="date"),
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}"})
 
 

@@ -1,0 +1,13 @@
+{% comment %}The filter toolbar above a records table (core/headfilters.py): a "Filters" label, the filters in use as
+  removable chips, then the date range and (optionally) the column picker on the right. Use:
+  {% include "partials/tablebar.html" with hb=hb date_range=date_range columns=columns cols=cols %}{% endcomment %}
+<form id="recf" method="get" class="tablebar">{% for k, v in hb.keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <span class="tablebar-label" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.2V8.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Filters</span>
+  <div class="tablebar-chips" aria-label="Filters in use">{% for a in hb.active %}<a class="fchip" href="?{{ a.clear }}" title="Remove this filter"><span>{{ a.label }}:</span> {{ a.value }} <b aria-hidden="true">×</b></a>{% empty %}<span class="tablebar-hint">Click any column header with an arrow to filter it.</span>{% endfor %}{% if hb.active|length > 1 %}<a class="textlink" href="?{{ hb.clear_all }}">Clear all</a>{% endif %}</div>
+  <div class="tablebar-end">
+    <label class="tablebar-date">Date range<input type="text" name="date_range" id="r-date" value="{{ date_range }}" size="34" class="mono"></label>
+    {% if columns %}<details class="colpick"><summary class="btn sm">Columns<span class="thf-caret" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary><div class="pop colpick-pop">
+      {% for k, l, on in columns %}<label><input type="checkbox" name="col" value="{{ k }}" id="c-{{ k }}" {% if k in cols %}checked{% endif %}>{{ l }}</label>{% endfor %}
+      <button class="btn primary sm">Show</button></div></details>{% endif %}
+  </div>
+</form>

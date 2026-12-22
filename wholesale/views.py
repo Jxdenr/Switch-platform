@@ -13,6 +13,7 @@ from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from core import headfilters
 from core.access import portal_view, require
 from core.audit import form_changes
 from core.models import Country, log
@@ -94,6 +95,8 @@ def message_list(request):
             qs = filter_id(qs, field, f[key]) if field.endswith("_id") else qs.filter(**{field: f[key]})
     if f.get("destination"):
         qs = qs.filter(destination__contains=f["destination"].lstrip("+"))
+    if f.get("source"):
+        qs = qs.filter(source__icontains=f["source"].strip())
     if f.get("id"):
         qs = qs.filter(Q(message_id=f["id"].strip().lower()) | Q(vendor_message_id=f["id"].strip().lower()))
     if f.get("test") in ("0", "1"):
@@ -119,9 +122,19 @@ def message_list(request):
     return render(request, "wholesale/messages.html", {
         "nav": "ws_messages", "page": page, "t": totals(qs), "currency": wholesale_currency(),
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
-        "customers": Account.objects.filter(wholesale_customer__isnull=False),
-        "vendors": Account.objects.filter(wholesale_vendor__isnull=False), "statuses": M.STATUSES, "f": f,
-        "codes": codes})
+        "f": f, "hb": headfilters.build(request, {
+            "date": [("id", "Message ID (ours or the Client's)", "text", None)],
+            "customer": [("customer", "Supplier", "select", [(str(a.pk), str(a), "") for a in
+                                                            Account.objects.filter(wholesale_customer__isnull=False)])],
+            "source": [("source", "Sender contains", "text", None)],
+            "destination": [("destination", "Number contains", "text", None)],
+            "vendor": [("vendor", "Client", "select", [(str(a.pk), str(a), "") for a in
+                                                      Account.objects.filter(wholesale_vendor__isnull=False)])],
+            "status": [("status", "Status", "select", [(k, l, "") for k, l in M.STATUSES]),
+                       ("code", "Status code", "groups", codes),
+                       ("test", "Traffic", "select", [("0", "Live only", "Real traffic sent to phones."),
+                                                      ("1", "Test only", "Sent with a test key or login, never sent to a phone.")])],
+        }, date_col="date")})
 
 
 @require("wholesale")
