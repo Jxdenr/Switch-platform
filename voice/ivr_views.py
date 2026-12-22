@@ -55,15 +55,25 @@ def _voice_numbers():
 
 @require("voice")
 def menu_list(request):
+    from . import library
+    from .library_setup import ensure_library
+    ensure_library()
+    languages = {k: lang for k, lang, _v, _t in library.PLEASE_WAIT}
     menus = list(Ivr.objects.prefetch_related("options"))
+    # Ready-made "Please wait" menus first (the default at the top), then the rest by name.
+    order = {k: i for i, (k, *_r) in enumerate(library.PLEASE_WAIT)}
+    menus.sort(key=lambda m: (0 if m.library_key in order else 1, order.get(m.library_key, 0), m.title.lower()))
     counts = {}
     for n in Number.objects.filter(ivr__isnull=False).values_list("ivr_id", flat=True):
         counts[n] = counts.get(n, 0) + 1
     for m in menus:
         m.n_numbers = counts.get(m.pk, 0)
         m.n_keys = len([o for o in m.options.all() if o.key != "none"])
+        m.language = languages.get(m.library_key, "")
+        m.is_default = m.library_key == library.DEFAULT
     unheard = Voicemail.objects.filter(heard=False).count()
     return render(request, "voice/menus.html", {"menus": menus, "nav": "ivrs", "unheard": unheard,
+                                                "n_languages": len(library.PLEASE_WAIT),
                                                 "can_edit": can_edit(request.user)})
 
 
@@ -121,8 +131,8 @@ def _check_rows(rows, menu):
                     raise ValueError
             except (TypeError, ValueError):
                 problems.append(f"Key {k}: a voicemail can be 10 to 600 seconds long.")
-    if not any(r["action"] for r in rows if r["key"] != "none"):
-        problems.append("Give at least one key something to do.")
+    if not any(r["action"] for r in rows):
+        problems.append("Give at least one key (or No key pressed) something to do.")
     return problems
 
 

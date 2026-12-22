@@ -1,8 +1,8 @@
 {% extends "base.html" %}{% load guide switch %}
-{% block title %}{% if obj %}{{ obj.title }}{% else %}New phone menu{% endif %}{% endblock %}
+{% block title %}{% if obj %}{{ obj.title }}{% else %}New IVR{% endif %}{% endblock %}
 {% block content %}
-<div class="crumbs"><a href="/voice/menus/">Phone menus</a> / {% if obj %}{{ obj.title }}{% else %}New{% endif %}</div>
-<div class="pagehead"><div><h1>{% if obj %}{{ obj.title }}{% else %}New phone menu{% endif %}</h1>
+<div class="crumbs"><a href="/voice/menus/">IVRs</a> / {% if obj %}{{ obj.title }}{% else %}New{% endif %}</div>
+<div class="pagehead"><div><h1>{% if obj %}{{ obj.title }}{% else %}New IVR{% endif %}</h1>
 <div class="sub">What callers hear, what each key does, and which numbers it answers.</div></div></div>
 {% page_help "ivr_form" %}
 <form method="post" enctype="multipart/form-data" class="stack" style="max-width:1100px">{% csrf_token %}
@@ -11,12 +11,12 @@
 <fieldset class="fs card"><legend>1. Greeting</legend>
 <div class="grid-form">
 <div class="field"><label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>{{ form.title }}<span class="help">{{ form.title.help_text }}</span>{% for e in form.title.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
-<div class="field"><span class="label">{{ form.greeting_source.label }} {% tip "Typed words are read out by the switch's computer voice, so you can change them any time. A recording sounds more natural: record it on a phone and upload it." %}</span>
+<div class="field"><span class="label">{{ form.greeting_source.label }} {% tip "Typed words are read out by the voice you pick (natural voices sound like a real person), so you can change them any time. Or record it yourself and upload it." %}</span>
 <div class="seg seg-radio" id="g-source">{% for r in form.greeting_source %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div></div>
 </div>
 <div class="field" data-when="text"><label for="{{ form.greeting_text.id_for_label }}">{{ form.greeting_text.label }}</label>{{ form.greeting_text }}<span class="help">{{ form.greeting_text.help_text }}</span>{% for e in form.greeting_text.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
 <div class="grid-form">
-<div class="field" data-when="text"><label for="{{ form.voice.id_for_label }}">{{ form.voice.label }}</label>{{ form.voice }}<span class="help">{{ form.voice.help_text }}{% if not flite %} The computer voice isn't installed on this copy, so typed words can't be turned into audio here: upload recordings instead.{% endif %}</span></div>
+<div class="field" data-when="text"><label for="{{ form.voice.id_for_label }}">{{ form.voice.label }}</label>{{ form.voice }}<span class="help">{{ form.voice.help_text }}{% if not flite %} The old computer voices aren't installed on this copy; use a natural voice or upload a recording.{% endif %}</span></div>
 <div class="field" data-when="upload"><label for="{{ form.greeting_upload.id_for_label }}">{{ form.greeting_upload.label }}</label>{{ form.greeting_upload }}<span class="help">{{ form.greeting_upload.help_text }}{% if obj.greeting_source == "upload" and obj.greeting_file %} Leave empty to keep the one you uploaded before.{% endif %}</span>{% for e in form.greeting_upload.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
 {% if obj.greeting_file %}<div class="field"><span class="label">Listen to it {% tip "Exactly what callers hear, as saved. Save the page again to hear a change." %}</span><audio controls preload="none" src="/voice/menus/{{ obj.pk }}/audio/greeting/" aria-label="Play the saved greeting"></audio></div>{% endif %}
 </div>
@@ -32,7 +32,7 @@
 <span data-for="menu"><select name="menu_{{ r.id }}" data-help="Choose the menu to play next." aria-label="Menu for key {{ r.label_key }}"><option value="">Pick a menu</option>{% for m in menus %}<option value="{{ m.pk }}"{% if r.target_menu|stringformat:"s" == m.pk|stringformat:"s" %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></span>
 <span data-for="sip"><input name="addr_{{ r.id }}" data-help="IP or host name of the phone system, with :port if it is not 5060." value="{{ r.target_address }}" placeholder="203.0.113.20:5060" size="20" aria-label="SIP address for key {{ r.label_key }}" title="IP or host name of the phone system, with :port if it isn't 5060">
 <input name="num_{{ r.id }}" data-help="Number to ask for. Leave blank to use the number the caller dialled." value="{{ r.target_number }}" placeholder="Number (blank = dialled)" size="18" inputmode="numeric" aria-label="Number to ask for, key {{ r.label_key }}" title="The number to ask for there. Blank sends the number the caller dialled."></span>
-<span data-for="message voicemail"><input name="msg_{{ r.id }}" data-help="Words the computer voice reads to the caller." value="{{ r.message_text }}" maxlength="500" size="40" placeholder="Words to say" aria-label="Words to say for key {{ r.label_key }}" title="Read out by the computer voice. For voicemail it plays before the beep, e.g. 'Leave a message after the tone.'">
+<span data-for="message voicemail"><input name="msg_{{ r.id }}" data-help="Words the menu's voice reads to the caller." value="{{ r.message_text }}" maxlength="500" size="40" placeholder="Words to say" aria-label="Words to say for key {{ r.label_key }}" title="Read out by the menu's voice. For voicemail it plays before the beep, e.g. 'Leave a message after the tone.'">
 {% if r.message_file and r.pk %}<audio controls preload="none" src="/voice/menus/{{ obj.pk }}/audio/{{ r.pk }}/" aria-label="Play the message for key {{ r.label_key }}" style="height:28px;vertical-align:middle"></audio>{% endif %}</span>
 <span data-for="voicemail"><input name="max_{{ r.id }}" data-help="Maximum recording length in seconds." value="{{ r.max_seconds }}" size="4" inputmode="numeric" aria-label="Longest voicemail in seconds, key {{ r.label_key }}" title="Longest message, 10 to 600 seconds. It also stops after 4 seconds of silence."> s max</span>
 <span data-for="client" class="muted small">The Client the number is given to for calls</span>

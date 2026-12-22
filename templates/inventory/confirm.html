@@ -2,14 +2,15 @@
 {% block title %}Confirm{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ back }}">Numbers</a> / Confirm</div>
-<div class="pagehead"><div><h1>{{ action|capfirst }} {{ count|intcomma }} number{{ count|pluralize }}?</h1>
-<div class="sub">{% if action == "unallocate" %}They become free. Allocation history is kept.{% elif action == "delete" %}Numbers with SMS history are kept; block those instead.{% elif action == "block" %}Inbound SMS to blocked numbers is not forwarded or paid out.{% elif action == "move" %}Rates for future traffic come from the new billing group.{% else %}This can be reversed later.{% endif %}</div></div></div>
+<div class="pagehead"><div><h1>{% if action == "ivr" %}Set the IVR for {{ count|intcomma }} number{{ count|pluralize }}{% else %}{{ action|capfirst }} {{ count|intcomma }} number{{ count|pluralize }}?{% endif %}</h1>
+<div class="sub">{% if action == "unallocate" %}They become free. Allocation history is kept.{% elif action == "delete" %}Numbers with SMS history are kept; block those instead.{% elif action == "block" %}Inbound SMS to blocked numbers is not forwarded or paid out.{% elif action == "move" %}Rates for future traffic come from the new billing group.{% elif action == "ivr" %}Calls to these numbers will be answered by the IVR you pick. SMS-only numbers are skipped.{% else %}This can be reversed later.{% endif %}</div></div></div>
 <form method="post" action="/numbers/bulk/" class="card stack">{% csrf_token %}
 {% for k, v in carry %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="confirm" value="1"><input type="hidden" name="back" value="{{ back }}">
 {% if action == "unallocate" %}<div class="field"><label for="use_for">Unallocate</label><select name="use_for" id="use_for">{% for v, l in channel_choices %}<option value="{{ v }}">{% if v == "both" %}SMS and voice{% else %}{{ l }}{% endif %}</option>{% endfor %}</select></div>{% endif %}
 {% if action == "move" %}<div class="field"><label for="target_group">Move to billing group</label><select name="target_group" id="target_group" required>{% for g in groups %}<option value="{{ g.pk }}">{{ g.title }} · {{ g.supplier }}</option>{% endfor %}</select></div>{% endif %}
+{% if action == "ivr" %}<div class="field"><label for="ivr">IVR (for calls)</label><select name="ivr" id="ivr"><option value="">No IVR: send calls straight to the Client</option>{% for m in ivrs %}<option value="{{ m.pk }}"{% if m.pk == default_ivr %} selected{% endif %}>{{ m.title }}</option>{% endfor %}</select><span class="help">What callers hear when they ring these numbers. <a href="/voice/menus/">Listen to the IVRs</a></span></div>{% endif %}
 <p class="mono" style="margin:0;white-space:normal">{% for n in numbers %}{{ n.number|e164 }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if count > 20 %} … and {{ count|add:-20|intcomma }} more{% endif %}</p>
-<div><button class="btn primary{% if action == 'delete' %} danger{% endif %}">Yes, {{ action }} {{ count|intcomma }}</button> <a class="btn" href="{{ back }}">Cancel</a></div>
+<div><button class="btn primary{% if action == 'delete' %} danger{% endif %}">{% if action == "ivr" %}Set IVR on {{ count|intcomma }}{% else %}Yes, {{ action }} {{ count|intcomma }}{% endif %}</button> <a class="btn" href="{{ back }}">Cancel</a></div>
 </form>
 {% endblock %}

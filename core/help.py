@@ -309,9 +309,13 @@ PAGES = {
                                  "(e.g. SIP 486 Busy Here, SIP 503 Service Unavailable). Hover either for what it means.")],
                [("Status codes", "/codes/")]),
     "ivrs": _p(
-        "Phone menus",
-        "Your own IVRs: a greeting and a choice per key, put on any of your numbers for calls.",
-        [("Greeting", "Typed words read by the computer voice, or a recording you upload (WAV or MP3)."),
+        "IVRs",
+        "Phone menus that answer calls to your numbers. Ready-made ones are included: \"Please wait\" in "
+        "many languages (the default for new numbers) and two example menus with keys. Put any IVR on a "
+        "number here, or pick one when you add numbers or allocate them to a Client.",
+        [("Please wait", "Says \"Please wait and you will be connected in a moment\" in the caller's language, "
+                         "again and again until they hang up (calls in an IVR always end after an hour)."),
+         ("Greeting", "Typed words read by a natural voice, or a recording you upload (WAV or MP3)."),
          ("Keys", "What each key does: send the call to a Client or a SIP address, another menu, a message, "
                   "a voicemail, or hang up."),
          ("Numbers", "A number with a menu is answered by it instead of going straight to its Client."),
@@ -604,7 +608,7 @@ EMPTY = {
     "stats": ("No traffic in this range", "Try a wider date range.", "", ""),
     "blocking": ("No rules yet", "Add one below to stop spam senders, keywords or floods.", "", ""),
     "cdrs": ("No calls in this range", "Try a wider date range.", "", ""),
-    "ivrs": ("No phone menus yet", "Make one, then put it on your numbers for calls.", "New menu", "/voice/menus/new/"),
+    "ivrs": ("No IVRs yet", "Make one, then put it on your numbers for calls.", "New IVR", "/voice/menus/new/"),
     "voicemail": ("No voicemails", "They appear here when a caller leaves one through a phone menu.", "", ""),
     "ws_customers": ("No outbound suppliers yet",
                      "Open any account, choose the Outbound SMS tab and press “Make outbound supplier”.",

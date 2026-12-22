@@ -14,8 +14,10 @@ Steps 2 and 3 live in the switch's "ivr" context, which only our own dialplan ca
 (carriers' calls always start in "public"). The names carry the menu and the number, and each step
 checks the menu belongs to the same portal as the number.
 
-Audio: typed words are turned into a WAV with flite (the switch's computer voice) when the menu is
-saved, so the portal can play it back before any call. Uploads may be WAV or MP3. Files live in
+Audio: typed words are turned into audio when the menu is saved, so the portal can play it back before
+any call. Natural voices (the default) are made as MP3 by edge-tts, Microsoft Edge's free read-aloud
+voices, which needs the switch to reach the internet; the old computer voices are made as WAV by flite.
+The ready-made IVR library's audio ships in voice/library_audio/. Uploads may be WAV or MP3. Files live in
 VOICE_MEDIA_DIR, which the switch sees at the same path.
 """
 import logging
@@ -101,11 +103,41 @@ def flite_available():
     return bool(shutil.which("flite"))
 
 
+def is_natural(voice):
+    return bool(voice) and voice.endswith("Neural")
+
+
+def _speak_natural(text, voice, tenant_id):
+    import asyncio
+    try:
+        import edge_tts
+    except ImportError:
+        raise AudioProblem("Natural voices aren't installed on this copy of the switch. Upload a recording instead.")
+    path = _new_path(tenant_id, "mp3")
+
+    async def make():
+        await asyncio.wait_for(edge_tts.Communicate(text, voice, rate="-5%").save(str(path)), timeout=45)
+
+    try:
+        asyncio.run(make())
+        if path.stat().st_size < 1000:
+            raise OSError("audio came back empty")
+    except Exception as e:  # network, the free service refusing, a timeout
+        logger.warning("edge-tts failed: %r", e)
+        remove(str(path))
+        raise AudioProblem("Couldn't reach the natural voice service just now, so the words weren't turned into "
+                           "audio. Save again in a minute, or upload a recording.")
+    os.chmod(path, 0o644)
+    return str(path)
+
+
 def speak(text, voice, tenant_id):
-    """Turn typed words into a WAV with the computer voice. Returns its path."""
+    """Turn typed words into audio with the chosen voice. Returns its path."""
     text = " ".join((text or "").split())[:1000]
     if not text:
         raise AudioProblem("Type the words to say.")
+    if is_natural(voice):
+        return _speak_natural(text, voice, tenant_id)
     if not flite_available():
         raise AudioProblem("The computer voice isn't installed on this copy of the switch, so typed words can't "
                            "be turned into audio here. Upload a recording instead.")

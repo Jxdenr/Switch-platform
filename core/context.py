@@ -78,7 +78,7 @@ NAV = [
                  ("my_setup", "Sending setup", "/my/setup/", "set", "sender")]),
     ("Voice", [("cdrs", "Call records", "/voice/cdrs/", "phone", ("voice", "client")),
                ("voicestats", "Voice stats", "/voice/stats/", "stat", "money"),
-               ("ivrs", "Phone menus", "/voice/menus/", "grp", "voice"),
+               ("ivrs", "IVRs", "/voice/menus/", "grp", "voice"),
                ("voicemail", "Voicemail", "/voice/voicemail/", "msg", "voice")]),
     ("Help", [("assistant", settings.ASSISTANT_NAME, "/help/", "chat", "all"),
               ("assistant_inbox", "Support inbox", "/help/inbox/", "bell", "team"),

@@ -15,3 +15,4 @@ smpplib==2.2.4  # tests only
 phonenumberslite==8.13.55  # national voice dialling formats
 pypdf==6.17.0      # interconnect forms (scripts/interconnect)
 reportlab==5.0.1   # interconnect forms (scripts/interconnect)
+edge-tts==7.4.2  # natural voices for IVR typed words (voice/ivr.py)
