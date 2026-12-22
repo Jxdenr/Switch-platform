@@ -23,7 +23,7 @@ from .models import Call
 CDR_COLUMNS = ["start_stamp", "end_stamp", "duration", "billsec", "billable_seconds", "pdd_ms", "number_called",
                "caller_id", "cnam", "billing_group", "supplier", "client", "service", "hangup_cause",
                "hangup_cause_q850", "proto_specific_cause", "sip_hangup_disposition", "sip_code", "mos_in", "from_ip",
-               "remote_media_ip", "rate_in", "rate_out", "due_in", "due_out"]
+               "remote_media_ip", "invalid_reason", "rate_in", "rate_out", "due_in", "due_out"]
 TARGET_MIN_CALLS = 20
 
 
@@ -60,6 +60,10 @@ def _filtered(request):
         qs = qs.filter(q)
     elif cause.startswith("fs:"):
         qs = qs.filter(hangup_cause=cause[3:])
+    if f.get("invalid") == "1":
+        qs = qs.exclude(invalid_reason="")
+    elif f.get("invalid") == "0":
+        qs = qs.filter(invalid_reason="")
     sip = (f.get("sip") or "").removeprefix("sip:")
     if sip.isdigit():
         qs = qs.filter(sip_code=int(sip))

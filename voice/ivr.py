@@ -182,6 +182,28 @@ def entry_actions(menu_id, number_pk, max_seconds):
             ("transfer", f"menu_{int(menu_id)}_{int(number_pk)} XML ivr")]
 
 
+def invalid_actions(menu_id, number, supplier_id, reason_key, max_seconds=0):
+    """A Supplier's call to an invalid number (their own test calls, Jaden 22 Dec 2026): answered, and the
+    menu's greeting repeats until the caller hangs up or max_seconds (the Supplier's "Longest call to an
+    invalid number", else the platform ceiling, see dialplan._call_limit) runs out. The switch_invalid* variables come back in the call record,
+    which lists it as Invalid and bills the Supplier from their Calls rate card (voice/billing.py)."""
+    from .models import Ivr
+    menu = Ivr.unscoped.filter(pk=menu_id).first()
+    if not menu or not menu.greeting_file:
+        return [("set", "switch_sip_code=404"), ("set", "disable_q850_reason=true"),
+                ("set", "sip_rh_Reason=Q.850;cause=1"), ("respond", "404 Not Found")]
+    limit = int(max_seconds)
+    return [("set", f"switch_ivr={int(menu.pk)}"),
+            ("set", f"switch_route_number={_q(number)}"),
+            ("set", f"switch_invalid={_q(reason_key)}"),
+            ("set", f"switch_invalid_supplier={int(supplier_id)}"),
+            ("set", "media_timeout=300000"),
+            ("answer", ""),
+            ("sched_hangup", f"+{limit} ALLOTTED_TIMEOUT"),
+            ("sleep", "300"),
+            ("endless_playback", _play(menu.greeting_file))]
+
+
 def _find(menu_id, number_pk):
     """The menu and number, only if they belong to the same portal."""
     from inventory.models import Number

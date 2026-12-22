@@ -54,6 +54,12 @@
 {% else %}<p class="muted" style="margin:0">No numbers for calls yet. <a href="/numbers/add/">Add numbers</a> to a billing group used for Voice or Both.</p>{% endif %}
 </fieldset>
 
+<fieldset class="fs card"><legend>5. Invalid numbers {% tip "Optional. For Suppliers with 'Connect calls to invalid numbers' on: their test calls to numbers that aren't real numbers are answered with the ready-made 'Please wait' in the country's language. Tick this to play this IVR instead, for the countries you pick. Each call is listed in Call records as Invalid and billed to the Supplier." %}</legend>
+{% for field in form %}{% if field.name == "for_invalid_numbers" %}
+<div class="field"><label class="check">{{ field }} {{ field.label }}</label><span class="help">{{ field.help_text }}</span></div>{% elif field.name == "invalid_countries" %}
+<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}<span class="help">{{ field.help_text }} Hold Cmd (Mac) or Ctrl to pick more than one.</span>{% for e in field.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>{% endif %}{% endfor %}
+</fieldset>
+
 {% if can_edit %}<div><button class="btn primary" title="Save the IVR and make its audio">Save IVR</button> <a class="btn" href="/voice/menus/">Cancel</a>
 {% if obj %}<button class="btn" name="action" value="delete" formnovalidate title="Delete this IVR. Its numbers go straight to their Client again.">Delete IVR</button>{% endif %}</div>
 </form>{% else %}</fieldset><div><a class="btn" href="/voice/menus/">Back to IVRs</a></div></div>{% endif %}

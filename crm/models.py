@@ -125,6 +125,20 @@ class Account(TenantOwned):
                   "we carry it to a Client that takes calls to any number, cheapest first, and try the next "
                   "Client if one fails. Needs a Calls rate card (Money in) for this Supplier with the country "
                   "on it; countries not on it are still sent back.")
+    voice_invalid_ivr = models.BooleanField(
+        "Connect calls to invalid numbers (test calls)", default=False,
+        help_text="Suppliers only. For Suppliers who make their own test calls (billing checks, route quality) to "
+                  "numbers that can't exist. Off: a call to an invalid number (country code that doesn't exist, "
+                  "wrong length for its country, or a range nobody uses) is sent back like any number that isn't "
+                  "ours. On: we answer it and play 'Please wait' in the language of the country dialled (or the IVR "
+                  "you set for that country under Voice > IVRs, 'Use for invalid numbers'). It is billed to this "
+                  "Supplier per second from their Calls rate card and listed in Call records marked Invalid. Valid "
+                  "numbers that aren't ours are still sent back.")
+    voice_invalid_max_minutes = models.PositiveIntegerField(
+        "Longest call to an invalid number (minutes)", null=True, blank=True, validators=[MinValueValidator(1)],
+        help_text="Suppliers only, with the setting above on. The call is hung up after this many minutes if the "
+                  "caller hasn't hung up first. Empty: it runs until the caller hangs up. Only these calls; every other "
+                  "call is unchanged.")
     voice_allow_loss = models.BooleanField(
         "Also use Clients that cost more than they pay", default=False,
         help_text="Suppliers only, for calls we carry on. Off: a Client is used only if their price per minute is "
