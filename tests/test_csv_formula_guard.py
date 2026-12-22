@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 
 from tests.base import PortalMixin, make_login
 from crm.models import Account
@@ -65,7 +66,8 @@ class SmsExportFormulaTests(PortalMixin, TestCase):
         login = make_login("sms-export-owner", self.tenant)
         supplier = Account.objects.create(title="Example Supplier", is_supplier=True)
         Message.objects.create(tenant=self.tenant, supplier=supplier, source="-cmd",
-                               destination="447700900001", body="=1+1", status=Message.FORWARDED)
+                               destination="447700900001", body="=1+1", status=Message.FORWARDED,
+                               received_at=timezone.now())
         self.client.force_login(login)
         response = self.client.get("/sms/records/?export=csv&col=source&col=body")
         self.assertEqual(response.status_code, 200)
