@@ -21,7 +21,7 @@
 <div class="grid2 panels">
 <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="customer"><h2>Settings</h2>{% include "partials/fieldset.html" with sections=customer_sections %}<div><button class="btn primary">Save</button></div></form>
 <div class="stack">
-<form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="topup"><h2>Add credit / payment</h2>{% include "partials/form.html" with form=topup_form %}<div><button class="btn">Add to balance</button></div>
+<form data-once method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="topup"><h2>Add credit / payment</h2>{% include "partials/form.html" with form=topup_form %}<div><button class="btn">Add to balance</button></div>
 {% if ledger %}<div class="tablewrap"><table><thead><tr><th>Date</th><th class="num">Amount</th><th>Note</th></tr></thead><tbody>{% for l in ledger %}<tr><td class="mono muted">{{ l.at|date:"d M Y" }}</td><td class="num mono">{{ l.amount|money }}</td><td>{{ l.note }}{% if l.user %} <span class="muted small">{{ l.user }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}</form>
 <section class="card"><div class="panelhead"><h2>SMPP binds</h2><a class="btn sm" href="/accounts/{{ acc.pk }}/smpp-user/new/">+ Add</a></div>
 <p class="muted small" style="margin-top:0">Add an SMPP user with the role "Outbound supplier". Receipts go back on any of their receiver or transceiver binds.</p>
