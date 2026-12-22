@@ -33,6 +33,18 @@ slower than baseline + `--slack` (`cross-account:`), Stream p95 over `--max-trip
 after a reconnect (`reconnect-receipts:`), a reconnect that can't bind (`reconnect:`), no failover
 (`failover:`) and not recovering (`recovery:`).
 
+### How refusals around the restart are judged
+
+For SMS, a refusal counts as inside the restart window by its **answer time**.
+The window starts at the restart and ends when recovery starts. An answer before
+the restart or at or after recovery is a failure, even if the submit was sent
+before the restart.
+
+For voice, during the observed outage window a call may be refused cleanly
+(SIP 503 and Q.850 34, with no bridge) or set up normally on the exact expected
+route. A 500, a hang, a wrong bridge or a stuck active call is a failure.
+The database polls can include moments when the database is already reachable.
+
 ### Known bugs
 
 A check listed in `KNOWN_ISSUES` at the top of `wholesale/management/commands/soak_test.py` is reported as
