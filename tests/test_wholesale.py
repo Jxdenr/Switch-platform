@@ -389,6 +389,8 @@ class PageTests(PortalMixin, TestCase):
         r = self.client.get(f"/wholesale/messages/?customer={self.cust_acc.pk}&per=10")
         self.assertEqual(r.context["hb"]["active"][0]["value"], str(self.cust_acc))
         self.assertIn(("per", "10"), r.context["hb"]["keep"])  # link settings the toolbar doesn't show ride along
+        r = self.client.get("/wholesale/messages/?code=smpp:0x45")  # a grouped dropdown keeps its value too
+        self.assertContains(r, '<option value="smpp:0x45" title="Not in this date range or these results." selected>')
 
     def test_account_actions(self):
         from django.core.files.uploadedfile import SimpleUploadedFile

@@ -30,6 +30,19 @@ def _label_of(kind, options, v):
     return next((l for k, l, *_ in flat if k == v), v)
 
 
+def _keep_active(kind, options, v):
+    """A dropdown always offers the value in use, even when the rows on screen no longer have it (e.g. a SIP
+    code with no calls in the new date window). Otherwise it would show "Any" and the next submit would drop the
+    filter while its chip still showed it. The value is shown as it came in; templates escape it."""
+    if not v or kind not in ("select", "groups"):
+        return options
+    flat = [o for _, opts in options for o in opts] if kind == "groups" else options
+    if any(k == v for k, *_ in flat):
+        return options
+    extra = (v, v, "Not in this date range or these results.")
+    return [("In use", [extra])] + list(options) if kind == "groups" else [extra] + list(options)
+
+
 def build(request, by_col, shown_cols=None, date_col=None):
     """{"head": {col: {...}}, "active": [chips], "clear_all": query, "keep": [(k, v)], "dates": [...]}.
 
@@ -43,6 +56,7 @@ def build(request, by_col, shown_cols=None, date_col=None):
         rows, used = [], []
         for param, label, kind, options in filters:
             v = g.get(param, "")
+            options = _keep_active(kind, options or [], v)
             rows.append({"param": param, "label": label, "kind": kind, "options": options or [], "value": v})
             if v:
                 used.append(param)
