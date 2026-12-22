@@ -1,4 +1,4 @@
-import csv
+from core.csvsafe import csv_writer
 
 from django import forms
 from django.contrib import messages
@@ -409,7 +409,7 @@ def _export_numbers(qs, own=None, f=None):
     name += f" {timezone.localdate():%Y-%m-%d}"
     from itertools import islice
 
-    w = csv.writer(Echo())
+    w = csv_writer(Echo())
 
     def rows():
         yield w.writerow(["number", "country", "supplier" if not own else "", "billing_group", "usable_for",

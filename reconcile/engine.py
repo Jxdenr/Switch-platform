@@ -6,6 +6,7 @@ phone numbers and times, single records are matched too, so the ones on only one
 
 Nothing here changes any record. It only reads.
 """
+from core.csvsafe import csv_writer
 import re
 import zoneinfo
 from collections import defaultdict
@@ -604,7 +605,7 @@ def unmatched_csv(rec):
     mine = our_records(rec, start, end) or []
     _, only_file, only_ours = match_records(mine, dated, rec.tolerance)
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = csv_writer(buf)
     w.writerow(["Where", "Date and time", "Time zone", "Number", "Country", "Amount", "Their ID"])
     for r in sorted(only_file, key=lambda r: r["when"]):
         w.writerow(["Only in the file", r["when"].astimezone(zone).strftime("%Y-%m-%d %H:%M:%S"), str(zone),

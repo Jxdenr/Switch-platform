@@ -2,6 +2,7 @@
 
 Takes what people actually have: Excel (.xlsx, old .xls), CSV or other text tables, Word documents
 with tables (.docx), Apple Numbers (.numbers) and OpenDocument / LibreOffice sheets (.ods)."""
+from core.csvsafe import restore_cell
 import csv
 import io
 import zipfile
@@ -255,7 +256,7 @@ def _csv(raw, name):
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
     except csv.Error:
         dialect = csv.excel
-    rows = list(csv.reader(io.StringIO(text), dialect))
+    rows = [[restore_cell(c) for c in row] for row in csv.reader(io.StringIO(text), dialect)]
     stem = name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     return [_sheet(stem, rows)]
 

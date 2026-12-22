@@ -3,6 +3,7 @@
 receipt code, replies from handsets, its balance and its own connection details.
 
 Never shown here: which vendor carried a message, what the vendor charged, or anything of another account."""
+from core.csvsafe import csv_writer
 import csv
 from datetime import timedelta
 from functools import wraps
@@ -71,7 +72,7 @@ def sent(request, cust):
     if f.get("export") == "csv":
         resp = HttpResponse(content_type="text/csv")
         resp["Content-Disposition"] = f'attachment; filename="sent-sms-{start:%Y%m%d}-{end:%Y%m%d}.csv"'
-        w = csv.writer(resp)
+        w = csv_writer(resp)
         w.writerow(["Date", "Message ID", "From", "To", "Country / network", "Status", "Receipt stat", "Err",
                     "Err meaning", "Network error", "Our answer", "Reason", "Part", "Money out", "Test", "Text"])
         for m in qs.iterator():

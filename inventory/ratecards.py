@@ -10,6 +10,7 @@ Full stream: a Supplier who sends us a whole country's traffic. Registering the 
 (with the agreed price) means anything that lands on our numbers there is priced from the first SMS,
 even numbers added later to a group with no rate of its own.
 """
+from core.csvsafe import csv_writer
 import re
 import time
 from datetime import timedelta
@@ -543,7 +544,7 @@ def to_csv(card):
     import csv
     import io
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = csv_writer(buf)
     w.writerow(HEADERS)
     for r in export_rows(card):
         w.writerow([r["country"], r["dial"], r["mccmnc"], r["currency"],
