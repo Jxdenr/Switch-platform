@@ -1,4 +1,5 @@
 """HTTP replay tests with synthetic accounts, no router or external sends."""
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
@@ -40,7 +41,11 @@ class SendReplayTests(PortalMixin, TransactionTestCase):
         with patch("wholesale.api._throttled", return_value=True):
             self.assertEqual(self.send(None, second, idempotency_key="retry"), first)
         for changed in ({"to": "447700900124"}, {"from": "Other"}, {"text": "different"}):
-            self.assertEqual(self.send(**changed)[0], 409)
+            status, body = self.send(**changed)
+            self.assertEqual(status, 409)
+            self.assertEqual(json.loads(body), {
+                "status": "error", "error": "Idempotency-Key already used for a different message",
+            })
         self.assert_charges(1)
 
     def test_multipart(self):
@@ -91,3 +96,29 @@ class SendReplayTests(PortalMixin, TransactionTestCase):
         self.assertGreaterEqual(self.send(to="1")[0], 400)
         self.assertFalse(SendReplay.objects.exists())
         self.assertEqual(self.send()[0], 200)
+
+    def test_answer_storage_failure_rolls_back_all_parts_before_retry(self):
+        original = SendReplay.save
+
+        def fail_on_answer(row, *args, **kwargs):
+            if row.answer:
+                raise RuntimeError("synthetic answer write failure")
+            return original(row, *args, **kwargs)
+
+        with patch.object(SendReplay, "save", fail_on_answer):
+            with self.assertRaisesRegex(RuntimeError, "synthetic answer write failure"):
+                self.send(text="x" * 200)
+        self.assertFalse(SendReplay.objects.exists())
+        self.assert_charges(0)
+        self.assertEqual(self.send(text="x" * 200)[0], 200)
+        self.assert_charges(2)
+
+    def test_json_field_replays_header_at_length_limit(self):
+        token = "k" * 64
+        first = self.send(token)
+        self.assertEqual(first[0], 200)
+        data = {"to": "447700900123", "from": "MyBank", "text": "hello", "idempotency_key": token}
+        response = Client().post("/api/wholesale/send/", data, content_type="application/json",
+                                 HTTP_X_API_KEY=self.key.key)
+        self.assertEqual((response.status_code, response.content), first)
+        self.assert_charges(1)
