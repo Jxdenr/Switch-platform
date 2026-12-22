@@ -16,6 +16,8 @@ from . import library
 from .models import Ivr, IvrLibraryAdded, IvrOption
 
 AUDIO_DIR = Path(__file__).resolve().parent / "library_audio"
+# "Please wait" is said again after this many seconds of quiet (Jaden, 22 Dec 2026: "repeat every 5 seconds").
+PAUSE_SECONDS = 5
 
 
 def _audio(key):
@@ -34,7 +36,7 @@ def _copy(key, tenant_id):
 def _please_wait(key, language, voice, text, tenant_id):
     menu = Ivr.objects.create(
         title=library.please_wait_title(language, key), greeting_source=Ivr.TEXT, greeting_text=text,
-        voice=voice, wait_seconds=2, tries=1, invalid_text="", library_key=key,
+        voice=voice, wait_seconds=PAUSE_SECONDS, tries=1, invalid_text="", library_key=key,
         greeting_file=_copy(key, tenant_id))
     # Nothing to press: when the words end, say them again, until the caller hangs up (or the hour is up).
     IvrOption.objects.create(ivr=menu, key="none", action=IvrOption.REPEAT, label="Say it again")
