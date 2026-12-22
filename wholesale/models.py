@@ -508,3 +508,18 @@ def wholesale_currency(tenant=None):
         return tenant.default_currency
     code = Tenant.objects.filter(pk=tid).values_list("default_currency", flat=True).first() if tid else None
     return code or getattr(settings, "WHOLESALE_CURRENCY", settings.DEFAULT_CURRENCY)
+
+
+class SendReplay(TenantOwned):
+    """A successful HTTP send, scoped to the Supplier across API key rotations."""
+
+    account = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="+")
+    token = models.CharField(max_length=64)
+    fingerprint = models.CharField(max_length=64)
+    answer = models.TextField()
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["account", "token"], name="wholesale_send_replay_account_token"),
+        ]

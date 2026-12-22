@@ -9,6 +9,7 @@ POST /api/wholesale/send/  (header X-Api-Key, or key=)
 Answers {"status": "accepted", "ids": [...]} or {"status": "error", "error": "..."}.
 Receipts are POSTed to the key's DLR callback URL: id, status, err, to, from, done_at, test.
 """
+import hashlib
 import json
 import random
 import threading
@@ -18,7 +19,7 @@ from datetime import timedelta
 
 from django.db import transaction
 from django.db.models import Max
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -28,7 +29,7 @@ from core.security import client_ip as _client_ip
 from sms import gsm7
 from . import engine
 from core.tenancy import use_tenant
-from .models import ApiKey, Customer, OutboundMessage
+from .models import ApiKey, Customer, OutboundMessage, SendReplay
 
 # Threads share one bucket per key. Separate worker processes still have
 # independent buckets: three workers can sustain up to three times the key TPS.
@@ -121,6 +122,44 @@ def send(request):
     if not key.allows(_client_ip(request)):
         return JsonResponse({"status": "error", "error": "IP not allowed"}, status=403)
     to, frm, text = p.get("to", ""), p.get("from", ""), p.get("text") or p.get("message", "")
+    token = request.headers.get("Idempotency-Key", p.get("idempotency_key"))
+    if token is None:
+        return _submit(key, to, frm, text)
+    if not token or len(token) > 64 or not token.isprintable():
+        return JsonResponse({"status": "error", "error": "Idempotency-Key must be 1 to 64 printable characters"},
+                            status=400)
+
+    fingerprint = hashlib.sha256(json.dumps([to, frm, text]).encode()).hexdigest()
+    # The unique insert serializes first use. A competing insert waits for commit,
+    # then get_or_create re-reads the winner under the same row lock.
+    with use_tenant(key.account.tenant_id), transaction.atomic():
+        replay, created = SendReplay.objects.select_for_update().get_or_create(
+            account_id=key.account_id, token=token, defaults={"expires_at": timezone.now()})
+        if not created and replay.expires_at > timezone.now():
+            if replay.fingerprint != fingerprint:
+                return JsonResponse({"status": "error", "error": "Idempotency-Key already used for a different message"},
+                                    status=409)
+            return HttpResponse(replay.answer, content_type="application/json")
+
+        response = _submit(key, to, frm, text)
+        if response.status_code != 200:
+            # Preserve refusal audit rows but release the key for another attempt.
+            replay.delete()
+            return response
+        replay.fingerprint = fingerprint
+        replay.answer = response.content.decode()
+        replay.expires_at = timezone.now() + timedelta(hours=24)
+        replay.save(update_fields=["fingerprint", "answer", "expires_at"])
+        # Amortize expiry cleanup without waiting on another in-flight retry.
+        if replay.pk % 32 == 0:
+            expired = list(SendReplay.objects.select_for_update(skip_locked=True)
+                           .filter(expires_at__lte=timezone.now()).order_by("expires_at")
+                           .values_list("pk", flat=True)[:128])
+            SendReplay.objects.filter(pk__in=expired).delete()
+        return response
+
+
+def _submit(key, to, frm, text):
     if not to or not text:
         return JsonResponse({"status": "error", "error": "to and text are required"}, status=400)
     try:
