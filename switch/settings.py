@@ -167,6 +167,8 @@ DJANGO_ADMIN_ENABLED = os.environ.get("DJANGO_ADMIN", "1" if DEBUG else "0") == 
 
 # Inbound SMS from Jasmin is posted to /ingest/jasmin/ with this shared secret.
 INGEST_TOKEN = os.environ.get("INGEST_TOKEN", "dev-ingest-token")
+# During a rotation only: the old token, still accepted by the receivers until senders have the new one.
+INGEST_TOKEN_PREVIOUS = os.environ.get("INGEST_TOKEN_PREVIOUS", "")
 if not DEBUG and (INGEST_TOKEN == "dev-ingest-token" or INGEST_TOKEN.startswith("CHANGE") or len(INGEST_TOKEN) < 24):
     from django.core.exceptions import ImproperlyConfigured
     raise ImproperlyConfigured("Set INGEST_TOKEN to a long random value in .env before running with DEBUG=0.")
