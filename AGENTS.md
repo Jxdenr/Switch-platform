@@ -105,6 +105,14 @@ Never skip, disable or loosen a test to get green. Never force-push `main` or re
   486→17, 503→34). On carried-on calls the Supplier gets the last Client's own final SIP code,
   never one we make up.
 
+- **One click = one action:** POSTs that move money, import, send email/SMS/calls/HTTP, or change
+  routing must be safe on a double click or re-post. A unique hidden `once` token deduplicates
+  replays of the same form and returns the first result. Independently opened forms have different
+  tokens. If tabs can submit the same operation, use a shared operation key or lock the row with
+  `select_for_update` and re-check its state. A conditional `UPDATE ... WHERE state = X` can also
+  claim work once. Test two posts, delayed token replay and two different tokens competing for the
+  same operation. See `tests/test_do_once.py`.
+
 ## Checks you can run locally
 
 ```
