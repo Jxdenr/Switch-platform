@@ -511,9 +511,10 @@ def wholesale_currency(tenant=None):
 
 
 class SendReplay(TenantOwned):
-    """A successful HTTP send, scoped to the Supplier across API key rotations."""
+    """A successful HTTP send, scoped to the Supplier and mode across API key rotations."""
 
     account = models.ForeignKey("crm.Account", on_delete=models.CASCADE, related_name="+")
+    test_mode = models.BooleanField()
     token = models.CharField(max_length=64)
     fingerprint = models.CharField(max_length=64)
     answer = models.TextField()
@@ -521,5 +522,5 @@ class SendReplay(TenantOwned):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["account", "token"], name="wholesale_send_replay_account_token"),
+            models.UniqueConstraint(fields=["account", "test_mode", "token"], name="wholesale_send_replay_account_token"),
         ]

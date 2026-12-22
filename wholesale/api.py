@@ -134,7 +134,8 @@ def send(request):
     # then get_or_create re-reads the winner under the same row lock.
     with use_tenant(key.account.tenant_id), transaction.atomic():
         replay, created = SendReplay.objects.select_for_update().get_or_create(
-            account_id=key.account_id, token=token, defaults={"expires_at": timezone.now()})
+            account_id=key.account_id, test_mode=key.test_mode, token=token,
+            defaults={"expires_at": timezone.now()})
         if not created and replay.expires_at > timezone.now():
             if replay.fingerprint != fingerprint:
                 return JsonResponse({"status": "error", "error": "Idempotency-Key already used for a different message"},

@@ -122,3 +122,20 @@ class SendReplayTests(PortalMixin, TransactionTestCase):
                                  HTTP_X_API_KEY=self.key.key)
         self.assertEqual((response.status_code, response.content), first)
         self.assert_charges(1)
+
+    def test_test_and_live_keys_replay_only_within_their_mode(self):
+        sandbox = ApiKey.objects.create(account=self.cust_acc, title="Sandbox", test_mode=True, tps=1000)
+        rotated = ApiKey.objects.create(account=self.cust_acc, title="Rotated test", test_mode=True, tps=1000)
+        for token, order in (("test-first", [sandbox, self.key]), ("live-first", [self.key, sandbox])):
+            with self.subTest(token=token):
+                answers = {key.test_mode: self.send(token, key) for key in order}
+                self.assertEqual([answer[0] for answer in answers.values()], [200, 200])
+                self.assertNotEqual(answers[True], answers[False])
+                self.assertEqual(self.send(token, rotated), answers[True])
+                self.assertEqual(self.send(token, self.key), answers[False])
+                for mode, (_, body) in answers.items():
+                    message = OutboundMessage.objects.get(message_id=json.loads(body)["ids"][0])
+                    self.assertEqual(message.test, mode)
+        self.assertEqual(OutboundMessage.objects.count(), 4)
+        self.cust.refresh_from_db()
+        self.assertEqual(self.cust.balance, Decimal("9.940"))

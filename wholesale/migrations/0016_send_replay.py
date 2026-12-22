@@ -12,6 +12,7 @@ class Migration(migrations.Migration):
             name="SendReplay",
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("test_mode", models.BooleanField()),
                 ("token", models.CharField(max_length=64)),
                 ("fingerprint", models.CharField(max_length=64)),
                 ("answer", models.TextField()),
@@ -22,7 +23,7 @@ class Migration(migrations.Migration):
                                             related_name="+", to="core.tenant")),
             ],
             options={
-                "constraints": [models.UniqueConstraint(fields=("account", "token"),
+                "constraints": [models.UniqueConstraint(fields=("account", "test_mode", "token"),
                                                        name="wholesale_send_replay_account_token")],
             },
         ),
