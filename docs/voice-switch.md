@@ -176,29 +176,32 @@ The web receiver reads `INGEST_TOKEN` for call records and inbound Jasmin SMS. T
 reads it for switch requests. FreeSWITCH receives it through `deploy/freeswitch/entrypoint.sh`
 for the dialplan, hangup notifications, CDR HTTP Basic credentials and the CDR retry loop.
 The `bindstatus` service runs `sync_jasmin`, which puts it in the Jasmin HTTP callback URL.
-The receiver accepts one token at a time. The old query-token compatibility is not a second
-valid token.
+The receivers (call records, dialplan and hangup requests, inbound Jasmin SMS) accept
+`INGEST_TOKEN` and, while it is set, `INGEST_TOKEN_PREVIOUS` (`core/ingest_token.py`). Senders always
+use `INGEST_TOKEN`. The overlap means no record or callback is **refused** during a rotation. It does
+not keep the services up: there is one FreeSWITCH (host network), so recreating it ends the calls
+on it, like any FreeSWITCH restart.
 
-Claude and Jaden should schedule the rotation together. The current code has no dual-token window.
+Claude and Jaden schedule the rotation together, outside any live freeze, at a quiet time, with
+calls drained first.
 
-1. Arrange a maintenance window with Suppliers and pause new calls and inbound SMS. Let active calls
-   finish. Keep the FreeSWITCH CDR volume and any pending SMS safe. Keep the old token active
-   while the CDR retry loop drains its files. Confirm both the `json_cdr` folder and the older
-   top-level `*.cdr.json` location are empty before proceeding. Check that Jasmin has also drained
-   queued deliveries to the old callback. Reconcile any failures first.
-2. Stop the senders and `bindstatus` after the drain. Set the same new random token for the web,
-   voice API, FreeSWITCH and the app services using the shared environment. Recreate the Compose
-   containers with the new environment, starting the receivers first, then FreeSWITCH and the
-   other app services. Restarting existing containers retains their old environment. Do not print
-   the token or expanded configuration.
-3. Refresh the Jasmin `switchapp` HTTP connector with `sync_jasmin` using the new environment.
-   The command replaces the callback when its token changes and can also push SMSC settings.
-   Check the connector and default route before resuming inbound SMS.
-4. With Jaden's approval, place a synthetic test call and confirm its record appears once in Call
-   records. Check that the retry folders stay empty and there are no 403 responses on
-   `/ingest/freeswitch/`. Verify an approved synthetic inbound SMS arrives too. Resume traffic
-   only after the checks pass. If they fail, keep traffic paused and reconcile the queued records
-   with Claude before reverting the senders and receivers together.
+1. In the shared environment set `INGEST_TOKEN_PREVIOUS` to the current token and `INGEST_TOKEN`
+   to a new long random value. Don't print either.
+2. Pause new calls first (Suppliers told, or their origination IPs paused): new calls need the voice
+   API to answer while it restarts. Recreate the receivers (web, voice API) so they accept both.
+   Wait until `fs_cli -x "show calls count"` is 0. Only then recreate FreeSWITCH,
+   then `bindstatus` and the other app services, so they send the new token. Restarting existing
+   containers keeps their old environment: recreate them.
+3. Refresh the Jasmin `switchapp` HTTP connector with `sync_jasmin` (it replaces the callback when
+   the token changes). Check the connector and default route.
+4. Wait until the CDR retry folders (`json_cdr/` and any top-level `*.cdr.json`) are empty and
+   Jasmin has no queued deliveries to the old callback. Records still sent with the old token are
+   accepted in the meantime.
+5. With Jaden's approval, place a synthetic test call and confirm its record appears once in Call
+   records, with no 403 responses on `/ingest/freeswitch/`. Verify a synthetic inbound SMS too.
+6. Resume calls (un-pause the Suppliers' origination IPs) only after step 5 passes.
+7. Clear `INGEST_TOKEN_PREVIOUS` and recreate the receivers (pause calls again for the voice API
+   restart). From then on only the new token works.
 
 Old logs and pre-rotation archives may contain the old token. Keep them restricted and handle
 them as sensitive. Avoid copying token-bearing URLs, headers or expanded configuration into tickets.
