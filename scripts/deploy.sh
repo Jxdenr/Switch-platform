@@ -10,6 +10,10 @@
 #   ./scripts/deploy.sh --live abc1234 --skip-preflight "why"   (the reason goes in ~/deploys.log)
 #   ./scripts/deploy.sh --no-preflight                         (test copy: deploy without running it)
 #
+# Freeze: while ~/switch-freeze exists (scripts/freeze.sh on "why"), live deploys and live rollbacks are
+# refused before anything is touched. Emergency only: --override-freeze "why" (logged in ~/deploys.log).
+# The test copy ignores the freeze.
+#
 # Every run: backs up the database first, rebuilds, waits for the app to answer, and prints how to
 # undo. Nothing asks for a password. See docs/environments.md for the whole flow.
 set -euo pipefail
@@ -21,7 +25,7 @@ APP_ENV=$(envval APP_ENV); APP_ENV=${APP_ENV:-production}
 WEB_PORT=$(envval WEB_PORT); WEB_PORT=${WEB_PORT:-8000}
 HOST=$(envval ALLOWED_HOSTS | cut -d, -f1)
 
-live=0; rollback=0; ref=origin/main; explicit_ref=0; skip_reason=""; run_preflight=1
+live=0; rollback=0; ref=origin/main; explicit_ref=0; skip_reason=""; run_preflight=1; freeze_reason=""
 while (( $# )); do
   case "$1" in
     --live) live=1 ;;
@@ -29,6 +33,8 @@ while (( $# )); do
     --skip-preflight) skip_reason=${2:-}; shift
       [[ -n "$skip_reason" && "$skip_reason" != --* ]] || { echo "Say why, e.g. --skip-preflight \"live is down, fix can't wait\""; exit 1; } ;;
     --no-preflight) run_preflight=0 ;;
+    --override-freeze) freeze_reason=${2:-}; shift
+      [[ -n "$freeze_reason" && "$freeze_reason" != --* ]] || { echo "Say why, e.g. --override-freeze \"rollback: calls failing\""; exit 1; } ;;
     --*) echo "Unknown option: $1"; exit 1 ;;
     *) [[ $explicit_ref == 0 ]] || { echo "Only one commit may be specified."; exit 1; }
        ref=$1; explicit_ref=1 ;;
@@ -46,6 +52,20 @@ fi
 if [[ $APP_ENV != production && $live == 1 ]]; then
   echo "This folder is the $APP_ENV copy, not live. Run without --live here."; exit 1
 fi
+# A freeze (scripts/freeze.sh) stops live deploys and rollbacks before any backup, pull or restart.
+FREEZE_FILE=${SWITCH_FREEZE_FILE:-$HOME/switch-freeze}
+if [[ $live == 1 && -f "$FREEZE_FILE" ]]; then
+  if [[ -z "$freeze_reason" ]]; then
+    echo "Live is FROZEN, so nothing was changed. The freeze says:"
+    sed 's/^/  /' "$FREEZE_FILE"
+    echo "Lift it with ./scripts/freeze.sh off once the person who set it agrees."
+    echo "Emergency only: add --override-freeze \"why\""
+    exit 1
+  fi
+  echo "WARNING: deploying to live DURING A FREEZE. Reason: $freeze_reason"
+  echo "$(date -u +%FT%TZ) production OVERRIDE FREEZE ($(head -1 "$FREEZE_FILE")): $freeze_reason" >> ~/deploys.log
+fi
+
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "Someone changed files in this folder by hand. Stopping so nothing is lost:"; git status --short; exit 1
 fi
