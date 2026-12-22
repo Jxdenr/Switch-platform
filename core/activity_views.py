@@ -1,5 +1,5 @@
 """Activity log for portal owners: who changed what, when, and what it was before."""
-import csv
+from core.csvsafe import csv_writer
 from urllib.parse import urlencode
 from datetime import timedelta
 
@@ -73,7 +73,7 @@ def activity(request):
     if request.GET.get("format") == "csv":
         resp = HttpResponse(content_type="text/csv")
         resp["Content-Disposition"] = 'attachment; filename="Activity log.csv"'
-        w = csv.writer(resp)
+        w = csv_writer(resp)
         w.writerow(["When (UTC)", "Who", "Through", "Area", "What", "Item", "Field", "Before", "After"])
         for r in _rows(qs[:20000]):
             base = [r["e"].at.strftime("%Y-%m-%d %H:%M:%S"), r["who"], r["via"], r["area"], r["what"], r["e"].target]
