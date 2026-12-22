@@ -235,6 +235,13 @@ class VoiceTests(PortalMixin, TestCase):
         self.assertIn("supplier", r.context["hb"]["head"])
         self.assertEqual([l for l, _ in r.context["hb"]["head"]["start"]["dates"]][:2], ["Last hour", "Today"])
         self.assertIn("number=101", r.context["hb"]["head"]["start"]["dates"][0][1])  # quick dates keep filters
+        # A dropdown filter whose value has no rows in this window keeps it selected (escaped), so submitting
+        # another filter doesn't silently drop it while its chip still shows (review on PR 321).
+        r = self.client.get("/voice/cdrs/?sip=sip:599&date_range=2001-01-01 00:00 - 2001-01-02 00:00")
+        self.assertContains(r, '<option value="sip:599" title="Not in this date range or these results." selected>')
+        r = self.client.get('/voice/cdrs/?cause=<b>x</b>')
+        self.assertNotContains(r, '<option value="<b>x</b>"')
+        self.assertContains(r, '<option value="&lt;b&gt;x&lt;/b&gt;"')
         r = self.client.get("/voice/stats/?by=client")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(sum(row["calls"] for row in r.context["rows"]), 3)
