@@ -4,7 +4,7 @@ A big export (a month of SMS or calls) can take longer than the web server waits
 (30 seconds), which ends in an error page and no file. Streaming sends the first bytes at once and
 the rest as they're read, so a download of any size finishes.
 """
-from core.csvsafe import csv_writer
+import csv
 
 from django.http import StreamingHttpResponse
 
@@ -19,7 +19,7 @@ class _Echo:
 def csv_download(filename, header, rows):
     """rows: an iterable of lists, read lazily while the file is sent."""
     portal = tenancy.current()  # the rows are read after the view returns: keep the same portal
-    writer = csv_writer(_Echo())
+    writer = csv.writer(_Echo())
 
     def lines():
         with tenancy.use_tenant(portal):
