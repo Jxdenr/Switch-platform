@@ -55,6 +55,12 @@ class Base(PortalMixin, TestCase):
         o = override_settings(INGEST_TOKEN="t0k", VOICE_MEDIA_DIR=self.media)
         o.enable()
         self.addCleanup(o.disable)
+        # No ready-made IVR audio unless a test adds some (LibraryTests), so counts here stay exact.
+        self.library_audio = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.library_audio, True)
+        p = mock.patch("voice.library_setup.AUDIO_DIR", self.library_audio)
+        p.start()
+        self.addCleanup(p.stop)
         call_command("seed_lookups", verbosity=0)
         self.terms = PaymentTerms.objects.get(title="30/45")
         self.uk = Country.objects.get(name="United Kingdom")
@@ -305,8 +311,8 @@ class IvrPageTests(Base):
     def test_problems_are_explained(self):
         r = self.post(act_1="sip", addr_1="sip:bad address", act_9="", act_none="")
         self.assertContains(r, "type the SIP address")
-        r = self.post(act_1="", act_9="", act_none="hangup")
-        self.assertContains(r, "Give at least one key something to do")
+        r = self.post(act_1="", act_9="", act_none="")
+        self.assertContains(r, "Give at least one key (or No key pressed) something to do")
         self.assertFalse(Ivr.objects.exists())
 
     def test_upload_only_wav_or_mp3(self):
@@ -339,6 +345,167 @@ class IvrPageTests(Base):
         self.assertTrue(vm.heard)
         self.client.post("/voice/voicemail/", {"vm": vm.pk, "action": "delete"})
         self.assertFalse(Voicemail.objects.exists() or f.exists())
+
+
+class IvrLastsUntilHangUpTests(Base):
+    """Jaden (22 Dec 2026): an IVR lasts until the caller disconnects. No one-hour menu cap any more; only
+    the timer every call has (range Max duration, else the platform ceiling for lost hang-ups)."""
+
+    @override_settings(VOICE_MAX_CALL_HOURS=4)
+    def test_no_one_hour_menu_cap(self):
+        m = self.menu()
+        IvrOption.objects.create(ivr=m, key="none", action=IvrOption.REPEAT)
+        self.num.ivr = m
+        self.num.save()
+        acts = actions(self.ask(fs_post("442079460000")).content)
+        self.assertIn(("sched_hangup", "+14400 ALLOTTED_TIMEOUT"), acts)
+        self.assertNotIn(("sched_hangup", "+3600 ALLOTTED_TIMEOUT"), acts)
+        # a silent caller isn't cut off either
+        self.assertFalse(any(arg.startswith("media_timeout") for app, arg in acts if app == "set"))
+
+
+class LibraryTests(Base):
+    """Every portal gets the ready-made IVRs (voice/library.py), and numbers get "Please wait" by default."""
+
+    def setUp(self):
+        super().setUp()
+        from voice import library
+        for key, *_ in library.clips():
+            (self.library_audio / f"{key}.mp3").write_bytes(b"ID3\x03\x00" + b"\x00" * 3000)
+        self.client.force_login(make_login("owner1", self.tenant))
+
+    def test_every_portal_gets_every_library_ivr_once(self):
+        from voice import library
+        r = self.client.get("/voice/menus/")
+        self.assertContains(r, "Please wait (default)")
+        self.assertContains(r, "Please wait - Arabic")
+        self.assertContains(r, "Main menu (example)")
+        n = len(library.PLEASE_WAIT) + len(library.EXAMPLES)
+        self.assertEqual(Ivr.objects.count(), n)
+        self.client.get("/voice/menus/")
+        self.assertEqual(Ivr.objects.count(), n)
+        # each has its own copy of the audio, playable in the browser
+        m = Ivr.objects.get(library_key="wait-pt")
+        self.assertTrue(m.greeting_file.startswith(self.media) and Path(m.greeting_file).exists())
+        self.assertEqual(self.client.get(f"/voice/menus/{m.pk}/audio/greeting/").status_code, 200)
+        # a deleted one stays deleted
+        self.client.post(f"/voice/menus/{m.pk}/", {"action": "delete"})
+        self.client.get("/voice/menus/")
+        self.assertFalse(Ivr.objects.filter(library_key="wait-pt").exists())
+        # another portal gets its own full set, and never sees this one's
+        t2 = make_portal("Other")
+        self.client.force_login(make_login("owner2", t2))
+        with tenancy.use_tenant(t2):
+            self.client.get("/voice/menus/")
+            self.assertEqual(Ivr.objects.count(), n)
+            mine = Ivr.unscoped.filter(tenant=self.tenant).first().pk
+            self.assertEqual(self.client.get(f"/voice/menus/{mine}/").status_code, 404)
+
+    def test_please_wait_repeats_until_hang_up(self):
+        from voice.library_setup import default_menu
+        m = default_menu()
+        self.assertEqual(m.title, "Please wait (default)")
+        self.assertEqual(list(m.options.values_list("key", "action")), [("none", "repeat")])
+        acts = actions(self.ask(fs_post(f"menu_{m.pk}_{self.num.pk}", context="ivr")).content)
+        self.assertIn("play_and_get_digits", [a for a, _ in acts])
+        acts = actions(self.ask(fs_post(f"ivr_{m.pk}_{self.num.pk}_", context="ivr")).content)
+        self.assertIn(("transfer", f"menu_{m.pk}_{self.num.pk} XML ivr"), acts)
+
+    def test_allocating_offers_ivrs_and_defaults_to_please_wait(self):
+        n2 = Number.objects.get(number="442079460001")
+        r = self.client.post("/numbers/bulk/", {"action": "allocate", "ids": [n2.pk]})
+        self.assertContains(r, "IVR (for calls)")
+        self.assertContains(r, "Please wait - Arabic")
+        default = Ivr.objects.get(library_key="wait-en")
+        self.assertContains(r, f'<option value="{default.pk}" selected>')
+        r = self.client.post("/numbers/bulk/", {"action": "allocate", "ids": [n2.pk], "confirm": "1",
+                                                "client": self.cli.pk, "use_for": "voice", "ivr": default.pk})
+        self.assertEqual(r.status_code, 302)
+        n2.refresh_from_db()
+        self.assertEqual(n2.ivr, default)
+        # "No IVR" sends calls straight to the Client
+        self.client.post("/numbers/bulk/", {"action": "allocate", "ids": [n2.pk], "confirm": "1",
+                                            "client": self.cli.pk, "use_for": "voice", "ivr": ""})
+        n2.refresh_from_db()
+        self.assertIsNone(n2.ivr)
+
+    def test_blocked_number_in_a_mixed_selection_keeps_its_ivr(self):
+        self.client.get("/voice/menus/")
+        default = Ivr.objects.get(library_key="wait-en")
+        arabic = Ivr.objects.get(library_key="wait-ar")
+        free = Number.objects.get(number="442079460001")
+        services.add_numbers(self.g, ["442079460002"])
+        blocked = Number.objects.get(number="442079460002")
+        blocked.ivr, blocked.blocked = arabic, True
+        blocked.save()
+        self.client.post("/numbers/bulk/", {"action": "allocate", "ids": [free.pk, blocked.pk], "confirm": "1",
+                                            "client": self.cli.pk, "use_for": "voice", "ivr": default.pk})
+        free.refresh_from_db()
+        blocked.refresh_from_db()
+        self.assertEqual(free.ivr, default)
+        self.assertEqual(blocked.ivr, arabic)  # not allocated, so not changed
+        self.assertFalse(blocked.allocations.filter(ends_at__isnull=True).exists())
+
+    def test_sms_only_allocation_leaves_ivr_alone(self):
+        sms = BillingGroup.objects.create(supplier=self.sup, title="SMS", routing_type="sms", country=self.uk,
+                                          currency=Currency.objects.get(code="GBP"))
+        services.add_numbers(sms, ["447700900555"])
+        n = Number.objects.get(number="447700900555")
+        self.client.get("/voice/menus/")
+        default = Ivr.objects.get(library_key="wait-en")
+        self.client.post("/numbers/bulk/", {"action": "allocate", "ids": [n.pk], "confirm": "1",
+                                            "client": self.cli.pk, "use_for": "both", "ivr": default.pk})
+        n.refresh_from_db()
+        self.assertIsNone(n.ivr)
+
+    def test_adding_dids_puts_the_chosen_ivr_on_them(self):
+        r = self.client.get("/numbers/add/")
+        self.assertContains(r, "IVR (for calls)")
+        arabic = Ivr.objects.get(library_key="wait-ar")
+        self.client.post("/numbers/add/", {"billing_group": self.g.pk, "mode": "list",
+                                           "numbers": "442079460500\n442079460501", "ivr": arabic.pk})
+        self.assertEqual(set(Number.objects.filter(number__startswith="44207946050")
+                             .values_list("ivr", flat=True)), {arabic.pk})
+
+    def test_set_ivr_on_selected_numbers(self):
+        self.client.get("/voice/menus/")
+        tamil = Ivr.objects.get(library_key="wait-ta")
+        r = self.client.post("/numbers/bulk/", {"action": "ivr", "ids": [self.num.pk]})
+        self.assertContains(r, "Set the IVR for 1 number")
+        self.client.post("/numbers/bulk/", {"action": "ivr", "ids": [self.num.pk], "confirm": "1",
+                                            "ivr": tamil.pk})
+        self.num.refresh_from_db()
+        self.assertEqual(self.num.ivr, tamil)
+
+
+class NaturalVoiceTests(Base):
+    def test_typed_words_use_the_natural_voice(self):
+        from voice import ivr
+
+        class FakeCommunicate:
+            def __init__(self, text, voice, rate=None):
+                self.voice = voice
+
+            async def save(self, path):
+                Path(path).write_bytes(b"ID3" + b"\x00" * 5000)
+
+        with mock.patch("edge_tts.Communicate", FakeCommunicate):
+            path = ivr.speak("Please wait", "en-GB-SoniaNeural", self.tenant.pk)
+        self.assertTrue(path.endswith(".mp3") and Path(path).exists())
+
+    def test_service_down_is_explained_not_robotic(self):
+        from voice import ivr
+
+        class Broken:
+            def __init__(self, *a, **k):
+                pass
+
+            async def save(self, path):
+                raise OSError("no internet")
+
+        with mock.patch("edge_tts.Communicate", Broken), self.assertRaisesMessage(
+                ivr.AudioProblem, "Couldn't reach the natural voice service"):
+            ivr.speak("Please wait", "en-GB-SoniaNeural", self.tenant.pk)
 
 
 class FirewallRulesTests(Base):

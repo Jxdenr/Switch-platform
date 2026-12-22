@@ -1,16 +1,17 @@
 {% extends "base.html" %}{% load guide switch %}
-{% block title %}Phone menus{% endblock %}
+{% block title %}IVRs{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>Phone menus</h1><div class="sub">Menus that answer calls to your numbers: "Press 1 for sales, 2 for support".</div></div>
+<div class="pagehead"><div><h1>IVRs</h1><div class="sub">Phone menus that answer calls to your numbers. Ready-made "Please wait" IVRs in {{ n_languages }} languages are included; press play to hear them.</div></div>
 <div class="actions"><a class="btn" href="/voice/voicemail/" title="Messages callers left through a menu's voicemail choice">Voicemail{% if unheard %} <span class="pill warn">{{ unheard }} new</span>{% endif %}</a>
-{% if can_edit %}<a class="btn primary" href="/voice/menus/new/">New menu</a>{% endif %}</div></div>
+{% if can_edit %}<a class="btn primary" href="/voice/menus/new/" title="Make your own IVR: a greeting and what each key does">New IVR</a>{% endif %}</div></div>
 {% page_help "ivrs" %}
-<div class="tablewrap"><table><thead><tr><th>Menu {% tip "The name only you see." %}</th><th>Greeting {% tip "Typed words read by the computer voice, or a recording you uploaded." %}</th><th class="num">Keys {% tip "How many keys do something in this menu." %}</th><th class="num">Numbers {% tip "Calls to these numbers are answered by this menu instead of going straight to the Client." %}</th><th>Changed</th><th></th></tr></thead><tbody>
-{% for m in menus %}<tr><td><a href="/voice/menus/{{ m.pk }}/">{{ m.title }}</a></td>
+<div class="tablewrap"><table><thead><tr><th>IVR {% tip "The name only you see. Ready-made ones come with every portal; you can edit or delete them." %}</th><th>Language {% tip "The language the ready-made IVR speaks. Blank for IVRs you made." %}</th><th>Greeting {% tip "What callers hear first: typed words read by a voice, or a recording you uploaded." %}</th><th class="num">Keys {% tip "How many keys do something in this menu." %}</th><th class="num">Numbers {% tip "Calls to these numbers are answered by this IVR instead of going straight to the Client." %}</th><th>Listen {% tip "Play the greeting exactly as callers hear it." %}</th><th></th></tr></thead><tbody>
+{% for m in menus %}<tr><td><a href="/voice/menus/{{ m.pk }}/">{{ m.title }}</a>{% if m.is_default %} <span class="pill ok" title="Picked for numbers unless you choose another IVR when adding or allocating them">Default</span>{% elif m.library_key %} <span class="pill" title="Comes with every portal">Ready-made</span>{% endif %}</td>
+<td class="small">{{ m.language|default:"" }}</td>
 <td class="small">{% if m.greeting_source == "upload" %}Recording{% else %}{{ m.greeting_text|truncatechars:70 }}{% endif %}</td>
 <td class="num mono">{{ m.n_keys }}</td><td class="num mono">{% if m.n_numbers %}{{ m.n_numbers }}{% else %}<span class="muted">Not in use</span>{% endif %}</td>
-<td class="mono small">{{ m.updated_at|date:"j M Y H:i" }}</td>
-<td class="rowacts">{% if m.greeting_file %}<audio controls preload="none" src="/voice/menus/{{ m.pk }}/audio/greeting/" aria-label="Play the greeting of {{ m.title }}" style="height:28px;vertical-align:middle"></audio>{% endif %} <a href="/voice/menus/{{ m.pk }}/">Open</a></td></tr>
-{% empty %}{% empty_row 6 "ivrs" %}{% endfor %}
+<td>{% if m.greeting_file %}<audio controls preload="none" src="/voice/menus/{{ m.pk }}/audio/greeting/" aria-label="Play the greeting of {{ m.title }}" style="height:28px;vertical-align:middle"></audio>{% else %}<span class="muted small">No audio</span>{% endif %}</td>
+<td class="rowacts"><a href="/voice/menus/{{ m.pk }}/">Open</a></td></tr>
+{% empty %}{% empty_row 7 "ivrs" %}{% endfor %}
 </tbody></table></div>
 {% endblock %}

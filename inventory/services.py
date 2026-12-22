@@ -133,10 +133,16 @@ def add_numbers(group: BillingGroup, numbers: list[str], user=None, via="ui") ->
     return res
 
 
+KEEP_IVR = object()  # allocate(): leave each number's IVR as it is
+
+
 @transaction.atomic
 def allocate(numbers, client, payment_terms=None, all_terms=False, rates=None, service="",
-             min_duration=None, max_duration=None, channels=None, user=None, via="ui", trunk=""):
+             min_duration=None, max_duration=None, channels=None, user=None, via="ui", trunk="", ivr=KEEP_IVR):
     """Allocate numbers to a client for one or more channels ("sms", "voice").
+
+    ivr: the IVR (or None for "straight to the Client") for the numbers actually allocated for voice here.
+    Left out, each number keeps the IVR it has. Skipped numbers (blocked, no voice) are never touched.
 
     channels: which channels to allocate; default = every channel the number's billing group
     supports. A channel the group doesn't support is skipped for that number.
@@ -188,6 +194,10 @@ def allocate(numbers, client, payment_terms=None, all_terms=False, rates=None, s
                 chosen = default_cache[key]
             rate_rows += [AllocationRate(allocation_id=a.pk, **r) for r in chosen]
         AllocationRate.objects.bulk_create(rate_rows, batch_size=2000)
+        if ivr is not KEEP_IVR:
+            voice_ids = [n.pk for n, chans in chunk if VOICE in chans]
+            if voice_ids:
+                Number.objects.filter(pk__in=voice_ids).update(ivr=ivr)
     created = len(plan)
     log(user, "numbers.allocate", client, via=via, allocated=created, channels=channels or "group default",
         moved=moved)

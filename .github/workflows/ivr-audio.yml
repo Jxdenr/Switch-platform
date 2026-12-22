@@ -1,0 +1,33 @@
+name: Make IVR library audio
+
+# The switch has no voice of its own good enough for callers, so the ready-made IVRs (voice/library.py)
+# are read by free natural voices here, where there's internet, and the MP3s are committed back.
+on:
+  push:
+    branches-ignore: [main]
+    paths: [voice/library.py, scripts/make_ivr_library_audio.py]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  audio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "edge-tts==7.4.2"
+      - run: python scripts/make_ivr_library_audio.py
+      - name: Commit any new audio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add voice/library_audio
+          if git diff --cached --quiet; then echo "Audio already up to date"; exit 0; fi
+          git commit -m "Make IVR library audio (natural voices)"
+          git push
