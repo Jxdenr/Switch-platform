@@ -126,3 +126,19 @@ The script prints it, e.g. `./scripts/deploy.sh --live --rollback <previous comm
 If a deploy changed the database in a way the old code can't read, the backup it took just before
 is in `~/backups/`. Restoring it loses anything recorded since the deploy, so it's a deliberate,
 supervised step: restore into a fresh database, check it, then switch over.
+
+### Freeze live
+
+When real traffic is being tested and nothing may restart (for example, a Supplier testing voice), freeze live on the server:
+
+```
+cd /opt/switch
+./scripts/freeze.sh on "Core testing voice: no restarts"   # who and when are added for you
+./scripts/freeze.sh status
+./scripts/freeze.sh off                                    # only once the person who froze it agrees
+```
+
+While frozen, `./scripts/deploy.sh --live ...` and `--live --rollback ...` stop **before** any backup, pull or
+restart and show the freeze note. Emergency only: add `--override-freeze "why"`; the reason goes in
+`~/deploys.log`. The test copy ignores the freeze. The file is `~/switch-freeze` (override with
+`SWITCH_FREEZE_FILE`). Freezing and lifting are also written to `~/deploys.log`.

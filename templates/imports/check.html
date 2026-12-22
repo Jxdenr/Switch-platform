@@ -41,7 +41,7 @@
 </tbody></table></div></div>{% endif %}
 <div><a class="btn primary" href="/import/">Start another import</a></div>
 {% else %}
-<form method="post">{% csrf_token %}<section class="stack">
+<form data-once method="post">{% csrf_token %}<section class="stack">
 {% for s in sheets %}<div class="card stack">
 <div class="fieldrow"><div class="field"><label for="s{{ s.i }}-kind">Sheet “{{ s.name }}” ({{ s.rows|intcomma }} row{{ s.rows|pluralize }}) holds</label>
 <select name="s{{ s.i }}-kind" id="s{{ s.i }}-kind"><option value="">Nothing to import</option>{% for k in kinds %}<option value="{{ k.key }}"{% if s.kind.key == k.key %} selected{% endif %}>{{ k.sheet }}</option>{% endfor %}</select>
@@ -64,7 +64,7 @@
 <label style="display:flex;gap:8px;align-items:center;margin:2px 0"><input type="radio" name="connections" value="file"{% if batch.connections == "file" %} checked{% endif %}> As the file says</label>
 <span class="help">Off: nothing connects, and no bind-down alerts fire, until you switch each connection on.</span></fieldset>
 <div><button class="btn" name="action" value="check">Check again</button>
-<button class="btn primary" name="action" value="import"{% if not r.good %} disabled{% endif %}>Import {{ r.good|intcomma }} rows</button></div>
+<button data-once-submit class="btn primary" name="action" value="import"{% if not r.good %} disabled{% endif %}>Import {{ r.good|intcomma }} rows</button></div>
 <span class="help">Import saves every row without a problem.{% if r.kept %} {{ r.kept|intcomma }} already in your portal {{ r.kept|pluralize:"is,are" }} left as {{ r.kept|pluralize:"it is,they are" }}.{% endif %}</span>
 </div></section></form>
 <form method="post" action="/import/{{ batch.pk }}/delete/">{% csrf_token %}<button class="btn">Delete</button></form>

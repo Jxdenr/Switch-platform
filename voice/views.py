@@ -4,6 +4,7 @@ import re
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import IntegrityError
 from django.db.models import Avg, Count, F, Q, Sum
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import render
@@ -217,7 +218,17 @@ def ingest_freeswitch(request):
     if take_cdr(data):  # a "Place test call" from the portal: kept with the test, not in Call records
         return HttpResponse("ok")
     if not Call.objects.filter(uuid=data["uuid"]).exists():  # FreeSWITCH may retry
-        record_call(**data)
+        try:
+            record_call(**data)
+        except IntegrityError as exc:
+            # record_call's atomic block has rolled back. Only acknowledge a competing
+            # insert on the globally unique Call.uuid, never another constraint failure.
+            cause = exc.__cause__
+            diag = getattr(cause, "diag", None)
+            if (getattr(cause, "sqlstate", None) != "23505"
+                    or getattr(diag, "constraint_name", None) != "voice_call_uuid_key"
+                    or not Call.unscoped.filter(uuid=data["uuid"]).exists()):
+                raise
     return HttpResponse("ok")
 
 
