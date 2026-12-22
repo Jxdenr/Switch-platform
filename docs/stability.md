@@ -81,11 +81,11 @@ it is. It restarts only the test copy's database (`docker compose restart db` in
 ## One click = one action
 
 A POST that moves money, imports, sends outside the app or changes routing must
-run once even if a user double-clicks, re-posts or opens a second tab. Store a
-one-time form token in a unique column and return the first result on replay,
-lock the row and re-check state, or claim it with a conditional update.
-Test two posts and a delayed replay for token-based actions. See
-`tests/test_do_once.py` for examples.
+run once on a double click or re-post. A unique form token returns the first
+result when the same form is replayed. Separate tabs can have different tokens.
+For the same operation across tabs, use a shared operation key, lock and re-check
+the row, or claim it with a conditional update. Test delayed replay and two
+different tokens competing for the same operation. See `tests/test_do_once.py`.
 
 ## Bugs found by breaking things
 
