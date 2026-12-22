@@ -236,7 +236,7 @@ def menu_edit(request, pk=None):
         "form": form, "obj": menu if menu.pk else None, "rows": rows, "numbers": numbers, "picked": picked,
         "actions": IvrOption.ACTIONS, "clients": Account.objects.filter(is_client=True).order_by("title"),
         "menus": Ivr.objects.exclude(pk=menu.pk) if menu.pk else Ivr.objects.all(), "nav": "ivrs",
-        "flite": media.flite_available(), "voices": form.fields["voice"].choices,
+        "flite": media.flite_available(), "can_edit": can_edit(request.user), "voices": form.fields["voice"].choices,
     })
 
 

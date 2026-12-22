@@ -5,7 +5,7 @@
 <div class="pagehead"><div><h1>{% if obj %}{{ obj.title }}{% else %}New IVR{% endif %}</h1>
 <div class="sub">What callers hear, what each key does, and which numbers it answers.</div></div></div>
 {% page_help "ivr_form" %}
-<form method="post" enctype="multipart/form-data" class="stack" style="max-width:1100px">{% csrf_token %}
+{% if can_edit %}<form method="post" enctype="multipart/form-data" class="stack" style="max-width:1100px">{% csrf_token %}{% else %}<div class="stack" style="max-width:1100px"><p class="muted small">Your login can look at IVRs but not change them.</p><fieldset disabled style="border:0;padding:0;margin:0" class="stack">{% endif %}
 {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 
 <fieldset class="fs card"><legend>1. Greeting</legend>
@@ -54,9 +54,9 @@
 {% else %}<p class="muted" style="margin:0">No numbers for calls yet. <a href="/numbers/add/">Add numbers</a> to a billing group used for Voice or Both.</p>{% endif %}
 </fieldset>
 
-<div><button class="btn primary">Save menu</button> <a class="btn" href="/voice/menus/">Cancel</a>
-{% if obj %}<button class="btn" name="action" value="delete" formnovalidate title="Delete this menu. Its numbers go straight to their Client again.">Delete menu</button>{% endif %}</div>
-</form>
+{% if can_edit %}<div><button class="btn primary" title="Save the IVR and make its audio">Save IVR</button> <a class="btn" href="/voice/menus/">Cancel</a>
+{% if obj %}<button class="btn" name="action" value="delete" formnovalidate title="Delete this IVR. Its numbers go straight to their Client again.">Delete IVR</button>{% endif %}</div>
+</form>{% else %}</fieldset><div><a class="btn" href="/voice/menus/">Back to IVRs</a></div></div>{% endif %}
 {% endblock %}
 {% block scripts %}<script>
 (function () {
