@@ -119,7 +119,9 @@ class Ivr(TenantOwned):
     voice = models.CharField(
         "Voice", max_length=40, choices=VOICES, default=_library.EN_VOICE,
         help_text="Who reads typed words, here and in this menu's messages. Natural voices sound like a real "
-                  "person; pick the caller's language and type the words in that language.")
+                  "person; pick the caller's language and type the words in that language. Natural voices are "
+                  "made by Microsoft's free Edge read-aloud service: the words you type here are sent to it when "
+                  "you save.")
     wait_seconds = models.PositiveSmallIntegerField(
         "Wait for a key", default=5,
         help_text="Seconds we wait for a key after the greeting ends.")
