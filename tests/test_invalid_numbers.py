@@ -33,6 +33,14 @@ class ValidityTests(SimpleTestCase):
         self.assertEqual(validity.check("abc"), (validity.NOT_A_NUMBER, ""))
         self.assertEqual(validity.check(EGYPT_VALID), ("", "EG"))
 
+    def test_shared_country_codes_find_the_right_country(self):
+        # +1 242 is the Bahamas, not the US, even when the number is too short (Codex review on #322).
+        self.assertEqual(validity.check("1242555"), (validity.TOO_SHORT, "BS"))
+        self.assertEqual(validity.check("17588888824")[1], "LC")
+        self.assertEqual(validity.check("77012")[1], "KZ")
+        # No country's leading digits match: the code's main country.
+        self.assertEqual(validity.check("1212555")[1], "US")
+
     def test_gambia_nine_digit_plan_is_valid(self):
         # Sept 2026 change the numbering library doesn't know yet: must never be called invalid.
         self.assertEqual(validity.check("220871234567"), ("", "GM"))
@@ -80,6 +88,31 @@ class InvalidNumberMenuTests(PortalMixin, TestCase):
         acts = self.ask(KIRIBATI_TOO_LONG)
         self.assertIn(("set", f"switch_ivr={self.default.pk}"), acts)
         self.assertEqual(acts[-1], ("endless_playback", "/media/en.wav"))
+
+    def test_shared_code_uses_that_countrys_menu_and_rate(self):
+        from inventory import ratecards as rc
+        bahamas, us = Country.objects.get(iso2__iexact="BS"), Country.objects.get(iso2__iexact="US")
+        bs_menu = Ivr.objects.create(title="Invalid - Bahamas", greeting_text="Bahamas", greeting_file="/media/bs.wav",
+                                     for_invalid_numbers=True)
+        bs_menu.invalid_countries.add(bahamas)
+        us_menu = Ivr.objects.create(title="Invalid - US", greeting_text="US", greeting_file="/media/us.wav",
+                                     for_invalid_numbers=True)
+        us_menu.invalid_countries.add(us)
+        d = rc.draft_for(self.sup, rc.IN, channel=rc.VOICE)
+        rc.set_line(d, bahamas, None, Decimal("0.0400"))
+        rc.set_line(d, us, None, Decimal("0.0010"))
+        rc.publish(d, timezone.now() - timedelta(hours=1))
+        sets = dict(v.split("=", 1) for k, v in self.ask("1242555", uuid="bs-1") if k == "set")
+        self.assertEqual(sets["switch_ivr"], str(bs_menu.pk))
+        start = timezone.now() - timedelta(seconds=70)
+        v = {"uuid": "bs-1", "destination_number": "1242555", "start_uepoch": usec(start),
+             "answer_uepoch": usec(start), "end_uepoch": usec(start + timedelta(seconds=60)), "billsec": "60",
+             "duration": "60", "hangup_cause": "NORMAL_CLEARING", "sip_network_ip": "203.0.113.1"}
+        v.update({k: val for k, val in sets.items() if k.startswith("switch_")})
+        with tenancy.all_tenants():
+            record_call(**from_freeswitch_json({"variables": v}))
+        call = Call.objects.get(uuid="bs-1")
+        self.assertEqual((call.country, call.rate_in, call.due_in), (bahamas, Decimal("0.0400"), Decimal("0.04000")))
 
     def test_longest_call_is_the_suppliers_limit(self):
         Account.objects.filter(pk=self.sup.pk).update(voice_invalid_max_seconds=748)

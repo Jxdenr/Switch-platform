@@ -30,6 +30,29 @@ KEYS = {"unknown_code": UNKNOWN_CODE, "too_short": TOO_SHORT, "too_long": TOO_LO
 KEY_FOR = {v: k for k, v in KEYS.items()}
 
 
+def shared_code_region(n):
+    """The country of a parsed number, valid or not. Country codes several countries share (+1 NANP, +7,
+    +44, +262, +290, +358 ...) are told apart by each country's leading digits in the numbering plan (e.g.
+    +1 242 Bahamas, +1 758 St Lucia, +7 7 Kazakhstan), so an invalid number still gets its own country's
+    menu and rate. Where no country's leading digits match (e.g. a +1 number that isn't in any Caribbean
+    area code, so US or Canada), it falls back to the code's main country (US, RU, GB ...). "" when the
+    country code doesn't exist."""
+    from phonenumbers.phonemetadata import PhoneMetadata
+    main = phonenumbers.region_code_for_country_code(n.country_code)
+    if main in (None, "ZZ", "001"):
+        return ""
+    regions = phonenumbers.region_codes_for_country_code(n.country_code)
+    if len(regions) > 1:
+        national = phonenumbers.national_significant_number(n)
+        for r in regions:
+            meta = PhoneMetadata.metadata_for_region(r)
+            if r != main and meta and meta.leading_digits and re.match(meta.leading_digits, national):
+                return r
+        if phonenumbers.is_valid_number(n):
+            return phonenumbers.region_code_for_number(n) or main
+    return main
+
+
 def check(digits):
     """(reason, ISO country code) for an international number in digits. reason is "" when it's valid.
     The country is "" when the country code doesn't exist."""
@@ -43,8 +66,7 @@ def check(digits):
         n = phonenumbers.parse("+" + digits, None)
     except phonenumbers.NumberParseException:
         return UNKNOWN_CODE, ""
-    region = phonenumbers.region_code_for_country_code(n.country_code)
-    region = "" if region in (None, "ZZ", "001") else region
+    region = shared_code_region(n)
     possible = phonenumbers.is_possible_number_with_reason(n)
     reason = {R.INVALID_COUNTRY_CODE: UNKNOWN_CODE, R.TOO_SHORT: TOO_SHORT, R.TOO_LONG: TOO_LONG,
               R.INVALID_LENGTH: WRONG_LENGTH}.get(possible)
