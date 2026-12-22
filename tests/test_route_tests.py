@@ -194,7 +194,7 @@ class HttpEndpointTests(PortalMixin, TestCase):
         self.assertEqual(p.call_args.kwargs["data"]["to"], "447378195842")
         self.assertEqual((t.state, t.answer_code), (T.DONE, "http:200"))
         with mock.patch("routetests.service.requests.post", return_value=mock.Mock(status_code=503, text="busy")):
-            t = service.start(self.owner, "http-endpoint", self.ep, "447378195842", "Bank", "Hi")
+            t = service.start(self.owner, "http-endpoint", self.ep, "447378195842", "Bank", "Hi again")
         self.assertEqual((t.state, t.answer_code, t.answer_note), (T.FAILED, "http:503", "busy"))
         self.assertEqual(Message.objects.count(), 0)
 
