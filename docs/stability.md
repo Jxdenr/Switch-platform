@@ -78,6 +78,15 @@ still competes with live for CPU. Only Claude runs it there, at a quiet time, an
 it is. It restarts only the test copy's database (`docker compose restart db` in `/opt/switch-test`);
 `scripts/soak.sh` refuses to run from `/opt/switch`. For a lighter run: `--stream 10 --neighbour 3 --spike 40`.
 
+## One click = one action
+
+A POST that moves money, imports, sends outside the app or changes routing must
+run once even if a user double-clicks, re-posts or opens a second tab. Store a
+one-time form token in a unique column and return the first result on replay,
+lock the row and re-check state, or claim it with a conditional update.
+Test two posts and a delayed replay for token-based actions. See
+`tests/test_do_once.py` for examples.
+
 ## Bugs found by breaking things
 
 Each one is a GitHub issue labelled `stability`, with a failing test (in `tests/test_stability_known.py` or
