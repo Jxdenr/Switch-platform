@@ -89,17 +89,24 @@ class ActiveCall(TenantOwned):
 
 # ---------- IVRs: our own phone menus ----------
 
-VOICES = [("slt", "Woman, American"), ("rms", "Man, American"), ("awb", "Man, Scottish"), ("kal", "Man, robotic")]
+from . import library as _library
+
+# Natural (neural) voices, one per language in the IVR library. Typed words are read by edge-tts.
+NATURAL_VOICES = [(v, f"Natural voice - {lang}") for _k, lang, v, _t in _library.PLEASE_WAIT]
+# The switch's old built-in computer voice (flite). Kept so older menus still read the same way.
+COMPUTER_VOICES = [("slt", "Computer voice - woman, American"), ("rms", "Computer voice - man, American"),
+                   ("awb", "Computer voice - man, Scottish"), ("kal", "Computer voice - robotic")]
+VOICES = NATURAL_VOICES + COMPUTER_VOICES
 
 
 class Ivr(TenantOwned):
     """A phone menu ("Press 1 for sales...") that answers calls to the numbers it is put on.
 
-    The greeting is either words typed in (read out by the switch's computer voice) or an uploaded
+    The greeting is either words typed in (read out by a voice) or an uploaded
     recording. Each key does one thing (IvrOption). Nothing changes for a number until a menu is put on it."""
 
     TEXT, UPLOAD = "text", "upload"
-    SOURCES = [(TEXT, "Type the words (computer voice reads them)"), (UPLOAD, "Upload a recording (WAV or MP3)")]
+    SOURCES = [(TEXT, "Type the words (a natural voice reads them)"), (UPLOAD, "Upload a recording (WAV or MP3)")]
 
     title = models.CharField("Name", max_length=80, help_text="Only you see this, e.g. 'Main menu' or 'Out of hours'.")
     greeting_source = models.CharField("Greeting", max_length=6, choices=SOURCES, default=TEXT)
@@ -110,8 +117,11 @@ class Ivr(TenantOwned):
     greeting_file = models.CharField(max_length=200, blank=True, editable=False,
                                      help_text="Path of the audio file under VOICE_MEDIA_DIR.")
     voice = models.CharField(
-        "Computer voice", max_length=4, choices=VOICES, default="slt",
-        help_text="Which voice reads typed words, here and in this menu's messages.")
+        "Voice", max_length=40, choices=VOICES, default=_library.EN_VOICE,
+        help_text="Who reads typed words, here and in this menu's messages. Natural voices sound like a real "
+                  "person; pick the caller's language and type the words in that language. Natural voices are "
+                  "made by Microsoft's free Edge read-aloud service: the words you type here are sent to it when "
+                  "you save.")
     wait_seconds = models.PositiveSmallIntegerField(
         "Wait for a key", default=5,
         help_text="Seconds we wait for a key after the greeting ends.")
@@ -124,6 +134,8 @@ class Ivr(TenantOwned):
         help_text="Said when someone presses a key that isn't a choice, before the greeting plays again. "
                   "Leave blank to just play the greeting again.")
     invalid_file = models.CharField(max_length=200, blank=True, editable=False)
+    library_key = models.CharField(max_length=40, blank=True, editable=False, db_index=True,
+                                   help_text="Set on ready-made menus from the IVR library (voice/library.py).")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -132,6 +144,16 @@ class Ivr(TenantOwned):
 
     def __str__(self):
         return self.title
+
+
+class IvrLibraryAdded(TenantOwned):
+    """A ready-made menu this portal has been given once. Deleting the menu keeps this, so it stays deleted."""
+
+    key = models.CharField(max_length=40)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant", "key"], name="library_menu_once_per_portal")]
 
 
 class IvrOption(TenantOwned):

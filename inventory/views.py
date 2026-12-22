@@ -18,6 +18,34 @@ from crm.models import Account
 from . import services
 from .models import Allocation, BillingGroup, BillingGroupRate, Number
 
+IVR_HELP = ("What callers hear when they ring these numbers. \"Please wait\" (the default) answers and says "
+            "\"Please wait and you will be connected in a moment\" until they hang up. Pick another IVR, or "
+            "\"No IVR\" to send calls straight to the Client. Only numbers used for voice get it. Listen to them "
+            "all under Voice > IVRs.")
+
+
+def ivr_field():
+    from voice.models import Ivr
+    return forms.ModelChoiceField(Ivr.objects.all(), required=False, label="IVR (for calls)",
+                                  empty_label="No IVR: send calls straight to the Client", help_text=IVR_HELP)
+
+
+def default_ivr_id():
+    from voice.library_setup import default_menu
+    m = default_menu()
+    return m.pk if m else None
+
+
+def set_ivr(numbers, menu, use_for="both"):
+    """Put the chosen IVR (or none) on the numbers that take calls. SMS-only numbers are left alone."""
+    if use_for == "sms":
+        return 0
+    ids = [n.pk for n in numbers if n.billing_group.routing_type in ("voice", "both")]
+    done = 0
+    for i in range(0, len(ids), 5000):
+        done += Number.objects.filter(pk__in=ids[i:i + 5000]).update(ivr=menu)
+    return done
+
 
 
 class BillingGroupForm(forms.ModelForm):
@@ -247,12 +275,15 @@ class AddNumbersForm(forms.Form):
     outside_prefix = forms.BooleanField(required=False, label="Allow numbers outside the supplier's prefixes",
                                         help_text="Only matters if the supplier has number prefixes set on their "
                                                   "account. Tick to add numbers that don't start with one of them.")
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["ivr"] = ivr_field()
 
 
 @require("numbers")
 def add_numbers(request):
     form = AddNumbersForm(request.POST or None, request.FILES or None,
-                          initial={"billing_group": as_id(request.GET.get("group"))})
+                          initial={"billing_group": as_id(request.GET.get("group")), "ivr": default_ivr_id()})
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         group = d["billing_group"]
@@ -299,6 +330,9 @@ def add_numbers(request):
             res = services.add_numbers(d["billing_group"], nums, user=request.user)
             n = len(res.created)
             msg = f"Added {n:,} number{'' if n == 1 else 's'} to {d['billing_group'].title}."
+            if n and group.routing_type in ("voice", "both"):
+                set_ivr(Number.objects.filter(number__in=res.created).select_related("billing_group"), d["ivr"])
+                msg += f" Calls to them get the IVR “{d['ivr']}”." if d["ivr"] else " Calls go straight to the Client."
             if res.duplicates:
                 msg += f" Skipped {len(res.duplicates):,} that already exist."
             if res.taken:
@@ -466,10 +500,15 @@ class AllocateForm(forms.Form):
     service = forms.CharField(required=False, help_text="Voice only. A label for the call service, "
                                                         "shown on call records, e.g. \"Premium\".")
 
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         configure_trunks(self)
+        self.fields["ivr"] = ivr_field()
+        # Right after "Use for", so it sits with the other call choices.
+        order = list(self.fields)
+        order.remove("ivr")
+        order.insert(order.index("use_for") + 1, "ivr")
+        self.order_fields(order)
 
 
 def _carry(request):
@@ -503,7 +542,7 @@ def bulk_action(request):
         from sms.models import BlockRule
         from sms import rules as R
         confirm = bool(request.POST.get("confirm"))
-        form = AllocateForm(request.POST if confirm else None)
+        form = AllocateForm(request.POST if confirm else None, initial={"ivr": default_ivr_id()})
         rules_form = R.QuickRulesForm(request.POST if confirm else None, prefix="rules")
         if form.is_valid() and rules_form.is_valid():
             d = form.cleaned_data
@@ -514,8 +553,10 @@ def bulk_action(request):
             started = timezone.now()
             created, moved = services.allocate(numbers, d["client"], d["payment_terms"], d["all_terms"], rates,
                                                d["service"], channels=_channels(d["use_for"]),
-                                           user=request.user, trunk=d["trunk"])
+                                           user=request.user, trunk=d["trunk"], ivr=d["ivr"])
             msg = f"Allocated {created:,} numbers to {d['client']}."
+            if created and d["use_for"] != "sms":
+                msg += f" Calls get the IVR “{d['ivr']}”." if d["ivr"] else " Calls go straight to the Client."
             if moved:
                 msg += f" {moved:,} were moved from another client."
             if any(rules_form.cleaned_data.get(k) for k in ("limit", "senders", "prefixes")):
@@ -538,8 +579,10 @@ def bulk_action(request):
             "form": form, "numbers": numbers[:20], "count": len(numbers), "already": already,
             "carry": _carry(request), "back": back, "nav": "numbers"})
 
-    if action in ("unallocate", "block", "unblock", "delete", "move") and not request.POST.get("confirm"):
+    if action in ("unallocate", "block", "unblock", "delete", "move", "ivr") and not request.POST.get("confirm"):
+        from voice.models import Ivr
         return render(request, "inventory/confirm.html", {
+            "ivrs": Ivr.objects.all() if action == "ivr" else None, "default_ivr": default_ivr_id() if action == "ivr" else None,
             "action": action, "count": len(numbers), "numbers": numbers[:20], "carry": _carry(request),
             "back": back, "nav": "numbers", "groups": BillingGroup.objects.select_related("supplier"),
             "channel_choices": CHANNEL_CHOICES})
@@ -554,6 +597,16 @@ def bulk_action(request):
         g = get_object_or_404(BillingGroup, pk=request.POST.get("target_group"))
         n = services.move_to_group(numbers, g, user=request.user)
         messages.success(request, f"Moved {n:,} numbers to {g.title}.")
+    elif action == "ivr":
+        from voice.models import Ivr
+        menu = get_object_or_404(Ivr, pk=request.POST.get("ivr")) if request.POST.get("ivr") else None
+        n = set_ivr(numbers, menu)
+        skipped = len(numbers) - n
+        msg = (f"{n:,} numbers now answer calls with the IVR “{menu}”." if menu
+               else f"Calls to {n:,} numbers now go straight to their Client.")
+        if skipped:
+            msg += f" Skipped {skipped:,} that are for SMS only."
+        messages.success(request, msg)
     elif action == "delete":
         deleted, kept = services.delete_numbers(numbers, user=request.user)
         msg = f"Deleted {deleted:,} numbers."
@@ -597,7 +650,7 @@ def allocate_quantity(request):
     data = request.POST if request.method == "POST" else None
     qform = QuantityForm(data, initial={"billing_group": as_id(request.GET.get("group")),
                                         "country": as_id(request.GET.get("country"))})
-    form = AllocateForm(data, initial={"client": as_id(request.GET.get("client"))})
+    form = AllocateForm(data, initial={"client": as_id(request.GET.get("client")), "ivr": default_ivr_id()})
     rules_form = R.QuickRulesForm(data, prefix="rules")
     g = qform["billing_group"].value()
     c = qform["country"].value()
@@ -618,7 +671,7 @@ def allocate_quantity(request):
             started = timezone.now()
             created, _ = services.allocate(list(free[:qty]), d["client"], d["payment_terms"], d["all_terms"], rates,
                                            d["service"], channels=_channels(d["use_for"]),
-                                           user=request.user, trunk=d["trunk"])
+                                           user=request.user, trunk=d["trunk"], ivr=d["ivr"])
             if any(rules_form.cleaned_data.get(k) for k in ("limit", "senders", "prefixes")):
                 if not rules_form.cleaned_data.get("limit"):
                     rules_form.cleaned_data["limit"] = R.initial_limit(BlockRule.CLIENT, account=d["client"])

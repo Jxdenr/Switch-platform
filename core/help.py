@@ -309,9 +309,13 @@ PAGES = {
                                  "(e.g. SIP 486 Busy Here, SIP 503 Service Unavailable). Hover either for what it means.")],
                [("Status codes", "/codes/")]),
     "ivrs": _p(
-        "Phone menus",
-        "Your own IVRs: a greeting and a choice per key, put on any of your numbers for calls.",
-        [("Greeting", "Typed words read by the computer voice, or a recording you upload (WAV or MP3)."),
+        "IVRs",
+        "Phone menus that answer calls to your numbers. Ready-made ones are included: \"Please wait\" in "
+        "many languages (the default for new numbers) and two example menus with keys. Put any IVR on a "
+        "number here, or pick one when you add numbers or allocate them to a Client.",
+        [("Please wait", "Says \"Please wait and you will be connected in a moment\" in the caller's language, "
+                         "again and again until the caller hangs up."),
+         ("Greeting", "Typed words read by a natural voice, or a recording you upload (WAV or MP3)."),
          ("Keys", "What each key does: send the call to a Client or a SIP address, another menu, a message, "
                   "a voicemail, or hang up."),
          ("Numbers", "A number with a menu is answered by it instead of going straight to its Client."),
@@ -604,7 +608,7 @@ EMPTY = {
     "stats": ("No traffic in this range", "Try a wider date range.", "", ""),
     "blocking": ("No rules yet", "Add one below to stop spam senders, keywords or floods.", "", ""),
     "cdrs": ("No calls in this range", "Try a wider date range.", "", ""),
-    "ivrs": ("No phone menus yet", "Make one, then put it on your numbers for calls.", "New menu", "/voice/menus/new/"),
+    "ivrs": ("No IVRs yet", "Make one, then put it on your numbers for calls.", "New IVR", "/voice/menus/new/"),
     "voicemail": ("No voicemails", "They appear here when a caller leaves one through a phone menu.", "", ""),
     "ws_customers": ("No outbound suppliers yet",
                      "Open any account, choose the Outbound SMS tab and press “Make outbound supplier”.",
@@ -758,7 +762,7 @@ def button(label, page="*"):
 PICKERS = {"account", "billing_group", "client", "country", "currency", "customer", "group", "http_bind",
            "smpp_bind", "supplier", "vendor", "route_plan", "network", "payment_terms", "time_of_day",
            "number_type", "per", "title", "sections", "default_currency", "target_group", "blocked_countries",
-           "portal", "daily_supplier", "seconds", "time_zone", "billing_time_zone", "code", "status_code", "supplier_code", "cause", "sip", "connection"}  # code lists: each option carries its meaning as a title
+           "portal", "daily_supplier", "seconds", "time_zone", "billing_time_zone", "code", "status_code", "supplier_code", "cause", "sip", "connection", "ivr"}  # code lists: each option carries its meaning as a title
 
 _G = GLOSSARY
 _SMS_STATUS = ("Accepted: we took it from the Supplier but it isn't passed on to a Client (yet). Rejected: we "
@@ -1607,6 +1611,11 @@ TERMS.setdefault("ivr_list", {}).update({
     "Greeting": "What callers hear before choosing a key.",
     "Keys": "How many keys have an action.",
     "Changed": "When the menu was last saved.",
+    "IVR": "The IVR's name. Only you see it.",
+    "Language": "The language a ready-made IVR speaks. Blank for IVRs you made.",
+    "Listen": "Play the greeting exactly as callers hear it.",
+    "Default": "Picked for numbers unless you choose another IVR when adding or allocating them.",
+    "Ready-made": "Comes with every portal. Edit or delete it like your own.",
 })
 TERMS.setdefault("ivr_edit", {}).update({
     "Key": "The key the caller can press.",
@@ -1636,6 +1645,7 @@ TERMS.setdefault("voice_margins", {}).update({
 BUTTONS.setdefault("*", {}).update({
     "New menu": "Create a phone menu with a greeting and a choice for each key.",
     "Save menu": "Save the greeting and key actions.",
+    "Back to IVRs": "Go back to the list of IVRs.",
     "Explain route": "Preview the Client and retry order without placing a call.",
     "Save Client": "Save this Client's preference for the destination.",
     "Add plan": "Add a plan for matching carried calls.",

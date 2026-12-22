@@ -14,6 +14,7 @@
 <div class="field"><label for="{{ form.quantity.id_for_label }}">Quantity</label>{{ form.quantity }}</div></div>
 <div data-mode="list" class="field"><label for="{{ form.numbers.id_for_label }}">Numbers</label>{{ form.numbers }}<span class="help">{{ form.numbers.help_text }}</span></div>
 <div data-mode="csv" class="field"><label for="{{ form.file.id_for_label }}">CSV file</label>{{ form.file }}<span class="help">{{ form.file.help_text }}</span></div>
+<div class="field"><label for="{{ form.ivr.id_for_label }}">{{ form.ivr.label }}</label>{{ form.ivr }}<span class="help">{{ form.ivr.help_text }} <a href="/voice/menus/">Listen to the IVRs</a></span>{% for e in form.ivr.errors %}<span class="err">{{ e }}</span>{% endfor %}</div>
 {% if form.non_field_errors %}<label style="display:flex;gap:8px;align-items:center">{{ form.other_country }} Allow numbers from another country</label>{% endif %}
 <div><button class="btn primary">Add numbers</button> <a class="btn" href="/numbers/">Cancel</a></div>
 </form>
