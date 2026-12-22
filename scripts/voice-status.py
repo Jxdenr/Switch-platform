@@ -76,7 +76,7 @@ def check(port, dest, code, cause=None):
 if __name__ == "__main__":
     port = int(sys.argv[1])
     failures = []
-    for number, codes in (("442079460990", CODES), ("33639980000", CODES),
+    for number, codes in (("442079460990", CODES), ("33699980000", CODES),
                           ("442079460991", (404,)), ("442079469999", (503,))):
         for code in codes:
             try:

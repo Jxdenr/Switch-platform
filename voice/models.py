@@ -45,6 +45,11 @@ class Call(TenantOwned):
     # phone menu (IVR): which one answered, the key pressed, and how long the Client then had the call
     ivr = models.ForeignKey("voice.Ivr", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     ivr_key = models.CharField(max_length=4, blank=True)
+    invalid_reason = models.CharField(
+        max_length=40, blank=True, db_index=True,
+        help_text="Set when the number called isn't a real number (wrong length, unknown country code, unused "
+                  "range): a Supplier's test call, answered with its country's message and billed to them. See "
+                  "voice/validity.py.")
     client_seconds = models.PositiveIntegerField(
         null=True, blank=True, help_text="Calls through a phone menu: answered seconds after it was passed to the "
                                          "Client (what Money out is worked out on). Blank = same as billsec.")
@@ -136,6 +141,15 @@ class Ivr(TenantOwned):
     invalid_file = models.CharField(max_length=200, blank=True, editable=False)
     library_key = models.CharField(max_length=40, blank=True, editable=False, db_index=True,
                                    help_text="Set on ready-made menus from the IVR library (voice/library.py).")
+    for_invalid_numbers = models.BooleanField(
+        "Use for invalid numbers", default=False,
+        help_text="Played to a Supplier's test calls to invalid numbers (when that Supplier has 'Connect calls to "
+                  "invalid numbers' on), instead of the ready-made 'Please wait' in the country's language. Pick the "
+                  "countries below; with none picked it is used for every country without its own. Keys aren't used here.")
+    invalid_countries = models.ManyToManyField(
+        "core.Country", blank=True, related_name="+", verbose_name="Countries",
+        help_text="Which countries' invalid numbers this menu answers, e.g. Haiti for a French/Creole message. "
+                  "Leave empty to make it the menu for all other countries.")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

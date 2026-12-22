@@ -58,7 +58,8 @@ class Decision:
     number_pk: int = 0
     max_seconds: int = 0  # hang up after this long (the range's Max duration), 0 = no limit
     legs: list = field(default_factory=list)  # calls carried on: one onward.Leg per Client, in order
-    supplier_id: int = 0  # calls carried on: the Supplier who sent it
+    supplier_id: int = 0  # calls carried on, or to invalid numbers: the Supplier who sent it
+    invalid: str = ""     # the number isn't a real number (voice/validity.py); a menu answers it
 
     trunk_bridge: str = ""
     trunk: str = ""
@@ -73,6 +74,8 @@ class Decision:
         if self.allow and self.legs:
             d.update(number=self.number, carried_on=True, clients=[
                 {"client": leg.client, "rate_out": str(leg.rate), "targets": leg.targets} for leg in self.legs])
+        elif self.allow and self.invalid:
+            d.update(number=self.number, invalid=self.invalid, ivr=self.ivr)
         elif self.allow:
             d.update(number=self.number, client=self.client, targets=self.targets, bridge=self.bridge)
             if self.ivr:
@@ -254,6 +257,10 @@ def authorise(*, uuid, to, caller="", from_ip=""):
     to = trunk_number(to, origin)
     number = match_origin(to, caller, origin)
     if not number:
+        if origin and origin.account.voice_invalid_ivr and origin.account.active:
+            d = _invalid_number(origin.account, to, uuid)
+            if d:
+                return d
         if origin and origin.account.voice_onward and origin.account.active:
             return _carry_on(origin.account, to, uuid, from_ip, caller)
         return _send_back("Not one of our numbers", 404, to=to, from_ip=from_ip)
@@ -294,6 +301,62 @@ def authorise(*, uuid, to, caller="", from_ip=""):
                                  "(not a valid address, or a TEST copy can't reach it)", 480)
         return _admit_number(g, number, uuid, alloc.client, targets=targets, trunk_bridge=bridge, trunk=alloc.trunk,
                              max_seconds=max_seconds)
+
+
+def invalid_menu(tenant_id, country_iso2):
+    """The phone menu that answers invalid numbers for this country in this portal: one picked for the
+    country, else one with no countries picked (the menu for all others). None if neither exists."""
+    from .models import Ivr
+    menus = Ivr.unscoped.filter(tenant_id=tenant_id, for_invalid_numbers=True).order_by("pk")
+    if country_iso2:
+        menu = menus.filter(invalid_countries__iso2__iexact=country_iso2).first()
+        if menu:
+            return menu
+    return menus.filter(invalid_countries__isnull=True).first()
+
+
+def language_menu(tenant_id, dest, country_iso2=""):
+    """The portal's ready-made "Please wait" menu in the language of the country dialled
+    (voice/country_language.py), else its default "Please wait". None if the portal has neither."""
+    from . import country_language
+    from .library_setup import ensure_library
+    from .models import Ivr
+    key = (country_language.key_for_region(country_iso2) if country_iso2
+           else country_language.key_for_number(dest))
+    with use_tenant(tenant_id):
+        ensure_library(tenant_id)
+        menus = Ivr.objects.filter(library_key__in=[key, country_language.DEFAULT_KEY])
+        found = {m.library_key: m for m in menus}
+    return found.get(key) or found.get(country_language.DEFAULT_KEY)
+
+
+def _invalid_number(supplier, to, uuid):
+    """A Supplier's call to a number that isn't a real number, when they have "Connect calls to invalid
+    numbers" on: the call is answered and hears the menu picked for that country, else the ready-made
+    "Please wait" in the country's language, until the caller hangs up or the Supplier's limit for these calls.
+    Jaden, 22 Dec 2026: Core makes its own internal test calls (billing reconciliation and route quality)
+    only to invalid numbers, so these are connected and billed to the Supplier. None (go on as before) if
+    the number is valid or the portal has no menu for it."""
+    from . import validity
+    dest = normalise(to)
+    reason, country = validity.check(dest)
+    if not reason:
+        return None
+    menu = invalid_menu(supplier.tenant_id, country) or language_menu(supplier.tenant_id, dest, country)
+    if not menu:
+        return None
+    with use_tenant(supplier.tenant_id):
+        if over_cps(supplier):
+            return _reject(f"{supplier} sent more than {supplier.voice_cps} new calls in one second", 503)
+        if supplier.voice_channels_in:
+            # The message can run for minutes: it holds one of the Supplier's "Max calls at once".
+            with transaction.atomic():
+                refused = _reserve(supplier, uuid, None)
+            if refused:
+                return refused
+    return Decision(True, reason=f"Invalid number ({reason}): answered by menu {menu}", number=dest, ivr=menu.pk,
+                    supplier_id=supplier.pk, invalid=validity.KEY_FOR[reason],
+                    max_seconds=supplier.voice_invalid_max_seconds or 0)
 
 
 def _carry_on(supplier, to, uuid, from_ip, caller=""):
