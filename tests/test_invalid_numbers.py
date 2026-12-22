@@ -79,6 +79,27 @@ class InvalidNumberMenuTests(PortalMixin, TestCase):
         self.assertIn(("respond", "503 Service Unavailable"), acts)
         self.assertNotIn(("answer", ""), acts)
 
+    def test_unpriced_shared_code_region_is_not_carried_on(self):
+        # Astra's review on PR 346: with carry-on also on, an unpriced invalid number in a shared calling code
+        # (+1 242 Bahamas, too short) must be sent back, not carried on because the parent region (US) is priced.
+        from crm.models import TerminationIp
+        from inventory import ratecards as rc
+        us = Country.objects.get(iso2__iexact="US")
+        d = rc.draft_for(self.sup, rc.IN, channel=rc.VOICE)
+        rc.set_line(d, us, None, Decimal("0.0100"))
+        rc.publish(d, timezone.now() - timedelta(minutes=1))
+        cli = Account.objects.create(title="Any number", is_client=True, voice_termination=True, client_kind="route")
+        d = rc.draft_for(cli, rc.OUT, channel=rc.VOICE)
+        rc.set_line(d, us, None, Decimal("0.0010"))
+        rc.publish(d, timezone.now() - timedelta(minutes=1))
+        TerminationIp.objects.create(account=cli, title="main", ip="198.51.100.9")
+        Account.objects.filter(pk=self.sup.pk).update(voice_onward=True)
+        self.assertEqual(validity.check("1242555"), (validity.TOO_SHORT, "BS"))
+        acts = self.ask("1242555", uuid="bs-unpriced")
+        self.assertIn(("respond", "503 Service Unavailable"), acts)
+        self.assertNotIn(("answer", ""), acts)
+        self.assertFalse([a for a in acts if a[0] == "bridge" or "198.51.100.9" in a[1]], acts)
+
     def test_country_not_on_the_rate_card_is_sent_back(self):
         acts = self.ask("6919111", uuid="fm")   # Micronesia, too short: invalid but not on Core's card
         self.assertEqual(validity.check("6919111")[1], "FM")

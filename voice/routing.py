@@ -258,7 +258,7 @@ def authorise(*, uuid, to, caller="", from_ip=""):
     number = match_origin(to, caller, origin)
     if not number:
         if origin and origin.account.voice_invalid_ivr and origin.account.active:
-            d = _invalid_number(origin.account, to, uuid)
+            d = _invalid_number(origin.account, to, uuid, from_ip)
             if d:
                 return d
         if origin and origin.account.voice_onward and origin.account.active:
@@ -341,7 +341,7 @@ def _invalid_priced(supplier, dest, country_iso2):
         return ratecards.price(supplier.pk, ratecards.IN, country_id, dest, channel=ratecards.VOICE) is not None
 
 
-def _invalid_number(supplier, to, uuid):
+def _invalid_number(supplier, to, uuid, from_ip=""):
     """A Supplier's call to a number that isn't a real number, when they have "Connect calls to invalid
     numbers" on: the call is answered and hears the menu picked for that country, else the ready-made
     "Please wait" in the country's language, until the caller hangs up or the Supplier's limit for these calls.
@@ -355,8 +355,9 @@ def _invalid_number(supplier, to, uuid):
         return None
     if not _invalid_priced(supplier, dest, country):
         # No Money in for it (country code that doesn't exist, or a country not on the Supplier's Calls rate
-        # card): sent back like any number that isn't ours, never answered for free (#343).
-        return None
+        # card): sent back with the Supplier's code, never answered for free and never carried on (#343).
+        return _send_back(f"Invalid number ({reason}) with no Money in rate", 404, to=dest, from_ip=from_ip,
+                          supplier=supplier, tenant_id=supplier.tenant_id)
     menu = invalid_menu(supplier.tenant_id, country) or language_menu(supplier.tenant_id, dest, country)
     if not menu:
         return None
