@@ -84,7 +84,9 @@ def start(user, kind, target, destination, source="", text="", hold_seconds=10):
     with transaction.atomic():
         # Requests for the same connection queue here, so the duplicate check below sees the first one.
         type(target).objects.select_for_update().filter(pk=target.pk).first()
-        same = T.objects.filter(kind=kind, target_id=target.pk, destination=destination, source=source, text=text,
+        # target_label carries the address (IP / URL), so a test to a changed address is never a duplicate.
+        same = T.objects.filter(kind=kind, target_id=target.pk, target_label=label(kind, target),
+                                destination=destination, source=source, text=text,
                                 requested_by=user,
                                 created_at__gte=timezone.now() - timedelta(seconds=DUPLICATE_SECONDS)).first()
         if same:

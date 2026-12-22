@@ -236,3 +236,16 @@ class ExternalSendsOnce(PortalMixin, TestCase):
         self.assertEqual(RouteTest.objects.count(), 1)
         self.assertEqual((r1.status_code, r2.status_code), (302, 302))
         self.assertEqual(r1["Location"], r2["Location"])
+
+    def test_same_test_to_a_changed_address_is_sent(self):
+        from unittest import mock
+        from routetests import service
+        ep = HttpEndpoint.objects.create(account=self.cli, title="hook", url="https://example.com/h")
+        with mock.patch("core.environment.outbound_allowed", return_value=True), \
+                mock.patch("routetests.service.requests.post", return_value=mock.Mock(status_code=200, text="ok")) as post:
+            first = service.start(None, "http-endpoint", ep, "447378195842", "Bank", "Hi")
+            ep.url = "https://example.com/other"   # not saved, as route_test_call --target does
+            second = service.start(None, "http-endpoint", ep, "447378195842", "Bank", "Hi")
+        self.assertEqual(post.call_count, 2)
+        self.assertNotEqual(first.pk, second.pk)
+        self.assertFalse(second.duplicate)
