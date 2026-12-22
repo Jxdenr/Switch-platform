@@ -1,5 +1,3 @@
-import base64
-import hmac
 import json
 import re
 
@@ -12,6 +10,7 @@ from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from core import ingest_token
 from core.access import machine_endpoint, client_account, portal_view, require
 from core import headfilters
 from core.csvstream import csv_download
@@ -187,15 +186,9 @@ def _valid_call_id(value):
 @require_POST
 def ingest_freeswitch(request):
     """Accept CDRs from mod_json_cdr and the retry loop, including older senders during rollout."""
-    token = settings.INGEST_TOKEN.encode()
     auth = request.headers.get("Authorization", "")
-    if auth:
-        scheme, _, value = auth.partition(" ")
-        valid = scheme.lower() == "basic" and hmac.compare_digest(
-            value.encode(), base64.b64encode(b"cdr:" + token))
-    else:
-        valid = hmac.compare_digest(request.GET.get("token", "").encode(), token)
-    if not token or not valid:
+    valid = ingest_token.basic_accepted(auth) if auth else ingest_token.accepted(request.GET.get("token", ""))
+    if not valid:
         return HttpResponseForbidden("bad token")
     raw = request.body
     if raw.startswith(b"cdr="):  # mod_json_cdr can send form-encoded
@@ -220,7 +213,7 @@ def ingest_freeswitch(request):
 
 
 def _token_ok(request):
-    return hmac.compare_digest(request.GET.get("token", "") or request.POST.get("token", ""), settings.INGEST_TOKEN)
+    return ingest_token.accepted(request.GET.get("token", "") or request.POST.get("token", ""))
 
 
 @machine_endpoint

@@ -1,4 +1,3 @@
-import hmac
 from datetime import datetime, time, timedelta
 
 from django import forms
@@ -13,6 +12,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from core import ingest_token
 from core.access import machine_endpoint, client_account, portal_view, require
 from core.codes import explain
 from core.csvstream import csv_download
@@ -361,7 +361,7 @@ def ingest_jasmin(request):
     `smpp_user` through the connector URL's query string.
     """
     token = request.GET.get("token", "") or request.POST.get("token", "")
-    if not hmac.compare_digest(token, settings.INGEST_TOKEN):
+    if not ingest_token.accepted(token):
         return HttpResponseForbidden("bad token")
     p = request.POST
     body = p.get("content", "")
