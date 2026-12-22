@@ -406,6 +406,7 @@ class LibraryTests(Base):
         m = default_menu()
         self.assertEqual(m.title, "Please wait (default)")
         self.assertEqual(list(m.options.values_list("key", "action")), [("none", "repeat")])
+        self.assertEqual(m.wait_seconds, 5)  # said again after 5 seconds of quiet (Jaden)
         acts = actions(self.ask(fs_post(f"menu_{m.pk}_{self.num.pk}", context="ivr")).content)
         self.assertIn("play_and_get_digits", [a for a, _ in acts])
         acts = actions(self.ask(fs_post(f"ivr_{m.pk}_{self.num.pk}_", context="ivr")).content)
