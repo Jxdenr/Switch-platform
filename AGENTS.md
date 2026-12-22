@@ -105,6 +105,13 @@ Never skip, disable or loosen a test to get green. Never force-push `main` or re
   486→17, 503→34). On carried-on calls the Supplier gets the last Client's own final SIP code,
   never one we make up.
 
+- **One click = one action:** POSTs that move money, import, send email/SMS/calls/HTTP, or change
+  routing must be safe on a double click, re-post or second tab. Use a one-time hidden `once` token
+  stored in a unique column (such as `LedgerEntry.request_token` or `RouteTest.request_token`) and
+  return the first result on replay, or lock the row with `select_for_update` and re-check state
+  inside the lock. A conditional `UPDATE ... WHERE state = X` can also claim work once.
+  Test two posts and, for tokens, a delayed replay. See `tests/test_do_once.py`.
+
 ## Checks you can run locally
 
 ```
