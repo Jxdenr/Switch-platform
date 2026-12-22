@@ -427,6 +427,23 @@ class LibraryTests(Base):
         n2.refresh_from_db()
         self.assertIsNone(n2.ivr)
 
+    def test_blocked_number_in_a_mixed_selection_keeps_its_ivr(self):
+        self.client.get("/voice/menus/")
+        default = Ivr.objects.get(library_key="wait-en")
+        arabic = Ivr.objects.get(library_key="wait-ar")
+        free = Number.objects.get(number="442079460001")
+        services.add_numbers(self.g, ["442079460002"])
+        blocked = Number.objects.get(number="442079460002")
+        blocked.ivr, blocked.blocked = arabic, True
+        blocked.save()
+        self.client.post("/numbers/bulk/", {"action": "allocate", "ids": [free.pk, blocked.pk], "confirm": "1",
+                                            "client": self.cli.pk, "use_for": "voice", "ivr": default.pk})
+        free.refresh_from_db()
+        blocked.refresh_from_db()
+        self.assertEqual(free.ivr, default)
+        self.assertEqual(blocked.ivr, arabic)  # not allocated, so not changed
+        self.assertFalse(blocked.allocations.filter(ends_at__isnull=True).exists())
+
     def test_sms_only_allocation_leaves_ivr_alone(self):
         sms = BillingGroup.objects.create(supplier=self.sup, title="SMS", routing_type="sms", country=self.uk,
                                           currency=Currency.objects.get(code="GBP"))
