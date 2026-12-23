@@ -62,3 +62,12 @@ def validate_customer_url(value):
     problem = customer_url_problem(value)
     if problem == INTERNAL_REASON or problem.startswith("Use an http"):
         raise ValidationError(problem)
+
+
+def validate_voice_address(value):
+    """On live, refuse a voice address inside our own network or this switch's own IP (#355)."""
+    from django.core.exceptions import ValidationError
+    from core.environment import voice_address_problem
+    problem = voice_address_problem(str(value or "").strip())
+    if problem:
+        raise ValidationError(problem)

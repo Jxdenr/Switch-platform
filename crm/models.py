@@ -7,7 +7,7 @@ from django.db import models
 
 from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
 from core.iplock import validate_ip_list
-from core.validators import (validate_customer_url, AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, VAT_PERCENT, validate_email_list,
+from core.validators import (validate_customer_url, validate_voice_address, AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, VAT_PERCENT, validate_email_list,
                              validate_host)
 from core.tenancy import TenantOwned
 
@@ -493,6 +493,11 @@ class OriginationIp(TenantOwned):
         if self.number_format == "national" and not (self.country_id and self.country.iso2):
             raise ValidationError({"country": "Choose a country with a two-letter country code for national numbers."})
         self.number_format = self.number_format or "international"
+        if self.ip:
+            try:
+                validate_voice_address(self.ip)  # form saves only, never the save() path (#355)
+            except ValidationError as exc:
+                raise ValidationError({"ip": exc.messages}) from exc
         tenant_id = self.tenant_id or current_id()
         if tenant_id is None and self.account_id:
             tenant_id = Account.unscoped.filter(pk=self.account_id).values_list("tenant_id", flat=True).first()
@@ -548,7 +553,7 @@ class TerminationIp(TenantOwned):
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="termination_ips")
     title = models.CharField(max_length=80)
-    ip = models.CharField(max_length=120, validators=[validate_sip_target])
+    ip = models.CharField(max_length=120, validators=[validate_sip_target, validate_voice_address])
     trunk = models.CharField(max_length=48, blank=True, default="")
     priority = models.PositiveSmallIntegerField(default=1)
     tech_prefix = models.CharField(max_length=32, blank=True, default="", validators=[validate_tech_prefix],

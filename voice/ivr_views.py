@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from core.access import can_edit, require
+from core.environment import voice_address_problem
 from core.models import log
 from crm.models import Account
 from inventory.models import Number
@@ -122,6 +123,8 @@ def _check_rows(rows, menu):
             if not TARGET_RE.match(r["target_address"] or ""):
                 problems.append(f"Key {k}: type the SIP address as an IP or host name, with :port only if it "
                                 "isn't 5060, e.g. 203.0.113.20 or pbx.example.com:5080.")
+            elif voice_address_problem(r["target_address"]):
+                problems.append(f"Key {k}: {voice_address_problem(r['target_address'])}")
             if r["target_number"] and not r["target_number"].lstrip("+").isdigit():
                 problems.append(f"Key {k}: the number to ask for is digits only.")
         elif a in (IvrOption.MESSAGE,) and not r["message_text"] and not r["message_file"]:
