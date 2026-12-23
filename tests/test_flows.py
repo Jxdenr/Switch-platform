@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from tests.base import PortalMixin, make_login
+from tests.base import PortalMixin, make_login, public_dns
 from core.models import Country, Currency, PaymentTerms, TimeOfDay
 from crm.models import Account, HttpEndpoint, SmppUser
 from inventory import services
@@ -19,6 +19,7 @@ from sms.models import BlockRule, Message
 @override_settings(INGEST_TOKEN="t0k", APP_ENV="production")  # live behaviour: really forwards
 class FlowTests(PortalMixin, TestCase):
     def setUp(self):
+        public_dns(self)
         call_command("seed_lookups", verbosity=0)
         self.admin = make_login("admin", self.tenant)
         self.client.force_login(self.admin)

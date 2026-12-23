@@ -10,7 +10,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from core import codes
-from tests.base import PortalMixin, make_login
+from tests.base import PortalMixin, make_login, public_dns
 from tests.test_wholesale import fields, world
 
 
@@ -72,6 +72,7 @@ class CodeListTests(SimpleTestCase):
 @override_settings(INGEST_TOKEN="t0k", APP_ENV="production")
 class InboundSmsCodeTests(PortalMixin, TestCase):
     def setUp(self):
+        public_dns(self)
         from core.models import Country, Currency, PaymentTerms
         from crm.models import Account, HttpEndpoint
         from inventory import services
