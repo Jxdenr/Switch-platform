@@ -414,8 +414,19 @@ def create_document(account, kind, first, last=None, currency=None):
             Document.objects.filter(pk=doc.pk).update(**values)
             doc.refresh_from_db()
     else:
-        doc = Document.objects.create(account=account, kind=kind, period_start=first,
-                                      number=doc_number(account, kind, first, last, code), **values)
+        from django.db import IntegrityError, transaction
+        try:
+            with transaction.atomic():
+                doc = Document.objects.create(account=account, kind=kind, period_start=first,
+                                              number=doc_number(account, kind, first, last, code), **values)
+        except IntegrityError:
+            # Someone else (the hourly run, another tab) made it a moment ago (#348): use theirs.
+            doc = Document.objects.filter(account=account, kind=kind, period_start=first, currency=code).first()
+            if doc is None:
+                raise
+            if not doc.sent_at:
+                Document.objects.filter(pk=doc.pk).update(**values)
+                doc.refresh_from_db()
     return doc
 
 
