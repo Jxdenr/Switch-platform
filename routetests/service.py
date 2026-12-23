@@ -112,19 +112,20 @@ def start(user, kind, target, destination, source="", text="", hold_seconds=10, 
 
 def send_http(t, ep):
     from core.codes import from_exception
-    from core.environment import blocked_reason, outbound_allowed
+    from core.environment import customer_url_problem
     params = {ep.to_param: t.destination, ep.from_param: t.source, ep.message_param: t.text,
               ep.uuid_param: str(t.token)}
     t.sent_at = timezone.now()
     try:
-        if not outbound_allowed(ep.url):
-            t.answer_code, t.answer_note = "net:blocked", blocked_reason(ep.url)
+        blocked = customer_url_problem(ep.url)  # #350: only public addresses on live
+        if blocked:
+            t.answer_code, t.answer_note = "net:blocked", blocked
             ok = False
         else:
             if ep.method == "GET":
-                r = requests.get(ep.url, params=params, timeout=settings.FORWARD_TIMEOUT)
+                r = requests.get(ep.url, params=params, timeout=settings.FORWARD_TIMEOUT, allow_redirects=False)
             else:
-                r = requests.post(ep.url, data=params, timeout=settings.FORWARD_TIMEOUT)
+                r = requests.post(ep.url, data=params, timeout=settings.FORWARD_TIMEOUT, allow_redirects=False)
             ok = 200 <= r.status_code < 300
             t.answer_code = f"http:{r.status_code}"
             t.answer_note = "" if ok else r.text[:300]

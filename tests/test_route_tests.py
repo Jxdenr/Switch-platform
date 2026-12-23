@@ -189,11 +189,14 @@ class HttpEndpointTests(PortalMixin, TestCase):
         self.ep = HttpEndpoint.objects.create(account=self.cust, title="hook", url="https://example.com/h")
 
     def test_answer_code_straight_away(self):
-        with mock.patch("routetests.service.requests.post", return_value=mock.Mock(status_code=200, text="ok")) as p:
+        from tests.test_customer_url_guard import resolves_to
+        with resolves_to("93.184.216.34"), \
+                mock.patch("routetests.service.requests.post", return_value=mock.Mock(status_code=200, text="ok")) as p:
             t = service.start(self.owner, "http-endpoint", self.ep, "447378195842", "Bank", "Hi")
         self.assertEqual(p.call_args.kwargs["data"]["to"], "447378195842")
         self.assertEqual((t.state, t.answer_code), (T.DONE, "http:200"))
-        with mock.patch("routetests.service.requests.post", return_value=mock.Mock(status_code=503, text="busy")):
+        with resolves_to("93.184.216.34"), \
+                mock.patch("routetests.service.requests.post", return_value=mock.Mock(status_code=503, text="busy")):
             t = service.start(self.owner, "http-endpoint", self.ep, "447378195842", "Bank", "Hi again")
         self.assertEqual((t.state, t.answer_code, t.answer_note), (T.FAILED, "http:503", "busy"))
         self.assertEqual(Message.objects.count(), 0)

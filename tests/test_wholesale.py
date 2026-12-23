@@ -224,7 +224,8 @@ class TestBindTests(PortalMixin, TestCase):
             self.assertEqual((m.err, m.vendor_id, m.sell_rate), ("TST", None, 0))
             stats.append(m.stat)
         self.assertTrue({"DELIVRD", "UNDELIV"} <= set(stats))
-        with mock.patch("requests.post") as post:
+        from tests.test_customer_url_guard import resolves_to
+        with resolves_to("93.184.216.34"), mock.patch("requests.post") as post:   # example.com, no real DNS (#350)
             post.return_value.status_code = 200
             engine.push_http_dlrs()
         self.assertEqual(post.call_args.kwargs["data"]["test"], "1")

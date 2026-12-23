@@ -217,21 +217,22 @@ def forward(msg: Message) -> bool:
     msg.forward_attempts += 1
     msg.last_attempt_at = timezone.now()
     from core.codes import from_exception
-    from core.environment import blocked_reason, outbound_allowed
+    from core.environment import customer_url_problem
+    blocked = customer_url_problem(ep.url)  # #350: only public addresses on live; test-copy guard elsewhere
     try:
-        if not outbound_allowed(ep.url):
-            raise requests.RequestException(blocked_reason(ep.url))
+        if blocked:
+            raise requests.RequestException(blocked)
         if ep.method == "GET":
-            r = requests.get(ep.url, params=params, timeout=settings.FORWARD_TIMEOUT)
+            r = requests.get(ep.url, params=params, timeout=settings.FORWARD_TIMEOUT, allow_redirects=False)
         else:
-            r = requests.post(ep.url, data=params, timeout=settings.FORWARD_TIMEOUT)
+            r = requests.post(ep.url, data=params, timeout=settings.FORWARD_TIMEOUT, allow_redirects=False)
         ok = 200 <= r.status_code < 300
         msg.last_error = "" if ok else f"HTTP {r.status_code}: {r.text[:200]}"
         msg.client_code = f"http:{r.status_code}"
     except requests.RequestException as e:
         ok = False
         msg.last_error = f"{type(e).__name__}: {e}"[:300]
-        msg.client_code = "net:blocked" if not outbound_allowed(ep.url) else from_exception(e)
+        msg.client_code = "net:blocked" if blocked else from_exception(e)
     msg.status = Message.FORWARDED if ok else Message.FAILED
     if ok:
         msg.forwarded_at = timezone.now()
