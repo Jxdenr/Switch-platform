@@ -53,3 +53,17 @@ def stop_loop(loop, thread):
         asyncio.run_coroutine_threadsafe(sync_to_async(connections.close_all)(), loop).result(5)
     loop.call_soon_threadsafe(loop.stop)
     thread.join(2)
+
+
+def public_dns(testcase, ip="93.184.216.34"):
+    """Make every host name resolve to one public address for this test (#360). Tests that run with live
+    behaviour (APP_ENV=production) go through the customer URL guard, which resolves names; without this
+    they depended on real DNS."""
+    import socket
+    from unittest import mock
+
+    def fake(host, port, *a, **k):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port or 0))]
+    patcher = mock.patch("core.environment.socket.getaddrinfo", side_effect=fake)
+    patcher.start()
+    testcase.addCleanup(patcher.stop)

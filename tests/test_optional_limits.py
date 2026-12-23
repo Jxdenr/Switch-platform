@@ -10,7 +10,7 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from tests.base import PortalMixin, make_login, make_portal
+from tests.base import PortalMixin, make_login, make_portal, public_dns
 from tests.test_wholesale import fields, world
 from core import tenancy
 from core.iplock import ip_allowed, validate_ip_list
@@ -168,6 +168,9 @@ class WholesaleLimitTests(PortalMixin, TestCase):
 
 @override_settings(APP_ENV="production")  # live behaviour: really POSTs
 class NotificationTests(PortalMixin, TestCase):
+    def setUp(self):
+        public_dns(self)
+
     def test_no_url_no_event_and_delivery_retries(self):
         acc = Account.objects.create(title="Acme")
         self.assertEqual(notify(acc, "bind.down"), 0)
