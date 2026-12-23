@@ -13,6 +13,7 @@ the live bind off or take half its traffic. It would also forward test SMS to re
 endpoints and email real invoices. So outside production every outbound connection is checked here.
 """
 import ipaddress
+import socket
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -73,3 +74,42 @@ def outbound_allowed(target):
 def blocked_reason(target):
     return (f"{label()} copy: not sent to {_host_of(target) or target!r}. Test copies only connect to "
             f"addresses in OUTBOUND_ALLOW_HOSTS so they never reach real carriers or customers.")
+
+
+INTERNAL_REASON = ("That address is inside our own network (this server, a private or internal address), so we "
+                   "don't call it. Use a public web address.")
+
+
+def customer_url_problem(url):
+    """Why we won't call this customer-supplied web address, or "" (#350). Portal users type these (Client
+    HTTP endpoints, API key receipt / replies URLs, notification webhooks) and our server then calls them,
+    so on live they may only reach public addresses: never this server, Docker services, private networks or
+    the cloud metadata address. OUTBOUND_ALLOW_HOSTS still lets a carrier on a private link through. Test and
+    local copies keep the stricter test-copy guard (outbound_allowed). SMPP binds and SIP are not covered."""
+    if not is_production():
+        return "" if outbound_allowed(url) else blocked_reason(url)
+    try:
+        u = urlsplit((url or "").strip())
+        host, port = (u.hostname or "").lower(), u.port
+    except ValueError:
+        return "That isn't a web address."
+    if u.scheme not in ("http", "https") or not host:
+        return "Use an http:// or https:// address."
+    for allowed in settings.OUTBOUND_ALLOW_HOSTS:
+        allowed = allowed.lower()
+        if host == allowed or (allowed.startswith(".") and (host.endswith(allowed) or host == allowed[1:])):
+            return ""
+    try:
+        infos = socket.getaddrinfo(host, port or (443 if u.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError, OSError):
+        return "We can't find that address. Check it's spelled right."
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        except ValueError:
+            return INTERNAL_REASON
+        if getattr(ip, "ipv4_mapped", None):
+            ip = ip.ipv4_mapped
+        if not ip.is_global:
+            return INTERNAL_REASON
+    return ""

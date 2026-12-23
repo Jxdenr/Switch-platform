@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models import Case, Count, F, Q, Sum, Value, When
 from django.utils import timezone
 
-from core.environment import blocked_reason, outbound_allowed
+from core.environment import customer_url_problem
 from core.models import Country
 from core.tenancy import use_tenant
 from inventory.services import normalise
@@ -751,15 +751,16 @@ def push_http_dlrs(limit=200):
                 "done_at": m.done_at.isoformat() if m.done_at else "", "test": "1" if m.test else "0"}
         m.dlr_attempts += 1
         m.dlr_last_attempt = now
+        blocked = customer_url_problem(m.api_key.dlr_url)  # #350
         try:
-            if not outbound_allowed(m.api_key.dlr_url):
-                raise requests.RequestException(blocked_reason(m.api_key.dlr_url))
-            r = requests.post(m.api_key.dlr_url, data=data, timeout=settings.FORWARD_TIMEOUT)
+            if blocked:
+                raise requests.RequestException(blocked)
+            r = requests.post(m.api_key.dlr_url, data=data, timeout=settings.FORWARD_TIMEOUT, allow_redirects=False)
             ok, err = 200 <= r.status_code < 300, f"HTTP {r.status_code}"
             m.dlr_code = f"http:{r.status_code}"
         except requests.RequestException as e:
             ok, err = False, f"{type(e).__name__}: {e}"
-            m.dlr_code = "net:blocked" if not outbound_allowed(m.api_key.dlr_url) else from_exception(e)
+            m.dlr_code = "net:blocked" if blocked else from_exception(e)
         rnd.done(key, m.dlr_code.startswith("net:"))
         m.dlr_state, m.dlr_error = (M.DLR_SENT, "") if ok else (M.DLR_FAILED, err[:200])
         m.save(update_fields=["dlr_state", "dlr_error", "dlr_attempts", "dlr_last_attempt", "dlr_code"])
@@ -859,17 +860,18 @@ def push_http_replies(limit=200):
         data = {"from": r.source, "to": r.destination, "text": r.body, "data_coding": r.data_coding,
                 "received_at": r.received_at.isoformat(), "reply_to_id": r.original.message_id if r.original else ""}
         r.attempts, r.last_attempt = r.attempts + 1, now
+        blocked = customer_url_problem(url) if url else ""  # #350
         try:
             if not url:
                 raise requests.RequestException("Their HTTP key has no Replies URL")
-            if not outbound_allowed(url):
-                raise requests.RequestException(blocked_reason(url))
-            resp = requests.post(url, data=data, timeout=settings.FORWARD_TIMEOUT)
+            if blocked:
+                raise requests.RequestException(blocked)
+            resp = requests.post(url, data=data, timeout=settings.FORWARD_TIMEOUT, allow_redirects=False)
             ok, err = 200 <= resp.status_code < 300, f"HTTP {resp.status_code}"
             r.code = f"http:{resp.status_code}"
         except requests.RequestException as e:
             ok, err = False, f"{type(e).__name__}: {e}"
-            r.code = "net:blocked" if url and not outbound_allowed(url) else from_exception(e)
+            r.code = "net:blocked" if blocked else from_exception(e)
         rnd.done(host_of(url), (r.code or "").startswith("net:"))
         r.state, r.error = (Reply.SENT, "") if ok else (Reply.FAILED, err[:200])
         r.save(update_fields=["state", "error", "attempts", "last_attempt", "code"])

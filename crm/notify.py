@@ -56,7 +56,7 @@ def push_notifications(limit=200):
     """POST queued events. Called by the forward_pending worker. Retries: 1, 2, 4, 8, 16 min."""
     import requests
 
-    from core.environment import blocked_reason, outbound_allowed
+    from core.environment import customer_url_problem
 
     from .models import NotificationEvent
     now = timezone.now()
@@ -78,9 +78,11 @@ def push_notifications(limit=200):
         e.attempts += 1
         e.last_attempt_at = now
         try:
-            if not outbound_allowed(e.notification.url):
-                raise requests.RequestException(blocked_reason(e.notification.url))
-            r = requests.post(e.notification.url, json=e.data, timeout=settings.FORWARD_TIMEOUT)
+            blocked = customer_url_problem(e.notification.url)  # #350
+            if blocked:
+                raise requests.RequestException(blocked)
+            r = requests.post(e.notification.url, json=e.data, timeout=settings.FORWARD_TIMEOUT,
+                              allow_redirects=False)
             ok, err = 200 <= r.status_code < 300, f"HTTP {r.status_code}"
         except requests.RequestException as ex:
             ok, err = False, f"{type(ex).__name__}: {ex}"
