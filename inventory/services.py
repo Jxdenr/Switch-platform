@@ -117,6 +117,12 @@ def number_mismatches(group: BillingGroup, numbers: list[str]) -> Mismatches:
 @transaction.atomic
 def add_numbers(group: BillingGroup, numbers: list[str], user=None, via="ui") -> AddResult:
     res = AddResult()
+    # One number upload at a time across the switch: two at once could both find a number free and the second
+    # insert then crashed on the unique index. The lock is held to the end of this transaction.
+    from django.db import connection
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext('inventory.add_numbers'))")
     existing = set(Number.objects.filter(number__in=numbers).values_list("number", flat=True))
     # A number is unique across the whole switch (calls and SMS are routed on it alone), so one held by
     # another portal can't be added here. Without this check the insert hit the unique index and the
