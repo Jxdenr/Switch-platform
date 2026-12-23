@@ -50,3 +50,15 @@ def _is_email(a, check):
         return True
     except ValidationError:
         return False
+
+
+def validate_customer_url(value):
+    """On live, refuse a customer web address that points inside our own network (#350, #352). A name that
+    doesn't resolve right now is allowed on save (it is checked again every time we call it)."""
+    from django.core.exceptions import ValidationError
+    from core.environment import INTERNAL_REASON, customer_url_problem, is_production
+    if not value or not is_production():
+        return
+    problem = customer_url_problem(value)
+    if problem == INTERNAL_REASON or problem.startswith("Use an http"):
+        raise ValidationError(problem)

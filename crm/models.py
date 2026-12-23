@@ -7,7 +7,7 @@ from django.db import models
 
 from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
 from core.iplock import validate_ip_list
-from core.validators import (AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, VAT_PERCENT, validate_email_list,
+from core.validators import (validate_customer_url, AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, VAT_PERCENT, validate_email_list,
                              validate_host)
 from core.tenancy import TenantOwned
 
@@ -420,7 +420,7 @@ class HttpEndpoint(TenantOwned):
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="http_endpoints")
     title = models.CharField(max_length=80)
-    url = models.URLField(max_length=400)
+    url = models.URLField(max_length=400, validators=[validate_customer_url])
     method = models.CharField(max_length=4, choices=[("GET", "GET"), ("POST", "POST")], default="POST")
     to_param = models.CharField(max_length=40, default="to")
     from_param = models.CharField(max_length=40, default="from")
@@ -434,7 +434,7 @@ class HttpEndpoint(TenantOwned):
 
 class Notification(TenantOwned):
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="notifications")
-    url = models.URLField(max_length=400)
+    url = models.URLField(max_length=400, validators=[validate_customer_url])
 
     def __str__(self):
         return self.url
