@@ -18,7 +18,7 @@ from django.db import models
 
 from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
 from core.iplock import validate_ip_list
-from core.validators import AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, validate_host
+from core.validators import AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, validate_customer_url, validate_host
 from core.tenancy import TenantOwned
 
 
@@ -290,9 +290,9 @@ class ApiKey(TestSettings):
     title = models.CharField(max_length=80)
     key = models.CharField(max_length=64, unique=True, default=new_id)
     ip = models.CharField(max_length=200, blank=True, help_text="Allowed source IPs or ranges, comma separated. Blank = any.", validators=[validate_ip_list])
-    dlr_url = models.URLField("DLR callback URL", max_length=400, blank=True,
+    dlr_url = models.URLField("DLR callback URL", max_length=400, blank=True, validators=[validate_customer_url],
                               help_text="We POST each delivery receipt here. Blank = no receipts.")
-    reply_url = models.URLField("Replies URL", max_length=400, blank=True,
+    reply_url = models.URLField("Replies URL", max_length=400, blank=True, validators=[validate_customer_url],
                                 help_text="We POST replies from handsets here. Blank = replies aren't passed on.")
     enabled = models.BooleanField(default=True)
     last_used = models.DateTimeField(null=True, blank=True, editable=False)

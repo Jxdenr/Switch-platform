@@ -100,3 +100,51 @@ class TestCopyUnchanged(SimpleTestCase):
     @override_settings(APP_ENV="staging", OUTBOUND_ALLOW_HOSTS=[])
     def test_test_copy_still_blocks_public_addresses(self):
         self.assertIn("copy", customer_url_problem("https://client.example.com/sms"))
+
+
+@override_settings(APP_ENV="production", OUTBOUND_ALLOW_HOSTS=[])
+class SaveTimeCheck(PortalMixin, TestCase):
+    """#352: the forms refuse an internal address when it is saved, with the same plain message."""
+
+    def setUp(self):
+        self.client.force_login(make_login("owner", self.tenant))
+        self.cli = Account.objects.create(title="Client", is_client=True)
+        self.url = f"/accounts/{self.cli.pk}/http-endpoint/new/"
+
+    def post(self, address):
+        return self.client.post(self.url, {"title": "hook", "url": address, "method": "POST", "to_param": "to",
+                                           "from_param": "from", "message_param": "message",
+                                           "uuid_param": "uuid", "enabled": "on"})
+
+    def test_internal_address_refused_on_save(self):
+        for address, ip in (("http://127.0.0.1:8000/", "127.0.0.1"), ("http://169.254.169.254/x", "169.254.169.254"),
+                            ("http://sneaky.example.com/", "10.1.2.3")):
+            with self.subTest(address=address), resolves_to(ip):
+                r = self.post(address)
+                self.assertEqual(r.status_code, 200)
+                self.assertContains(r, "inside our own network")
+        self.assertFalse(HttpEndpoint.objects.exists())
+
+    def test_public_address_saves(self):
+        with resolves_to("93.184.216.34"):
+            r = self.post("https://client.example.com/sms")
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(HttpEndpoint.objects.filter(url="https://client.example.com/sms").exists())
+
+    def test_name_that_does_not_resolve_now_still_saves(self):
+        with mock.patch("core.environment.socket.getaddrinfo", side_effect=socket.gaierror):
+            r = self.post("https://not-yet.example.com/sms")
+        self.assertEqual(r.status_code, 302)
+
+    def test_api_key_receipt_url_refused(self):
+        from django.core.exceptions import ValidationError
+        from wholesale.models import ApiKey
+        k = ApiKey(account=self.cli, title="k", dlr_url="http://127.0.0.1/dlr")
+        with self.assertRaises(ValidationError) as cm:
+            k.full_clean()
+        self.assertIn("dlr_url", cm.exception.message_dict)
+
+    @override_settings(APP_ENV="staging")
+    def test_test_copy_saves_private_addresses(self):
+        r = self.post("http://10.0.0.5/sms")
+        self.assertEqual(r.status_code, 302)
