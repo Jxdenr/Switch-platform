@@ -113,3 +113,49 @@ def customer_url_problem(url):
         if not ip.is_global:
             return INTERNAL_REASON
     return ""
+
+
+VOICE_INTERNAL_REASON = ("That address is inside our own network (this switch, a private or internal address), so "
+                         "calls can't be sent there or come from it. Use the other side's public IP or host name.")
+
+
+def voice_address_problem(target):
+    """Why a voice address a portal typed (Client termination IP, IVR SIP target, Supplier origination IP)
+    isn't allowed on live, or "" (#355). Loopback, private, link-local and this switch's own IPs
+    (VOICE_OWN_IPS) would let calls loop back into our FreeSWITCH or reach internal services.
+    OUTBOUND_ALLOW_HOSTS is the explicit exception. A host name that doesn't resolve right now is allowed.
+    Test and local copies are unchanged (CI and the pretend carriers use loopback)."""
+    if not is_production():
+        return ""
+    host = _host_of(target)
+    if not host:
+        return ""  # the format check gives the message
+    for allowed in settings.OUTBOUND_ALLOW_HOSTS:
+        allowed = allowed.lower()
+        if host == allowed or (allowed.startswith(".") and (host.endswith(allowed) or host == allowed[1:])):
+            return ""
+    own = set()
+    for a in getattr(settings, "VOICE_OWN_IPS", []):
+        try:
+            own.add(ipaddress.ip_address(a))
+        except ValueError:
+            pass
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_UDP)
+        except (socket.gaierror, UnicodeError, OSError):
+            return ""
+        addresses = []
+        for info in infos:
+            try:
+                addresses.append(ipaddress.ip_address(info[4][0].split("%")[0]))
+            except ValueError:
+                return VOICE_INTERNAL_REASON
+    for ip in addresses:
+        if getattr(ip, "ipv4_mapped", None):
+            ip = ip.ipv4_mapped
+        if not ip.is_global or ip in own:
+            return VOICE_INTERNAL_REASON
+    return ""

@@ -142,3 +142,12 @@ While frozen, `./scripts/deploy.sh --live ...` and `--live --rollback ...` stop 
 restart and show the freeze note. Emergency only: add `--override-freeze "why"`; the reason goes in
 `~/deploys.log`. The test copy ignores the freeze. The file is `~/switch-freeze` (override with
 `SWITCH_FREEZE_FILE`). Freezing and lifting are also written to `~/deploys.log`.
+
+## Voice addresses on live (#355)
+
+On live, a Client termination IP, an IVR "SIP address" key and a Supplier origination IP can't be inside our own
+network: no loopback, private, link-local or other non-public addresses, and none of this switch's own SIP
+addresses (`VOICE_OWN_IPS` in `.env`, comma separated, e.g. `VOICE_OWN_IPS=15.235.120.18`). Otherwise calls
+could loop back into our own FreeSWITCH. `OUTBOUND_ALLOW_HOSTS` is the exception for a carrier on a private
+link. Test and local copies are unchanged. `python manage.py check_voice_addresses` lists rows saved before
+the rule (it changes nothing).
