@@ -14,8 +14,6 @@ class HttpPartReferences(PortalMixin, TestCase):
         super().setUp()
         world(self, balance="100")
         self.key = ApiKey.objects.create(account=self.cust_acc, title="Synthetic", tps=100)
-        api._buckets.pop(self.key.pk, None)
-        self.addCleanup(api._buckets.pop, self.key.pk, None)
 
     def test_ten_messages_have_distinct_references_in_records_and_headers(self):
         refs = set()

@@ -12,12 +12,11 @@ Receipts are POSTed to the key's DLR callback URL: id, status, err, to, from, do
 import hashlib
 import json
 import random
-import threading
 import time
 
 from datetime import timedelta
 
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Max
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
@@ -29,24 +28,26 @@ from core.security import client_ip as _client_ip
 from sms import gsm7
 from . import engine
 from core.tenancy import use_tenant
-from .models import ApiKey, Customer, OutboundMessage, SendReplay
-
-# Threads share one bucket per key. Separate worker processes still have
-# independent buckets: three workers can sustain up to three times the key TPS.
-_buckets = {}
-_bucket_lock = threading.Lock()
-
+from .models import ApiKey, ApiThrottle, Customer, OutboundMessage, SendReplay
 
 def _throttled(key, parts=1):
-    """Reserve the entire request. Only a full bucket can borrow for a long SMS."""
-    with _bucket_lock:
-        now = time.monotonic()
-        capacity = float(key.tps)
-        tokens, last = _buckets.get(key.pk, (capacity, now))
-        tokens = min(capacity, tokens + (now - last) * capacity)
-        refused = capacity <= 0 or tokens < min(parts, capacity)
-        _buckets[key.pk] = (tokens if refused else tokens - parts, now)
-        return refused
+    """Reserve the entire request. Only a full bucket can borrow for a long SMS.
+
+    The bucket is one database row per key, locked while it is refilled and charged, so every web process
+    and thread shares it (#362). It used to live in each process's memory, which gave a key up to one full
+    bucket per gunicorn worker. Raises DatabaseError if the row can't be used; the caller answers 503."""
+    capacity = float(key.tps)
+    if capacity <= 0:
+        return True
+    now = time.monotonic()
+    with transaction.atomic():
+        row, _ = ApiThrottle.objects.select_for_update().get_or_create(
+            key_id=key.pk, defaults={"tokens": capacity, "at": now})
+        tokens = min(capacity, row.tokens + max(0.0, now - row.at) * capacity)
+        refused = tokens < min(parts, capacity)
+        row.tokens, row.at = (tokens if refused else tokens - parts), now
+        row.save(update_fields=["tokens", "at"])
+    return refused
 
 
 def _gsm_chunks(text, size):
@@ -169,7 +170,12 @@ def _submit(key, to, frm, text):
         return JsonResponse({"status": "error", "error": "text has characters that can't be sent"}, status=400)
     except TooManyParts as exc:
         return JsonResponse({"status": "error", "error": str(exc)}, status=400)
-    if _throttled(key, len(parts)):
+    try:
+        throttled = _throttled(key, len(parts))
+    except DatabaseError:
+        # Never send unthrottled: the caller can try again in a moment.
+        return JsonResponse({"status": "error", "error": "busy: try again in a moment"}, status=503)
+    if throttled:
         return JsonResponse({"status": "error", "error": "throttled: over your messages per second"}, status=429)
     if len(parts) == 1:
         return _send_parts(key, parts, to, frm, text)

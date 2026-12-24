@@ -524,3 +524,12 @@ class SendReplay(TenantOwned):
         constraints = [
             models.UniqueConstraint(fields=["account", "test_mode", "token"], name="wholesale_send_replay_account_token"),
         ]
+
+
+class ApiThrottle(models.Model):
+    """The HTTP send API's messages-per-second bucket for one key, shared by every web process (#362).
+    `at` is time.monotonic() on this server (one clock for all processes and containers on the host)."""
+
+    key = models.OneToOneField(ApiKey, on_delete=models.CASCADE, primary_key=True, related_name="+")
+    tokens = models.FloatField()
+    at = models.FloatField()

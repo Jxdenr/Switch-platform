@@ -263,8 +263,6 @@ class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
         from wholesale.models import ApiKey
         world(self, balance="100")
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=2)
-        api._buckets.pop(self.key.pk, None)
-        self.addCleanup(api._buckets.pop, self.key.pk, None)
         clock = mock.patch("wholesale.api.time.monotonic", return_value=1000.0)
         clock.start()
         self.addCleanup(clock.stop)
@@ -300,12 +298,7 @@ class HttpThrottleCountsEveryPart(PortalMixin, TestCase):
         api.time.monotonic.return_value = 1001.0
         self.assertEqual(self.send(10).status_code, 200)
 
-    def test_threads_share_one_worker_bucket(self):
-        from concurrent.futures import ThreadPoolExecutor
-        from wholesale import api
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            refused = list(pool.map(lambda _: api._throttled(self.key, 2), range(16)))
-        self.assertEqual(refused.count(False), 1)
+    # Concurrent callers sharing one bucket: tests/test_http_throttle_shared.ConcurrentCallers (#362).
 
 
 class SmppConnectionRetry(SimpleTestCase):
@@ -344,7 +337,6 @@ class OverlongSenderIsRefused(PortalMixin, TestCase):
         from wholesale import api
         world(self, balance="100")
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=100)
-        api._buckets.clear()  # other tests leave buckets behind (one froze the clock)
 
     def test_21_character_sender_is_refused_not_cut(self):
         r = self.client.post("/api/wholesale/send/", {"to": "447700900123", "from": "B" * 21, "text": "hi"},
@@ -381,7 +373,6 @@ class OverlongHttpTextIsRefused(PortalMixin, TestCase):
         from wholesale import api
         world(self, balance="100")
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=1000)
-        api._buckets.clear()
 
     def test_text_over_255_parts_gets_a_clear_refusal(self):
         self.client.raise_request_exception = False
@@ -423,7 +414,6 @@ class UnsendableSenderIsRefused(PortalMixin, TestCase):
         from wholesale import api
         world(self, balance="100")
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=1000)
-        api._buckets.clear()
 
     def test_sender_smpp_cannot_carry_is_refused(self):
         result = engine.accept(self.cust_acc, fields(src="Shop\u20ac\U0001F600"))
@@ -456,7 +446,6 @@ class BrokenUnicodeTextIsRefused(PortalMixin, TestCase):
         from wholesale import api
         world(self, balance="100")
         self.key = ApiKey.objects.create(account=self.cust_acc, title="live", tps=1000)
-        api._buckets.clear()
 
     def post(self, raw_text):
         body = '{"to": "447700900123", "from": "Soak", "text": "%s"}' % raw_text
