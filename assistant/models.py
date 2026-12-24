@@ -21,8 +21,9 @@ def plan_for(tenant):
 
 def token_cost(model, input_tokens=0, output_tokens=0, cache_read=0, cache_write=0):
     """US dollars for these tokens at the model's list price. Chats from before plans existed were Opus 5.5."""
+    older = settings.AI_PLANS.get(getattr(settings, "AI_OLDER_MODELS", {}).get(model, ""), {}).get("prices")
     p = next((pl["prices"] for pl in settings.AI_PLANS.values() if pl["model"] == model),
-             settings.AI_PLANS["premium"]["prices"])
+             older or settings.AI_PLANS["premium"]["prices"])
     return (input_tokens * p["input"] + output_tokens * p["output"] + cache_read * p["cache_read"]
             + cache_write * p["cache_write"]) / 1_000_000
 

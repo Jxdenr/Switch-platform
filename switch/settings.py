@@ -318,11 +318,13 @@ ASSISTANT_EMOJI = os.environ.get("ASSISTANT_EMOJI", "").strip()
 AI_PLANS = {
     "basic": {"label": "Basic (Claude Haiku 5.5)", "model": "claude-haiku-5-5",
               "prices": {"input": 0.10, "output": 0.50, "cache_write": 0.125, "cache_read": 0.01}},
-    "standard": {"label": "Standard (Claude Sonnet 5.5)", "model": "claude-sonnet-5-5",
+    "standard": {"label": "Standard (Claude Sonnet 5.6)", "model": "claude-sonnet-5-6",
                  "prices": {"input": 2.0, "output": 10.0, "cache_write": 2.5, "cache_read": 0.10}},
-    "premium": {"label": "Premium (Claude Opus 5.5)", "model": "claude-opus-5-5",
+    "premium": {"label": "Premium (Claude Opus 5.6)", "model": "claude-opus-5-6",
                 "prices": {"input": 4.0, "output": 20.0, "cache_write": 5.0, "cache_read": 0.20}},
 }
+# Models earlier chats were fixed to (a chat keeps its model), priced the same as their plan's model now.
+AI_OLDER_MODELS = {"claude-sonnet-5-5": "standard", "claude-opus-5-5": "premium"}
 AI_IMPORT_PLAN = "basic"
 
 # Nightly backups (the "backup" service, scripts/backup.sh). The app only reads these to warn the

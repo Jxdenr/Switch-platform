@@ -197,7 +197,7 @@ class AiPlanTests(PortalMixin, TestCase):
         self.tenant.ai_plan, self.tenant.ai_markup_percent = "premium", 20
         self.tenant.save()
         api, conv2 = self.answer()
-        self.assertEqual(api.calls[0]["model"], "claude-opus-5-5")
+        self.assertEqual(api.calls[0]["model"], "claude-opus-5-6")
         self.assertEqual(Conversation.objects.get(pk=conv.pk).model, "claude-haiku-5-5")  # old chat keeps its price
         bill = monthly_ai_bill(self.tenant)[0]
         self.assertEqual(bill["chats"], 2)

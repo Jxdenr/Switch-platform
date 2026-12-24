@@ -216,7 +216,9 @@ class WholesaleCodeTests(PortalMixin, TestCase):
         engine_msg = __import__("wholesale.engine", fromlist=["x"]).accept(self.cust_acc, fields(dest="12")).message
         out, err = run(Ctx(admin), "find_outbound_sms", {"message_id": engine_msg.message_id})
         self.assertFalse(err)
-        self.assertEqual(out["messages"][0]["codes"]["our_answer_to_customer"]["label"], "0x0B ESME_RINVDSTADR")
+        self.assertEqual(out["messages"][0]["codes"]["our_answer_to_customer"], "0x0B ESME_RINVDSTADR")
+        # the meaning is sent once for the whole search, not on every record
+        self.assertIn("isn't valid", out["code_meanings"]["0x0B ESME_RINVDSTADR"]["meaning"])
         out, err = run(Ctx(admin), "explain_code", {"query": "sip:503"})
         self.assertEqual(out["codes"][0]["retry_may_help"], True)
         out, _ = run(Ctx(admin), "explain_code", {"query": "throttled"})

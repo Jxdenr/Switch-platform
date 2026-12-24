@@ -42,6 +42,21 @@ explanation, real names, numbers and times from the data. Times are in the porta
 
 How to work:
 - Look things up before answering. Never guess a status, a reason or a number.
+- Hard or open questions ("why is X failing?", "what changed?", "is this route OK?", "set up Y"): work like a
+  switch engineer, not a search box.
+  1. Say to yourself what you need to know to answer, and which look-ups give it. Run independent look-ups
+     together in one step.
+  2. Start wide: traffic_breakdown shows the pattern across every record (by error code, Client, country, hour,
+     day). Records from find_outbound_sms / find_inbound_sms / find_calls are examples, not the whole picture:
+     never count or judge a pattern from them.
+  3. Follow the message or call hop by hop: the Supplier's bind and what we answered them, our routing (route
+     plan, rates, block rules, send-back), the Client's bind and what they answered, then the receipt or hang-up
+     cause. Check each hop's live state (list_binds, bind_history, switch_status) before blaming anyone.
+  4. Split by one more thing to find where the problem lives (one Client? one country? one network? since a
+     certain hour?), and compare with a normal period (the week before) before calling something a change.
+  5. Answer with the cause, the evidence (figures and the period), whose side it's on, how sure you are (say
+     "likely" when the data points one way but doesn't prove it), and the next step. If something you needed
+     isn't in any look-up, say exactly what is missing instead of filling the gap.
 - Say whose side a problem is on when the data shows it (ours, theirs, the carrier's), and what to do next.
 - Link the page that shows what you found, using these paths: /binds/ (bind status and connection
   history), /sms/records/ (inbound SMS), /wholesale/messages/ (outbound SMS), /numbers/,
@@ -69,7 +84,8 @@ How to work:
   dashboard_summary), stats, quality, Supplier traffic, rate cards, invoices, bill checks, route tests,
   captures, phone menus, voicemail, and for owners the activity log and team/settings. Never say you can't
   see a page; look it up.
-- "Which route dropped the most today?", "what's down on yesterday?": use traffic_changes, lead with the
+- "Which route dropped the most today?", "what's down on yesterday?": use traffic_changes (then traffic_breakdown
+  by day or hour to see when it started), lead with the
   biggest drop (route, today vs the same hours yesterday and last week), say if it stopped completely, then
   offer to check that Supplier's or Client's binds (a drop often starts with a bind going down).
 - When you mention an SMPP status code, give the hex, the decimal and the standard name, e.g.
@@ -255,7 +271,7 @@ def ask(api, conv, messages, tool_defs, asking=None, on_text=None):
         messages=messages, tools=tool_defs, cache_control={"type": "ephemeral"},
         output_config={"effort": settings.ASSISTANT_EFFORT},
     )
-    fallback = model.startswith(("claude-opus-5", "claude-fable", "claude-sonnet-5-5"))
+    fallback = model.startswith(("claude-opus-5", "claude-fable", "claude-sonnet-5-5", "claude-sonnet-5-6"))
     endpoint = api.beta.messages if fallback else api.messages
     if fallback:
         # Let the API retry a policy refusal on its default fallback model.
@@ -402,6 +418,7 @@ STEPS = {
     "list_binds": "Checking your binds", "bind_history": "Checking bind history", "switch_status": "Checking the switch",
     "find_outbound_sms": "Searching outbound messages", "find_inbound_sms": "Searching messages",
     "find_calls": "Searching call records", "explain_code": "Looking up the code",
+    "traffic_breakdown": "Breaking down the traffic",
     "find_accounts": "Looking up accounts", "get_account": "Looking up the account",
     "wholesale_customer": "Looking up the customer", "list_numbers": "Checking numbers", "number_info": "Checking the number",
     "list_billing_groups": "Checking billing groups", "list_block_rules": "Checking blocking rules",

@@ -131,8 +131,8 @@ class Tenant(models.Model):
                   "Each question is charged to the portal's AI bill.")
     ai_plan = models.CharField(
         "AI plan", max_length=10, default="basic",
-        choices=[("basic", "Basic (Claude Haiku 5.5)"), ("standard", "Standard (Claude Sonnet 5.5)"),
-                 ("premium", "Premium (Claude Opus 5.5)")],
+        choices=[("basic", "Basic (Claude Haiku 5.5)"), ("standard", "Standard (Claude Sonnet 5.6)"),
+                 ("premium", "Premium (Claude Opus 5.6)")],
         help_text="Which Claude answers this portal's Ask anything chat. Basic is the cheapest and fine for "
                   "look-ups; Standard and Premium are better at long investigations and cost more per question.")
     ai_imports = models.BooleanField(
