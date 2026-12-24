@@ -26,7 +26,10 @@ if APP_ENV == "production" and DEBUG:
 OUTBOUND_ALLOW_HOSTS = [h.strip() for h in os.environ.get("OUTBOUND_ALLOW_HOSTS", "").split(",") if h.strip()]
 # This switch's own public SIP addresses (live: 15.235.120.18). Never accepted as a Client termination
 # address, IVR SIP target or Supplier origination IP, so calls can't loop back into us (#355).
-VOICE_OWN_IPS = [h.strip() for h in os.environ.get("VOICE_OWN_IPS", "").split(",") if h.strip()]
+# Blank = VOICE_PUBLIC_IP (FreeSWITCH's external address) when that is set (#370); manage.py check warns on
+# live when both are blank.
+VOICE_OWN_IPS = [h.strip() for h in (os.environ.get("VOICE_OWN_IPS") or os.environ.get("VOICE_PUBLIC_IP") or "")
+                 .split(",") if h.strip()]
 # Test and local copies send every email here instead (blank: emails are printed to the log, not sent).
 # Our switch's public address and SMPP port, shown to people (e.g. the route strip on connection forms).
 # (Not SMPP_PUBLIC_PORT: docker-compose uses that name for its host:port binding, e.g. 127.0.0.1:2776 on test.)
