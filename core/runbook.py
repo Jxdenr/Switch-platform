@@ -238,7 +238,10 @@ SECTIONS = [
             s("Check every part is Up.", "docker compose ps"),
             s("Open the portal, sign in, and check the master admin Overview is green and binds are back."),
         ],
-        "note": "Going back to the old version: git checkout CODE (the code you wrote down), then docker "
+        "note": "Next live deploy only (once): before rebuilding, add VOICE_OWN_IPS=15.235.120.18 to the live "
+                ".env (this server's own SIP address). Afterwards run docker compose exec -T web python manage.py "
+                "check_voice_addresses and send the developer what it lists (it only lists, it changes nothing). "
+                "Going back to the old version: git checkout CODE (the code you wrote down), then docker "
                 "compose up -d --build. If the new version changed the database, going back also needs the "
                 "backup restored: ask the developer before doing that.",
     },
