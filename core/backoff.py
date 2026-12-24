@@ -6,6 +6,7 @@ after reading the oldest N rows: when the oldest N were all failures still waiti
 down for a while is enough), nothing newer was ever read, so every other Client's SMS stalled behind
 them. `ready()` puts the wait in the query itself, so the rows read are the ones that can go now.
 """
+import time
 from datetime import timedelta
 
 from django.db.models import Q
@@ -34,17 +35,30 @@ class Round:
     A partner whose server doesn't answer costs a full timeout (FORWARD_TIMEOUT, 10 s) per item, so 200
     queued items for one dead URL used to hold up every other partner's SMS, receipts and webhooks for over
     half an hour. Once a partner fails with a network error in this pass, the rest of its items wait for the
-    next pass, and no partner gets more than `per_partner` items in one pass."""
+    next pass, and no partner gets more than `per_partner` items in one pass.
 
-    def __init__(self, per_partner=25):
+    A partner that answers, but slowly, is limited by time too (#365): once its requests in this pass have
+    taken `budget` seconds (FORWARD_PASS_BUDGET, default 10), the rest of its items wait for the next pass.
+    The time of a request is from `skip()` (called just before it) to `done()`."""
+
+    def __init__(self, per_partner=25, budget=None):
+        from django.conf import settings
         self.per_partner = per_partner
-        self.down, self.count = set(), {}
+        self.budget = float(getattr(settings, "FORWARD_PASS_BUDGET", 10) if budget is None else budget)
+        self.down, self.count, self.spent = set(), {}, {}
+        self._started = {}
 
     def skip(self, key):
-        return key in self.down or self.count.get(key, 0) >= self.per_partner
+        if key in self.down or self.count.get(key, 0) >= self.per_partner or self.spent.get(key, 0.0) >= self.budget:
+            return True
+        self._started[key] = time.monotonic()
+        return False
 
     def done(self, key, network_failed=False):
         self.count[key] = self.count.get(key, 0) + 1
+        started = self._started.pop(key, None)
+        if started is not None:
+            self.spent[key] = self.spent.get(key, 0.0) + max(0.0, time.monotonic() - started)
         if network_failed:
             self.down.add(key)
 
