@@ -242,6 +242,16 @@ def _verdict(c, country, sell, rows, messages, carried, days, month=ZERO):
                 "text": f"Best margin if it starts: {best['client']} at {best['margin_per_message']:.5f} a message "
                         f"({_pct(best['delivered_pct'])}).{extra}",
                 "link": blocked[0]["fix"] if blocked else None}
+    live = [r for r in usable if r["routing_uses_it"] and r["bind_up"]]
+    if not live and any(r["routing_uses_it"] for r in usable):
+        # Every Client routing would pick has its bind down: "already on the best client" would hide that
+        # nothing can carry this traffic right now.
+        down = [r["client"] for r in usable if r["routing_uses_it"]]
+        return {"tone": "warn", "title": f"Nothing can carry {where} for {sup} right now",
+                "text": f"Every Client in the route plan for {where} has its bind down ({', '.join(down[:4])}"
+                        f"{', …' if len(down) > 4 else ''}). Check those binds first; until one is back up these "
+                        "messages wait or fail.",
+                "link": ("Open binds", "/binds/")}
     share = best["messages_carried"] / carried if carried else 0
     gain = best["month_change_vs_now"]
     if share >= 0.9 or gain is None or gain <= 0:

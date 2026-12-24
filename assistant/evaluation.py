@@ -31,6 +31,15 @@ CASES = (
     ("How many calls and minutes this week?", "voice_stats", {"days": 7}),
     ("Which Client has the worst delivery?", "delivery_quality", {"days": 7}),
     ("Show Supplier traffic by stream.", "supplier_traffic", {"days": 7}),
+    # Hard questions start with the pattern across every record, not 25 examples.
+    ("Why are outbound SMS failing this week?", "traffic_breakdown",
+     {"what": "outbound_sms", "by": ["client", "error"], "status": "undelivered"}),
+    ("Which countries have the worst delivery this month?", "traffic_breakdown",
+     {"what": "outbound_sms", "by": ["country"], "days": 30}),
+    ("Why are calls failing today, by Client?", "traffic_breakdown",
+     {"what": "calls", "by": ["client", "hangup"], "days": 1}),
+    ("When did inbound SMS forwarding start failing?", "traffic_breakdown",
+     {"what": "inbound_sms", "by": ["day"], "status": "failed", "days": 14}),
 )
 
 READ_NAMES = frozenset(name for _, name, _ in CASES)

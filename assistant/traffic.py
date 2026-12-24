@@ -115,8 +115,11 @@ def _section(kind, start, end, user=None):
                                                        else "no Client"),
                      "client_id": cl, "now": n, "day_before": d, "week_ago": w,
                      "change_vs_day_before": n - d, "pct_vs_day_before": _pct(n, d),
-                     "pct_vs_week_ago": _pct(n, w), "stopped": n == 0 and d > 0,
+                     "pct_vs_week_ago": _pct(n, w),
                      "verdict": _verdict(n, d, w, percent_for(mine, pct, accounts=(s, cl), country=c), floor)})
+        # Nothing now but something on either earlier day. (It used to look only at the day before, so a route
+        # that also sent nothing yesterday showed verdict "stopped" next to stopped: false.)
+        rows[-1]["stopped"] = n == 0 and (d > 0 or w > 0)
     real = sorted((r for r in rows if r["verdict"] in ("real drop", "stopped")),
                   key=lambda r: min(r["now"] - r["day_before"], r["now"] - r["week_ago"]))
     drops = sorted((r for r in rows if r["change_vs_day_before"] < 0), key=lambda r: r["change_vs_day_before"])

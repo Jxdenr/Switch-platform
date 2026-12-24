@@ -162,6 +162,17 @@ class WhatIfReworkTests(PortalMixin, TestCase):
         # Buyer Ltd's UK traffic is split: 60 via Good Vendor (0.020) and 50 via Cheap Vendor (0.010).
         sent(self.cust_acc, self.v2, self.uk, 60, "0.030", "0.020")
         sent(self.cust_acc, self.v1, self.uk, 50, "0.030", "0.010")
+        from wholesale.models import VendorBind
+        VendorBind.objects.update(bound=True)  # both Clients are connected now
+
+    def test_verdict_says_nothing_can_carry_it_when_every_client_bind_is_down(self):
+        from wholesale.models import VendorBind
+        VendorBind.objects.update(bound=False)
+        v = profit.options(self.cust_acc.pk, self.uk.pk)["verdict"]
+        self.assertEqual(v["tone"], "warn")
+        self.assertIn("Nothing can carry", v["title"])
+        self.assertIn("bind down", v["text"])
+        self.assertEqual(v["link"][1], "/binds/")
 
     def test_verdict_names_the_best_move_with_the_gain(self):
         v = profit.options(self.cust_acc.pk, self.uk.pk)["verdict"]

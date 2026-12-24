@@ -1340,8 +1340,8 @@ _SOURCES = {"web": "The portal website.", "worker": "Passes inbound SMS on to cl
 OPTIONS = {
     "platform_portal": {"ai_plan": {
         "basic": "Claude Haiku 5.5: the cheapest, well under a cent a question. Good for look-ups and simple set-ups.",
-        "standard": "Claude Sonnet 5.5: about 3 to 8 cents a question. Better at investigations that take several look-ups.",
-        "premium": "Claude Opus 5.5: about 5 to 20 cents a question. The most thorough."}},
+        "standard": "Claude Sonnet 5.6: about 3 to 8 cents a question. Better at investigations that take several look-ups.",
+        "premium": "Claude Opus 5.6: about 5 to 20 cents a question. The most thorough."}},
     "route_test_new": {"hold_seconds": {"5": "Hang up 5 seconds after they answer.", "10": "Hang up 10 seconds after they answer.",
                                         "30": "Hang up 30 seconds after they answer.", "60": "Hang up a minute after they answer."}},
     "platform_lists": {
