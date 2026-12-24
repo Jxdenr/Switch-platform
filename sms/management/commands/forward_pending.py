@@ -51,23 +51,22 @@ class Command(BaseCommand):
         qs = (Message.objects.filter(http_endpoint__isnull=False, forward_attempts__lt=settings.FORWARD_MAX_ATTEMPTS)
               .filter(Q(status=Message.RECEIVED) | Q(status=Message.FAILED)).filter(deliverable(now))
               .filter(sms_ready(now)).select_related("http_endpoint"))
-        from core.backoff import Round, fair
+        from core.backoff import Round, deliver, fair
         qs = fair(qs, "http_endpoint_id", "received_at")  # every Client's URL gets a turn
-        rnd = Round()
-        done = 0
-        for m in qs:
-            if rnd.skip(m.http_endpoint_id):
-                continue  # this Client's server is down or busy: their SMS wait, everyone else's go
+
+        def send_one(m):
             try:
                 ok = forward(m)
                 # A network failure or "slow down" (429): the rest of this Client's SMS wait for the next pass.
-                rnd.done(m.http_endpoint_id, not ok and ((m.client_code or "").startswith("net:")
-                                                         or m.client_code == "http:429"))
+                return not ok and ((m.client_code or "").startswith("net:") or m.client_code == "http:429")
             except Exception:  # one bad message must not stop the others (or the receipts below)
                 logger.exception("Forwarding SMS %s failed", m.pk)
                 Message.objects.filter(pk=m.pk).update(status=Message.FAILED, forward_attempts=m.forward_attempts + 1,
                                                        last_attempt_at=now)
-            done += 1
+                return False
+
+        # Different Clients side by side, each Client's SMS one at a time and in order (#372).
+        done = deliver(qs, lambda m: m.http_endpoint_id, send_one, Round())
         from crm.notify import push_notifications
         from sms.expiry import expire_waiting
         from wholesale.engine import push_http_dlrs, push_http_replies

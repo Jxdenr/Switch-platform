@@ -67,16 +67,13 @@ def push_notifications(limit=200):
         ready |= Q(attempts=n, last_attempt_at__lte=now - timedelta(minutes=2 ** (n - 1)))
     qs = (NotificationEvent.objects.filter(sent_at__isnull=True, attempts__lt=MAX_ATTEMPTS).filter(ready)
           .select_related("notification"))
-    from core.backoff import Round, fair, host_of
+    from core.backoff import Round, deliver, fair, host_of
     qs = fair(qs, "notification_id", "created_at", limit=limit)  # every webhook gets a turn
-    rnd = Round()
-    done = 0
-    for e in qs:
-        key = host_of(e.notification.url)
-        if rnd.skip(key):
-            continue  # that server is down or busy: its events wait, everyone else's go
+
+    def send_one(e):
         e.attempts += 1
         e.last_attempt_at = now
+        net = False
         try:
             blocked = customer_url_problem(e.notification.url)  # #350
             if blocked:
@@ -85,11 +82,10 @@ def push_notifications(limit=200):
                               allow_redirects=False)
             ok, err = 200 <= r.status_code < 300, f"HTTP {r.status_code}"
         except requests.RequestException as ex:
-            ok, err = False, f"{type(ex).__name__}: {ex}"
-            rnd.done(key, True)
-        else:
-            rnd.done(key)
+            ok, err, net = False, f"{type(ex).__name__}: {ex}", True
         e.sent_at, e.last_error = (now, "") if ok else (None, err[:200])
         e.save(update_fields=["attempts", "last_attempt_at", "sent_at", "last_error"])
-        done += 1
-    return done
+        return net
+
+    # A server that is down or busy only holds up its own events; servers go side by side (#372).
+    return deliver(qs, lambda e: host_of(e.notification.url), send_one, Round())

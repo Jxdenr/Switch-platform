@@ -194,6 +194,8 @@ SMS_DELIVERY_TIMEOUT_HOURS = int(os.environ.get("SMS_DELIVERY_TIMEOUT_HOURS", "2
 FORWARD_TIMEOUT = float(os.environ.get("FORWARD_TIMEOUT", "10"))
 # Seconds one partner may use of one HTTP sending pass before its other items wait for the next pass (#365).
 FORWARD_PASS_BUDGET = float(os.environ.get("FORWARD_PASS_BUDGET") or "10")
+# How many partners the HTTP sender serves at once; one request at a time per partner (#372).
+FORWARD_WORKERS = int(os.environ.get("FORWARD_WORKERS") or "4")
 
 # Statements and invoices. COMPANY_DETAILS appears on every document: address, VAT/company
 # number and the bank details suppliers should pay into (use \n for new lines in .env).
