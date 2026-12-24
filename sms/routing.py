@@ -16,7 +16,7 @@ from django.utils import timezone
 from core.tenancy import use_tenant
 from crm.models import HttpUser, SmppUser, Smsc
 from inventory.models import Allocation, Number
-from inventory.services import normalise
+from inventory.services import destination_ok, normalise
 from . import refusals
 from .models import BlockRule, Message
 
@@ -93,6 +93,8 @@ def receive(*, source, destination, body, origin_connector="", smpp_username="",
         msg.supplier = msg.smsc.account if msg.smsc else None
 
     number = Number.objects.select_related("billing_group__supplier", "billing_group__currency").filter(number=dest).first()
+    if number and not destination_ok(destination):
+        number = None  # letters or junk in the number: not ours, never a different number we hold (#378)
     if msg.supplier and number and number.tenant_id != msg.supplier.tenant_id:
         number = None  # another portal's number: never route across portals
     tenant_id = msg.supplier.tenant_id if msg.supplier else (number.tenant_id if number else None)
