@@ -189,6 +189,8 @@ FORWARD_MAX_ATTEMPTS = int(os.environ.get("FORWARD_MAX_ATTEMPTS", "5"))
 # SMS for our numbers that no Client took in this many hours are given up (EXPIRED receipt). 0 = never.
 SMS_DELIVERY_TIMEOUT_HOURS = int(os.environ.get("SMS_DELIVERY_TIMEOUT_HOURS", "24"))
 FORWARD_TIMEOUT = float(os.environ.get("FORWARD_TIMEOUT", "10"))
+# Seconds one partner may use of one HTTP sending pass before its other items wait for the next pass (#365).
+FORWARD_PASS_BUDGET = float(os.environ.get("FORWARD_PASS_BUDGET", "10"))
 
 # Statements and invoices. COMPANY_DETAILS appears on every document: address, VAT/company
 # number and the bank details suppliers should pay into (use \n for new lines in .env).
