@@ -6,6 +6,7 @@ after reading the oldest N rows: when the oldest N were all failures still waiti
 down for a while is enough), nothing newer was ever read, so every other Client's SMS stalled behind
 them. `ready()` puts the wait in the query itself, so the rows read are the ones that can go now.
 """
+import threading
 import time
 from datetime import timedelta
 
@@ -47,20 +48,75 @@ class Round:
         self.budget = float(getattr(settings, "FORWARD_PASS_BUDGET", 10) if budget is None else budget)
         self.down, self.count, self.spent = set(), {}, {}
         self._started = {}
+        self._lock = threading.Lock()  # deliver() runs partners side by side
 
     def skip(self, key):
-        if key in self.down or self.count.get(key, 0) >= self.per_partner or self.spent.get(key, 0.0) >= self.budget:
-            return True
-        self._started[key] = time.monotonic()
-        return False
+        with self._lock:
+            if (key in self.down or self.count.get(key, 0) >= self.per_partner
+                    or self.spent.get(key, 0.0) >= self.budget):
+                return True
+            self._started[key] = time.monotonic()
+            return False
 
     def done(self, key, network_failed=False):
-        self.count[key] = self.count.get(key, 0) + 1
-        started = self._started.pop(key, None)
-        if started is not None:
-            self.spent[key] = self.spent.get(key, 0.0) + max(0.0, time.monotonic() - started)
-        if network_failed:
-            self.down.add(key)
+        with self._lock:
+            self.count[key] = self.count.get(key, 0) + 1
+            started = self._started.pop(key, None)
+            if started is not None:
+                self.spent[key] = self.spent.get(key, 0.0) + max(0.0, time.monotonic() - started)
+            if network_failed:
+                self.down.add(key)
+
+
+def deliver(items, key_of, send_one, rnd, workers=None):
+    """Send `items` (already in fair order) with `send_one(item) -> network_failed`, through `rnd` (#372).
+
+    Different partners go side by side, up to FORWARD_WORKERS at once; one partner's items always go one
+    at a time and in order, with the Round rules (count, time budget, stop after a network failure) checked
+    before each. Inside a database transaction (tests, or a caller holding one) everything runs on this
+    thread, in order: other threads couldn't see uncommitted rows. Returns how many items were sent."""
+    import contextvars
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.conf import settings
+    from django.db import connection, connections
+
+    workers = int(getattr(settings, "FORWARD_WORKERS", 4) if workers is None else workers)
+    items = list(items)
+    groups = {}
+    for item in items:
+        groups.setdefault(key_of(item), []).append(item)
+
+    def partner(key, queue):
+        sent = 0
+        for item in queue:
+            if rnd.skip(key):
+                continue
+            failed = send_one(item)
+            rnd.done(key, bool(failed))
+            sent += 1
+        return sent
+
+    if workers <= 1 or len(groups) <= 1 or connection.in_atomic_block:
+        sent = 0
+        for item in items:
+            key = key_of(item)
+            if rnd.skip(key):
+                continue
+            rnd.done(key, bool(send_one(item)))
+            sent += 1
+        return sent
+
+    def run(key, queue, ctx):
+        try:
+            return ctx.run(partner, key, queue)
+        finally:
+            connections.close_all()  # this thread's own connections
+
+    with ThreadPoolExecutor(max_workers=min(workers, len(groups))) as pool:
+        futures = [pool.submit(run, key, queue, contextvars.copy_context()) for key, queue in groups.items()]
+        return sum(f.result() for f in futures)
+
 
 
 def host_of(url):

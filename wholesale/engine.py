@@ -738,14 +738,10 @@ def push_http_dlrs(limit=200):
     qs = (M.objects.filter(api_key__isnull=False, dlr_attempts__lt=settings.WHOLESALE_DLR_MAX_ATTEMPTS)
           .filter(Q(dlr_state=M.DLR_PENDING) | Q(dlr_state=M.DLR_FAILED)).filter(dlr_ready(now))
           .select_related("api_key"))
-    from core.backoff import Round, fair, host_of
+    from core.backoff import Round, deliver, fair, host_of
     qs = fair(qs, "api_key_id", "done_at", limit=limit)  # every customer gets a turn
-    rnd = Round()
-    done = 0
-    for m in qs:
-        key = host_of(m.api_key.dlr_url)
-        if rnd.skip(key):
-            continue  # this customer's server is down or busy: their receipts wait, everyone else's go
+
+    def send_one(m):
         data = {"id": m.message_id, "status": m.stat, "err": m.err, "network_error": m.network_error,
                 "to": m.destination, "from": m.source,
                 "done_at": m.done_at.isoformat() if m.done_at else "", "test": "1" if m.test else "0"}
@@ -761,11 +757,12 @@ def push_http_dlrs(limit=200):
         except requests.RequestException as e:
             ok, err = False, f"{type(e).__name__}: {e}"
             m.dlr_code = "net:blocked" if blocked else from_exception(e)
-        rnd.done(key, m.dlr_code.startswith("net:"))
         m.dlr_state, m.dlr_error = (M.DLR_SENT, "") if ok else (M.DLR_FAILED, err[:200])
         m.save(update_fields=["dlr_state", "dlr_error", "dlr_attempts", "dlr_last_attempt", "dlr_code"])
-        done += 1
-    return done
+        return m.dlr_code.startswith("net:")
+
+    # A customer's server that is down or busy only holds up its own receipts; customers go side by side (#372).
+    return deliver(qs, lambda m: host_of(m.api_key.dlr_url), send_one, Round())
 
 
 # ---------- replies from handsets (two-way SMS) ----------
@@ -847,16 +844,23 @@ def push_http_replies(limit=200):
     """POST replies to customers' Replies URLs. Called by the forward_pending worker."""
     import requests
     now = timezone.now()
-    done = 0
     qs = Reply.objects.filter(api_key__isnull=False).select_related("api_key", "original")
-    from core.backoff import Round, host_of
+    from core.backoff import Round, deliver, host_of
     rnd = Round()
+    # Take up to `limit` due replies, never more of one host than it may send in a pass (Round.per_partner),
+    # so a busy host can't fill the pass and leave other customers' replies waiting.
+    items, per_host = [], {}
     for r in _due(qs, now):
-        if done >= limit:
+        if len(items) >= limit:
             break
-        url = r.api_key.reply_url
-        if rnd.skip(host_of(url)):
+        h = host_of(r.api_key.reply_url)
+        if per_host.get(h, 0) >= rnd.per_partner:
             continue
+        per_host[h] = per_host.get(h, 0) + 1
+        items.append(r)
+
+    def send_one(r):
+        url = r.api_key.reply_url
         data = {"from": r.source, "to": r.destination, "text": r.body, "data_coding": r.data_coding,
                 "received_at": r.received_at.isoformat(), "reply_to_id": r.original.message_id if r.original else ""}
         r.attempts, r.last_attempt = r.attempts + 1, now
@@ -872,8 +876,9 @@ def push_http_replies(limit=200):
         except requests.RequestException as e:
             ok, err = False, f"{type(e).__name__}: {e}"
             r.code = "net:blocked" if blocked else from_exception(e)
-        rnd.done(host_of(url), (r.code or "").startswith("net:"))
         r.state, r.error = (Reply.SENT, "") if ok else (Reply.FAILED, err[:200])
         r.save(update_fields=["state", "error", "attempts", "last_attempt", "code"])
-        done += 1
-    return done
+        return (r.code or "").startswith("net:")
+
+    # Customers side by side, each customer's replies one at a time and in order (#372).
+    return deliver(items, lambda r: host_of(r.api_key.reply_url), send_one, rnd)
