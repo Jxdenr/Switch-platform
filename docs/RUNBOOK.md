@@ -291,6 +291,11 @@ What to do when something on the switch goes wrong, in plain English. The same t
 
 8. Open the portal, sign in, and check the master admin Overview is green and binds are back.
 
+> **Next live deploy only (once):** before step 6, add `VOICE_OWN_IPS=15.235.120.18` to the live `.env`
+> (this server's own SIP address, #355). After step 8, run
+> `docker compose exec -T web python manage.py check_voice_addresses` and send the developer what it lists.
+> It only lists voice addresses that point inside our own network; it changes nothing. Then delete this note.
+
 > Going back to the old version: git checkout CODE (the code you wrote down), then docker compose up -d --build. If the new version changed the database, going back also needs the backup restored: ask the developer before doing that.
 
 ## Take a backup
