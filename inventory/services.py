@@ -23,6 +23,15 @@ def normalise(raw: str) -> str:
     return n
 
 
+# A destination as a partner may send it: ASCII digits and the usual formatting only. Anything else (a typed
+# letter O, "tel:", ³) would be dropped by normalise() and turn into a different number (#375, #378).
+DEST_FORMAT = re.compile(r"\s*\+?[0-9 ().\-]*\s*")
+
+
+def destination_ok(raw: str) -> bool:
+    return bool(DEST_FORMAT.fullmatch(raw or ""))
+
+
 SCI = re.compile(r"^\s*\d+(\.\d+)?[eE]\+?\d+\s*$")
 
 

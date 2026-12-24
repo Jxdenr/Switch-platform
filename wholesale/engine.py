@@ -2,7 +2,6 @@
 
 The SMPP server, the HTTP API and the vendor router all call these functions.
 """
-import re
 import logging
 import random
 import time as _time
@@ -18,7 +17,7 @@ from django.utils import timezone
 from core.environment import customer_url_problem
 from core.models import Country
 from core.tenancy import use_tenant
-from inventory.services import normalise
+from inventory.services import destination_ok, normalise
 from core.codes import from_exception, smpp_key
 from core.hotcache import cached
 from sms.models import BlockRule
@@ -286,8 +285,6 @@ def check_rules(customer_account, source, destination, body, at):
     return None
 
 
-DEST_FORMAT = re.compile(r"\s*\+?[0-9 ().\-]*\s*")
-
 def accept(account, fields, smpp_user=None, api_key=None, send_back=False):
     """Everything about one message happens inside the customer's own portal.
 
@@ -308,7 +305,7 @@ def _accept(account, fields, smpp_user=None, api_key=None, send_back=False):
     is_test = bool(test_cfg and test_cfg.test_mode)
     # Only ASCII digits and the usual formatting; anything else (a typed letter O, "tel:", ³) would
     # otherwise be dropped by normalise() and the SMS sent and charged to a different number (#375).
-    dest_ok = bool(DEST_FORMAT.fullmatch(fields["destination"] or ""))
+    dest_ok = destination_ok(fields["destination"])
     dest = normalise(fields["destination"])
     expires_at = pdu.validity_deadline(fields.get("validity"), now) if not api_key else None
     msg = M(created_at=now, expires_at=expires_at, customer=account, smpp_user=smpp_user, api_key=api_key, test=is_test,
