@@ -124,12 +124,12 @@ def message_list(request):
         "date_range": f"{start.astimezone():%Y-%m-%d %H:%M} - {end.astimezone():%Y-%m-%d %H:%M}",
         "f": f, "hb": headfilters.build(request, {
             "date": [("id", "Message ID (ours or the Client's)", "text", None)],
-            "customer": [("customer", "Supplier", "select", [(str(a.pk), str(a), "") for a in
-                                                            Account.objects.filter(wholesale_customer__isnull=False)])],
+            "customer": [("customer", "Supplier", "list", [(str(a.pk), str(a), "") for a in
+                                                            Account.objects.filter(wholesale_customer__isnull=False).order_by("title")])],
             "source": [("source", "Sender contains", "text", None)],
             "destination": [("destination", "Number contains", "text", None)],
-            "vendor": [("vendor", "Client", "select", [(str(a.pk), str(a), "") for a in
-                                                      Account.objects.filter(wholesale_vendor__isnull=False)])],
+            "vendor": [("vendor", "Client", "list", [(str(a.pk), str(a), "") for a in
+                                                      Account.objects.filter(wholesale_vendor__isnull=False).order_by("title")])],
             "status": [("status", "Status", "select", [(k, l, "") for k, l in M.STATUSES]),
                        ("code", "Status code", "groups", codes),
                        ("test", "Traffic", "select", [("0", "Live only", "Real traffic sent to phones."),

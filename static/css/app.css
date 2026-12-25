@@ -627,6 +627,12 @@ table.thf-table thead th{background:var(--tb-bg);border-bottom:1px solid var(--t
 .thf-pop select,.thf-pop input{width:100%}
 .thf-acts{display:flex;gap:8px}
 .thf-dates{display:flex;flex-wrap:wrap;gap:6px}
+/* Supplier / Client columns: the names straight away, with a search box on top. */
+.thf-list{display:flex;flex-direction:column;gap:6px}
+.thf-list ul{list-style:none;margin:0;padding:0;max-height:min(320px,50vh);overflow:auto;display:flex;flex-direction:column;gap:1px}
+.thf-list li a{display:block;padding:6px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+.thf-list li a:hover,.thf-list li a:focus-visible{background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+.thf-list li a.on{background:var(--accent);color:var(--accent-fg)}
 /* Every other filter bar on the platform: the same tinted toolbar. */
 .filters{background:var(--tb-bg);border-color:var(--tb-line);border-radius:10px}
 .card>.filters{background:var(--tb-bg);border:1px solid var(--tb-line);border-radius:10px;padding:10px 12px;margin-bottom:12px}
