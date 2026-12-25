@@ -636,8 +636,8 @@ def apply_number(ctx, r):
         raise RowError(f"More than one supplier has a billing group called “{gname}”. Fill in the Supplier "
                        "column to say which.")
     group = found[0]
-    n = num_services.normalise(raw)
-    n = num_services.to_international([n], group.country.dial_code or "")[0]
+    n = num_services.upload_number(str(raw or ""))  # a typo'd letter never becomes another number (#396)
+    n = num_services.to_international([n], group.country.dial_code or "")[0] if n else ""
     if not 6 <= len(n) <= 15:
         raise RowError(f"“{raw}” isn't a phone number. Numbers need 6 to 15 digits, with the country code.")
     if n in ctx.numbers_seen:
