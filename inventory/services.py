@@ -32,6 +32,20 @@ def destination_ok(raw: str) -> bool:
     return bool(DEST_FORMAT.fullmatch(raw or ""))
 
 
+_EXCEL_ZERO = re.compile(r"(?<=\d)\.0+$")     # 447700900100.0: a CSV saved from a spreadsheet
+_TRUNK_ZERO = re.compile(r"(?<=\d)\s*\(0\)")   # +44 (0) 7700 900100: the UK/EU way to write the trunk 0
+
+
+def upload_number(cell: str) -> str:
+    """One pasted or CSV cell as a number, or "" when it isn't one (#396).
+
+    Never guesses: a typed letter, "tel:" or non-ASCII digits make it not a number, instead of dropping them
+    and adding a different number. A spreadsheet's trailing ".0" and a "(0)" after the country code are the
+    only things removed before the usual normalise()."""
+    c = _TRUNK_ZERO.sub("", _EXCEL_ZERO.sub("", (cell or "").strip()))
+    return normalise(c) if destination_ok(c) else ""
+
+
 SCI = re.compile(r"^\s*\d+(\.\d+)?[eE]\+?\d+\s*$")
 
 
@@ -72,7 +86,7 @@ def parse_number_list(text: str) -> list[str]:
     reader = csv.reader(io.StringIO(text))
     for row in reader:
         cells = [c for c in row if c.strip()]
-        found = [normalise(c) for c in cells if 6 <= len(normalise(c)) <= 15]
+        found = [n for n in (upload_number(c) for c in cells) if 6 <= len(n) <= 15]
         if cells and len(found) == len(cells):
             out.extend(found)  # a row of numbers: "447700900200, 447700900201"
         elif found:
@@ -87,8 +101,10 @@ def parse_number_list(text: str) -> list[str]:
 
 def range_numbers(start: str, quantity: int) -> list[str]:
     check_text(start)
-    s = normalise(start)
+    s = upload_number(start)
     if not s:
+        if (start or "").strip():
+            raise ValueError("The starting number has letters or other characters in it. Type digits only.")
         raise ValueError("Enter a starting number.")
     if quantity < 1 or quantity > 100_000:
         raise ValueError("Quantity must be between 1 and 100,000.")

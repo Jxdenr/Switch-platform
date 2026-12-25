@@ -294,8 +294,10 @@ def add_numbers(request):
             if d["mode"] == "range":
                 if not d["quantity"]:
                     raise ValueError("Enter how many numbers are in the range.")
-                nums = services.range_numbers(services.to_international([services.normalise(d["start"])], dial)[0],
-                                              d["quantity"])
+                start = services.upload_number(d["start"])
+                if not start and (d["start"] or "").strip():
+                    raise ValueError("The starting number has letters or other characters in it. Type digits only.")
+                nums = services.range_numbers(services.to_international([start], dial)[0], d["quantity"])
             else:
                 if d["mode"] == "list":
                     text = d["numbers"]
