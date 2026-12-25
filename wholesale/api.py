@@ -108,6 +108,7 @@ ERRORS = {engine.RINVDSTADR: 400, engine.RINVSRCADR: 400, engine.RSUBMITFAIL: 42
 @require_POST
 def send(request):
     p = request.POST
+    repeated = [f for f in ("to", "from", "text", "message") if len(request.POST.getlist(f)) > 1]
     if request.content_type == "application/json":
         try:
             body = json.loads(request.body or b"{}")
@@ -115,6 +116,7 @@ def send(request):
             return JsonResponse({"status": "error", "error": "The body isn't valid JSON"}, status=400)
         if not isinstance(body, dict):
             return JsonResponse({"status": "error", "error": "Send one JSON object: {\"to\": ..., \"from\": ..., \"text\": ...}"}, status=400)
+        repeated = [f for f in ("to", "from", "text", "message") if isinstance(body.get(f), (list, tuple))]
         p = {k: v if isinstance(v, str) else str(v) for k, v in body.items() if v is not None}
     key = ApiKey.objects.select_related("account").filter(
         key=request.headers.get("X-Api-Key") or p.get("key", ""), enabled=True).first()
@@ -122,6 +124,12 @@ def send(request):
         return JsonResponse({"status": "error", "error": "invalid key"}, status=403)
     if not key.allows(_client_ip(request)):
         return JsonResponse({"status": "error", "error": "IP not allowed"}, status=403)
+    if repeated:
+        # Only one would be sent (the last), and the customer would think all were (#392).
+        f = repeated[0]
+        n = len(body[f]) if request.content_type == "application/json" else len(request.POST.getlist(f))
+        return JsonResponse({"status": "error", "error": f"Send one recipient per request: `{f}` was given {n} times",
+                             "ids": []}, status=400)
     to, frm, text = p.get("to", ""), p.get("from", ""), p.get("text") or p.get("message", "")
     token = request.headers.get("Idempotency-Key", p.get("idempotency_key"))
     if token is None:
