@@ -8,6 +8,7 @@ plus the TLVs receipted_message_id (0x001E), message_state (0x0427) and network_
 import calendar
 import re
 import struct
+import unicodedata
 from datetime import datetime, timedelta, timezone as dt_tz
 
 from sms.smpp_server import cstr, decode_text
@@ -225,12 +226,22 @@ def parse_deliver(body):
     return esm_class, sm, tlvs
 
 
+def _reply_address(value):
+    """cstr preserves each wire byte as Latin-1. Prefer valid UTF-8 before clipping."""
+    try:
+        value = value.encode("latin-1").decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    return "".join(str(unicodedata.decimal(ch, ch)) for ch in value[:21])
+
+
 def parse_mo(body):
     """A vendor's deliver_sm that isn't a receipt (a handset's reply) -> dict of its fields."""
     pos = 0
     _st, pos = cstr(body, pos)
     src, pos = cstr(body, pos + 2)
     dst, pos = cstr(body, pos + 2)
+    src, dst = _reply_address(src), _reply_address(dst)
     esm_class = body[pos]
     _sched, pos = cstr(body, pos + 3)
     _valid, pos = cstr(body, pos)

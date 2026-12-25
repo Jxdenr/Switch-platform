@@ -55,6 +55,21 @@ class ReplyMatchTests(PortalMixin, TestCase):
     def reply(self, **kw):
         return engine.vendor_reply(self.v1.pk, self.b1.pk, wpdu.parse_mo(mo_body(**kw)))
 
+    def test_long_reply_addresses_are_stored_clipped(self):
+        reply = self.reply(src="x" * 30, dst="é" * 30)
+        reply.refresh_from_db()
+        self.assertEqual((reply.source, reply.destination, reply.state), ("x" * 21, "é" * 21, Reply.NO_MATCH))
+
+    def test_arabic_handset_matches_before_storage(self):
+        reply = self.reply(src="٤٤٧٧٠٠٩٠٠١٢٣")
+        self.assertEqual((reply.source, reply.customer, reply.original, reply.state),
+                         ("447700900123", self.cust_acc, self.m, Reply.PENDING))
+
+    def test_latin1_address_and_mixed_decimal_digits(self):
+        raw = mo_body(src="Handset", dst="Bank１２").replace(b"Handset", b"Caf\xe9")
+        fields = wpdu.parse_mo(raw)
+        self.assertEqual((fields["source"], fields["destination"]), ("Café", "Bank12"))
+
     def test_reply_goes_to_the_customer_that_sent_to_that_handset(self):
         r = self.reply(src="+447700900123", dst="mybank")
         self.assertEqual((r.customer, r.original, r.state, r.body), (self.cust_acc, self.m, Reply.PENDING, "Yes please"))
