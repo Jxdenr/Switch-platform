@@ -327,7 +327,10 @@ def parse_rate(text):
         raise ValueError("price is below zero")
     if v >= MAX_RATE:  # prices are stored with 5 digits before the point (#381)
         raise ValueError(f"price “{text}” is too big")
-    return v.quantize(Decimal("0.00001"))
+    q = v.quantize(Decimal("0.00001"))
+    if v and not q:  # would be stored as 0, a free route nobody asked for (#388)
+        raise ValueError(f"price “{text}” is smaller than 0.00001, the smallest price we store")
+    return q
 
 
 def find_country(text, dial=""):
