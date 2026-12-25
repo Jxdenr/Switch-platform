@@ -66,13 +66,15 @@ def _date_range(f):
         a, b = raw.split(" - ", 1)
         try:
             start = timezone.make_aware(datetime.strptime(a.strip(), "%Y-%m-%d %H:%M"), tz)
-            end = timezone.make_aware(datetime.strptime(b.strip(), "%Y-%m-%d %H:%M"), tz) + timedelta(seconds=59)
+            end = timezone.make_aware(datetime.strptime(b.strip(), "%Y-%m-%d %H:%M"), tz) + timedelta(seconds=59, microseconds=999999)
         except ValueError:
             pass
     if not start:
         # Records open on the last 24 hours (Jaden, 2026-12-25: "the default should be 1 day").
-        end = timezone.localtime().replace(second=59, microsecond=0)
-        start = end.replace(second=0) - timedelta(days=1)
+        # The whole current minute, to its last microsecond: with microsecond=0 anything stored in the last
+        # second of the minute (xx:59.1) was left off the page, and tests failed about 1 run in 3.
+        end = timezone.localtime().replace(second=59, microsecond=999999)
+        start = end.replace(second=0, microsecond=0) - timedelta(days=1)
     return start, end
 
 
