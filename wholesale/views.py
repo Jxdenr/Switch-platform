@@ -13,7 +13,7 @@ from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from core import headfilters
+from core import headfilters, numsearch
 from core.access import portal_view, require
 from core.audit import form_changes
 from core.models import Country, log
@@ -93,10 +93,8 @@ def message_list(request):
     for key, field in MSG_FILTERS:
         if f.get(key):
             qs = filter_id(qs, field, f[key]) if field.endswith("_id") else qs.filter(**{field: f[key]})
-    if f.get("destination"):
-        qs = qs.filter(destination__contains=f["destination"].lstrip("+"))
-    if f.get("source"):
-        qs = qs.filter(source__icontains=f["source"].strip())
+    qs = numsearch.filter_number(qs, "destination", f, "destination")
+    qs = numsearch.filter_number(qs, "source", f, "source", words_ok=True)
     if f.get("id"):
         qs = qs.filter(Q(message_id=f["id"].strip().lower()) | Q(vendor_message_id=f["id"].strip().lower()))
     if f.get("test") in ("0", "1"):
@@ -126,8 +124,8 @@ def message_list(request):
             "date": [("id", "Message ID (ours or the Client's)", "text", None)],
             "customer": [("customer", "Supplier", "list", [(str(a.pk), str(a), "") for a in
                                                             Account.objects.filter(wholesale_customer__isnull=False).order_by("title")])],
-            "source": [("source", "Sender contains", "text", None)],
-            "destination": [("destination", "Number contains", "text", None)],
+            "source": [("source", "Sender", "number", None)],
+            "destination": [("destination", "Number", "number", None)],
             "vendor": [("vendor", "Client", "list", [(str(a.pk), str(a), "") for a in
                                                       Account.objects.filter(wholesale_vendor__isnull=False).order_by("title")])],
             "status": [("status", "Status", "select", [(k, l, "") for k, l in M.STATUSES]),
@@ -149,8 +147,7 @@ def reply_list(request):
         qs = filter_id(qs, "vendor_id", f["vendor"])
     if f.get("state") in dict(Reply.STATES):
         qs = qs.filter(state=f["state"])
-    if f.get("source"):
-        qs = qs.filter(source__contains=f["source"].lstrip("+"))
+    qs = numsearch.filter_number(qs, "source", f, "source")
     page = Paginator(qs, 100).get_page(f.get("page"))
     return render(request, "wholesale/replies.html", {
         "nav": "ws_replies", "page": page, "n": qs.count(), "f": f, "states": Reply.STATES,

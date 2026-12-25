@@ -62,7 +62,7 @@ def find(user, q, limit=LIMIT):
                         "url": _see_all("/numbers/", n.number)}
         add("numbers", "Your numbers" if own else "Numbers",
             "Phone numbers containing what you typed." if not own else "Your numbers containing what you typed.",
-            nums, num_row, _see_all("/numbers/", digits))
+            nums, num_row, _see_all("/numbers/", digits) + "&q_match=contains")  # same match as the counts here
 
     if not is_team(user):
         return groups

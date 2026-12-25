@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core import numsearch
 from core.access import client_account, portal_view, require
 from core.models import Country, PaymentTerms
 from core.params import as_id, filter_id, safe_back, valid_ids
@@ -391,8 +392,7 @@ def _numbers_qs(request):
         qs = qs.filter(billing_group__routing_type__in=["sms", "both"])
     elif f.get("routing") == "voice":
         qs = qs.filter(billing_group__routing_type__in=["voice", "both"])
-    if f.get("q"):
-        qs = qs.filter(number__contains=services.normalise(f["q"]))
+    qs = numsearch.filter_number(qs, "number", f, "q")
     return qs.distinct()
 
 
@@ -528,7 +528,7 @@ def bulk_action(request):
     back = safe_back(request, "/numbers/")
     if select_all:
         request.GET = request.GET.copy()
-        for k in ("group", "supplier", "country", "client", "status", "routing", "q"):
+        for k in ("group", "supplier", "country", "client", "status", "routing", "q", "q_match"):
             if request.POST.get("f_" + k):
                 request.GET[k] = request.POST["f_" + k]
         numbers = list(_numbers_qs(request))

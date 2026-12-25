@@ -228,11 +228,15 @@ class VoiceTests(PortalMixin, TestCase):
         self.client.force_login(staff)
         self.assertContains(self.client.get("/voice/cdrs/"), "447700900101")
         # Filters open from the column headers, like SMS records (Jaden, 2026-12-22: one look everywhere).
-        r = self.client.get("/voice/cdrs/?number=101")
+        r = self.client.get("/voice/cdrs/?number=101&number_match=contains")
         self.assertNotContains(r, 'class="filters"')
         self.assertContains(r, 'class="thf"')
         self.assertEqual(r.context["page"].paginator.count, 1)
         self.assertEqual([a["label"] for a in r.context["hb"]["active"]], ["Number contains"])
+        # Starts with is the default (Jaden, 2026-12-25): "101" is the end of the number, so nothing matches.
+        r = self.client.get("/voice/cdrs/?number=101")
+        self.assertEqual(r.context["page"].paginator.count, 0)
+        self.assertEqual([a["label"] for a in r.context["hb"]["active"]], ["Number starts with"])
         self.assertIn("supplier", r.context["hb"]["head"])
         self.assertEqual([l for l, _ in r.context["hb"]["head"]["start"]["dates"]][:2], ["Last hour", "Today"])
         self.assertIn("number=101", r.context["hb"]["head"]["start"]["dates"][0][1])  # quick dates keep filters

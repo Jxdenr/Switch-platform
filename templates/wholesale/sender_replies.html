@@ -6,7 +6,7 @@
 {% page_help "my_replies" %}
 <form class="filters" method="get">
   <label title="From - to, as YYYY-MM-DD HH:MM - YYYY-MM-DD HH:MM. Blank = the last 7 days.">Date range<input type="text" name="date_range" value="{{ date_range }}" size="34" class="mono"></label>
-  <label title="Part of the phone number that replied">From<input type="text" name="source" value="{{ f.source|default:'' }}" size="14"></label>
+  <label title="The phone number that replied">From<span class="numsearch"><select name="source_match" id="r-source-match" aria-label="How to match the number" data-help="Starts with: only numbers that begin with what you type (44 finds UK numbers). Contains: what you type can be anywhere in the number."><option value="starts"{% if f.source_match != "contains" %} selected{% endif %}>Starts with</option><option value="contains"{% if f.source_match == "contains" %} selected{% endif %}>Contains</option></select><input type="text" name="source" value="{{ f.source|default:'' }}" size="14" inputmode="tel"></span></label>
   <button class="btn primary">Show</button>
 </form>
 <div class="tablewrap"><table><thead><tr><th>Date</th><th>From</th><th>To</th><th>Reply to</th><th>Passed to you</th><th>Text</th></tr></thead><tbody>

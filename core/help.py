@@ -1490,6 +1490,11 @@ OPTIONS["*"]["number_format"] = {
     "00": "Add 00 before the country code, for example 00442079460000.",
     "national": "Use the destination country's local dialling format, for example 02079460000 in the UK.",
 }
+# Number searches on records pages and Numbers (core/numsearch.py): Starts with / Contains.
+_NUMBER_MATCH = {"starts": "Only numbers that begin with what you type, e.g. 44 finds UK numbers. + and 00 are ignored.",
+                 "contains": "Numbers with what you type anywhere in them."}
+for _match_param in ("number_match", "caller_match", "destination_match", "source_match", "q_match"):
+    OPTIONS["*"][_match_param] = _NUMBER_MATCH
 OPTIONS["*"]["transport"] = {
     "": "Send call setup messages over UDP, the usual setting for this switch.",
     "tcp": "Use a TCP connection for call setup when the Client requires it.",
