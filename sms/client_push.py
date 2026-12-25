@@ -22,6 +22,7 @@ from django.utils import timezone
 from core.codes import smpp_key
 from core.environment import blocked_reason, outbound_allowed
 
+from .smpp_server import ascii_sender
 from .smpp_server import (BIND_NAMES, BIND_TRX, BIND_TX, DELIVER_SM, ENQUIRE_LINK, GENERIC_NACK, RESP, SUBMIT_SM,
                           UNBIND, PartTracker, _retry, client_parts, delivery_result, delivery_throttled,
                           message_head, pdu)
@@ -39,7 +40,7 @@ THROTTLE_PAUSE = 1.0  # seconds a link waits after the Client says "slow down"
 def build_submits(source, destination, text, ref=1):
     """submit_sm bodies for one SMS to the client (one, or one per part of a long SMS): sender as it
     reached us, recipient = their number."""
-    s = source.lstrip("+")
+    s = ascii_sender(source)
     ton_npi = ((1, 1) if len(s) > 8 else (3, 0)) if s.isdigit() else (5, 0)
     return [message_head(source, destination, coding, esm, ton_npi) + bytes([len(sm)]) + sm
             for coding, esm, sm in client_parts(text, ref)]
