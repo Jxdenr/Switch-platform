@@ -113,15 +113,20 @@ class TermsMiddleware:
 
 
 class SearchQueryMiddleware:
-    """Remove NUL characters from search text before it reaches database queries."""
+    """Remove NUL characters from every filter and search value of a portal page before it reaches database
+    queries (PostgreSQL can't take them; #185, #386). Machine endpoints (/api/, /ingest/, /health/) are left
+    alone: they refuse bad input themselves with a clear answer."""
+
+    MACHINE = ("/api/", "/ingest/", "/health/")
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        values = request.GET.getlist("q")
-        if any("\x00" in value for value in values):
+        if not request.path.startswith(self.MACHINE) and any(
+                "\x00" in v for _, values in request.GET.lists() for v in values):
             query = request.GET.copy()
-            query.setlist("q", [value.replace("\x00", "") for value in values])
+            for key, values in request.GET.lists():
+                query.setlist(key, [v.replace("\x00", "") for v in values])
             request.GET = query
         return self.get_response(request)
