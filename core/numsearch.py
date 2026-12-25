@@ -9,6 +9,7 @@ One rule on every page (SMS records, Call records, Outbound messages, Sent SMS, 
 - Sender IDs can be words ("BANK"), so sender searches with letters match the text as typed, any case.
 """
 import re
+import unicodedata
 
 from django.db.models import Q
 
@@ -36,9 +37,11 @@ def label(mode_):
 def digits(raw):
     """'+44 7700-900' -> '447700900', '0044…' -> '44…'. '' when what was typed isn't a number."""
     s = _FORMAT.sub("", (raw or "").strip())
+    if s and all(ch.isdecimal() for ch in s):  # Arabic or full-width digits: the same number in ASCII (#398)
+        s = "".join(str(unicodedata.decimal(ch)) for ch in s)
     if s.startswith("00"):
         s = s[2:]
-    return s if s.isdigit() else ""
+    return s if s.isascii() and s.isdigit() else ""
 
 
 def number_q(field, raw, mode_=DEFAULT, words_ok=False):

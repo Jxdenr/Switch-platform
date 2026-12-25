@@ -28,6 +28,9 @@ def route_check(ctx, supplier_id, number, sender=""):
     acc = Account.objects.filter(pk=supplier_id).first()
     if not acc:
         raise ToolError("No such account. Use find_accounts for the id.")
+    if not destination_ok(str(number or "")):  # never guess: normalise() would drop the letters (#398)
+        raise ToolError("That number has letters or other characters in it. Ask for the number again, "
+                        "digits only with the country code.")
     dest = normalise(str(number or ""))
     checks = []
 
