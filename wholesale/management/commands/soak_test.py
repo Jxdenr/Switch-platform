@@ -440,6 +440,8 @@ class Command(BaseCommand):
             # Main is cheapest so it takes the stream; Backup is the failover.
             route(a, "Soak main route 1", ports[0], Decimal("0.004"))
             route(a, "Soak backup route 2", ports[1], Decimal("0.005"))
+            from wholesale.replay_soak import ReplayProbe
+            self.replay = ReplayProbe(gb)
             supplier("Stream", "skstream")
             supplier("Spiker", "skspike")
             supplier("Bad Supplier", "skbad", tps=50)
@@ -506,6 +508,8 @@ class Command(BaseCommand):
                                            f"{o['smpp_host']}:{o['smpp_port']}.")
                     await asyncio.sleep(2)
 
+        await self.replay.start()
+        delayed = asyncio.create_task(self.replay.delayed())
         P = o["phase"]
         windows = {}   # phase -> (start, end) monotonic
         spiking = [False]
@@ -546,7 +550,9 @@ class Command(BaseCommand):
                 await main_route.bring_up()
             w(f"           stream: sent {stream.sent}, receipts {stream.receipts}; "
               f"neighbour: sent {neighbour.sent}, receipts {neighbour.receipts}")
-        await asyncio.gather(*senders)
+        await asyncio.gather(*senders, delayed)
+        self.replay_check = await asyncio.to_thread(self.replay.finish)
+        w(f"api-replay: {self.replay_check[2] or 'passed'}")
 
         w(f"Sending done. Waiting up to {o['drain']} s for receipts...")
         drain_end = time.monotonic() + o["drain"]
@@ -611,7 +617,7 @@ class Command(BaseCommand):
         w(f"Bad Supplier did: " + (", ".join(f"{k} x{v}" for k, v in bad.done.items()) or "nothing"))
         w("Routes took: " + ", ".join(f"{r.name} {r.taken}" for r in routes))
 
-        checks = list(self.voice_checks)   # (name, ok, detail)
+        checks = [self.replay_check, *self.voice_checks]   # (name, ok, detail)
 
         def check(name, ok, detail):
             checks.append((name, ok, detail))

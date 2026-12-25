@@ -10,6 +10,11 @@ Pretend Suppliers and Clients, run inside the command, talk to this copy's real 
 Nothing leaves the server. It refuses to run on live.
 
 Always running:
+- **HTTP retries** (`api-replay:send`): a separate pretend Supplier sends 15 short and multipart
+  requests through the Django HTTP endpoint. Three keys are replayed, one concurrently, one after
+  two seconds and one after the stream phases (across the database restart when enabled). Each
+  replay must preserve the exact HTTP status and body. The probe checks IDs, one debit per part,
+  the final balance and a 409 for changed text. It uses the existing phases without another timed window.
 - **Stream**: a Supplier sending a constant wholesale stream (portal "Soak test A").
 - **Neighbour**: a Supplier in another portal ("Soak test B") with its own Client route.
 
