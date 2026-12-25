@@ -21,6 +21,7 @@ import asyncio
 import logging
 import string
 import struct
+import unicodedata
 from time import monotonic as _monotonic
 
 from asgiref.sync import sync_to_async
@@ -182,8 +183,17 @@ def client_parts(text, ref=1):
     return [(coding, 0x40, bytes([5, 0, 3, ref, len(chunks), n + 1]) + c) for n, c in enumerate(chunks)]
 
 
+def ascii_sender(source):
+    """A sender written only in digits (any script: Arabic-Indic, full-width...) as ASCII digits, so it
+    goes out as a real number instead of '????' (#379). Any other sender is returned as it is, minus '+'."""
+    s = (source or "").lstrip("+")
+    if s and all(ch.isdecimal() for ch in s):
+        return "".join(str(unicodedata.decimal(ch)) for ch in s)
+    return s
+
+
 def message_head(source, destination, coding, esm_class, src_ton_npi=None):
-    s = source.lstrip("+")
+    s = ascii_sender(source)
     src_ton, src_npi = src_ton_npi or ((1, 1) if s.isdigit() else (5, 0))
     return (b"\0" + bytes([src_ton, src_npi]) + s.encode("latin-1", "replace")[:20] + b"\0"
             + bytes([1, 1]) + destination.lstrip("+").encode()[:20] + b"\0" + bytes([esm_class, 0, 0]) + b"\0\0"
