@@ -700,6 +700,7 @@ from workplace import lookups as wl  # noqa: E402
 from monitor import watches as wt  # noqa: E402
 from . import breakdown  # noqa: E402
 from .breakdown import traffic_breakdown  # noqa: E402
+from . import connection, routecheck  # noqa: E402
 
 # name: (function, who may use it, description, input schema).
 # who: a section key, "team" (any team member), "all" (team and clients), or (section, "client").
@@ -745,6 +746,15 @@ TOOLS = {
                          "country": COUNTRY, "answered": {"type": "boolean", "description": "true = answered only, "
                                                                                            "false = failed only."},
                          **DATES})),
+    "route_check": (routecheck.route_check, "wholesale", routecheck.DESCRIPTION,
+                    _obj({"supplier_id": {"type": "integer", "description": "The Supplier's account id."},
+                          "number": {"type": "string", "description": "Destination, international format."},
+                          "sender": {"type": "string", "description": "Sender ID. Optional."}},
+                         ["supplier_id", "number"])),
+    "connection_check": (connection.connection_check, "all", connection.DESCRIPTION,
+                         _obj({"bind_type": {"type": "string", "enum": ["smpp_user", "smsc", "client_smsc",
+                                                                        "vendor_bind", "http_user", "http_endpoint"]},
+                               "bind_id": {"type": "integer"}}, ["bind_type", "bind_id"])),
     "traffic_breakdown": (traffic_breakdown, "all", breakdown.DESCRIPTION,
                           _obj({"what": {"type": "string", "enum": ["outbound_sms", "inbound_sms", "calls"]},
                                 "by": breakdown.SCHEMA_BY, "supplier_id": ACCOUNT_ID, "client_id": ACCOUNT_ID,

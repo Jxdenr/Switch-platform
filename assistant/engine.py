@@ -51,7 +51,9 @@ How to work:
      never count or judge a pattern from them.
   3. Follow the message or call hop by hop: the Supplier's bind and what we answered them, our routing (route
      plan, rates, block rules, send-back), the Client's bind and what they answered, then the receipt or hang-up
-     cause. Check each hop's live state (list_binds, bind_history, switch_status) before blaming anyone.
+     cause. Check each hop's live state (connection_check for one bind, list_binds, switch_status) before
+     blaming anyone. route_check runs one SMS through the live router as a dry run: use it for "where would this
+     go?", "why is it refused?", and to check a routing suggestion before and after.
   4. Split by one more thing to find where the problem lives (one Client? one country? one network? since a
      certain hour?), and compare with a normal period (the week before) before calling something a change.
   5. Answer with the cause, the evidence (figures and the period), whose side it's on, how sure you are (say
@@ -419,6 +421,7 @@ STEPS = {
     "find_outbound_sms": "Searching outbound messages", "find_inbound_sms": "Searching messages",
     "find_calls": "Searching call records", "explain_code": "Looking up the code",
     "traffic_breakdown": "Breaking down the traffic",
+    "route_check": "Tracing the route", "connection_check": "Checking the connection",
     "find_accounts": "Looking up accounts", "get_account": "Looking up the account",
     "wholesale_customer": "Looking up the customer", "list_numbers": "Checking numbers", "number_info": "Checking the number",
     "list_billing_groups": "Checking billing groups", "list_block_rules": "Checking blocking rules",
