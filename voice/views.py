@@ -134,10 +134,10 @@ def _cdr_head_filters(is_client, causes, sips):
             [("1", "Only invalid numbers", "A Supplier's test calls to numbers that aren't real numbers, answered with "
                                            "that country's message and billed to them."),
              ("0", "Leave them out", "Every call except the ones to invalid numbers.")]))
-        by_col["supplier"] = [("supplier", "Supplier", "select",
-                               [(str(a.pk), str(a), "") for a in Account.objects.filter(is_supplier=True)])]
-        by_col["client"] = [("client", "Client", "select",
-                             [(str(a.pk), str(a), "") for a in Account.objects.filter(is_client=True)])]
+        by_col["supplier"] = [("supplier", "Supplier", "list",
+                               [(str(a.pk), str(a), "") for a in Account.objects.filter(is_supplier=True).order_by("title")])]
+        by_col["client"] = [("client", "Client", "list",
+                             [(str(a.pk), str(a), "") for a in Account.objects.filter(is_client=True).order_by("title")])]
     return by_col
 
 

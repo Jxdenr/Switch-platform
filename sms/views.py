@@ -18,7 +18,7 @@ from core.codes import explain
 from core.csvstream import csv_download
 from core.params import MAX_ID, as_id, as_int, filter_id, safe_back
 from core.models import log
-from crm.models import Account, HttpEndpoint, SmppUser, Smsc
+from crm.models import Account, Smsc
 from core import headfilters
 
 from . import routing
@@ -70,9 +70,9 @@ def _date_range(f):
         except ValueError:
             pass
     if not start:
-        today = timezone.localdate()
-        start = timezone.make_aware(datetime.combine(today - timedelta(days=6), time.min), tz)
-        end = timezone.make_aware(datetime.combine(today, time.max), tz)
+        # Records open on the last 24 hours (Jaden, 2026-12-25: "the default should be 1 day").
+        end = timezone.localtime().replace(second=59, microsecond=0)
+        start = end.replace(second=0) - timedelta(days=1)
     return start, end
 
 
@@ -173,11 +173,9 @@ def _header_filters(request, is_client):
         "body": [("text", "Text contains", "text", None)],
     }
     if not is_client:
-        by_col["supplier"] = [("supplier", "Supplier", "select", pick(Account.objects.filter(is_supplier=True))),
-                              ("smpp_bind", "SMPP bind", "select", pick(SmppUser.objects.all(), lambda u: u.title))]
-        by_col["client"] = [("client", "Client", "select", pick(Account.objects.filter(is_client=True))),
-                            ("http_bind", "HTTP bind", "select",
-                             pick(HttpEndpoint.objects.select_related("account"), lambda e: f"{e.account} · {e.title}"))]
+        # Only the names, straight away (Jaden, 2026-12-25): Supplier lists Suppliers, Client lists Clients.
+        by_col["supplier"] = [("supplier", "Supplier", "list", pick(Account.objects.filter(is_supplier=True).order_by("title")))]
+        by_col["client"] = [("client", "Client", "list", pick(Account.objects.filter(is_client=True).order_by("title")))]
         by_col["supplier_code"] = [("supplier_code", "Our answer to supplier", "select",
                                     codes_seen(_filtered_without(request, "supplier_code"), "supplier_code"))]
     return by_col

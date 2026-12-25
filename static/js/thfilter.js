@@ -18,6 +18,16 @@
     place(d);
     const f=d.querySelector('select,input');if(f)f.focus({preventScroll:true});
   }));
+  // "list" filters (Supplier, Client): typing narrows the list; Enter opens the first match.
+  document.addEventListener('input',e=>{
+    const box=e.target.closest('[data-thf-list] .thf-search');if(!box)return;
+    const w=box.closest('[data-thf-list]'),t=box.value.trim().toLowerCase();let n=0;
+    w.querySelectorAll('li').forEach(li=>{const a=li.querySelector('a');if(!a)return;
+      const hit=!t||a.textContent.toLowerCase().includes(t);li.hidden=!hit;if(hit)n++});
+    w.querySelector('.thf-none').hidden=n>0||!w.querySelector('li a')});
+  document.addEventListener('keydown',e=>{
+    const box=e.target.closest&&e.target.closest('[data-thf-list] .thf-search');if(!box||e.key!=='Enter')return;
+    e.preventDefault();const a=[...box.closest('[data-thf-list]').querySelectorAll('li:not([hidden]) a')][0];if(a)a.click()});
   document.addEventListener('change',e=>{
     const s=e.target.closest('select[data-autosubmit]');if(!s||!s.form)return;
     s.form.requestSubmit?s.form.requestSubmit():s.form.submit()});

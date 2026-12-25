@@ -9,7 +9,11 @@ A page describes its filters per column:
 
     by_col = {"destination": [("destination", "Number contains", "text", None)],
               "status": [("status", "Status", "select", [(value, label, tip), ...])],
-              "code": [("code", "Status code", "groups", [(group label, [(value, label, tip), ...]), ...])]}
+              "code": [("code", "Status code", "groups", [(group label, [(value, label, tip), ...]), ...])],
+              "client": [("client", "Client", "list", [(value, label, tip), ...])]}
+
+"list" shows the choices straight away as a clickable list with a search box (Supplier and Client columns:
+Jaden, 2026-12-25, "it just needs to bring a list of clients straight away").
 
 and calls build(request, by_col, shown_cols) for what the template needs.
 """
@@ -34,7 +38,7 @@ def _keep_active(kind, options, v):
     """A dropdown always offers the value in use, even when the rows on screen no longer have it (e.g. a SIP
     code with no calls in the new date window). Otherwise it would show "Any" and the next submit would drop the
     filter while its chip still showed it. The value is shown as it came in; templates escape it."""
-    if not v or kind not in ("select", "groups"):
+    if not v or kind not in ("select", "groups", "list"):
         return options
     flat = [o for _, opts in options for o in opts] if kind == "groups" else options
     if any(k == v for k, *_ in flat):
@@ -57,7 +61,17 @@ def build(request, by_col, shown_cols=None, date_col=None):
         for param, label, kind, options in filters:
             v = g.get(param, "")
             options = _keep_active(kind, options or [], v)
-            rows.append({"param": param, "label": label, "kind": kind, "options": options or [], "value": v})
+            row = {"param": param, "label": label, "kind": kind, "options": options or [], "value": v}
+            if kind == "list":
+                q = g.copy()
+                q.pop("page", None)
+                links = []
+                for k, l, *rest in options or []:
+                    q[param] = k
+                    links.append({"value": k, "label": l, "tip": rest[0] if rest else "", "href": q.urlencode(),
+                                  "on": k == v})
+                row["links"] = links
+            rows.append(row)
             if v:
                 used.append(param)
                 q = g.copy()
@@ -67,7 +81,8 @@ def build(request, by_col, shown_cols=None, date_col=None):
         q = g.copy()
         for k in used + ["page"]:
             q.pop(k, None)
-        head[col] = {"filters": rows, "on": bool(used), "clear": q.urlencode()}
+        head[col] = {"filters": rows, "on": bool(used), "clear": q.urlencode(),
+                     "lists_only": bool(rows) and all(r["kind"] == "list" for r in rows)}
     q = g.copy()
     for k in [x["param"] for h in head.values() for x in h["filters"]] + ["page"]:
         q.pop(k, None)
