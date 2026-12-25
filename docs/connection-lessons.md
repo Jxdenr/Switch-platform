@@ -210,6 +210,22 @@ Found by reading every background loop, before any carrier hit them:
   Wholesale already did this (wholesale.engine.expire_unanswered).
 - Check: `preflight` (numbers part) and tests/test_sms_expiry.py.
 
+### 20. Break-it rounds, 24-25 Dec: bad input that changed what was sent
+- Symptom: a destination with a letter (`44770090O123`) was sent and charged to a different, shorter number; an
+  HTTP request with `to` given twice sent only to the last number; a sender in Arabic digits reached Clients
+  as `????`; a rate card price of 0.000004 was saved as 0 (a free route) and one of 123456 crashed the upload.
+- Fix: refuse instead of guessing. Destination: ASCII digits plus `+`, spaces, `-`, `.`, brackets only (#375,
+  #378). HTTP send API: one recipient per request (#392). Senders made only of digits in any script go out as
+  ASCII digits (#379). Rate card prices must be from 0.00001 to 99999.99999, or 0 (#381, #388).
+- Check: tests/test_destination_letters.py, test_inbound_destination_letters.py, test_http_one_recipient.py,
+  test_sender_unicode_digits.py, test_rate_card_big_price.py.
+
+### 21. HTTP delivery, 24 Dec: one slow partner made everyone wait
+- Cause: SMS to Client URLs, receipts, replies and webhooks were sent one request at a time for everybody.
+- Fix: different partners go side by side (`FORWARD_WORKERS`, default 4), still one request at a time and in
+  order for each partner, with the per-pass time budget from #365 (#372).
+- Check: tests/test_parallel_delivery.py.
+
 ### Voice trunks
 
 Use a separate account for each Supplier or Client. The Supplier sends calls to us. We send calls

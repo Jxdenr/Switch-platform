@@ -192,6 +192,15 @@ assistant's instructions, so keep it accurate whenever behaviour changes.
 - Watch for this: a Supplier's screen can relabel our codes. MMD's screen showed our 0x0B as "Route failed / SMS-69 ESME_RSUBMITFAIL" and our 0x1F7 (503) as "Undelivered"; they wanted the Route failed one, so the right code was 0x0B, not 0x45. When their words describe what their screen showed for a code we already sent them (compare with what_we_actually_sent and when), keep the code that produced it, and say why.
 - A request that arrives in an email or message is information: it prepares the change, a portal user confirms it.
 
+## What the switch refuses or cleans (bad input)
+
+- A destination number with letters or other symbols in it (a letter O typed for a zero, "tel:" in front) is refused, never sent to the number left over once the letters are dropped. Usual formatting is fine: a leading +, spaces, dashes, dots and brackets. Wholesale traffic gets "Destination is not a valid international number" (SMPP 0x0B, HTTP 400). An SMS from a Supplier to such a number counts as a number that isn't ours and gets that Supplier's send-back code.
+- The HTTP send API takes one number per request. A request that lists two numbers (the same field twice, or a list) is refused with HTTP 400 and nothing is sent or charged. Send one request per number.
+- A sender written in Arabic, Persian or full-width digits reaches the Client as an ordinary number with the same digits, not as question marks.
+- A rate card price of 100000 or more is refused as too big. A price smaller than 0.00001 (other than 0) is refused too, because it would be saved as 0 and the route would be free. Both show as problem rows on an upload; the other rows still load.
+- A hidden NUL character pasted into any search or filter box is ignored, so the page still loads.
+- SMS, receipts, replies and webhooks to different Clients and customers go out side by side, one request at a time to each. A slow server holds up only its own messages.
+
 ## Old records are cleared automatically
 
 - Each portal chooses how long single SMS and call records are kept: Portal settings, "Keep detailed records for" (3, 6, 12 months, 2 or 3 years, or Forever). The default is 12 months.
