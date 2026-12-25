@@ -192,3 +192,24 @@ th,table.rates th{font-size:12.5px;font-weight:500}
 .chartempty{margin:auto 0;padding:36px 12px;text-align:center;color:var(--muted);font-size:13px}
 .chartempty b{display:block;color:var(--fg);font-weight:500;font-size:14px;margin-bottom:4px}
 @media (min-width:1100px){.statrow{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
+
+/* ---------- Graphite Mist (Jaden, Dec 25 2026): graphite #222526 with Mist Blue #CCDCEF ----------
+   Uses Midnight's layout: base.html renders data-cw="midnight" data-tone="mist", so every Midnight rule
+   applies and the rules below swap only the colours. The :root[data-tone] prefix out-ranks the
+   [data-cw="midnight"] rules in theme/structure/askbox.css whatever order they load in. */
+:root[data-cw="midnight"][data-tone="mist"]{
+  --bg:#1a1c1e;--surface:#222526;--surface-2:#2a2e30;--line:rgba(255,255,255,.075);--fg:#eef1f4;--muted:#9aa3ad;
+  --nav-bg:#1d1f21;--nav-fg:#d6dde5;--nav-muted:#7f8891;--nav-active:#2d3236;
+  --accent:#CCDCEF;--accent-fg:#1b2430;--accent-soft:rgba(204,220,239,.12);
+  --in:var(--accent);--in-soft:color-mix(in srgb,var(--accent) 12%,var(--surface));
+  --out:#8fa6c4;--out-soft:color-mix(in srgb,#8fa6c4 14%,var(--surface))}
+:root[data-tone="mist"] body{background:radial-gradient(900px 520px at 85% 105%,rgba(204,220,239,.07),transparent 70%),var(--bg) fixed}
+:root[data-tone="mist"] .navlink.on{background:linear-gradient(90deg,rgba(204,220,239,.16),rgba(204,220,239,.03));box-shadow:inset 3px 0 0 var(--accent)}
+:root[data-tone="mist"] .btn.primary{background:var(--accent);color:var(--accent-fg);border-color:transparent}
+:root[data-tone="mist"] .stat.accent{background:linear-gradient(160deg,rgba(204,220,239,.16),rgba(204,220,239,.03));box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+:root[data-tone="mist"] .stat.accent .v{color:var(--accent)}
+:root[data-tone="mist"] .statrow>.stat{--tile:#CCDCEF}   /* one colour for every tile top: two-colour palette */
+:root[data-tone="mist"] .chart.wave .line.in{filter:drop-shadow(0 0 5px rgba(204,220,239,.45))}
+:root[data-tone="mist"] .rb-row.me .rb-bubble,:root[data-tone="mist"] .askbox-send{background:var(--accent);color:var(--accent-fg)}
+:root[data-tone="mist"] .rb-avatar{--rb-glow:#e3ecf7;--rb-glow-deep:#8fa6c4}
+:root[data-tone="mist"] .fchip{color:var(--accent-fg)}

@@ -1393,7 +1393,7 @@ OPTIONS = {
                "day": "One row per day.", "group": "One row per billing group.", "month": "One row per month.",
                "country": "One row per country.", "number": "One row per number."},
         "channel": {"all": "SMS and calls.", "sms": "SMS only.", "voice": "Calls only."},
-        "colourway": {"harbour": "Teal accents.", "graphite": "Dark grey with amber accents.", "paper": "Light, with blue accents.", "midnight": "Dark navy with blue accents, and a dashboard with one strip of figures and a full-width chart."},
+        "colourway": {"harbour": "Teal accents.", "graphite": "Dark grey with amber accents.", "paper": "Light, with blue accents.", "mist": "Dark graphite grey with pale Mist Blue buttons and highlights. Same layout as Midnight.", "midnight": "Dark navy with blue accents, and a dashboard with one strip of figures and a full-width chart."},
         "layout": {"sidebar": "Menu down the left.", "top": "Menus along the top.", "rail": "Narrow strip of icons on the left."},
         "mode": {"lcr": "Cheapest client with a rate first, then the next cheapest.",
                  "priority": "Clients in the order you set: 1 first, then 2.",

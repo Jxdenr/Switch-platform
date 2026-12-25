@@ -45,3 +45,26 @@ class Theme(PortalMixin, TestCase):
 
     def test_tile_tops_blend(self):
         self.assertIn("--tile:", CSS)
+
+
+class GraphiteMist(PortalMixin, TestCase):
+    """Graphite Mist: saved as "mist", drawn with Midnight's layout plus its own colours."""
+    def setUp(self):
+        call_command("seed_lookups", verbosity=0)
+        self.user = make_login("owner", self.tenant)
+        self.client.force_login(self.user)
+
+    def test_offered_saved_and_uses_midnight_layout(self):
+        self.assertIn('value="mist"', self.client.get("/").content.decode())
+        self.client.post("/ui/", {"colourway": "mist", "back": "/"})
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.colourway, "mist")
+        self.client.cookies.pop("cw", None)  # the test client keeps the deleted cookie as ""; a browser drops it
+        html = self.client.get("/").content.decode()
+        self.assertIn('data-cw="midnight" data-tone="mist"', html)
+
+    def test_palette_and_explanation(self):
+        self.assertIn(':root[data-cw="midnight"][data-tone="mist"]', CSS)
+        self.assertIn("#CCDCEF", CSS)
+        from core import help as h
+        self.assertIn("Mist Blue", str(h.__dict__))
