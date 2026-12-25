@@ -306,6 +306,9 @@ def find_columns(headers):
     return found
 
 
+MAX_RATE = Decimal("100000")
+
+
 def parse_rate(text):
     t = str(text or "").strip().replace(" ", "")
     if not t:
@@ -318,8 +321,12 @@ def parse_rate(text):
         v = Decimal(t)
     except InvalidOperation:
         raise ValueError(f"price “{text}” isn't a number")
+    if not v.is_finite():
+        raise ValueError(f"price “{text}” isn't a number")
     if v < 0:
         raise ValueError("price is below zero")
+    if v >= MAX_RATE:  # prices are stored with 5 digits before the point (#381)
+        raise ValueError(f"price “{text}” is too big")
     return v.quantize(Decimal("0.00001"))
 
 
