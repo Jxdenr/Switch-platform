@@ -133,3 +133,13 @@ class ConnectionCheckTests(PortalMixin, TestCase):
     def test_switched_off(self):
         VendorBind.objects.filter(pk=self.b1.pk).update(enabled=False)
         self.assertEqual(self.check("vendor_bind", self.b1)["status"], "Switched off")
+
+
+class RouteCheckLetters(PortalMixin, TestCase):
+    """#398: a number with a letter in it is refused, never checked as a different number."""
+    setUp = RouteCheckTests.setUp
+
+    def test_letter_in_number_is_refused(self):
+        out, err = tools.run(self.ctx, "route_check", {"supplier_id": self.cust_acc.pk, "number": "4477OO900100"})
+        self.assertTrue(err, out)
+        self.assertIn("letters", str(out))

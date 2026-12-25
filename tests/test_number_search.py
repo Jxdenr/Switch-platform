@@ -81,3 +81,12 @@ class Pages(PortalMixin, TestCase):
         r = self.client.get("/numbers/?q=abc")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.context["page"].paginator.count, 0)
+
+
+class UnicodeDigits(SimpleTestCase):
+    """#398: a search typed in Arabic or full-width digits finds the number we store in ASCII."""
+
+    def test_arabic_and_full_width_digits(self):
+        self.assertEqual(numsearch.digits("٤٤٧٧٠٠"), "447700")
+        self.assertEqual(numsearch.digits("٠٠٤٤٧٧"), "4477")
+        self.assertEqual(numsearch.digits("٤٤a"), "")
