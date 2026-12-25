@@ -27,6 +27,7 @@ class PlanTrunks(PortalMixin, TestCase):
         self.assertEqual(plan(self.sup, UK_MOBILE).legs[0].targets, ["198.51.100.1"])
         entry = VoiceEntry.objects.create(plan=self.route, client=self.cheap, trunk="B")
         acts = fixtures.CarryOnTests.ask(self)
+        acts += fixtures.CarryOnTests.retry(self, acts)
         self.assertEqual([v for k, v in acts if k == "bridge"], [
             f"sofia/external/202#{UK_MOBILE}@192.0.2.1|sofia/external/202#{UK_MOBILE}@192.0.2.2",
             f"sofia/external/{UK_MOBILE}@198.51.100.3"])

@@ -63,6 +63,7 @@ class Decision:
 
     trunk_bridge: str = ""
     trunk: str = ""
+    return_last_bridge: bool = False
 
     @property
     def bridge(self):
@@ -258,7 +259,7 @@ def authorise(*, uuid, to, caller="", from_ip=""):
     number = match_origin(to, caller, origin)
     if not number:
         if origin and origin.account.voice_invalid_ivr and origin.account.active:
-            d = _invalid_number(origin.account, to, uuid)
+            d = _invalid_number(origin.account, to, uuid, from_ip)
             if d:
                 return d
         if origin and origin.account.voice_onward and origin.account.active:
@@ -330,7 +331,18 @@ def language_menu(tenant_id, dest, country_iso2=""):
     return found.get(key) or found.get(country_language.DEFAULT_KEY)
 
 
-def _invalid_number(supplier, to, uuid):
+def _invalid_priced(supplier, dest, country_iso2):
+    """True when the Supplier's Calls rate card has a Money in rate for this invalid number's country."""
+    if not country_iso2:
+        return False
+    from core.models import Country
+    from inventory import ratecards
+    country_id = Country.objects.filter(iso2__iexact=country_iso2).values_list("pk", flat=True).first()
+    with use_tenant(supplier.tenant_id):
+        return ratecards.price(supplier.pk, ratecards.IN, country_id, dest, channel=ratecards.VOICE) is not None
+
+
+def _invalid_number(supplier, to, uuid, from_ip=""):
     """A Supplier's call to a number that isn't a real number, when they have "Connect calls to invalid
     numbers" on: the call is answered and hears the menu picked for that country, else the ready-made
     "Please wait" in the country's language, until the caller hangs up or the Supplier's limit for these calls.
@@ -342,6 +354,11 @@ def _invalid_number(supplier, to, uuid):
     reason, country = validity.check(dest)
     if not reason:
         return None
+    if not _invalid_priced(supplier, dest, country):
+        # No Money in for it (country code that doesn't exist, or a country not on the Supplier's Calls rate
+        # card): sent back with the Supplier's code, never answered for free and never carried on (#343).
+        return _send_back(f"Invalid number ({reason}) with no Money in rate", 404, to=dest, from_ip=from_ip,
+                          supplier=supplier, tenant_id=supplier.tenant_id)
     menu = invalid_menu(supplier.tenant_id, country) or language_menu(supplier.tenant_id, dest, country)
     if not menu:
         return None
@@ -371,12 +388,59 @@ def _carry_on(supplier, to, uuid, from_ip, caller=""):
         if not p.legs:
             return _send_back(f"Not one of our numbers, and not carried on: {p.reason}", 404, to=to,
                               from_ip=from_ip, supplier=supplier, tenant_id=supplier.tenant_id)
-        with transaction.atomic():
-            refused = _reserve(supplier, uuid, p.legs[0].client_id)
-            if refused:
-                return refused
-            return Decision(True, reason=f"Carried on to {', '.join(leg.client for leg in p.legs)}", number=dest,
-                            legs=p.legs, supplier_id=supplier.pk)
+        return reserve_leg(supplier, uuid, dest, p.legs)
+
+
+def _locked_accounts(ids):
+    from crm.models import Account
+    return {a.pk: a for a in Account.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")}
+
+
+def _full(client, uuid):
+    return (client.voice_channels and
+            ActiveCall.objects.filter(client=client, started_at__gte=stale_before()).exclude(uuid=uuid).count()
+            >= client.voice_channels)
+
+
+@transaction.atomic
+def reserve_leg(supplier, uuid, dest, legs, previous=None):
+    """Lock in the same order as number admission. Only book the next actual attempt."""
+    decision = Decision(True, number=dest, legs=legs, supplier_id=supplier.pk)
+    refused = _reserve(supplier, uuid, None, onward=decision, previous=previous)
+    return refused if refused else decision
+
+
+def _reserve_onward(supplier, uuid, decision, previous):
+    legs = decision.legs
+    accounts = _locked_accounts({supplier.pk, *(leg.client_id for leg in legs)})
+    supplier = accounts.get(supplier.pk)
+    if not supplier or not supplier.voice_onward:
+        return _reject("Carry-on unavailable", 503)
+    current = None
+    if previous is not None:
+        current = ActiveCall.objects.select_for_update().filter(
+            uuid=uuid, supplier=supplier, client_id=previous, number=None).first()
+        if not current:
+            return _reject("Expired call attempt", 503)
+    elif supplier.voice_channels_in and supplier_calls(supplier.pk).exclude(uuid=uuid).count() >= supplier.voice_channels_in:
+        return _reject(f"{supplier} is at its limit of {supplier.voice_channels_in} calls at once", 503)
+    for index, leg in enumerate(legs):
+        client = accounts.get(leg.client_id)
+        if not client or not client.active or not client.voice_termination or _full(client, uuid):
+            continue
+        if current:
+            current.client = client
+            current.save(update_fields=["client"])
+        else:
+            ActiveCall.objects.update_or_create(uuid=uuid, defaults=dict(
+                number=None, billing_group=None, supplier=supplier, client=client, started_at=timezone.now()))
+        decision.reason = f"Carried on to {client}"
+        decision.legs = legs[index:]
+        return None
+    if current:
+        current.delete()
+        return Decision(False, return_last_bridge=True)
+    return _reject("No Client has a free channel", 503)
 
 
 def over_cps(supplier):
@@ -414,9 +478,10 @@ def _admit_number(g, number, uuid, client, **details):
         return refused if refused else allowed()
 
 
-def _reserve(supplier, uuid, client_id, g=None, number=None, client=None):
+def _reserve(supplier, uuid, client_id, g=None, number=None, client=None, *, onward=None, previous=None):
     """Caller holds the transaction through the final decision, so failed admission rolls back."""
-    from crm.models import Account
+    if onward is not None:
+        return _reserve_onward(supplier, uuid, onward, previous)
     if g and (g.restrict_overlapping or g.concurrent_limit):
         g = BillingGroup.objects.select_for_update().get(pk=g.pk)
     channels = client.voice_channels if client else None
@@ -425,7 +490,9 @@ def _reserve(supplier, uuid, client_id, g=None, number=None, client=None):
     if channels:
         ids.add(client_id)
     if ids:
-        locked = {a.pk: a for a in Account.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")}
+        locked = _locked_accounts(ids)
+        if channels:
+            client = locked[client_id]
         if supplier and supplier.pk in locked:
             supplier = locked[supplier.pk]
     if supplier and supplier.voice_channels_in:
@@ -437,8 +504,8 @@ def _reserve(supplier, uuid, client_id, g=None, number=None, client=None):
         return _reject("This number is already on a call", 486)
     if g and g.concurrent_limit and live.filter(billing_group=g).count() >= g.concurrent_limit:
         return _reject(f"Range is at its limit of {g.concurrent_limit} calls at once", 503)
-    if channels and live.filter(client=client).count() >= channels:
-        return _reject(f"{client} is at their limit of {channels} calls at once", 503)
+    if channels and _full(client, uuid):
+        return _reject(f"{client} is at their limit of {client.voice_channels} calls at once", 503)
     ActiveCall.objects.update_or_create(uuid=uuid, defaults=dict(
         number=number, billing_group=g, supplier=supplier, client_id=client_id, started_at=timezone.now()))
     return None
