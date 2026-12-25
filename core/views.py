@@ -85,7 +85,7 @@ def dashboard(request):
 @require_POST
 def set_ui(request):
     p = request.user.profile
-    if request.POST.get("colourway") in ("harbour", "graphite", "paper", "midnight"):
+    if request.POST.get("colourway") in ("harbour", "graphite", "paper", "midnight", "mist"):
         p.colourway = request.POST["colourway"]
     if request.POST.get("layout") in ("sidebar", "top", "rail"):
         p.layout = request.POST["layout"]

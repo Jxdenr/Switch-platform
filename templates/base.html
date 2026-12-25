@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-cw="{{ ui_colourway }}">
+<html lang="en" data-cw="{% if ui_colourway == "mist" %}midnight{% else %}{{ ui_colourway }}{% endif %}"{% if ui_colourway == "mist" %} data-tone="mist"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -54,7 +54,8 @@ addEventListener('pagereveal',e=>{try{
             <option value="harbour" {% if ui_colourway == "harbour" %}selected{% endif %}>Harbour (teal)</option>
             <option value="graphite" {% if ui_colourway == "graphite" %}selected{% endif %}>Graphite (amber)</option>
             <option value="paper" {% if ui_colourway == "paper" %}selected{% endif %}>Paper (blue)</option>
-            <option value="midnight" {% if ui_colourway == "midnight" %}selected{% endif %}>Midnight (dark navy)</option></select>
+            <option value="midnight" {% if ui_colourway == "midnight" %}selected{% endif %}>Midnight (dark navy)</option>
+            <option value="mist" {% if ui_colourway == "mist" %}selected{% endif %}>Graphite Mist (dark grey, pale blue)</option></select>
           <label for="ui-layout">Navigation</label>
           <select name="layout" id="ui-layout">
             <option value="sidebar" {% if ui_layout == "sidebar" %}selected{% endif %}>Sidebar</option>
