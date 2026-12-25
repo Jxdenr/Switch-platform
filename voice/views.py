@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 
 from core import ingest_token
 from core.access import machine_endpoint, client_account, portal_view, require
-from core import headfilters
+from core import headfilters, numsearch
 from core.csvstream import csv_download
 from core.params import filter_id
 from crm.models import Account
@@ -39,10 +39,8 @@ def _filtered(request):
         qs = filter_id(qs, "supplier_id", f["supplier"])
     if f.get("client"):
         qs = filter_id(qs, "client_id", f["client"])
-    if f.get("number"):
-        qs = qs.filter(number_called__contains=f["number"].lstrip("+"))
-    if f.get("caller"):
-        qs = qs.filter(caller_id__contains=f["caller"])
+    qs = numsearch.filter_number(qs, "number_called", f, "number")
+    qs = numsearch.filter_number(qs, "caller_id", f, "caller")
     if f.get("refused") == "1":
         from .attention import refused_calls
         qs = refused_calls(qs)
@@ -119,8 +117,8 @@ def _cdr_head_filters(is_client, causes, sips):
     def coded(rows):
         return [(c.key, f"{c.label} ({n:,})", c.tip) for c, n, _ in rows]
     by_col = {
-        "number_called": [("number", "Number contains", "text", None)],
-        "caller_id": [("caller", "Caller ID contains", "text", None)],
+        "number_called": [("number", "Number", "number", None)],
+        "caller_id": [("caller", "Caller ID", "number", None)],
         "cause": [("connected", "Answered", "select", [("1", "Connected", "The call was answered."),
                                                        ("0", "Not connected", "The call never got answered.")]),
                   ("refused", "Refusals", "select", [("1", "Refused or could not connect",

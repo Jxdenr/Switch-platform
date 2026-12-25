@@ -16,7 +16,7 @@
     if(!d.open)return;
     all().forEach(o=>{if(o!==d)o.open=false});
     place(d);
-    const f=d.querySelector('select,input');if(f)f.focus({preventScroll:true});
+    const f=d.querySelector('.thf-num input')||d.querySelector('select,input');if(f)f.focus({preventScroll:true});
   }));
   // "list" filters (Supplier, Client): typing narrows the list; Enter opens the first match.
   document.addEventListener('input',e=>{
@@ -36,7 +36,8 @@
     all().forEach(d=>{if(d.open){d.open=false;d.querySelector('summary').focus({preventScroll:true})}})});
   // Leave empty filters out of the link, so it stays short and readable.
   const form=document.getElementById('recf');
-  if(form){form.addEventListener('submit',()=>{[...form.elements].forEach(el=>{if(el.name&&!el.disabled&&el.value===''&&el.type!=='checkbox'){el.disabled=true;el.dataset.reenable='1'}})});
+  if(form){form.addEventListener('submit',()=>{[...form.elements].forEach(el=>{const box=el.name&&el.name.endsWith('_match')&&form.elements[el.name.slice(0,-6)];
+      if(el.name&&!el.disabled&&(el.value===''||(box&&!box.value.trim()))&&el.type!=='checkbox'){el.disabled=true;el.dataset.reenable='1'}})});
     // form.elements, not querySelectorAll: the header controls sit outside the form (form="recf"), and a Back
     // restore from the page cache would otherwise leave them switched off.
     addEventListener('pageshow',()=>[...form.elements].forEach(el=>{

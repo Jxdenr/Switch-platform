@@ -3,7 +3,7 @@
 receipt code, replies from handsets, its balance and its own connection details.
 
 Never shown here: which vendor carried a message, what the vendor charged, or anything of another account."""
-from core import headfilters
+from core import headfilters, numsearch
 from core.csvsafe import csv_writer
 import csv
 from datetime import timedelta
@@ -59,10 +59,8 @@ def sent(request, cust):
     qs = M.objects.filter(customer=cust.account, created_at__range=(start, end)).select_related("country", "network")
     if f.get("status") in dict(M.STATUSES):
         qs = qs.filter(status=f["status"])
-    if f.get("destination"):
-        qs = qs.filter(destination__contains=f["destination"].lstrip("+").replace(" ", ""))
-    if f.get("source"):
-        qs = qs.filter(source__icontains=f["source"].strip())
+    qs = numsearch.filter_number(qs, "destination", f, "destination")
+    qs = numsearch.filter_number(qs, "source", f, "source", words_ok=True)
     if f.get("id"):
         qs = qs.filter(message_id=f["id"].strip().lower())
     if f.get("test") in ("0", "1"):
@@ -93,8 +91,8 @@ def sent(request, cust):
         "nav": "my_sent", "page": page, "t": totals(qs), "currency": wholesale_currency(), "f": f,
         "statuses": statuses, "codes": codes, "acc": cust.account, "hb": headfilters.build(request, {
             "message_id": [("id", "Message ID", "text", None)],
-            "source": [("source", "Sender ID or number contains", "text", None)],
-            "destination": [("destination", "Number contains", "text", None)],
+            "source": [("source", "Sender ID or number", "number", None)],
+            "destination": [("destination", "Number", "number", None)],
             "status": [("status", "Status", "select", [(k, l, "") for k, l in statuses]),
                        ("code", "Status code", "groups", codes),
                        ("test", "Traffic", "select", [("0", "Live only", "Real messages sent to phones."),
@@ -108,8 +106,7 @@ def replies(request, cust):
     f = request.GET
     start, end = _range(f)
     qs = Reply.objects.filter(customer=cust.account, received_at__range=(start, end)).select_related("original")
-    if f.get("source"):
-        qs = qs.filter(source__contains=f["source"].lstrip("+").replace(" ", ""))
+    qs = numsearch.filter_number(qs, "source", f, "source")
     page = Paginator(qs, 100).get_page(f.get("page"))
     return render(request, "wholesale/sender_replies.html", {
         "nav": "my_replies", "page": page, "n": qs.count(), "f": f,

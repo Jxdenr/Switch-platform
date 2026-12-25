@@ -625,6 +625,7 @@ table.thf-table thead th{background:var(--tb-bg);border-bottom:1px solid var(--t
   text-align:left;font-weight:400;white-space:normal;animation:pop-in var(--t-fast) var(--ease)}
 .thf-pop label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:500;color:var(--muted)}
 .thf-pop select,.thf-pop input{width:100%}
+.thf-num{display:flex;gap:6px}.thf-num select{width:auto;flex:0 0 auto}.thf-num input{flex:1 1 auto;min-width:0}
 .thf-acts{display:flex;gap:8px}
 .thf-dates{display:flex;flex-wrap:wrap;gap:6px}
 /* Supplier / Client columns: the names straight away, with a search box on top. */
@@ -642,3 +643,4 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
   background-position:calc(100% - 16px) 52%,calc(100% - 11px) 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
 select:not([multiple]):not([size]):hover{border-color:var(--accent)}
 @media (prefers-reduced-motion:reduce){.thf-pop{animation:none}.thf-caret,.thf>summary{transition:none}}
+.numsearch{display:flex;gap:6px}.numsearch select{width:auto}

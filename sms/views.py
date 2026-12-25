@@ -19,7 +19,7 @@ from core.csvstream import csv_download
 from core.params import MAX_ID, as_id, as_int, filter_id, safe_back
 from core.models import log
 from crm.models import Account, Smsc
-from core import headfilters
+from core import headfilters, numsearch
 
 from . import routing
 from .models import BlockRule, Message
@@ -95,10 +95,8 @@ def _filtered(request):
         qs = qs.annotate(shown_code=_effective_code()).filter(shown_code=f["status_code"])
     if f.get("outcome") and Message.outcome_q(f["outcome"]) is not None:
         qs = qs.filter(Message.outcome_q(f["outcome"]))
-    if f.get("source"):
-        qs = qs.filter(source__icontains=f["source"])
-    if f.get("destination"):
-        qs = qs.filter(destination__contains=f["destination"].lstrip("+"))
+    qs = numsearch.filter_number(qs, "source", f, "source", words_ok=True)
+    qs = numsearch.filter_number(qs, "destination", f, "destination")
     if f.get("text"):
         qs = qs.filter(body__icontains=f["text"])
     return qs, start, end
@@ -167,8 +165,8 @@ def _header_filters(request, is_client):
     outcomes = [(v, l, Message.OUTCOME_TIPS[v]) for v, l in Message.OUTCOMES]
     status_codes = status_codes_seen(_filtered_without(request, "status_code"))
     by_col = {
-        "destination": [("destination", "Number contains", "text", None)],
-        "source": [("source", "Sender contains", "text", None)],
+        "destination": [("destination", "Number", "number", None)],
+        "source": [("source", "Sender", "number", None)],
         "status": [("outcome", "Status", "select", outcomes)],
         "status_code": [("status_code", "Status code", "select", status_codes)],
         "client_code": [("code", "Client's answer", "select", codes_seen(_filtered_without(request, "code"), "client_code"))],

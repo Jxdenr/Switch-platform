@@ -7,10 +7,13 @@ look like one").
 
 A page describes its filters per column:
 
-    by_col = {"destination": [("destination", "Number contains", "text", None)],
+    by_col = {"destination": [("destination", "Number", "number", None)],
               "status": [("status", "Status", "select", [(value, label, tip), ...])],
               "code": [("code", "Status code", "groups", [(group label, [(value, label, tip), ...]), ...])],
               "client": [("client", "Client", "list", [(value, label, tip), ...])]}
+
+"number" is a phone-number box with a Starts with / Contains choice next to it (core/numsearch.py; Jaden,
+2026-12-25). The choice rides in the link as <param>_match.
 
 "list" shows the choices straight away as a clickable list with a search box (Supplier and Client columns:
 Jaden, 2026-12-25, "it just needs to bring a list of clients straight away").
@@ -20,6 +23,8 @@ and calls build(request, by_col, shown_cols) for what the template needs.
 from datetime import timedelta
 
 from django.utils import timezone
+
+from core import numsearch
 
 # Never carried as hidden fields: the toolbar's own controls, paging and export.
 _OWN = ("page", "export", "date_range", "col", "range_start", "range_end")
@@ -47,6 +52,11 @@ def _keep_active(kind, options, v):
     return [("In use", [extra])] + list(options) if kind == "groups" else [extra] + list(options)
 
 
+def _params(row):
+    """The link parameters one filter row owns (a number filter also owns its Starts with / Contains choice)."""
+    return [row["param"]] + ([row["match_param"]] if row["kind"] == "number" else [])
+
+
 def build(request, by_col, shown_cols=None, date_col=None):
     """{"head": {col: {...}}, "active": [chips], "clear_all": query, "keep": [(k, v)], "dates": [...]}.
 
@@ -62,6 +72,9 @@ def build(request, by_col, shown_cols=None, date_col=None):
             v = g.get(param, "")
             options = _keep_active(kind, options or [], v)
             row = {"param": param, "label": label, "kind": kind, "options": options or [], "value": v}
+            if kind == "number":
+                row.update(match_param=numsearch.match_param(param), match=numsearch.mode(g, param),
+                           matches=numsearch.MATCHES)
             if kind == "list":
                 q = g.copy()
                 q.pop("page", None)
@@ -72,21 +85,24 @@ def build(request, by_col, shown_cols=None, date_col=None):
                                   "on": k == v})
                 row["links"] = links
             rows.append(row)
+            extra = [row["match_param"]] if kind == "number" else []
             if v:
-                used.append(param)
+                used += [param] + extra
                 q = g.copy()
-                for k in (param, "page"):
+                for k in [param, "page"] + extra:
                     q.pop(k, None)
-                active.append({"label": label, "value": _label_of(kind, options or [], v), "clear": q.urlencode()})
+                chip = f"{label} {numsearch.label(row['match']).lower()}" if kind == "number" else label
+                active.append({"label": chip, "value": _label_of(kind, options or [], v), "clear": q.urlencode()})
         q = g.copy()
         for k in used + ["page"]:
             q.pop(k, None)
         head[col] = {"filters": rows, "on": bool(used), "clear": q.urlencode(),
                      "lists_only": bool(rows) and all(r["kind"] == "list" for r in rows)}
     q = g.copy()
-    for k in [x["param"] for h in head.values() for x in h["filters"]] + ["page"]:
+    for k in [p for h in head.values() for x in h["filters"] for p in _params(x)] + ["page"]:
         q.pop(k, None)
-    shown = {x["param"] for c, h in head.items() if shown_cols is None or c in shown_cols for x in h["filters"]}
+    shown = {p for c, h in head.items() if shown_cols is None or c in shown_cols for x in h["filters"]
+             for p in _params(x)}
     keep = [(k, v) for k in g if k not in shown and k not in _OWN for v in g.getlist(k) if v]
     out = {"head": head, "active": active, "clear_all": q.urlencode(), "keep": keep}
     if date_col:
