@@ -1,4 +1,4 @@
-"""#381: a rate card price too big to store is a row problem, not a 500."""
+"""#381: a rate card price too big to store is a row problem, not a 500. #388: same for one too small."""
 from decimal import Decimal
 
 from django.test import TestCase, override_settings
@@ -34,3 +34,13 @@ class BigPrice(PortalMixin, TestCase):
         self.assertContains(r, "too big")
         line.refresh_from_db()
         self.assertEqual(line.rate, Decimal("0.03"))
+
+    def test_tiny_price_is_refused_not_stored_as_zero(self):
+        with self.assertRaises(ValueError):
+            rc.parse_rate("0.000004")
+        self.assertEqual(rc.parse_rate("0"), Decimal("0"))
+        self.assertEqual(rc.parse_rate("0.000126"), Decimal("0.00013"))
+        rows = [["Country", "Currency ", "Payout"], ["Serbia", "EUR", "0.000004"], ["Egypt", "EUR", "0.03"]]
+        r = self.client.post(self.url, {"action": "upload", "side": "in", "file": cards.xlsx(rows)}, follow=True)
+        self.assertContains(r, "smallest price")
+        self.assertFalse(RateCardLine.objects.filter(rate=0).exists())
