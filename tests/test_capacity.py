@@ -128,7 +128,8 @@ class LateAnswersDontStopDeliveries(SimpleTestCase):
         from sms import smpp_server as ss
         writer = SimpleNamespace(get_extra_info=lambda k: ("192.0.2.1", 1))
         s = ss.Session(SimpleNamespace(), None, writer)
-        s.late = {7: ("dlr", 42, 0.0)}  # (kind, key, when we gave up)
+        # (kind, key, when we gave up): longer ago than LATE_ANSWER_SECONDS even on a machine just booted
+        s.late = {7: ("dlr", 42, -ss.LATE_ANSWER_SECONDS - 1.0)}
         s.user = None
         self.assertFalse(asyncio.run(s.deliver_pending()))
         self.assertEqual(s.late, {})  # old enough: forgotten
