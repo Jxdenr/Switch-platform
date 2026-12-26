@@ -499,7 +499,8 @@ class AllocateForm(forms.Form):
                                    help_text="Tick to use this rate whatever terms the supplier pays on.")
     rate_out = forms.DecimalField(required=False, max_digits=10, decimal_places=5, min_value=0,
                                   help_text="Client payout per SMS (or per minute for voice). Leave blank to use the billing group's default for each channel.")
-    service = forms.CharField(required=False, help_text="Voice only. A label for the call service, "
+    service = forms.CharField(required=False, max_length=Allocation._meta.get_field("service").max_length,
+                              help_text="Voice only. A label for the call service, "
                                                         "shown on call records, e.g. \"Premium\".")
 
     def __init__(self, *args, **kwargs):
