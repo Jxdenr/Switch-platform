@@ -1,4 +1,5 @@
 """The import template (one Excel workbook) and the plain-English guide that goes with it."""
+from core.csvsafe import safe_xlsx
 import csv
 import io
 
@@ -94,7 +95,7 @@ def workbook():
                 ws.add_data_validation(dv)
         ws.freeze_panes = "A2"
     out = io.BytesIO()
-    wb.save(out)
+    safe_xlsx(wb).save(out)
     return out.getvalue()
 
 
