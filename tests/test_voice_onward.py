@@ -53,6 +53,97 @@ class CarryOnTests(PortalMixin, TestCase):
         self.assertEqual(r.status_code, 200)
         return actions(r.content.decode())
 
+    def retry(self, acts, uuid="u1", **variables):
+        self.assertEqual(acts[-1], ("transfer", f"{UK_MOBILE} XML onward"))
+        token = dict(acts)["set"].split("=", 1)[1]
+        data = fs_post(UK_MOBILE, uuid=uuid, context="onward", variable_switch_next=token, **variables)
+        response = self.client.post("/api/voice/dialplan/?token=t0k", data)
+        self.assertEqual(response.status_code, 200)
+        return actions(response.content.decode())
+
+    def test_slot_taken_after_plan(self):
+        from unittest.mock import patch
+        Account.objects.filter(pk=self.cheap.pk).update(voice_channels=1)
+        stale = onward.plan(self.sup, UK_MOBILE)
+        self.assertEqual(stale.legs[0].client_id, self.cheap.pk)
+        self.ask(uuid="other")
+        with patch.object(onward, "plan", return_value=stale):
+            acts = self.ask()
+        self.assertEqual(ActiveCall.objects.get(uuid="u1").client_id, self.mid.pk)
+        self.assertEqual(dict(acts)["bridge"], f"sofia/external/{UK_MOBILE}@198.51.100.3")
+
+    def test_last_client_reply_when_remaining_slots_disappear(self):
+        Account.objects.filter(pk__in=[self.mid.pk, self.cheap.pk]).update(voice_channels=1)
+        for code, name, cause in [(404, "UNALLOCATED_NUMBER", 1), (503, "NORMAL_TEMPORARY_FAILURE", 41)]:
+            with self.subTest(code=code):
+                first = self.ask()
+                self.ask(uuid="other")  # Mid fills while Cheap is ringing.
+                reply = self.retry(first, variable_last_bridge_proto_specific_hangup_cause=f"sip:{code}",
+                                   variable_last_bridge_hangup_cause=name)
+                self.assertEqual(dict(reply)["respond"].split()[0], str(code))
+                self.assertIn(("set", f"sip_rh_Reason=Q.850;cause={cause}"), reply)
+                self.assertIn(("set", f"switch_sip_code={code}"), reply)
+                self.assertNotIn("bridge", dict(reply))
+                self.assertFalse(any(v.startswith("switch_refused=") for k, v in reply if k == "set"))
+                self.assertFalse(ActiveCall.objects.filter(uuid="u1").exists())
+                self.client.post("/api/voice/hangup/?token=t0k", {"uuid": "other"})
+
+    def test_all_slots_lost_before_first_bridge_use_local_refusal(self):
+        from unittest.mock import patch
+        Account.objects.filter(pk__in=[self.mid.pk, self.cheap.pk]).update(voice_channels=1)
+        stale = onward.plan(self.sup, UK_MOBILE)
+        self.ask(uuid="busy-one")
+        self.ask(uuid="busy-two")
+        with patch.object(onward, "plan", return_value=stale):
+            reply = self.ask()
+        self.assertIn(("respond", "503 Service Unavailable"), reply)
+        self.assertIn(("set", "sip_rh_Reason=Q.850;cause=34"), reply)
+        self.assertNotIn("bridge", dict(reply))
+
+    def test_invalid_menu_and_onward_retry_keep_separate_reservations(self):
+        from unittest.mock import patch
+        from voice.models import Ivr
+
+        Account.objects.filter(pk=self.sup.pk).update(voice_invalid_ivr=True, voice_channels_in=2)
+        Ivr.objects.create(title="Synthetic", greeting_file="/media/test.wav", for_invalid_numbers=True)
+        menu = self.ask("44123", uuid="menu")
+        self.assertIn(("answer", ""), menu)
+        self.assertNotIn("bridge", dict(menu))
+        self.assertNotIn("transfer", dict(menu))
+        # The fictional UK fixture is reserved for drama, so simulate a valid classification.
+        with patch("voice.validity.check", return_value=("", "GB")) as check:
+            first = self.ask()
+            self.assertEqual(ActiveCall.objects.get(uuid="u1").client_id, self.cheap.pk)
+            second = self.retry(first)
+            check.assert_called_once_with(UK_MOBILE)
+        self.assertIn("bridge", dict(second))
+        self.assertNotIn("answer", dict(second))
+        self.assertEqual(ActiveCall.objects.get(uuid="u1").client_id, self.mid.pk)
+        self.assertIsNone(ActiveCall.objects.get(uuid="menu").client_id)
+
+    def test_move_only_on_retry(self):
+        Account.objects.filter(pk__in=[self.mid.pk, self.cheap.pk]).update(voice_channels=1)
+        first = self.ask()
+        self.assertEqual(sum(k == "bridge" for k, _ in first), 1)
+        self.assertEqual(ActiveCall.objects.get(uuid="u1").client_id, self.cheap.pk)
+        self.assertNotIn("bridge", dict(self.retry(first, "wrong")))
+        second = self.retry(first)
+        self.assertEqual(dict(second)["bridge"], f"sofia/external/{UK_MOBILE}@198.51.100.3")
+        self.assertEqual(onward.live_calls([self.cheap.pk, self.mid.pk]), {self.mid.pk: 1})
+        self.assertNotIn("bridge", dict(self.retry(first)))
+        self.assertEqual(dict(self.ask(uuid="other"))["bridge"], f"sofia/external/{UK_MOBILE}@198.51.100.1")
+
+    def test_busy_fallback_skipped_and_hangup_cannot_resurrect(self):
+        Account.objects.filter(pk=self.sup.pk).update(voice_allow_loss=True)
+        Account.objects.filter(pk__in=[self.mid.pk, self.cheap.pk]).update(voice_channels=1)
+        first = self.ask()
+        self.ask(uuid="other")
+        self.assertEqual(dict(self.retry(first))["bridge"], f"sofia/external/{UK_MOBILE}@198.51.100.2")
+        more = self.ask(uuid="ended")
+        self.client.post("/api/voice/hangup/?token=t0k", {"uuid": "ended"})
+        self.assertNotIn("bridge", dict(self.retry(more, "ended")))
+        self.assertFalse(ActiveCall.objects.filter(uuid="ended").exists())
+
     def test_unsupported_tls_address_is_skipped_without_downgrade(self):
         target = TerminationIp.objects.get(account=self.cheap, priority=1)
         from django.core.exceptions import ValidationError
@@ -82,7 +173,8 @@ class CarryOnTests(PortalMixin, TestCase):
                 data = fs_post(UK_MOBILE, uuid=f"cli-{index}", caller=caller)
                 response = self.client.post("/api/voice/dialplan/?token=t0k", data)
                 self.assertEqual(response.status_code, 200)
-                bridges = [v for k, v in actions(response.content.decode()) if k == "bridge"]
+                first = actions(response.content.decode())
+                bridges = [v for k, v in first + self.retry(first, data["Unique-ID"]) if k == "bridge"]
                 prefix = f"[origination_caller_id_number={expected}]" if expected else ""
                 self.assertEqual(bridges, [prefix + f"sofia/external/{UK_MOBILE}@198.51.100.1",
                                            f"sofia/external/{UK_MOBILE}@198.51.100.3"])
@@ -104,6 +196,7 @@ class CarryOnTests(PortalMixin, TestCase):
 
     def test_cheapest_first_dearer_than_money_in_left_out(self):
         acts = self.ask()
+        acts += self.retry(acts)
         bridges = [d for a, d in acts if a == "bridge"]
         self.assertEqual(bridges, [f"sofia/external/{UK_MOBILE}@198.51.100.1", f"sofia/external/{UK_MOBILE}@198.51.100.3"])
         self.assertIn(("set", f"continue_on_fail={RETRY_CAUSES}"), acts)
@@ -120,7 +213,9 @@ class CarryOnTests(PortalMixin, TestCase):
 
     def test_allow_loss_puts_dearer_clients_last(self):
         Account.objects.filter(pk=self.sup.pk).update(voice_allow_loss=True)
-        bridges = [d for a, d in self.ask() if a == "bridge"]
+        first = self.ask()
+        second = self.retry(first)
+        bridges = [d for a, d in first + second + self.retry(second) if a == "bridge"]
         self.assertEqual([b.split("@")[1] for b in bridges], ["198.51.100.1", "198.51.100.3", "198.51.100.2"])
 
     def test_off_by_default_sends_back(self):
