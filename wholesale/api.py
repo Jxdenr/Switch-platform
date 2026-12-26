@@ -145,8 +145,8 @@ def send(request):
                                 status=400)
     to, frm = str(p.get("to", "")), str(p.get("from", ""))
     text = p.get("text") or p.get("message", "")
-    if len(frm) > 21:
-        return JsonResponse({"status": "error", "error": "`from` is too long: at most 21 characters",
+    if len(frm) > 20:
+        return JsonResponse({"status": "error", "error": "`from` is too long: at most 20 characters",
                              "ids": []}, status=400)
     token = request.headers.get("Idempotency-Key", p.get("idempotency_key"))
     if token is None:

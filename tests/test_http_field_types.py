@@ -52,16 +52,11 @@ class HttpFieldTypes(PortalMixin, TestCase):
         self.assertEqual(OutboundMessage.objects.get().source, "12345")
 
     def test_sender_limit_on_both_encodings(self):
-        data = {"to": "447700900123", "from": "A" * 22, "text": "hi"}
-        for send in (self.post, self.send_json):
-            self.assert_refused(send(data), "`from` is too long: at most 21 characters")
-        data["from"] = "A" * 21
-        # The existing SMPP engine refuses 21 characters even though the audit column holds 21.
-        response = self.send_json(data)
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["error"], "Sender ID exceeds the SMPP maximum of 20 characters")
-        self.assertEqual(self.balance(), Decimal("100"))
-        self.assertEqual(OutboundMessage.objects.get().source, data["from"])
+        for length in (21, 22):
+            data = {"to": "447700900123", "from": "A" * length, "text": "hi"}
+            for send in (self.post, self.send_json):
+                with self.subTest(length=length, encoding=send.__name__):
+                    self.assert_refused(send(data), "`from` is too long: at most 20 characters")
 
     def test_maximum_smpp_sender_is_accepted_intact(self):
         data = {"to": "447700900123", "from": "A" * 20, "text": "hi"}
