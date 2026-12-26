@@ -10,6 +10,7 @@ from core.iplock import validate_ip_list
 from core.validators import (validate_customer_url, validate_voice_address, AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, VAT_PERCENT, validate_email_list,
                              validate_host)
 from core.tenancy import TenantOwned
+from core.validators import SmppHostValidation
 
 
 def validate_smpp_status(value):
@@ -387,7 +388,7 @@ class HttpUser(TenantOwned):
         return ip_allowed(self.ip, ip)
 
 
-class ClientSmsc(TenantOwned):
+class ClientSmsc(SmppHostValidation, TenantOwned):
     """WE bind to a client's own SMPP server and send them the SMS for their numbers (submit_sm).
 
     For clients whose platform expects suppliers to connect to it, instead of binding to us.

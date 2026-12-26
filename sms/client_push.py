@@ -20,7 +20,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from core.codes import smpp_key
-from core.environment import blocked_reason, outbound_allowed
+from core.environment import SmppAddressError, open_smpp_connection
 
 from .smpp_server import ascii_sender
 from .smpp_server import (BIND_NAMES, BIND_TRX, BIND_TX, DELIVER_SM, ENQUIRE_LINK, GENERIC_NACK, RESP, SUBMIT_SM,
@@ -142,7 +142,7 @@ class ClientLink:
             except asyncio.TimeoutError:
                 reason, code = "No answer from their server in time.", "net:timeout"
             except (OSError, asyncio.IncompleteReadError, ConnectionError) as e:
-                reason = str(e) if isinstance(e, BindRefused) else f"{type(e).__name__}: {e}"
+                reason = str(e) if isinstance(e, (BindRefused, SmppAddressError)) else f"{type(e).__name__}: {e}"
                 code = getattr(e, "code", "") or "net:disconnect"
             except asyncio.CancelledError:
                 reason = "Stopped: switched off or changed in the portal."
@@ -159,9 +159,7 @@ class ClientLink:
 
     async def connect(self):
         s = self.smsc
-        if not outbound_allowed(s.host):
-            raise ConnectionError(blocked_reason(s.host))
-        self.reader, self.writer = await asyncio.wait_for(asyncio.open_connection(s.host, s.port), 10)
+        self.reader, self.writer = await asyncio.wait_for(open_smpp_connection(s.host, s.port), 10)
         self._tasks.append(asyncio.get_running_loop().create_task(self.read_loop()))
         body = (s.username.encode() + b"\0" + s.password.encode() + b"\0" + s.system_type.encode() + b"\0"
                 + bytes([0x34, 0, 0]) + b"\0")
