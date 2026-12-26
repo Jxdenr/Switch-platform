@@ -116,10 +116,12 @@ def send(request):
             return JsonResponse({"status": "error", "error": "The body isn't valid JSON"}, status=400)
         if not isinstance(body, dict):
             return JsonResponse({"status": "error", "error": "Send one JSON object: {\"to\": ..., \"from\": ..., \"text\": ...}"}, status=400)
-        repeated = [f for f in ("to", "from", "text", "message") if isinstance(body.get(f), (list, tuple))]
-        p = {k: v if isinstance(v, str) else str(v) for k, v in body.items() if v is not None}
+        p = body
+        for name in ("key", "idempotency_key"):
+            if p.get(name) is not None:
+                p[name] = str(p[name])
     key = ApiKey.objects.select_related("account").filter(
-        key=request.headers.get("X-Api-Key") or p.get("key", ""), enabled=True).first()
+        key=request.headers.get("X-Api-Key") or (p.get("key") or ""), enabled=True).first()
     if not key:
         return JsonResponse({"status": "error", "error": "invalid key"}, status=403)
     if not key.allows(_client_ip(request)):
@@ -127,10 +129,25 @@ def send(request):
     if repeated:
         # Only one would be sent (the last), and the customer would think all were (#392).
         f = repeated[0]
-        n = len(body[f]) if request.content_type == "application/json" else len(request.POST.getlist(f))
+        n = len(request.POST.getlist(f))
         return JsonResponse({"status": "error", "error": f"Send one recipient per request: `{f}` was given {n} times",
                              "ids": []}, status=400)
-    to, frm, text = p.get("to", ""), p.get("from", ""), p.get("text") or p.get("message", "")
+    if request.content_type == "application/json":
+        for field in ("to", "from", "text", "message"):
+            if field not in p:
+                continue
+            address = field in ("to", "from")
+            # bool is a subclass of int, but is not a phone number.
+            if isinstance(p[field], str) or (address and type(p[field]) is int):
+                continue
+            expected = "text or a number" if address else "text"
+            return JsonResponse({"status": "error", "error": f"`{field}` must be {expected}", "ids": []},
+                                status=400)
+    to, frm = str(p.get("to", "")), str(p.get("from", ""))
+    text = p.get("text") or p.get("message", "")
+    if len(frm) > 21:
+        return JsonResponse({"status": "error", "error": "`from` is too long: at most 21 characters",
+                             "ids": []}, status=400)
     token = request.headers.get("Idempotency-Key", p.get("idempotency_key"))
     if token is None:
         return _submit(key, to, frm, text)

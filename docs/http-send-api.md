@@ -41,7 +41,7 @@ What each answer means:
 | Answer | Meaning | What to do |
 | --- | --- | --- |
 | `200` | Accepted | Done. Don't retry. |
-| `400` | Something in the request is wrong (number, sender, text, JSON, Idempotency-Key, or more than one recipient: send one request per number) | Fix it. Retrying the same request gets the same answer. |
+| `400` | Send one recipient per request and a `from` of at most 21 characters. In JSON, `to` and `from` must be strings or whole numbers and `text` or `message` must be a string. Also check the number, JSON syntax and Idempotency-Key. | Fix it. Retrying the same request gets the same answer. |
 | `402` | Not enough balance or credit | Top up first, then retry. |
 | `403` | Wrong key, key switched off, or this IP isn't allowed on the key | Fix the key or IP. Don't retry as is. |
 | `409` | That Idempotency-Key was already used for a different message | Use a new key for the new message. |
