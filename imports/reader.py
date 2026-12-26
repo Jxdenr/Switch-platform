@@ -257,10 +257,12 @@ def _csv(raw, name):
             continue
     sample = text[:20000]
     try:
-        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+        delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
     except csv.Error:
-        dialect = csv.excel
-    rows = list(csv.reader(io.StringIO(text), dialect))
+        delimiter = ","
+    # Only the delimiter is guessed. The quote is always " (what every spreadsheet writes): the sniffer
+    # can take a ' for a quote when several cells start with one, as our own downloads write (#417).
+    rows = list(csv.reader(io.StringIO(text), delimiter=delimiter, quotechar='"'))
     stem = name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     return [_sheet(stem, rows)]
 
