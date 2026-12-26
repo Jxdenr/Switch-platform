@@ -108,7 +108,8 @@ ERRORS = {engine.RINVDSTADR: 400, engine.RINVSRCADR: 400, engine.RSUBMITFAIL: 42
 @require_POST
 def send(request):
     p = request.POST
-    repeated = [f for f in ("to", "from", "text", "message") if len(request.POST.getlist(f)) > 1]
+    fields = ("to", "from", "text", "message")
+    repeated = [f for f in fields if len(request.POST.getlist(f)) > 1]
     if request.content_type == "application/json":
         try:
             body = json.loads(request.body or b"{}")
@@ -117,6 +118,7 @@ def send(request):
         if not isinstance(body, dict):
             return JsonResponse({"status": "error", "error": "Send one JSON object: {\"to\": ..., \"from\": ..., \"text\": ...}"}, status=400)
         p = body
+        repeated = [f for f in fields if isinstance(p.get(f), (list, tuple))]
         for name in ("key", "idempotency_key"):
             if p.get(name) is not None:
                 p[name] = str(p[name])
@@ -129,11 +131,11 @@ def send(request):
     if repeated:
         # Only one would be sent (the last), and the customer would think all were (#392).
         f = repeated[0]
-        n = len(request.POST.getlist(f))
+        n = len(p[f]) if request.content_type == "application/json" else len(request.POST.getlist(f))
         return JsonResponse({"status": "error", "error": f"Send one recipient per request: `{f}` was given {n} times",
                              "ids": []}, status=400)
     if request.content_type == "application/json":
-        for field in ("to", "from", "text", "message"):
+        for field in fields:
             if field not in p:
                 continue
             address = field in ("to", "from")

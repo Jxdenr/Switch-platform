@@ -34,7 +34,7 @@ class HttpFieldTypes(PortalMixin, TestCase):
     def test_invalid_json_fields(self):
         for field in ("to", "from", "text", "message"):
             address = field in ("to", "from")
-            invalid = [None, True, False, 1.5, {"a": 1}, []]
+            invalid = [None, True, False, 1.5, {"a": 1}]
             if not address:
                 invalid.append(5)
             for value in invalid:
@@ -45,6 +45,17 @@ class HttpFieldTypes(PortalMixin, TestCase):
                     data[field] = value
                     reason = "text or a number" if address else "text"
                     self.assert_refused(self.send_json(data), f"`{field}` must be {reason}")
+
+    def test_json_lists_keep_the_one_recipient_error(self):
+        for field in ("to", "from", "text", "message"):
+            for values in ([], ["447700900123", "447700900124"]):
+                with self.subTest(field=field, count=len(values)):
+                    data = {"to": "447700900123", "from": "Example", "text": "hi"}
+                    data[field] = values
+                    self.assert_refused(
+                        self.send_json(data),
+                        f"Send one recipient per request: `{field}` was given {len(values)} times",
+                    )
 
     def test_integer_addresses_and_message_alias(self):
         response = self.send_json({"to": 447700900123, "from": 12345, "message": "hi"})
