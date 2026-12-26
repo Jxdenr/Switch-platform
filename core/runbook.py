@@ -240,7 +240,9 @@ SECTIONS = [
         ],
         "note": "Next live deploy only (once): before rebuilding, add VOICE_OWN_IPS=15.235.120.18 to the live "
                 ".env (this server's own SIP address). Afterwards run docker compose exec -T web python manage.py "
-                "check_voice_addresses and send the developer what it lists (it only lists, it changes nothing). "
+                "check_voice_addresses and docker compose exec -T web python manage.py check_smpp_addresses, then send "
+                "the developer what they list (they only list, they change nothing). Listed SMPP binds stay "
+                "down until their host is public or added to OUTBOUND_ALLOW_HOSTS. "
                 "Going back to the old version: git checkout CODE (the code you wrote down), then docker "
                 "compose up -d --build. If the new version changed the database, going back also needs the "
                 "backup restored: ask the developer before doing that.",
