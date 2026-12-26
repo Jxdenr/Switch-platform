@@ -34,6 +34,10 @@ def cell(v):
         return format(Decimal(repr(v)).normalize(), "f")
     if isinstance(v, (datetime, date)):
         return v.isoformat()
+    if isinstance(v, str):
+        # Our own downloads (CSV and Excel) put one apostrophe before formula-like text (core.csvsafe):
+        # take it off again on every kind of upload, once (#415).
+        return restore_cell(v.strip())
     return str(v).strip()
 
 
@@ -256,7 +260,7 @@ def _csv(raw, name):
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
     except csv.Error:
         dialect = csv.excel
-    rows = [[restore_cell(c) for c in row] for row in csv.reader(io.StringIO(text), dialect)]
+    rows = list(csv.reader(io.StringIO(text), dialect))
     stem = name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     return [_sheet(stem, rows)]
 
