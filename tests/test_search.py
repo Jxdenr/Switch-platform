@@ -71,3 +71,15 @@ class FindAnything(Base):
         admin = User.objects.create_superuser("root", "root@example.com", "pass-12345678")
         self.client.force_login(admin)
         self.assertEqual(self.client.get("/search/", {"q": "alpha"}).status_code, 302)
+
+    def test_dashboard_search_accepts_unicode_digits(self):
+        from core import tenancy
+        from inventory import services
+
+        with tenancy.use_tenant(self.a):
+            services.add_numbers(self.wa["group"], ["447700900123"])
+        self.client.force_login(self.owner_a)
+        arabic = self.groups("٤٤٧٧٠٠٩٠٠١٢٣")["numbers"]
+        self.assertIn("+447700900123", self.labels(arabic))
+        formatted = self.groups("+44 7700 9")["numbers"]
+        self.assertIn("+447700900123", self.labels(formatted))

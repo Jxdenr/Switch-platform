@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from django.db.models import Exists, OuterRef, Q
 
 from core.access import can, client_account, is_platform_admin, is_team
+from core import numsearch
 
 LIMIT = 6        # rows per group in the drop-down
 PAGE_LIMIT = 25  # rows per group on the full results page
@@ -25,13 +26,12 @@ def find(user, q, limit=LIMIT):
     """A list of groups: {"key", "title", "why", "rows": [{"label", "sub", "url"}], "total", "all_url"}.
     Groups with no matches are left out."""
     from crm.models import Account
-    from inventory import services
     from inventory.models import Allocation, BillingGroup, Number
 
     q = (q or "").strip()
     if len(q) < 2 or is_platform_admin(user):
         return []
-    digits = services.normalise(q)
+    digits = numsearch.digits(q)
     # Treat it as a phone number only if it's mostly digits ("+44 7700", "07700-900"), not a name.
     looks_like_number = len(digits) >= 2 and len(digits) >= sum(c.isalpha() for c in q) * 2
     groups = []
