@@ -129,7 +129,8 @@ class PanelTests(PortalMixin, TestCase):
         self.assertContains(r, "SMPP allows a password of 8 characters at most")
 
 
-@override_settings(APP_ENV="production")
+# The synthetic SMPP carrier listens on loopback only.
+@override_settings(APP_ENV="production", OUTBOUND_ALLOW_HOSTS=["127.0.0.1"])
 class LiveLinkTests(PortalMixin, TransactionTestCase):
     def setUp(self):
         world(self)

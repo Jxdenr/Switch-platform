@@ -44,7 +44,8 @@ def wait(cond, secs=8):
     return False
 
 
-@override_settings(APP_ENV="production")
+# The synthetic SMPP carrier listens on loopback only.
+@override_settings(APP_ENV="production", OUTBOUND_ALLOW_HOSTS=["127.0.0.1"])
 class OutboundBindTests(PortalMixin, TransactionTestCase):
     """Wholesale router: one submit_sm on exactly the bind picked, and the client's receipt matched back."""
 
@@ -105,7 +106,8 @@ class OutboundBindTests(PortalMixin, TransactionTestCase):
         self.assertEqual(T.objects.get(pk=t.pk).answer_code, "net:down")
 
 
-@override_settings(APP_ENV="production")
+# The synthetic SMPP carrier listens on loopback only.
+@override_settings(APP_ENV="production", OUTBOUND_ALLOW_HOSTS=["127.0.0.1"])
 class ClientSmscTests(PortalMixin, TransactionTestCase):
     def setUp(self):
         numbers_world(self)

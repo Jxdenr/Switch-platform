@@ -20,6 +20,7 @@ from core.smpp import PASSWORD_LIMIT, SYSTEM_TYPE_LIMIT, USERNAME_LIMIT
 from core.iplock import validate_ip_list
 from core.validators import AT_LEAST_ONE, NOT_NEGATIVE, PERCENT, PORT, validate_customer_url, validate_host
 from core.tenancy import TenantOwned
+from core.validators import SmppHostValidation
 
 
 def new_id():
@@ -236,7 +237,7 @@ class Vendor(TenantOwned):
         return str(self.account)
 
 
-class VendorBind(TenantOwned):
+class VendorBind(SmppHostValidation, TenantOwned):
     """We bind out to a vendor's SMSC (we are the SMPP client) and send traffic over it."""
 
     TRX, TX_RX = "trx", "tx_rx"

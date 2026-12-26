@@ -12,6 +12,7 @@ binds to a carrier with them, most carriers allow one bind per login, so the tes
 the live bind off or take half its traffic. It would also forward test SMS to real client
 endpoints and email real invoices. So outside production every outbound connection is checked here.
 """
+import asyncio
 import ipaddress
 import socket
 from urllib.parse import urlsplit
@@ -85,7 +86,7 @@ def customer_url_problem(url):
     HTTP endpoints, API key receipt / replies URLs, notification webhooks) and our server then calls them,
     so on live they may only reach public addresses: never this server, Docker services, private networks or
     the cloud metadata address. OUTBOUND_ALLOW_HOSTS still lets a carrier on a private link through. Test and
-    local copies keep the stricter test-copy guard (outbound_allowed). SMPP binds and SIP are not covered."""
+    local copies keep the stricter test-copy guard (outbound_allowed). SMPP and SIP have separate guards."""
     if not is_production():
         return "" if outbound_allowed(url) else blocked_reason(url)
     try:
@@ -159,3 +160,63 @@ def voice_address_problem(target):
         if not ip.is_global or ip in own:
             return VOICE_INTERNAL_REASON
     return ""
+
+
+SMPP_INTERNAL_REASON = ("That SMPP address is inside our own network. Use the other side's public IP or host name.")
+
+
+class SmppAddressError(ConnectionError):
+    """A refused destination follows the link's usual disconnect and retry path."""
+
+
+def _smpp_targets(host):
+    """Resolve once and return only checked numeric targets, in resolver order."""
+    if not is_production():
+        return [host]
+    name = host.strip().lower()
+    for entry in settings.OUTBOUND_ALLOW_HOSTS:
+        allowed = entry.lower()
+        if name == allowed or (allowed.startswith(".") and (name.endswith(allowed) or name == allowed[1:])):
+            return [host]
+    own = set()
+    for address in getattr(settings, "VOICE_OWN_IPS", []):
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            continue
+        own.add(getattr(ip, "ipv4_mapped", None) or ip)
+    try:
+        addresses = [ipaddress.ip_address(name)]
+    except ValueError:
+        infos = socket.getaddrinfo(name, None, proto=socket.IPPROTO_TCP)
+        addresses = [ipaddress.ip_address(info[4][0].split("%")[0]) for info in infos]
+    if not addresses:
+        raise socket.gaierror("No addresses found for that SMPP host.")
+    for address in addresses:
+        ip = getattr(address, "ipv4_mapped", None) or address
+        if not ip.is_global or ip.is_reserved or ip.is_multicast or ip in own:
+            raise SmppAddressError(SMPP_INTERNAL_REASON)
+    return list(dict.fromkeys(map(str, addresses)))
+
+
+def smpp_host_problem(host):
+    """Like voice, allow unresolved names on save. A connection always requires fresh DNS."""
+    try:
+        _smpp_targets(host)
+    except SmppAddressError as exc:
+        return str(exc)
+    except (OSError, UnicodeError):
+        return ""
+    return ""
+
+
+async def open_smpp_connection(host, port):
+    if not outbound_allowed(host):
+        raise ConnectionError(blocked_reason(host))
+    targets = await asyncio.to_thread(_smpp_targets, host) if is_production() else [host]
+    for index, target in enumerate(targets):
+        try:
+            return await asyncio.open_connection(target, port)
+        except OSError:
+            if index == len(targets) - 1:
+                raise

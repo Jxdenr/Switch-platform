@@ -71,3 +71,25 @@ def validate_voice_address(value):
     problem = voice_address_problem(str(value or "").strip())
     if problem:
         raise ValidationError(problem)
+
+
+class SmppHostValidation:
+    """Check the SMPP host in forms and direct saves, without changing field metadata."""
+
+    def _validate_smpp_host(self):
+        from core.environment import smpp_host_problem
+
+        problem = smpp_host_problem(self.host)
+        if problem:
+            raise ValidationError({"host": problem})
+
+    def clean_fields(self, exclude=None):
+        super().clean_fields(exclude=exclude)
+        if not exclude or "host" not in exclude:
+            self._validate_smpp_host()
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get("update_fields")
+        if fields is None or "host" in fields:
+            self._validate_smpp_host()
+        return super().save(*args, **kwargs)

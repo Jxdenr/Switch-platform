@@ -22,7 +22,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from core.codes import explain, smpp_key
-from core.environment import blocked_reason, outbound_allowed
+from core.environment import SmppAddressError, open_smpp_connection
 from sms.smpp_server import cstr, pdu
 from . import engine, pdu as wpdu
 from .models import Customer, OutboundMessage as M, VendorBind
@@ -95,7 +95,8 @@ class Link:
                 delay = 1
                 await self.read_loop()
             except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError) as e:
-                await set_status(self.bind.pk, False, f"{type(e).__name__}: {e}"[:200])
+                reason = str(e) if isinstance(e, SmppAddressError) else f"{type(e).__name__}: {e}"
+                await set_status(self.bind.pk, False, reason[:200])
             except Exception as e:  # keep the link alive whatever happens
                 logger.exception("Vendor link %s crashed", self.bind)
                 await set_status(self.bind.pk, False, str(e)[:200])
@@ -106,10 +107,7 @@ class Link:
             delay = min(delay * 2, 60)
 
     async def connect(self):
-        if not outbound_allowed(self.bind.host):
-            raise ConnectionError(blocked_reason(self.bind.host))
-        self.reader, self.writer = await asyncio.wait_for(
-            asyncio.open_connection(self.bind.host, self.bind.port), 10)
+        self.reader, self.writer = await asyncio.wait_for(open_smpp_connection(self.bind.host, self.bind.port), 10)
         reader_task = asyncio.get_running_loop().create_task(self.read_loop())
         self._reader_task = reader_task
         body = (self.bind.username.encode() + b"\0" + self.bind.password.encode() + b"\0"
