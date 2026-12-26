@@ -206,7 +206,8 @@ class ReceiptTests(PortalMixin, TestCase):
         self.assertEqual((esm, back["id"], back["stat"]), (4, "ourid", "DELIVRD"))
 
 
-@override_settings(APP_ENV="production")  # live behaviour: really POSTs receipts
+# The synthetic SMPP carrier listens on loopback only.
+@override_settings(APP_ENV="production", OUTBOUND_ALLOW_HOSTS=["127.0.0.1"])  # live behaviour: really POSTs receipts
 class TestBindTests(PortalMixin, TestCase):
     def setUp(self):
         world(self)
