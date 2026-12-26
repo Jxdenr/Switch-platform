@@ -345,6 +345,15 @@ class OverlongSenderIsRefused(PortalMixin, TestCase):
         self.assertFalse(M.objects.filter(status=M.QUEUED).exists())
 
         self.assertEqual(r.json()["ids"], [])
+        self.assertEqual(r.json()["error"], "`from` is too long: at most 20 characters")
+        self.assertFalse(M.objects.exists(), "HTTP must reject the sender before engine acceptance (#414)")
+        self.cust.refresh_from_db()
+        self.assertEqual(self.cust.balance, 100)
+        self.assertEqual(engine.usage(self.cust_acc, timezone.now()), (0, 0))
+
+    def test_engine_still_records_a_21_character_sender_refusal(self):
+        result = engine.accept(self.cust_acc, fields(src="B" * 21))
+        self.assertEqual(result.status, 0x0A)
         self.assertEqual(M.objects.get(status=M.REFUSED).answer_code, "smpp:0x0A")
         self.cust.refresh_from_db()
         self.assertEqual(self.cust.balance, 100)
