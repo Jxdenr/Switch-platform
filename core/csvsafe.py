@@ -43,3 +43,13 @@ class _SafeWriter:
 
 def csv_writer(stream, **kwargs):
     return _SafeWriter(stream, **kwargs)
+
+
+def safe_xlsx(workbook):
+    """Escape string cells before saving a workbook. Leave numbers and dates unchanged."""
+    for sheet in workbook.worksheets:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str):
+                    cell.value = safe_cell(cell.value)
+    return workbook
