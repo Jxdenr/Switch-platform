@@ -1,4 +1,5 @@
 """Number allocations (womble protocol): seeds, runs, loading, hits and 10k expansions. See models.py."""
+from core.csvsafe import safe_xlsx
 import random
 import re
 from collections import Counter, defaultdict
@@ -421,7 +422,7 @@ def client_file(run):
         row[0].number_format = "@"
         row[0].alignment = Alignment(horizontal="left")
     buf = io.BytesIO()
-    wb.save(buf)
+    safe_xlsx(wb).save(buf)
     return buf.getvalue()
 
 
