@@ -151,3 +151,10 @@ addresses (`VOICE_OWN_IPS` in `.env`, comma separated, e.g. `VOICE_OWN_IPS=15.23
 could loop back into our own FreeSWITCH. `OUTBOUND_ALLOW_HOSTS` is the exception for a carrier on a private
 link. Test and local copies are unchanged. `python manage.py check_voice_addresses` lists rows saved before
 the rule (it changes nothing).
+
+## SMPP addresses on live (#408)
+
+On live, SMPP bind hosts are checked when saved and at every connect. Loopback, private and this
+switch's own addresses are refused. `OUTBOUND_ALLOW_HOSTS` is the exception for a trusted host.
+Test and local copies are unchanged. `python manage.py check_smpp_addresses` lists binds saved
+before the rule without changing them. A listed bind stays down until its host is public or allowed.
