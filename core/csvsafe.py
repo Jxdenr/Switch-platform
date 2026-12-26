@@ -43,3 +43,20 @@ class _SafeWriter:
 
 def csv_writer(stream, **kwargs):
     return _SafeWriter(stream, **kwargs)
+
+
+def safe_xlsx(workbook):
+    """Escape string cells before saving a workbook. Leave numbers and dates unchanged."""
+    for sheet in workbook.worksheets:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str):
+                    value = cell.value
+                    escaped = safe_cell(value)
+                    if len(escaped) > 32767:
+                        # Excel's cell limit leaves no room for the prefix. Store the
+                        # original as an explicit string so it cannot become a formula.
+                        cell.data_type = "s"
+                    else:
+                        cell.value = escaped
+    return workbook

@@ -10,7 +10,7 @@ Full stream: a Supplier who sends us a whole country's traffic. Registering the 
 (with the agreed price) means anything that lands on our numbers there is priced from the first SMS,
 even numbers added later to a group with no rate of its own.
 """
-from core.csvsafe import csv_writer
+from core.csvsafe import csv_writer, safe_xlsx
 import re
 import time
 from datetime import timedelta
@@ -546,7 +546,7 @@ def to_xlsx(card, blank=False):
         ws.column_dimensions[col].width = width
     ws.freeze_panes = "A2"
     buf = io.BytesIO()
-    wb.save(buf)
+    safe_xlsx(wb).save(buf)
     return buf.getvalue()
 
 
