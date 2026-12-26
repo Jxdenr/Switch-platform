@@ -565,6 +565,7 @@ def to_csv(card):
 
 def to_pdf(card, company=""):
     import io
+    from xml.sax.saxutils import escape
 
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
@@ -577,11 +578,11 @@ def to_pdf(card, company=""):
                             bottomMargin=15 * mm, title=f"{card.account} {_kind(card)} rate card")
     st = getSampleStyleSheet()
     when = timezone.localtime(card.effective_from).strftime("%d %b %Y") if card.effective_from else "not set"
-    story = [Paragraph(f"{card.account} {_kind(card)} rate card", st["Title"]),
-             Paragraph(f"{company + ' · ' if company else ''}Version {card.version or 'draft'} · effective {when}"
-                       f" · prices per {'minute' if card.channel == VOICE else 'SMS'} in {card.currency}", st["Normal"])]
+    story = [Paragraph(escape(f"{card.account} {_kind(card)} rate card"), st["Title"]),
+             Paragraph(escape(f"{company + ' · ' if company else ''}Version {card.version or 'draft'} · effective {when}"
+                              f" · prices per {'minute' if card.channel == VOICE else 'SMS'} in {card.currency}"), st["Normal"])]
     if card.note:
-        story.append(Paragraph(card.note, st["Normal"]))
+        story.append(Paragraph(escape(card.note), st["Normal"]))
     story.append(Spacer(1, 6 * mm))
     data = [HEADERS]
     for r in export_rows(card):
