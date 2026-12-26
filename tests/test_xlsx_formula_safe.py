@@ -44,3 +44,15 @@ class XlsxFormulaSafeTests(SimpleTestCase):
         self.assertEqual(restore_cell(book.active["C2"].value), "=1+1")
         self.assertEqual(book.active["E2"].value, 0.125)
         self.assertEqual(book.active["B2"].value, 44)
+
+    def test_full_length_formula_text_is_not_truncated(self):
+        content = "=" + "a" * 32766
+        run = SimpleNamespace(seeds=MagicMock())
+        run.seeds.select_related.return_value = []
+        with patch.object(womble, "client_rows", return_value=[["123456", "", "", "", content]]):
+            data = womble.client_file(run)
+        book = load_workbook(io.BytesIO(data))
+        self.assert_no_formulas(book)
+        cell = book["Numbers"]["E2"]
+        self.assertEqual(cell.data_type, "s")
+        self.assertEqual(cell.value, content)
