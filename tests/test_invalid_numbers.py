@@ -65,11 +65,46 @@ class InvalidNumberMenuTests(PortalMixin, TestCase):
         self.rate_card()
 
     def rate_card(self):
-        """Core's Calls rate card (Money in): Haiti at 0.015 a minute."""
+        """Core's Calls rate card (Money in): Haiti at 0.015 a minute; Kiribati and Azerbaijan priced too,
+        because invalid numbers are only answered where there is Money in (#343)."""
         from inventory import ratecards as rc
         d = rc.draft_for(self.sup, rc.IN, channel=rc.VOICE)
         rc.set_line(d, Country.objects.get(iso2__iexact="HT"), None, Decimal("0.0150"))
+        rc.set_line(d, Country.objects.get(iso2__iexact="KI"), None, Decimal("0.0200"))
+        rc.set_line(d, Country.objects.get(iso2__iexact="AZ"), None, Decimal("0.0200"))
         rc.publish(d, timezone.now() - timedelta(days=1))
+
+    def test_unknown_country_code_is_sent_back_not_answered_free(self):
+        acts = self.ask("999123456")
+        self.assertIn(("respond", "503 Service Unavailable"), acts)
+        self.assertNotIn(("answer", ""), acts)
+
+    def test_unpriced_shared_code_region_is_not_carried_on(self):
+        # Astra's review on PR 346: with carry-on also on, an unpriced invalid number in a shared calling code
+        # (+1 242 Bahamas, too short) must be sent back, not carried on because the parent region (US) is priced.
+        from crm.models import TerminationIp
+        from inventory import ratecards as rc
+        us = Country.objects.get(iso2__iexact="US")
+        d = rc.draft_for(self.sup, rc.IN, channel=rc.VOICE)
+        rc.set_line(d, us, None, Decimal("0.0100"))
+        rc.publish(d, timezone.now() - timedelta(minutes=1))
+        cli = Account.objects.create(title="Any number", is_client=True, voice_termination=True, client_kind="route")
+        d = rc.draft_for(cli, rc.OUT, channel=rc.VOICE)
+        rc.set_line(d, us, None, Decimal("0.0010"))
+        rc.publish(d, timezone.now() - timedelta(minutes=1))
+        TerminationIp.objects.create(account=cli, title="main", ip="198.51.100.9")
+        Account.objects.filter(pk=self.sup.pk).update(voice_onward=True)
+        self.assertEqual(validity.check("1242555"), (validity.TOO_SHORT, "BS"))
+        acts = self.ask("1242555", uuid="bs-unpriced")
+        self.assertIn(("respond", "503 Service Unavailable"), acts)
+        self.assertNotIn(("answer", ""), acts)
+        self.assertFalse([a for a in acts if a[0] == "bridge" or "198.51.100.9" in a[1]], acts)
+
+    def test_country_not_on_the_rate_card_is_sent_back(self):
+        acts = self.ask("6919111", uuid="fm")   # Micronesia, too short: invalid but not on Core's card
+        self.assertEqual(validity.check("6919111")[1], "FM")
+        self.assertIn(("respond", "503 Service Unavailable"), acts)
+        self.assertNotIn(("answer", ""), acts)
 
     def ask(self, to, uuid="u1", ip="203.0.113.1"):
         r = self.client.post("/api/voice/dialplan/?token=t0k", fs_post(to, uuid=uuid, ip=ip))
